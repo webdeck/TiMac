@@ -10,6 +10,8 @@ import SwiftUI
 struct ContentView: View {
     var body: some View {
         VStack {
+            TMS9900View(TMS9900Model.shared)
+            Spacer()
             MemoryView(MemoryModel.shared)
         }
         .padding()

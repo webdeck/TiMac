@@ -11,8 +11,8 @@ class MemoryModel : ObservableObject {
     static let shared = MemoryModel(has32kExpansion: true)
     static let memorySize: Int = 65536
 
-    @Published var has32kExpansion: Bool
-    @Published var memory: UnsafeMutableBufferPointer<UInt8>
+    @Published private(set) var has32kExpansion: Bool
+    @Published private(set) var memory: UnsafeMutableBufferPointer<UInt8>
 
     private let memoryBuffer = UnsafeMutablePointer<UInt8>.allocate(capacity: memorySize)
     
@@ -69,7 +69,11 @@ class MemoryModel : ObservableObject {
                 addr = newAddr
             }
         }
-        return (UInt16(self.memory[Int(addr)]) << 8) | UInt16(self.memory[Int(addr + 1)])
+        
+        // LSB is accessed first
+        let lsb = UInt16(self.memory[Int(addr + 1)])
+        let msb = UInt16(self.memory[Int(addr)])
+        return (msb << 8) | lsb
     }
     
     public func writeByte(_ address: UInt16, _ value: UInt8) {
@@ -87,7 +91,7 @@ class MemoryModel : ObservableObject {
     
     public func writeWord(_ address: UInt16, _ value: UInt16) {
         // Implement read-before-write semantics
-        let oldValue = readWord(address)
+        let _ = readWord(address)
         writeWordInternal(address, value)
     }
     

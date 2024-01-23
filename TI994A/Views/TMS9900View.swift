@@ -1,0 +1,105 @@
+//
+//  TMS9900View.swift
+//  TI994A
+//
+//  Created by Mike Riccio on 1/22/24.
+//
+
+import SwiftUI
+
+struct TMS9900View: View {
+    @ObservedObject private var model: TMS9900Model
+    @State private var pcString: String
+    @State private var wpString: String
+    @State private var stString: String
+
+    public init(_ model: TMS9900Model) {
+        self.model = model
+        pcString = model.pc.hex()
+        wpString = model.wp.hex()
+        stString = model.st.hex()
+    }
+
+    var body: some View {
+        VStack(alignment: .leading) {
+            HStack {
+                Text("PC:").bold()
+                TextField("", text: $pcString)
+                    .onSubmit {
+                        setPC(pcString)
+                    }
+                    .fixedSize()
+                Spacer()
+            }
+            
+            HStack {
+                Text("WP:").bold()
+                TextField("", text: $wpString)
+                    .onSubmit {
+                        setWP(wpString)
+                    }
+                    .fixedSize()
+                Spacer()
+            }
+
+            HStack {
+                Text("ST:").bold()
+                TextField("", text: $stString)
+                    .onSubmit {
+                        setST(stString)
+                    }
+                    .fixedSize()
+                Spacer()
+            }
+            
+            Text("")
+            
+            HStack {
+                Text(model.pc.hex()).bold()
+                Text(model.disassembleInstruction())
+                Spacer()
+            }
+            
+            Text("")
+            
+            ForEach((0...3), id: \.self) { row in
+                HStack {
+                    ForEach((0...3), id: \.self) { col in
+                        let reg = UInt(row + (col * 4))
+                        Text(String(format: "R%02d:", reg)).bold()
+                        Text(model.readRegister(reg).hex())
+                        Text("   ")
+                    }
+                    Spacer()
+                }
+            }
+            
+            Text("")
+            
+            Button("Reset") {
+                model.reset()
+            }
+        }
+        .font(.body.monospaced())
+    }
+    
+    func setPC(_ pcString: String) {
+        model.setPC(UInt16(pcString, radix: 16) ?? 0)
+        self.pcString = model.pc.hex()
+    }
+    
+    func setWP(_ wpString: String) {
+        model.setWP(UInt16(wpString, radix: 16) ?? 0)
+        self.wpString = model.wp.hex()
+    }
+    
+    func setST(_ stString: String) {
+        model.setST(UInt16(stString, radix: 16) ?? 0)
+        self.stString = model.st.hex()
+    }
+}
+
+
+#Preview {
+    TMS9900View(TMS9900Model.shared)
+}

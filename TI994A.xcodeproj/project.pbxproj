@@ -15,6 +15,8 @@
 		BC9ADA0B2B5E33310087E044 /* MemoryModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC9ADA0A2B5E33310087E044 /* MemoryModel.swift */; };
 		BC9ADA132B5E3B350087E044 /* TI994ATests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC9ADA122B5E3B350087E044 /* TI994ATests.swift */; };
 		BC9ADA1A2B5E3D590087E044 /* MemoryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC9ADA192B5E3D590087E044 /* MemoryView.swift */; };
+		BCAF73F82B5F7A3600A50344 /* TMS9900Model.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCAF73F72B5F7A3600A50344 /* TMS9900Model.swift */; };
+		BCAF73FA2B5F90BF00A50344 /* TMS9900View.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCAF73F92B5F90BF00A50344 /* TMS9900View.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -39,6 +41,8 @@
 		BC9ADA102B5E3B350087E044 /* TI994ATests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = TI994ATests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		BC9ADA122B5E3B350087E044 /* TI994ATests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TI994ATests.swift; sourceTree = "<group>"; };
 		BC9ADA192B5E3D590087E044 /* MemoryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MemoryView.swift; sourceTree = "<group>"; };
+		BCAF73F72B5F7A3600A50344 /* TMS9900Model.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TMS9900Model.swift; sourceTree = "<group>"; };
+		BCAF73F92B5F90BF00A50344 /* TMS9900View.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TMS9900View.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -104,6 +108,7 @@
 			children = (
 				BC9AD9F82B5E31930087E044 /* ContentView.swift */,
 				BC9ADA192B5E3D590087E044 /* MemoryView.swift */,
+				BCAF73F92B5F90BF00A50344 /* TMS9900View.swift */,
 			);
 			path = Views;
 			sourceTree = "<group>";
@@ -112,6 +117,7 @@
 			isa = PBXGroup;
 			children = (
 				BC9ADA0A2B5E33310087E044 /* MemoryModel.swift */,
+				BCAF73F72B5F7A3600A50344 /* TMS9900Model.swift */,
 			);
 			path = Models;
 			sourceTree = "<group>";
@@ -236,7 +242,9 @@
 				BC9AD9F92B5E31930087E044 /* ContentView.swift in Sources */,
 				BC9AD9F72B5E31930087E044 /* TI994AApp.swift in Sources */,
 				BC9ADA0B2B5E33310087E044 /* MemoryModel.swift in Sources */,
+				BCAF73F82B5F7A3600A50344 /* TMS9900Model.swift in Sources */,
 				BC9ADA1A2B5E3D590087E044 /* MemoryView.swift in Sources */,
+				BCAF73FA2B5F90BF00A50344 /* TMS9900View.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

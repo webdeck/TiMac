@@ -20,10 +20,11 @@ struct MemoryView: View {
         VStack(alignment: .leading) {
             HStack {
                 Text("Address:").bold()
-                TextField("Address:", text: $addressString)
+                TextField("", text: $addressString)
                     .onSubmit {
                         setAddress(addressString)
                     }
+                    .fixedSize()
                 Spacer()
             }
             
@@ -37,6 +38,7 @@ struct MemoryView: View {
                         let colAddr = rowAddr + UInt16(col * 2)
                         Text(String(format: "%04X", model.readWord(colAddr)))
                     }
+                    Text(" ")
                     Text(toASCII(address: rowAddr, length: 16))
                 }
             }
@@ -60,7 +62,7 @@ struct MemoryView: View {
             if (byte >= 32 && byte < 127) {
                 s = s + String(Character(UnicodeScalar(byte)))
             } else {
-                s = s + "."
+                s = s + "\u{2727}"
             }
         }
         return s
