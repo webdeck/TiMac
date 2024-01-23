@@ -40,6 +40,10 @@ struct MemoryView: View {
                     Text(toASCII(address: rowAddr, length: 16))
                 }
             }
+            
+            Button("Munge it") {
+                self.model.writeWord(address, UInt16(0xbeef))
+            }
         }
         .font(.body.monospaced())
     }
