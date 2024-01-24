@@ -12,7 +12,7 @@ struct ContentView: View {
         VStack {
             TMS9900View(TMS9900Model.shared)
             Spacer()
-            MemoryView(MemoryModel.shared)
+            MemoryPoolView(MemoryModel.shared.mainMemory)
         }
         .padding()
     }

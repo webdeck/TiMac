@@ -7,32 +7,80 @@
 
 import Foundation
 
-class MemoryModel : ObservableObject {
-    static let shared = MemoryModel(has32kExpansion: true)
-    static let memorySize: Int = 65536
-
-    @Published private(set) var has32kExpansion: Bool
-    @Published private(set) var memory: UnsafeMutableBufferPointer<UInt8>
-
-    private let memoryBuffer = UnsafeMutablePointer<UInt8>.allocate(capacity: memorySize)
+class MemoryPool : ObservableObject {
+    @Published private(set) var bytes: UnsafeMutableBufferPointer<UInt8>
     
+    private var buffer: UnsafeMutablePointer<UInt8>
     
-    private init(has32kExpansion: Bool) {
-        self.has32kExpansion = has32kExpansion
-        self.memory = UnsafeMutableBufferPointer<UInt8>(start: memoryBuffer, count: MemoryModel.memorySize)
-        
-        if let biosURL = Bundle.main.url(forResource: "rom0", withExtension: "bin") {
+    init(capacity: Int) {
+        buffer = UnsafeMutablePointer<UInt8>.allocate(capacity: capacity)
+        bytes = UnsafeMutableBufferPointer<UInt8>(start: buffer, count: capacity)
+    }
+    
+    func loadBIOSFile(name: String, start: Int = 0, count: Int) -> Bool {
+        if let biosURL = Bundle.main.url(forResource: name, withExtension: "bin") {
             do {
                 let data = try Data(contentsOf: biosURL)
-                data.copyBytes(to: memory, count: 8192)
+                let buffer = UnsafeMutableBufferPointer<UInt8>(start: buffer + start, count: count)
+                data.copyBytes(to: buffer, count: min(count, data.count))
             } catch {
-                fatalError(error.localizedDescription)
+                print("Unable to load BIOS file \(name).bin: \(error.localizedDescription)")
+                return false
             }
         }
         else {
-            fatalError("Unable to load BIOS ROM")
+            print("Unable to locate BIOS file in resources: \(name).bin")
+            return false
+        }
+        return true
+    }
+    
+    func getByte(_ addr: UInt16) -> UInt8 {
+        return bytes[Int(addr)]
+    }
+    
+    func setByte(_ addr: UInt16, _ value: UInt8) {
+        bytes[Int(addr)] = value
+        self.objectWillChange.send()
+    }
+}
+
+
+class MemoryModel : ObservableObject {
+    static let shared = MemoryModel(has32kExpansion: true)
+    static let mainMemorySize: Int = 0x10000
+    static let mainMemoryBankSize: Int = 0x2000
+    static let vdpMemorySize: Int = 0x4000
+    static let gromMemorySize: Int = 0x10000
+    static let gromMemoryBankSize: Int = 0x2000
+    static let gromMemoryBanksRequired: Int = 3
+
+    @Published private(set) var has32kExpansion: Bool
+    @Published private(set) var mainMemory: MemoryPool
+    @Published private(set) var vdpMemory: MemoryPool
+    @Published private(set) var gromMemory: MemoryPool
+    
+    private init(has32kExpansion: Bool) {
+        self.has32kExpansion = has32kExpansion
+        self.mainMemory = MemoryPool(capacity: MemoryModel.mainMemorySize)
+        self.vdpMemory = MemoryPool(capacity: MemoryModel.vdpMemorySize)
+        self.gromMemory = MemoryPool(capacity: MemoryModel.gromMemorySize)
+
+        if (!mainMemory.loadBIOSFile(name: "rom0", count: MemoryModel.mainMemoryBankSize)) {
+            fatalError("Missing console ROM")
+        }
+        
+        for gromMemoryBank in 0..<(MemoryModel.gromMemorySize/MemoryModel.gromMemoryBankSize) {
+            if (!gromMemory.loadBIOSFile(name: "grom\(gromMemoryBank)",
+                                         start: gromMemoryBank * MemoryModel.gromMemoryBankSize,
+                                         count: MemoryModel.gromMemoryBankSize)) {
+                if (gromMemoryBank < MemoryModel.gromMemoryBanksRequired) {
+                    fatalError("Missing console GROM")
+                }
+            }
         }
     }
+    
     
     public func readByte(_ address: UInt16) -> UInt8 {
         let word = readWord(address)
@@ -71,8 +119,8 @@ class MemoryModel : ObservableObject {
         }
         
         // LSB is accessed first
-        let lsb = UInt16(self.memory[Int(addr + 1)])
-        let msb = UInt16(self.memory[Int(addr)])
+        let lsb = UInt16(mainMemory.getByte(addr + 1))
+        let msb = UInt16(mainMemory.getByte(addr))
         return (msb << 8) | lsb
     }
     
@@ -127,8 +175,9 @@ class MemoryModel : ObservableObject {
                 addr = newAddr
             }
         }
-        self.memory[Int(addr)] = UInt8(value >> 8)
-        self.memory[Int(addr + 1)] = UInt8(value & 0x00ff)
+        
+        mainMemory.setByte(addr + 1, UInt8(value & 0x00ff))
+        mainMemory.setByte(addr, UInt8(value >> 8))
         self.objectWillChange.send()
     }
 }

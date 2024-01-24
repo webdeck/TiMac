@@ -7,13 +7,13 @@
 
 import SwiftUI
 
-struct MemoryView: View {
-    @ObservedObject private var model: MemoryModel
+struct MemoryPoolView: View {
+    @ObservedObject private var pool: MemoryPool
     @State private var addressString: String = "0000"
     @State private var address: UInt16 = 0
     
-    public init(_ model: MemoryModel) {
-        self.model = model
+    public init(_ pool: MemoryPool) {
+        self.pool = pool
     }
     
     var body: some View {
@@ -36,7 +36,7 @@ struct MemoryView: View {
                     Text(String(format: ">%04X:", rowAddr)).bold()
                     ForEach((0...7), id: \.self) { col in
                         let colAddr = rowAddr + UInt16(col * 2)
-                        Text(String(format: "%04X", model.readWord(colAddr)))
+                        Text(String(format: "%04X", getWord(colAddr)))
                     }
                     Text(" ")
                     Text(toASCII(address: rowAddr, length: 16))
@@ -44,7 +44,7 @@ struct MemoryView: View {
             }
             
             Button("Munge it") {
-                self.model.writeWord(address, UInt16(0xbeef))
+                setWord(address, UInt16(0xbeef))
             }
         }
         .font(.body.monospaced())
@@ -58,7 +58,7 @@ struct MemoryView: View {
     func toASCII(address: UInt16, length: UInt16) -> String {
         var s = ""
         for addr in address...address+length-1 {
-            let byte = model.readByte(addr)
+            let byte = pool.getByte(addr)
             if (byte >= 32 && byte < 127) {
                 s = s + String(Character(UnicodeScalar(byte)))
             } else {
@@ -67,9 +67,21 @@ struct MemoryView: View {
         }
         return s
     }
+    
+    func getWord(_ addr: UInt16) -> UInt16 {
+        let lsb = UInt16(pool.getByte(addr + 1))
+        let msb = UInt16(pool.getByte(addr))
+        return (msb << 8) | lsb
+    }
+    
+    func setWord(_ addr: UInt16, _ value: UInt16) {
+        pool.setByte(addr + 1, UInt8(value & 0xff))
+        pool.setByte(addr, UInt8(value >> 8))
+        
+    }
 }
 
 
 #Preview {
-    MemoryView(MemoryModel.shared)
+    MemoryPoolView(MemoryModel.shared.mainMemory)
 }
