@@ -9,10 +9,12 @@ import Foundation
 
 class MemoryPool : ObservableObject {
     @Published private(set) var bytes: UnsafeMutableBufferPointer<UInt8>
+    @Published var readOnly: Bool
     
     private var buffer: UnsafeMutablePointer<UInt8>
     
-    init(capacity: Int) {
+    init(capacity: Int, readOnly: Bool) {
+        self.readOnly = readOnly
         buffer = UnsafeMutablePointer<UInt8>.allocate(capacity: capacity)
         bytes = UnsafeMutableBufferPointer<UInt8>(start: buffer, count: capacity)
         bytes.initialize(repeating: UInt8(0x00))
@@ -41,8 +43,12 @@ class MemoryPool : ObservableObject {
     }
     
     func setByte(_ address: UInt16, _ value: UInt8) {
-        bytes[Int(address)] = value
-        self.objectWillChange.send()
+        if (readOnly) {
+            print("MemoryPool: Ignoring write to read-only pool: address=\(address.hex()) value=\(value.hex())")
+        } else {
+            bytes[Int(address)] = value
+            self.objectWillChange.send()
+        }
     }
     
     func getWord(_ address: UInt16) -> UInt16 {
@@ -53,10 +59,14 @@ class MemoryPool : ObservableObject {
     }
     
     func setWord(_ address: UInt16, _ value: UInt16) {
-        let addr = Int(address & UInt16(0xfffe))
-        bytes[addr + 1] = UInt8(value & UInt16(0x00ff))
-        bytes[addr] = UInt8(value >> 8)
-        self.objectWillChange.send()
+        if (readOnly) {
+            print("MemoryPool: Ignoring write to read-only pool: address=\(address.hex()) value=\(value.hex())")
+        } else {
+            let addr = Int(address & UInt16(0xfffe))
+            bytes[addr + 1] = UInt8(value & UInt16(0x00ff))
+            bytes[addr] = UInt8(value >> 8)
+            self.objectWillChange.send()
+        }
     }
 }
 
@@ -77,9 +87,9 @@ class MemoryModel : ObservableObject {
     
     private init(has32kExpansion: Bool) {
         self.has32kExpansion = has32kExpansion
-        self.mainMemory = MemoryPool(capacity: MemoryModel.mainMemorySize)
-        self.vdpMemory = MemoryPool(capacity: MemoryModel.vdpMemorySize)
-        self.gromMemory = MemoryPool(capacity: MemoryModel.gromMemorySize)
+        self.mainMemory = MemoryPool(capacity: MemoryModel.mainMemorySize, readOnly: false)
+        self.vdpMemory = MemoryPool(capacity: MemoryModel.vdpMemorySize, readOnly: false)
+        self.gromMemory = MemoryPool(capacity: MemoryModel.gromMemorySize, readOnly: true)
 
         if (!mainMemory.loadBIOSFile(name: "rom0", count: MemoryModel.mainMemoryBankSize)) {
             fatalError("Missing console ROM")
