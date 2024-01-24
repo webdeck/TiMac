@@ -142,10 +142,10 @@ class MemoryModel : ObservableObject {
         var word = readWord(address)
         if (address & UInt16(0x0001) != 0) {
             // Low byte
-            word = (word & UInt16(0x00ff)) | UInt16(value)
+            word = (word & UInt16(0xff00)) | UInt16(value)
         } else {
             // High byte
-            word = (word & UInt16(0xff00)) | (UInt16(value) << 8)
+            word = (word & UInt16(0x00ff)) | (UInt16(value) << 8)
         }
         writeWordInternal(address, word)
     }
