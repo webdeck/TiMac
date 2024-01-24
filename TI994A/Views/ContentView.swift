@@ -9,10 +9,18 @@ import SwiftUI
 
 struct ContentView: View {
     var body: some View {
-        VStack {
-            TMS9900View(TMS9900Model.shared)
+        HStack {
+            VStack(alignment: .leading) {
+                TMS9900View(TMS9900Model.shared)
+                Spacer()
+                MemoryPoolView(pool: MemoryModel.shared.mainMemory, title: "CPU")
+            }
             Spacer()
-            MemoryPoolView(MemoryModel.shared.mainMemory)
+            VStack(alignment: .leading) {
+                MemoryPoolView(pool: MemoryModel.shared.vdpMemory, title: "VDP", wordOriented: false)
+                Spacer()
+                MemoryPoolView(pool: MemoryModel.shared.gromMemory, title: "GROM", wordOriented: false)
+            }
         }
         .padding()
     }

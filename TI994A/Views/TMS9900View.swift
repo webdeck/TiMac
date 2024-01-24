@@ -12,6 +12,7 @@ struct TMS9900View: View {
     @State private var pcString: String
     @State private var wpString: String
     @State private var stString: String
+    @State private var showingAlert = false
 
     public init(_ model: TMS9900Model) {
         self.model = model
@@ -41,7 +42,7 @@ struct TMS9900View: View {
                     .fixedSize()
                 Spacer()
             }
-
+            
             HStack {
                 Text("ST:").bold()
                 TextField("", text: $stString)
@@ -77,7 +78,17 @@ struct TMS9900View: View {
             Text("")
             
             Button("Reset") {
-                model.reset()
+                showingAlert = true
+            }
+            .alert(isPresented:$showingAlert) {
+                Alert(
+                    title: Text("Are you sure you want to reset the CPU?"),
+                    message: Text("This action cannot be undone"),
+                    primaryButton: .destructive(Text("Yes")) {
+                        model.reset()
+                    },
+                    secondaryButton: .cancel(Text("No"))
+                )
             }
         }
         .font(.body.monospaced())

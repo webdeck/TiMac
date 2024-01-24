@@ -64,13 +64,13 @@ class TMS9900Model: ObservableObject {
     
     
     func reset() {
-        setWP(memory.readWord(0x0000))
+        setWP(memory.readWord(UInt16(0x0000)))
         memory.writeWord(wp + 13*2, pc)
         memory.writeWord(wp + 14*2, wp)
         memory.writeWord(wp + 15*2, st)
         
-        setPC(memory.readWord(0x0002))
-        st = st & 0xfff0
+        setPC(memory.readWord(UInt16(0x0002)))
+        st = st & UInt16(0xfff0)
     }
     
     
@@ -112,7 +112,7 @@ class TMS9900Model: ObservableObject {
     
     
     func setPC(_ addr: UInt16) {
-        pc = addr & 0xfffe
+        pc = addr & UInt16(0xfffe)
     }
     
     func incrementPC(by: UInt16 = 2) {
@@ -120,7 +120,7 @@ class TMS9900Model: ObservableObject {
     }
     
     func setWP(_ addr: UInt16) {
-        wp = addr & 0xfffe
+        wp = addr & UInt16(0xfffe)
     }
     
     func setST(_ st: UInt16) {
@@ -137,12 +137,12 @@ class TMS9900Model: ObservableObject {
     
     
     func readRegister(_ reg: UInt) -> UInt16 {
-        let r = UInt16(reg & 0x0f)
+        let r = UInt16(reg & UInt(0x000f))
         return memory.readWord(wp + r*2)
     }
     
     func writeRegister(_ reg: UInt, _ value: UInt16) {
-        let r = UInt16(reg & 0x0f)
+        let r = UInt16(reg & UInt(0x000f))
         memory.writeWord(wp + r*2, value)
     }
 }

@@ -11,15 +11,19 @@ struct MemoryPoolView: View {
     @ObservedObject private var pool: MemoryPool
     @State private var addressString: String = "0000"
     @State private var address: UInt16 = 0
+    private var title: String
+    private var wordOriented: Bool
     
-    public init(_ pool: MemoryPool) {
+    public init(pool: MemoryPool, title: String, wordOriented: Bool = true) {
         self.pool = pool
+        self.title = title
+        self.wordOriented = wordOriented
     }
     
     var body: some View {
         VStack(alignment: .leading) {
             HStack {
-                Text("Address:").bold()
+                Text("\(title) Address:").bold()
                 TextField("", text: $addressString)
                     .onSubmit {
                         setAddress(addressString)
@@ -34,9 +38,17 @@ struct MemoryPoolView: View {
                 HStack {
                     let rowAddr = self.address + UInt16(row * 16)
                     Text(String(format: ">%04X:", rowAddr)).bold()
-                    ForEach((0...7), id: \.self) { col in
-                        let colAddr = rowAddr + UInt16(col * 2)
-                        Text(String(format: "%04X", getWord(colAddr)))
+                    if (wordOriented) {
+                        ForEach((0...7), id: \.self) { col in
+                            let colAddr = rowAddr + UInt16(col * 2)
+                            Text(String(format: "%04X", pool.getWord(colAddr)))
+                        }
+                    }
+                    else {
+                        ForEach((0...15), id: \.self) { col in
+                            let colAddr = rowAddr + UInt16(col)
+                            Text(String(format: "%02X", pool.getByte(colAddr)))
+                        }
                     }
                     Text(" ")
                     Text(toASCII(address: rowAddr, length: 16))
@@ -44,14 +56,18 @@ struct MemoryPoolView: View {
             }
             
             Button("Munge it") {
-                setWord(address, UInt16(0xbeef))
+                if (wordOriented) {
+                    pool.setWord(address, UInt16(0xbeef))
+                } else {
+                    pool.setByte(address, UInt8(0xf8))
+                }
             }
         }
         .font(.body.monospaced())
     }
     
     func setAddress(_ addressString: String) {
-        self.address = (UInt16(addressString, radix: 16) ?? 0) & 0xfffe
+        self.address = (UInt16(addressString, radix: 16) ?? 0) & UInt16(0xfffe)
         self.addressString = String(format: "%04X", self.address)
     }
     
@@ -67,21 +83,9 @@ struct MemoryPoolView: View {
         }
         return s
     }
-    
-    func getWord(_ addr: UInt16) -> UInt16 {
-        let lsb = UInt16(pool.getByte(addr + 1))
-        let msb = UInt16(pool.getByte(addr))
-        return (msb << 8) | lsb
-    }
-    
-    func setWord(_ addr: UInt16, _ value: UInt16) {
-        pool.setByte(addr + 1, UInt8(value & 0xff))
-        pool.setByte(addr, UInt8(value >> 8))
-        
-    }
 }
 
 
 #Preview {
-    MemoryPoolView(MemoryModel.shared.mainMemory)
+    MemoryPoolView(pool: MemoryModel.shared.mainMemory, title: "CPU")
 }
