@@ -48,6 +48,8 @@ struct TMS9900Instruction {
 class TMS9900Model: ObservableObject {
     static let shared = TMS9900Model(MemoryModel.shared)
     
+    @Published private(set) var isRunning: Bool = false
+    
     @Published private(set) var pc: UInt16 = 0
     @Published private(set) var wp: UInt16 = 0
     @Published private(set) var st: UInt16 = 0
@@ -55,6 +57,9 @@ class TMS9900Model: ObservableObject {
     @Published private(set) var instrPC: UInt16 = 0
     
     private var memory: MemoryModel
+    private var resetPending: Bool = false
+    private var loadInterruptPending: Bool = false
+    private var interruptPending: Bool = false
     
     
     private init(_ memory: MemoryModel) {
@@ -64,16 +69,34 @@ class TMS9900Model: ObservableObject {
     
     
     func reset() {
-        setWP(memory.readWord(UInt16(0x0000)))
-        memory.writeWord(wp + 13*2, pc)
-        memory.writeWord(wp + 14*2, wp)
-        memory.writeWord(wp + 15*2, st)
-        
-        setPC(memory.readWord(UInt16(0x0002)))
+        if (isRunning) {
+            resetPending = true
+        } else {
+            resetInternal()
+        }
+    }
+    
+    func resetInternal() {
+        resetPending = false
+        performBLWP(UInt16(0x0000))
         st = st & UInt16(0xfff0)
     }
     
+    func loadInterrupt() {
+        if (isRunning) {
+            loadInterruptPending = true
+        } else {
+            loadInterruptInternal()
+        }
+    }
     
+    func loadInterruptInternal() {
+        loadInterruptPending = false
+        performBLWP(UInt16(0xfffc))
+        st = st & UInt16(0xfff0)
+    }
+    
+
     func decodeInstruction() -> TMS9900Instruction {
         return decodeInstruction(at: pc)
     }
@@ -81,14 +104,14 @@ class TMS9900Model: ObservableObject {
     func decodeInstruction(at: UInt16) -> TMS9900Instruction {
         var addr = at
         // TODO: let opcode = memory.readWord(addr)
-        addr = addr + 2
+        addr = addr.addingReportingOverflow(2).partialValue
         
         // TODO: Decode opcode
         
-        let numWords = (addr - at) / 2
+        let numWords = (addr - at) / 2 // this will fail if we execute an instruction past 0xfffe
         var words: [UInt16] = Array()
         for index in 0..<numWords {
-            words.append(memory.readWord(at + index*2))
+            words.append(memory.readWord(at.addingReportingOverflow(index * 2).partialValue))
         }
         return TMS9900Instruction(addr: at, words: words)
     }
@@ -116,7 +139,7 @@ class TMS9900Model: ObservableObject {
     }
     
     func incrementPC(by: UInt16 = 2) {
-        setPC(pc + by)
+        setPC(pc.addingReportingOverflow(by).partialValue)
     }
     
     func setWP(_ addr: UInt16) {
@@ -138,11 +161,23 @@ class TMS9900Model: ObservableObject {
     
     func readRegister(_ reg: UInt) -> UInt16 {
         let r = UInt16(reg & UInt(0x000f))
-        return memory.readWord(wp + r*2)
+        return memory.readWord(wp.addingReportingOverflow(r * 2).partialValue)
     }
     
     func writeRegister(_ reg: UInt, _ value: UInt16) {
         let r = UInt16(reg & UInt(0x000f))
-        memory.writeWord(wp + r*2, value)
+        memory.writeWord(wp.addingReportingOverflow(r * 2).partialValue, value)
+    }
+    
+    
+    private func performBLWP(_ address: UInt16) {
+        let addr: UInt16 = address & UInt16(0xfffe)
+        let oldWP = wp
+        setWP(memory.readWord(addr))
+        writeRegister(15, st)
+        writeRegister(14, addr.addingReportingOverflow(2).partialValue)
+        writeRegister(13, oldWP)
+
+        setPC(memory.readWord(UInt16(0xFFFE)))
     }
 }
