@@ -37,17 +37,17 @@ struct MemoryPoolView: View {
             
             ForEach((0...15), id: \.self) { row in
                 HStack {
-                    let rowAddr = self.address + UInt16(row * 16)
+                    let rowAddr = self.address.addingReportingOverflow(UInt16(row * 16)).partialValue
                     Text(String(format: ">%04X:", rowAddr)).bold()
                     if (wordOriented) {
                         ForEach((0...7), id: \.self) { col in
-                            let colAddr = rowAddr + UInt16(col * 2)
+                            let colAddr = rowAddr.addingReportingOverflow(UInt16(col * 2)).partialValue
                             Text(String(format: "%04X", pool.getWord(colAddr)))
                         }
                     }
                     else {
                         ForEach((0...15), id: \.self) { col in
-                            let colAddr = rowAddr + UInt16(col)
+                            let colAddr = rowAddr.addingReportingOverflow(UInt16(col)).partialValue
                             Text(String(format: "%02X", pool.getByte(colAddr)))
                         }
                     }
@@ -74,7 +74,8 @@ struct MemoryPoolView: View {
     
     func toASCII(address: UInt16, length: UInt16) -> String {
         var s = ""
-        for addr in address...address+length-1 {
+        let lastAddr = address.addingReportingOverflow(length - 1).partialValue
+        for addr in address...lastAddr {
             let byte = pool.getByte(addr)
             if (byte >= 32 && byte < 127) {
                 s = s + String(Character(UnicodeScalar(byte)))
