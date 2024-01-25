@@ -25,6 +25,7 @@ struct MemoryPoolView: View {
             HStack {
                 Text("\(title) Address:").bold()
                 TextField("", text: $addressString)
+                    .hexWordSize()
                     .onSubmit {
                         setAddress(addressString)
                     }

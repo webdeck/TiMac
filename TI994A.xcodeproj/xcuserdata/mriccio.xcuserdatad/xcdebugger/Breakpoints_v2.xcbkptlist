@@ -3,4 +3,22 @@
    uuid = "BE303C4C-7D1B-4B5B-A6C0-7B8EBD38AA0D"
    type = "1"
    version = "2.0">
+   <Breakpoints>
+      <BreakpointProxy
+         BreakpointExtensionID = "Xcode.Breakpoint.FileBreakpoint">
+         <BreakpointContent
+            uuid = "AA794250-44AA-45B4-94F2-97203B32F550"
+            shouldBeEnabled = "Yes"
+            ignoreCount = "0"
+            continueAfterRunningActions = "No"
+            filePath = "../../../../var/folders/54/nq2z675x6tg03k1c8rzv9w7h0000gn/T/swift-generated-sources/@__swiftmacro_6TI994A33_98B0B81427C29B2CE79E0FAB8E965E40Ll7PreviewfMf_.swift"
+            startingColumnNumber = "9223372036854775807"
+            endingColumnNumber = "9223372036854775807"
+            startingLineNumber = "1"
+            endingLineNumber = "1"
+            landmarkName = "$s6TI994A33_98B0B81427C29B2CE79E0FAB8E965E40Ll7PreviewfMf_15PreviewRegistryfMu_"
+            landmarkType = "37">
+         </BreakpointContent>
+      </BreakpointProxy>
+   </Breakpoints>
 </Bucket>

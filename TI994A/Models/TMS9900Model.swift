@@ -80,7 +80,7 @@ class TMS9900Model: ObservableObject {
     
     func decodeInstruction(at: UInt16) -> TMS9900Instruction {
         var addr = at
-        let opcode = memory.readWord(addr)
+        // TODO: let opcode = memory.readWord(addr)
         addr = addr + 2
         
         // TODO: Decode opcode

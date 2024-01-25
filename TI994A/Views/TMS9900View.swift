@@ -26,30 +26,30 @@ struct TMS9900View: View {
             HStack {
                 Text("PC:").bold()
                 TextField("", text: $pcString)
+                    .hexWordSize()
                     .onSubmit {
                         setPC(pcString)
                     }
-                    .fixedSize()
                 Spacer()
             }
             
             HStack {
                 Text("WP:").bold()
                 TextField("", text: $wpString)
+                    .hexWordSize()
                     .onSubmit {
                         setWP(wpString)
                     }
-                    .fixedSize()
                 Spacer()
             }
             
             HStack {
                 Text("ST:").bold()
                 TextField("", text: $stString)
+                    .hexWordSize()
                     .onSubmit {
                         setST(stString)
                     }
-                    .fixedSize()
                 Spacer()
             }
             
