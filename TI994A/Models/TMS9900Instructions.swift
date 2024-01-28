@@ -36,7 +36,7 @@ struct TMS9900Operand: CustomStringConvertible {
         case .direct:
             return "@>\(address!.hex())"
         case .indexed:
-            return "@>\(address!.hex())(R\(register!)"
+            return "@>\(address!.hex())(R\(register!))"
         case .immediate:
             return ">\(value!.hex())"
         case .pcRelative:
