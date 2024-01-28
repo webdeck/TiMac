@@ -209,10 +209,18 @@ public extension UInt8 {
     func hex() -> String {
         return String(format:"%02X", self)
     }
+    
+    func msb() -> Bool {
+        return (self & UInt8(0x80)) != 0
+    }
 }
 
 public extension UInt16 {
     func hex() -> String {
         return String(format:"%04X", self)
+    }
+    
+    func msb() -> Bool {
+        return (self & UInt16(0x8000)) != 0
     }
 }

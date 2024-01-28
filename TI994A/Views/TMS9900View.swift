@@ -52,36 +52,37 @@ struct TMS9900View: View {
                             self.pcString = model.instrPC.hex()
                         }
 
+                    Button("Step", systemImage: "forward.end.fill") {
+                        model.step();
+                    }
                     Spacer().frame(width: 135)
 
-                    HStack {
-                        Button("Reset") {
-                            showingResetAlert = true
-                        }
-                        .alert(isPresented:$showingResetAlert) {
-                            Alert(
-                                title: Text("Are you sure you want to reset the CPU?"),
-                                message: Text("This action cannot be undone"),
-                                primaryButton: .destructive(Text("Yes")) {
-                                    model.reset()
-                                },
-                                secondaryButton: .cancel(Text("No"))
-                            )
-                        }
+                    Button("Reset") {
+                        showingResetAlert = true
+                    }
+                    .alert(isPresented:$showingResetAlert) {
+                        Alert(
+                            title: Text("Are you sure you want to reset the CPU?"),
+                            message: Text("This action cannot be undone"),
+                            primaryButton: .destructive(Text("Yes")) {
+                                model.reset()
+                            },
+                            secondaryButton: .cancel(Text("No"))
+                        )
+                    }
 
-                        Button("Load Interrupt") {
-                            showingLoadInterruptAlert = true
-                        }
-                        .alert(isPresented:$showingLoadInterruptAlert) {
-                            Alert(
-                                title: Text("Are you sure you want to issue a Load Interrupt?"),
-                                message: Text("This action cannot be undone"),
-                                primaryButton: .destructive(Text("Yes")) {
-                                    model.loadInterrupt()
-                                },
-                                secondaryButton: .cancel(Text("No"))
-                            )
-                        }
+                    Button("Load Int") {
+                        showingLoadInterruptAlert = true
+                    }
+                    .alert(isPresented:$showingLoadInterruptAlert) {
+                        Alert(
+                            title: Text("Are you sure you want to issue a Load Interrupt?"),
+                            message: Text("This action cannot be undone"),
+                            primaryButton: .destructive(Text("Yes")) {
+                                model.loadInterrupt()
+                            },
+                            secondaryButton: .cancel(Text("No"))
+                        )
                     }
                 }
                             
@@ -127,6 +128,7 @@ struct TMS9900View: View {
     
     func setPC(_ pcString: String) {
         model.setPC(UInt16(pcString, radix: 16) ?? 0)
+        model.decodeInstruction()
         self.pcString = model.currentInstruction.address.hex()
     }
     

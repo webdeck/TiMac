@@ -18,14 +18,13 @@ enum TMS9900AddressingMode {
     case cruRelative
 }
 
-struct TMS9900Operand {
+struct TMS9900Operand: CustomStringConvertible {
     var mode: TMS9900AddressingMode
     var register: UInt?
     var address: UInt16?
     var value: UInt16?
-}
-
-extension TMS9900Operand: CustomStringConvertible {
+    var offset: Int?
+    
     var description: String {
         switch mode {
         case .register:
@@ -41,15 +40,15 @@ extension TMS9900Operand: CustomStringConvertible {
         case .immediate:
             return ">\(value!.hex())"
         case .pcRelative:
-            return ">\(value!.hex())"
+            return ">\(address!.hex())"
         case .cruRelative:
-            return "\(value!)"
+            return "\(offset!)"
         }
     }
 }
 
 
-class TMS9900Instruction {
+class TMS9900Instruction: CustomStringConvertible {
     var address: UInt16
     var words: [UInt16]
     var opcodeName: String?

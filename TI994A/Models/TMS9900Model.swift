@@ -58,6 +58,10 @@ class TMS9900Status : ObservableObject {
         value = value & ~bits
     }
     
+    func testBits(_ bits: UInt16) -> Bool {
+        return ((value & bits) != 0)
+    }
+    
     func setInterruptMask(_ mask: UInt16) {
         value = (value & UInt16(0xfff0)) | UInt16(mask & TMS9900Status.INT)
     }
@@ -68,7 +72,7 @@ class TMS9900Status : ObservableObject {
             setBits(TMS9900Status.EQ)
         } else {
             setBits(TMS9900Status.L)
-            if ((word & UInt16(0x8000)) != 0) {
+            if (word.msb()) {
                 setBits(TMS9900Status.A)
             }
         }
@@ -98,14 +102,23 @@ class TMS9900Model: ObservableObject {
     private init(_ memory: MemoryModel) {
         self.memory = memory
         reset()
+        decodeInstruction()
     }
     
+    
+    func step() {
+        if (!isRunning) {
+            currentInstruction.execute(model: self)
+            decodeInstruction()
+        }
+    }
     
     func reset() {
         if (isRunning) {
             resetPending = true
         } else {
             resetInternal()
+            decodeInstruction()
         }
     }
     
@@ -120,6 +133,7 @@ class TMS9900Model: ObservableObject {
             loadInterruptPending = true
         } else {
             loadInterruptInternal()
+            decodeInstruction()
         }
     }
     
@@ -135,10 +149,198 @@ class TMS9900Model: ObservableObject {
         currentOpcode = fetchAtPC()
         currentInstruction = TMS9900Instruction(address: instrPC, words: [currentOpcode])
         
-        if ((currentOpcode & UInt16(0xff00)) == UInt16(0x0200)) {
+        if ((currentOpcode & UInt16(0xf000)) == UInt16(0x1000)) {
+            decodeFormat2Instruction()
+        }
+        else if ((currentOpcode & UInt16(0xff00)) == UInt16(0x0200)) {
             decodeFormat8Instruction()
         }
     }
+    
+    
+    // 00 01 02 03 04 05 06 07 08 09 10 11 12 13 14 15
+    // OP OP OP  B Td Td  D  D  D  D Ts Ts  S  S  S  S
+    func decodeFormat1Instruction() {
+        currentInstruction.isByte = (currentOpcode & UInt16(0x1000)) != 0
+        currentInstruction.operand1 = decodeOperand(bits: currentOpcode & UInt16(0x003f))
+        currentInstruction.operand2 = decodeOperand(bits: (currentOpcode >> 6) & UInt16(0x003f))
+        
+        if (currentInstruction.isByte) {
+            decodeFormat1ByteInstruction()
+        } else {
+            decodeFormat1WordInstruction()
+        }
+    }
+    
+    func decodeFormat1ByteInstruction() {
+        // TODO: implement
+    }
+    
+    func decodeFormat1WordInstruction() {
+        let opcode = (currentOpcode & UInt16(0xe000)) >> 13
+        
+        switch opcode {
+        case 0x02:
+            currentInstruction.opcodeName = "SZC"
+            currentInstruction.executor = { (model, instr) in
+                let op1Address = model.getEffectiveAddress(operand: instr.operand1!)
+                let op1 = model.readWord(op1Address)
+                let op2Address = model.getEffectiveAddress(operand: instr.operand2!)
+                let op2 = model.readWord(op2Address)
+                let result: UInt16 = ~op1 & op2
+                model.writeWord(op2Address, result)
+                model.st.compareWordToZero(result)
+            }
+        case 0x03:
+            currentInstruction.opcodeName = "S"
+            currentInstruction.executor = { (model, instr) in
+                let op1Address = model.getEffectiveAddress(operand: instr.operand1!)
+                let op1 = model.readWord(op1Address)
+                let op2Address = model.getEffectiveAddress(operand: instr.operand2!)
+                let op2 = model.readWord(op2Address)
+                let result = op2.subtractingReportingOverflow(op1)
+                model.writeWord(op2Address, result.partialValue)
+                model.st.compareWordToZero(result.partialValue)
+                model.st.setBit(TMS9900Status.C, result.overflow)
+                // OV: If MSB(op1) != MSB(op2) and MSB(result) != MSB(op2)
+                model.st.setBit(TMS9900Status.OV, (op1.msb() != op2.msb() && (result.partialValue.msb() != op2.msb())))
+            }
+        default:
+            // TODO: more opcodes
+            break
+        }
+    }
+    
+    
+    // 00 01 02 03 04 05 06 07 08 09 10 11 12 13 14 15
+    //  0  0  0  1 OP OP OP OP <-signed displacement->
+    func decodeFormat2Instruction() {
+        let opcode = (currentOpcode & UInt16(0x0f00)) >> 8
+        let offset = Int(currentOpcode & UInt16(0x00ff))
+        if (opcode <= 0x0c) {
+            // Jump instructions
+            var address: UInt16
+            if (offset >= 0x0080) {
+                address = pc.subtractingReportingOverflow(UInt16(abs(offset - 0x0100) * 2)).partialValue
+            } else {
+                address = pc.addingReportingOverflow(UInt16(offset * 2)).partialValue
+            }
+            currentInstruction.operand1 = TMS9900Operand(mode: .pcRelative, address: address, offset: offset)
+        }
+        else {
+            // CRU instructions
+            var cruOffset: Int = offset
+            if (cruOffset >= 0x0080) {
+                // Convert to negative integer
+                cruOffset = offset - 0x0100
+            }
+            currentInstruction.operand1 = TMS9900Operand(mode: .cruRelative, offset: cruOffset)
+        }
+
+        switch opcode {
+        case 0x00:
+            currentInstruction.opcodeName = "JMP"
+            currentInstruction.executor = { (model, instr) in
+                model.setPC(instr.operand1!.address!)
+            }
+        case 0x01:
+            currentInstruction.opcodeName = "JLT"
+            currentInstruction.executor = { (model, instr) in
+                if (!model.st.testBits(TMS9900Status.A | TMS9900Status.EQ)) {
+                    model.setPC(instr.operand1!.address!)
+                }
+            }
+        case 0x02:
+            currentInstruction.opcodeName = "JLE"
+            currentInstruction.executor = { (model, instr) in
+                if (model.st.testBits(TMS9900Status.EQ) || !model.st.testBits(TMS9900Status.L)) {
+                    model.setPC(instr.operand1!.address!)
+                }
+            }
+        case 0x03:
+            currentInstruction.opcodeName = "JEQ"
+            currentInstruction.executor = { (model, instr) in
+                if (model.st.testBits(TMS9900Status.EQ)) {
+                    model.setPC(instr.operand1!.address!)
+                }
+            }
+        case 0x04:
+            currentInstruction.opcodeName = "JHE"
+            currentInstruction.executor = { (model, instr) in
+                if (model.st.testBits(TMS9900Status.L | TMS9900Status.EQ)) {
+                    model.setPC(instr.operand1!.address!)
+                }
+            }
+        case 0x05:
+            currentInstruction.opcodeName = "JGT"
+            currentInstruction.executor = { (model, instr) in
+                if (model.st.testBits(TMS9900Status.A)) {
+                    model.setPC(instr.operand1!.address!)
+                }
+            }
+        case 0x06:
+            currentInstruction.opcodeName = "JNE"
+            currentInstruction.executor = { (model, instr) in
+                if (!model.st.testBits(TMS9900Status.EQ)) {
+                    model.setPC(instr.operand1!.address!)
+                }
+            }
+        case 0x07:
+            currentInstruction.opcodeName = "JNC"
+            currentInstruction.executor = { (model, instr) in
+                if (!model.st.testBits(TMS9900Status.C)) {
+                    model.setPC(instr.operand1!.address!)
+                }
+            }
+        case 0x08:
+            currentInstruction.opcodeName = "JOC"
+            currentInstruction.executor = { (model, instr) in
+                if (model.st.testBits(TMS9900Status.C)) {
+                    model.setPC(instr.operand1!.address!)
+                }
+            }
+        case 0x09:
+            currentInstruction.opcodeName = "JNO"
+            currentInstruction.executor = { (model, instr) in
+                if (!model.st.testBits(TMS9900Status.OV)) {
+                    model.setPC(instr.operand1!.address!)
+                }
+            }
+        case 0x0a:
+            currentInstruction.opcodeName = "JL"
+            currentInstruction.executor = { (model, instr) in
+                if (!model.st.testBits(TMS9900Status.L | TMS9900Status.EQ)) {
+                    model.setPC(instr.operand1!.address!)
+                }
+            }
+        case 0x0b:
+            currentInstruction.opcodeName = "JH"
+            currentInstruction.executor = { (model, instr) in
+                if (model.st.testBits(TMS9900Status.L) && !model.st.testBits(TMS9900Status.EQ)) {
+                    model.setPC(instr.operand1!.address!)
+                }
+            }
+        case 0x0c:
+            currentInstruction.opcodeName = "JOP"
+            currentInstruction.executor = { (model, instr) in
+                if (model.st.testBits(TMS9900Status.OP)) {
+                    model.setPC(instr.operand1!.address!)
+                }
+            }
+        case 0x0d:
+            currentInstruction.opcodeName = "SBO"
+            // TODO: executor
+        case 0x0e:
+            currentInstruction.opcodeName = "SBZ"
+            // TODO: executor
+        case 0x0f:
+            currentInstruction.opcodeName = "TB"
+            // TODO: executor
+        default:
+            fatalError("Not reached")
+        }
+    }
+
     
     // 00 01 02 03 04 05 06 07 08 09 10 11 12 13 14 15
     //  0  0  0  0  0  0  1 OP OP OP OP  0  W  W  W  W
@@ -172,8 +374,8 @@ class TMS9900Model: ObservableObject {
                     model.writeRegister(instr.operand1!.register!, sum.partialValue)
                     model.st.compareWordToZero(sum.partialValue)
                     model.st.setBit(TMS9900Status.C, sum.overflow)
-                    // OV: If MSB(W) = MSB of IOP and MSB of result g MSB(W)
-                    model.st.setBit(TMS9900Status.OV, (((op1 & UInt16(0x8000)) == (op2 & UInt16(0x8000))) && ((op1 & UInt16(0x8000)) != (sum.partialValue & UInt16(0x8000)))))
+                    // OV: If MSB(W) == MSB(IOP) and MSB(result) != MSB(W)
+                    model.st.setBit(TMS9900Status.OV, (op1.msb() == op2.msb() && (op1.msb() != sum.partialValue.msb())))
                 }
             case 2:
                 currentInstruction.opcodeName = "ANDI"
@@ -285,7 +487,7 @@ class TMS9900Model: ObservableObject {
         case UInt16(0x0030):
             return TMS9900Operand(mode: .registerIndirectIncrement, register: disp)
         default:
-            fatalError("decodeOperand: switch fallthrough")
+            fatalError("Not reached")
         }
     }
     
@@ -314,30 +516,24 @@ class TMS9900Model: ObservableObject {
         case .immediate:
             return operand.value!
         case .pcRelative:
-            let offset = Int16(bitPattern: operand.value!)
-            if (offset < 0) {
-                return pc.subtractingReportingOverflow(UInt16(-offset * 2)).partialValue
-            } else {
-                return pc.addingReportingOverflow(UInt16(offset * 2)).partialValue
-            }
+            return operand.address!
         case .cruRelative:
             let cruBase: UInt16 = (readRegister(12) >> 1) & UInt16(0x0fff)
-            return cruBase.addingReportingOverflow(operand.value!).partialValue
+            if (operand.offset! < 0) {
+                return cruBase.subtractingReportingOverflow(UInt16(-operand.offset!)).partialValue
+            } else {
+                return cruBase.addingReportingOverflow(UInt16(operand.offset!)).partialValue
+            }
         }
     }
 
     
     func setPC(_ addr: UInt16) {
         pc = addr & UInt16(0xfffe)
-        decodeInstruction()
-    }
-    
-    func jumpPC(offset: UInt16) {
-        setPC(pc.addingReportingOverflow(offset).partialValue)
     }
     
     func fetchAtPC() -> UInt16 {
-        let value = memory.readWord(pc)
+        let value = readWord(pc)
         pc = pc.addingReportingOverflow(2).partialValue
         return value
     }
@@ -350,11 +546,27 @@ class TMS9900Model: ObservableObject {
         self.st.value = statusBits
     }
     
+
+    func readByte(_ addr: UInt16) -> UInt8 {
+        return memory.readByte(addr)
+    }
+
+    func readWord(_ addr: UInt16) -> UInt16 {
+        return memory.readWord(addr)
+    }
     
+    func writeByte(_ addr: UInt16, _ value: UInt8) {
+        return memory.writeByte(addr, value)
+    }
+
+    func writeWord(_ addr: UInt16, _ value: UInt16) {
+        return memory.writeWord(addr, value)
+    }
     
+
     func readRegister(_ reg: UInt) -> UInt16 {
         let r = UInt16(reg & UInt(0x000f))
-        return memory.readWord(wp.addingReportingOverflow(r * 2).partialValue)
+        return readWord(wp.addingReportingOverflow(r * 2).partialValue)
     }
     
     func writeRegister(_ reg: UInt, _ value: UInt16) {
@@ -366,11 +578,11 @@ class TMS9900Model: ObservableObject {
     private func performBLWP(_ address: UInt16) {
         let addr: UInt16 = address & UInt16(0xfffe)
         let oldWP = wp
-        setWP(memory.readWord(addr))
+        setWP(readWord(addr))
         writeRegister(15, st.value)
         writeRegister(14, pc.addingReportingOverflow(2).partialValue)
         writeRegister(13, oldWP)
 
-        setPC(memory.readWord(addr.addingReportingOverflow(2).partialValue))
+        setPC(readWord(addr.addingReportingOverflow(2).partialValue))
     }
 }
