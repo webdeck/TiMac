@@ -17,9 +17,9 @@ struct TMS9900View: View {
 
     public init(_ model: TMS9900Model) {
         self.model = model
-        pcString = model.pc.hex()
+        pcString = model.instrPC.hex()
         wpString = model.wp.hex()
-        stString = model.st.hex()
+        stString = model.st.value.hex()
     }
 
     var body: some View {
@@ -32,8 +32,8 @@ struct TMS9900View: View {
                         .onSubmit {
                             setST(stString)
                         }
-                        .onChange(of: model.st) {
-                            self.stString = model.st.hex()
+                        .onChange(of: model.st.value) {
+                            self.stString = model.st.value.hex()
                         }
                     Spacer().frame(width: 10)
                     TMS9900StatusView(model)
@@ -48,8 +48,8 @@ struct TMS9900View: View {
                         .onSubmit {
                             setPC(pcString)
                         }
-                        .onChange(of: model.pc) {
-                            self.pcString = model.pc.hex()
+                        .onChange(of: model.instrPC) {
+                            self.pcString = model.instrPC.hex()
                         }
 
                     Spacer().frame(width: 135)
@@ -86,8 +86,9 @@ struct TMS9900View: View {
                 }
                             
                 HStack {
-                    Text(model.pc.hex()).bold()
-                    Text(model.disassembleInstruction())
+                    Text(model.instrPC.hex()).bold()
+                    Text(model.currentInstruction.wordsAsString).foregroundColor(.gray)
+                    Text(model.currentInstruction.description)
                     Spacer()
                 }
                 
@@ -126,7 +127,7 @@ struct TMS9900View: View {
     
     func setPC(_ pcString: String) {
         model.setPC(UInt16(pcString, radix: 16) ?? 0)
-        self.pcString = model.pc.hex()
+        self.pcString = model.currentInstruction.address.hex()
     }
     
     func setWP(_ wpString: String) {
@@ -136,7 +137,7 @@ struct TMS9900View: View {
     
     func setST(_ stString: String) {
         model.setST(UInt16(stString, radix: 16) ?? 0)
-        self.stString = model.st.hex()
+        self.stString = model.st.value.hex()
     }
 }
 
@@ -159,7 +160,7 @@ struct TMS9900StatusView: View {
             TMS9900StatusBitView(model, label: "X", bit: TMS9900Status.X)
             Text("IntMask:")
                 .bold()
-            Text("\(String(describing: (model.st & TMS9900Status.INT)))")
+            Text("\(String(describing: (model.st.value & TMS9900Status.INT)))")
         }
     }
 }
@@ -187,7 +188,7 @@ struct TMS9900StatusBitView: View {
     }
     
     private func getImageName() -> String {
-        if ((model.st & bit) != 0) {
+        if ((model.st.value & bit) != 0) {
             return "circle.fill"
         } else {
             return "circle"
@@ -195,7 +196,7 @@ struct TMS9900StatusBitView: View {
     }
     
     private func getImageColor() -> Color {
-        if ((model.st & bit) != 0) {
+        if ((model.st.value & bit) != 0) {
             return .green
         } else {
             return .black
