@@ -11,7 +11,7 @@ struct ContentView: View {
     var body: some View {
         HStack {
             VStack(alignment: .leading) {
-                TMS9900View(TMS9900Model.shared)
+                TMS9900View(TMS9900CPU.shared)
                 Spacer()
                 MemoryPoolView(pool: MemoryModel.shared.mainMemory, title: "CPU")
             }

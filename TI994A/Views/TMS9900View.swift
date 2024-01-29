@@ -8,14 +8,14 @@
 import SwiftUI
 
 struct TMS9900View: View {
-    @ObservedObject private var model: TMS9900Model
+    @ObservedObject private var model: TMS9900CPU
     @State private var pcString: String
     @State private var wpString: String
     @State private var stString: String
     @State private var showingResetAlert = false
     @State private var showingLoadInterruptAlert = false
 
-    public init(_ model: TMS9900Model) {
+    public init(_ model: TMS9900CPU) {
         self.model = model
         pcString = model.instrPC.hex()
         wpString = model.wp.hex()
@@ -88,8 +88,10 @@ struct TMS9900View: View {
                             
                 HStack {
                     Text(model.instrPC.hex()).bold()
-                    Text(model.currentInstruction.wordsAsString).foregroundColor(.gray)
-                    Text(model.currentInstruction.description)
+                    if let currentInstruction = model.currentInstruction {
+                        Text(currentInstruction.wordsAsString).foregroundColor(.gray)
+                        Text(currentInstruction.description)
+                    }
                     Spacer()
                 }
                 
@@ -129,7 +131,9 @@ struct TMS9900View: View {
     func setPC(_ pcString: String) {
         model.setPC(UInt16(pcString, radix: 16) ?? 0)
         model.decodeInstruction()
-        self.pcString = model.currentInstruction.address.hex()
+        if let currentInstruction = model.currentInstruction {
+            self.pcString = currentInstruction.address.hex()
+        }
     }
     
     func setWP(_ wpString: String) {
@@ -145,9 +149,9 @@ struct TMS9900View: View {
 
 
 struct TMS9900StatusView: View {
-    @ObservedObject private var model: TMS9900Model
+    @ObservedObject private var model: TMS9900CPU
     
-    public init(_ model: TMS9900Model) {
+    public init(_ model: TMS9900CPU) {
         self.model = model
     }
     
@@ -169,11 +173,11 @@ struct TMS9900StatusView: View {
 
 
 struct TMS9900StatusBitView: View {
-    @ObservedObject private var model: TMS9900Model
+    @ObservedObject private var model: TMS9900CPU
     private var label: String
     private var bit: UInt16
     
-    public init(_ model: TMS9900Model, label: String, bit: UInt16) {
+    public init(_ model: TMS9900CPU, label: String, bit: UInt16) {
         self.model = model
         self.label = label
         self.bit = bit
@@ -208,5 +212,5 @@ struct TMS9900StatusBitView: View {
 
 
 #Preview {
-    TMS9900View(TMS9900Model.shared)
+    TMS9900View(TMS9900CPU.shared)
 }

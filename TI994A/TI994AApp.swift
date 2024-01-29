@@ -9,6 +9,10 @@ import SwiftUI
 
 @main
 struct TI994AApp: App {
+    init() {
+        TMS9900CPU.shared.reset()
+    }
+    
     var body: some Scene {
         WindowGroup {
             ContentView()

@@ -213,6 +213,10 @@ public extension UInt8 {
     func msb() -> Bool {
         return (self & UInt8(0x80)) != 0
     }
+    
+    func lsb() -> Bool {
+        return (self & UInt8(0x01)) != 0
+    }
 }
 
 public extension UInt16 {
@@ -222,5 +226,9 @@ public extension UInt16 {
     
     func msb() -> Bool {
         return (self & UInt16(0x8000)) != 0
+    }
+    
+    func lsb() -> Bool {
+        return (self & UInt16(0x0001)) != 0
     }
 }
