@@ -9,15 +9,17 @@ import SwiftUI
 
 struct MemoryPoolView: View {
     @ObservedObject private var pool: MemoryPool
-    @State private var addressString: String = "0000"
-    @State private var address: UInt16 = 0
+    @State private var addressString: String
+    @State private var address: UInt16
     private var title: String
     private var wordOriented: Bool
     
-    public init(pool: MemoryPool, title: String, wordOriented: Bool = true) {
+    public init(pool: MemoryPool, title: String, wordOriented: Bool = true, address: UInt16 = 0) {
         self.pool = pool
         self.title = title
         self.wordOriented = wordOriented
+        self.address = UInt16(address & UInt16(0xfffe))
+        self.addressString = String(format: "%04X", address)
     }
     
     var body: some View {

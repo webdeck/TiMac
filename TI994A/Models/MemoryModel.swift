@@ -79,18 +79,22 @@ class MemoryModel : ObservableObject {
     static let gromMemorySize: Int = 0x10000
     static let gromMemoryBankSize: Int = 0x2000
     static let gromMemoryBanksRequired: Int = 3
-
+    
     @Published private(set) var has32kExpansion: Bool
     @Published private(set) var mainMemory: MemoryPool
     @Published private(set) var vdpMemory: MemoryPool
     @Published private(set) var gromMemory: MemoryPool
+    
+    @Published var gromAddress: UInt16 = UInt16(0x0000)
+    private var gromAddressChanging: Bool = false
+    
     
     private init(has32kExpansion: Bool) {
         self.has32kExpansion = has32kExpansion
         self.mainMemory = MemoryPool(capacity: MemoryModel.mainMemorySize, readOnly: false)
         self.vdpMemory = MemoryPool(capacity: MemoryModel.vdpMemorySize, readOnly: false)
         self.gromMemory = MemoryPool(capacity: MemoryModel.gromMemorySize, readOnly: true)
-
+        
         if (!mainMemory.loadBIOSFile(name: "rom0", count: MemoryModel.mainMemoryBankSize)) {
             fatalError("Missing console ROM")
         }
@@ -99,14 +103,14 @@ class MemoryModel : ObservableObject {
             if (!gromMemory.loadBIOSFile(name: "grom\(gromMemoryBank)",
                                          start: gromMemoryBank * MemoryModel.gromMemoryBankSize,
                                          count: MemoryModel.gromMemoryBankSize)) {
-            fatalError("Missing console GROM \(gromMemoryBank)")
+                fatalError("Missing console GROM \(gromMemoryBank)")
             }
         }
     }
     
     
-    public func readByte(_ address: UInt16) -> UInt8 {
-        let word = readWord(address)
+    public func readByte(_ address: UInt16, instruction: TMS9900Instruction? = nil) -> UInt8 {
+        let word = readWord(address, instruction: instruction)
         if (address & UInt16(0x0001) != 0) {
             // Low byte
             return UInt8(word & UInt16(0x00ff))
@@ -116,29 +120,36 @@ class MemoryModel : ObservableObject {
         }
     }
     
-    public func readWord(_ address: UInt16) -> UInt16 {
+    public func readWord(_ address: UInt16, instruction: TMS9900Instruction? = nil) -> UInt16 {
         var addr = UInt16(address & UInt16(0xfffe))
-        if (addr >= UInt16(0x4000) && addr < UInt16(0x6000)) {
-            // TODO: DSR read implementation
-            print("MemoryModel: Ignoring read from DSR space: address=\(address.hex())")
-            return UInt16(0)
-        }
-        if (addr >= UInt16(0x6000) && addr < UInt16(0x8000)) {
-            // TODO: Cartridge read implementation
-            print("MemoryModel: Ignoring read from cartridge space: address=\(address.hex())")
-            return UInt16(0)
-        }
-        if (addr >= UInt16(0x8400) && addr < UInt16(0xa000)) {
-            // TODO: Mapped read
-            print("MemoryModel: Ignoring read from mapped space: address=\(address.hex())")
-            return UInt16(0)
-        }
+        
         if (addr >= UInt16(0x8000) && addr < UInt16(0x8400)) {
+            // Scratchpad - no wait states - 0x80xx, 0x81xx, and 0x82xx all mapped to 0x83xx
             if ((addr & UInt16(0xff00)) != UInt16(0x8300)) {
                 let newAddr = UInt16(0x8300) | (addr & UInt16(0x00ff))
                 print("MemoryModel: Mapping read from scratchpad RAM: address=\(address.hex()) to \(newAddr.hex())")
                 addr = newAddr
             }
+        }
+        else if ((addr >= UInt16(0x2000)) && (instruction != nil)) {
+            // Anything other than ROM (<0x2000) or Scratchpad has 4 cycles added for wait states on 8-bit bus
+            instruction!.cycles += 4
+        }
+        
+        if (addr >= UInt16(0x4000) && addr < UInt16(0x6000)) {
+            // TODO: DSR read implementation
+            print("MemoryModel: Ignoring read from DSR space: address=\(address.hex())")
+            return UInt16(0)
+        }
+        else if (addr >= UInt16(0x6000) && addr < UInt16(0x8000)) {
+            // TODO: Cartridge read implementation
+            print("MemoryModel: Ignoring read from cartridge space: address=\(address.hex())")
+            return UInt16(0)
+        }
+        else if (addr >= UInt16(0x8400) && addr < UInt16(0xa000)) {
+            // Mapped memory ports
+            let result = UInt16(mappedRead(addr, instruction: instruction))
+            return result << 8
         }
         
         // LSB is accessed first
@@ -160,18 +171,32 @@ class MemoryModel : ObservableObject {
         writeWordInternal(address, word)
     }
     
-    public func writeWord(_ address: UInt16, _ value: UInt16) {
+    public func writeWord(_ address: UInt16, _ value: UInt16, instruction: TMS9900Instruction? = nil) {
         // Implement read-before-write semantics
-        let _ = readWord(address)
-        writeWordInternal(address, value)
+        let _ = readWord(address, instruction: instruction)
+        writeWordInternal(address, value, instruction: instruction)
     }
     
-    private func writeWordInternal(_ address: UInt16, _ value: UInt16) {
+    private func writeWordInternal(_ address: UInt16, _ value: UInt16, instruction: TMS9900Instruction? = nil) {
         var addr = UInt16(address & UInt16(0xfffe))
-        if (addr < UInt16(0x2000)) {
+
+        if (addr >= UInt16(0x8000) && addr < UInt16(0x8400)) {
+            // Scratchpad - no wait states - 0x80xx, 0x81xx, and 0x82xx all mapped to 0x83xx
+            if ((addr & UInt16(0xff00)) != UInt16(0x8300)) {
+                let newAddr = UInt16(0x8300) | (addr & UInt16(0x00ff))
+                print("MemoryModel: Mapping write to scratchpad RAM: address=\(address.hex()) to \(newAddr.hex()), value=\(value.hex())")
+                addr = newAddr
+            }
+        }
+        else if (addr < UInt16(0x2000)) {
             print("MemoryModel: Ignoring write to ROM: address=\(address.hex()), value=\(value.hex())")
             return
         }
+        else if (instruction != nil) {
+            // Anything other than ROM (<0x2000) or Scratchpad has 4 cycles added for wait states on 8-bit bus
+            instruction!.cycles += 4
+        }
+
         if (!self.has32kExpansion && ((addr >= UInt16(0x2000) && addr < UInt16(0x4000)) || addr >= UInt16(0xa000))) {
             print("MemoryModel: Ignoring write to missing 32k expansion: address=\(address.hex()), value=\(value.hex())")
             return
@@ -187,20 +212,106 @@ class MemoryModel : ObservableObject {
             return
         }
         if (addr >= UInt16(0x8400) && addr < UInt16(0xa000)) {
-            // TODO: Mapped read
-            print("MemoryModel: Ignoring write to mapped space: address=\(address.hex()), value=\(value.hex())")
+            // Mapped memory ports
+            mappedWrite(addr, UInt8(value >> 8), instruction: instruction)
             return
-        }
-        if (addr >= UInt16(0x8000) && addr < UInt16(0x8400)) {
-            if ((addr & UInt16(0xff00)) != UInt16(0x8300)) {
-                let newAddr = UInt16(0x8300) | (addr & UInt16(0x00ff))
-                print("MemoryModel: Mapping write to scratchpad RAM: address=\(address.hex()) to \(newAddr.hex()), value=\(value.hex())")
-                addr = newAddr
-            }
         }
         
         mainMemory.setByte(addr + 1, UInt8(value & UInt16(0x00ff)))
         mainMemory.setByte(addr, UInt8(value >> 8))
+    }
+    
+    
+    private func mappedRead(_ address: UInt16, instruction: TMS9900Instruction? = nil) -> UInt8 {
+        switch (address & UInt16(0xfc00)) {
+        case 0x8400: // Sound Write
+            // Ignore
+            return UInt8(0x00)
+        case 0x8800: // VDP Read
+            // TODO: VDP Read
+            return UInt8(0x00)
+        case 0x8c00: // VDP Write
+            // Ignore
+            return UInt8(0x00)
+        case 0x9000: // Speech Read
+            // TODO: Speech Read
+            return UInt8(0x00)
+        case 0x9400: // Speech Write
+            // Ignore
+            return UInt8(0x00)
+        case 0x9800: // GROM Read
+            // TODO: GROM Read
+            return readGROM(address, instruction: instruction)
+        case 0x9c00: // GROM Write
+            // Ignore
+            return UInt8(0x00)
+        default:
+             fatalError("Not reached")
+        }
+    }
+    
+    private func readGROM(_ address: UInt16, instruction: TMS9900Instruction? = nil) -> UInt8 {
+        if ((address & UInt16(0x0002)) != 0) {
+            // Read GROM address
+            let result: UInt8 = UInt8(gromAddress >> 8)
+            // Destroys the current GROM address in the process
+            gromAddress = UInt16(gromAddress << 8) | UInt16(gromAddress & UInt16(0x00ff))
+            if let instr = instruction {
+                instr.cycles += 13
+            }
+            return result
+        }
+        else {
+            // Read GROM data
+            let result: UInt8 = gromMemory.getByte(gromAddress)
+            gromAddress = gromAddress.addingReportingOverflow(UInt16(0x0001)).partialValue
+            if let instr = instruction {
+                instr.cycles += 13
+            }
+            return result
+        }
+    }
+    
+    
+    private func mappedWrite(_ address: UInt16, _ value: UInt8, instruction: TMS9900Instruction? = nil) {
+        switch (address & UInt16(0xfc00)) {
+        case 0x8400: // Sound Write
+            // TODO: Sound Write
+            print("MemoryModel: Sound Write not implemented: address=\(address.hex()) value=\(value.hex())")
+        case 0x8800: // VDP Read
+            // Ignore
+            break
+        case 0x8c00: // VDP Write
+            print("MemoryModel: VDP Write not implemented: address=\(address.hex()) value=\(value.hex())")
+        case 0x9000: // Speech Read
+            // Ignore
+            break
+        case 0x9400: // Speech Write
+            print("MemoryModel: Speech Write not implemented: address=\(address.hex()) value=\(value.hex())")
+        case 0x9800: // GROM Read
+            // Ignore
+            break
+        case 0x9c00: // GROM write
+            writeGROM(address, value, instruction: instruction)
+        default:
+             fatalError("Not reached")
+        }
+    }
+    
+    private func writeGROM(_ address: UInt16, _ value: UInt8, instruction: TMS9900Instruction? = nil) {
+        if ((address & UInt16(0x0002)) != 0) {
+            // Write GROM address
+            gromAddress = UInt16(gromAddress << 8) | UInt16(value)
+            if let instr = instruction {
+                instr.cycles += (gromAddressChanging) ? 21 : 15  // second write is more expensive
+            }
+            gromAddressChanging = !gromAddressChanging
+        }
+        else {
+            // Write GROM data
+            print("MemoryModel: GROM Write Data not implemented: address=\(address.hex()) gromAddress=\(gromAddress.hex()) value=\(value.hex())")
+            gromAddress = gromAddress.addingReportingOverflow(UInt16(0x0001)).partialValue
+        }
     }
 }
 
@@ -230,5 +341,13 @@ public extension UInt16 {
     
     func lsb() -> Bool {
         return (self & UInt16(0x0001)) != 0
+    }
+
+    func highByte() -> UInt8 {
+        return UInt8((self >> 8) & UInt16(0x00ff))
+    }
+
+    func lowByte() -> UInt8 {
+        return UInt8(self & UInt16(0x00ff))
     }
 }

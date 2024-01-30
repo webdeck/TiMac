@@ -13,7 +13,7 @@ struct ContentView: View {
             VStack(alignment: .leading) {
                 TMS9900View(TMS9900CPU.shared)
                 Spacer()
-                MemoryPoolView(pool: MemoryModel.shared.mainMemory, title: "CPU")
+                MemoryPoolView(pool: MemoryModel.shared.mainMemory, title: "CPU", address: UInt16(0x8300))
             }
             Spacer()
             VStack(alignment: .leading) {

@@ -12,6 +12,7 @@ struct TMS9900View: View {
     @State private var pcString: String
     @State private var wpString: String
     @State private var stString: String
+    @State private var gromAddressString: String
     @State private var showingResetAlert = false
     @State private var showingLoadInterruptAlert = false
 
@@ -20,6 +21,7 @@ struct TMS9900View: View {
         pcString = model.instrPC.hex()
         wpString = model.wp.hex()
         stString = model.st.value.hex()
+        gromAddressString = model.memory.gromAddress.hex()
     }
 
     var body: some View {
@@ -121,6 +123,21 @@ struct TMS9900View: View {
                         Spacer()
                     }
                 }
+                
+                Spacer().frame(height: 20)
+
+                HStack {
+                    Text("GROM Address:").bold()
+                    TextField("", text: $gromAddressString)
+                        .hexWordSize()
+                        .onSubmit {
+                            setGromAddress(gromAddressString)
+                        }
+                        .onChange(of: model.memory.gromAddress) {
+                            self.gromAddressString = model.memory.gromAddress.hex()
+                        }
+                    Spacer()
+                }
             }
 
             Spacer()
@@ -145,6 +162,11 @@ struct TMS9900View: View {
         model.setST(UInt16(stString, radix: 16) ?? 0)
         self.stString = model.st.value.hex()
     }
+    
+    func setGromAddress(_ gromAddressString: String) {
+        model.memory.gromAddress = UInt16(gromAddressString, radix: 16) ?? 0
+        self.gromAddressString = model.memory.gromAddress.hex()
+    }
 }
 
 
@@ -157,16 +179,16 @@ struct TMS9900StatusView: View {
     
     var body: some View {
         HStack {
-            TMS9900StatusBitView(model, label: "L>", bit: TMS9900Status.L)
-            TMS9900StatusBitView(model, label: "A>", bit: TMS9900Status.A)
-            TMS9900StatusBitView(model, label: "=", bit: TMS9900Status.EQ)
-            TMS9900StatusBitView(model, label: "C", bit: TMS9900Status.C)
-            TMS9900StatusBitView(model, label: "O", bit: TMS9900Status.OV)
-            TMS9900StatusBitView(model, label: "P", bit: TMS9900Status.OP)
-            TMS9900StatusBitView(model, label: "X", bit: TMS9900Status.X)
+            TMS9900StatusBitView(model, label: "L>", bit: .L)
+            TMS9900StatusBitView(model, label: "A>", bit: .A)
+            TMS9900StatusBitView(model, label: "=", bit: .EQ)
+            TMS9900StatusBitView(model, label: "C", bit: .C)
+            TMS9900StatusBitView(model, label: "O", bit: .OV)
+            TMS9900StatusBitView(model, label: "P", bit: .OP)
+            TMS9900StatusBitView(model, label: "X", bit: .X)
             Text("IntMask:")
                 .bold()
-            Text("\(String(describing: (model.st.value & TMS9900Status.INT)))")
+            Text("\(String(describing: (model.st.value & TMS9900StatusBit.INT.rawValue)))")
         }
     }
 }
@@ -175,9 +197,9 @@ struct TMS9900StatusView: View {
 struct TMS9900StatusBitView: View {
     @ObservedObject private var model: TMS9900CPU
     private var label: String
-    private var bit: UInt16
+    private var bit: TMS9900StatusBit
     
-    public init(_ model: TMS9900CPU, label: String, bit: UInt16) {
+    public init(_ model: TMS9900CPU, label: String, bit: TMS9900StatusBit) {
         self.model = model
         self.label = label
         self.bit = bit
@@ -194,7 +216,7 @@ struct TMS9900StatusBitView: View {
     }
     
     private func getImageName() -> String {
-        if ((model.st.value & bit) != 0) {
+        if (model.st.testBit(bit)) {
             return "circle.fill"
         } else {
             return "circle"
@@ -202,7 +224,7 @@ struct TMS9900StatusBitView: View {
     }
     
     private func getImageColor() -> Color {
-        if ((model.st.value & bit) != 0) {
+        if (model.st.testBit(bit)) {
             return .green
         } else {
             return .black

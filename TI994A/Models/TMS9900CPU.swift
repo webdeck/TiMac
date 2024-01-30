@@ -1,5 +1,5 @@
 //
-//  TMS9900Model.swift
+//  TMS9900CPU.swift
 //  TI994A
 //
 //  Created by Mike Riccio on 1/22/24.
@@ -7,21 +7,23 @@
 
 import Foundation
 
+enum TMS9900StatusBit: UInt16 {
+    case L =    0x8000  // Logical Greater Than
+    case A =    0x4000  // Arithmetic Greater Than
+    case EQ =   0x2000  // Equal
+    case C =    0x1000  // Carry
+    case OV =   0x0800  // Overflow
+    case OP =   0x0400  // Odd Parity
+    case X =    0x0200  // Extended Operation
+    case RES =  0x01f0  // Reserved
+    case INT =  0x000f  // Interrupt Mask
+}
+
+
 class TMS9900Status : ObservableObject {
     @Published var value: UInt16 = 0
-    
-    static let L: UInt16 =    0x8000  // Logical Greater Than
-    static let A: UInt16 =    0x4000  // Arithmetic Greater Than
-    static let EQ: UInt16 =   0x2000  // Equal
-    static let C: UInt16 =    0x1000  // Carry
-    static let OV: UInt16 =   0x0800  // Overflow
-    static let OP: UInt16 =   0x0400  // Odd Parity
-    static let X: UInt16 =    0x0200  // Extended Operation
-    static let RES: UInt16 =  0x01f0  // Reserved
-    static let INT: UInt16 =  0x000f  // Interrupt Mask
-        
-    
-    static let OddParityLookupTable: [Bool] = [
+
+    private static let OddParityLookupTable: [Bool] = [
         false,  true,  true, false,  true, false, false,  true,  true, false, false,  true, false,  true,  true, false,
          true, false, false,  true, false,  true,  true, false, false,  true,  true, false,  true, false, false,  true,
          true, false, false,  true, false,  true,  true, false, false,  true,  true, false,  true, false, false,  true,
@@ -40,44 +42,51 @@ class TMS9900Status : ObservableObject {
         false,  true,  true, false,  true, false, false,  true,  true, false, false,  true, false,  true,  true, false
     ]
     
-    func setBits(_ bits: UInt16) {
-        value = value | bits
+
+    func testBit(_ bit: TMS9900StatusBit) -> Bool {
+        return ((value & bit.rawValue) != 0)
     }
     
-    func setBit(_ bit: UInt16, _ bool: Bool) {
+    func setBit(_ bit: TMS9900StatusBit, _ bool: Bool) {
         if (bool) {
-            value = value | bit
+            value = value | bit.rawValue
         } else {
-            value = value & ~bit
+            value = value & ~(bit.rawValue)
         }
     }
     
-    func resetBits(_ bits: UInt16) {
-        value = value & ~bits
-    }
-    
-    func testBits(_ bits: UInt16) -> Bool {
-        return ((value & bits) != 0)
-    }
     
     func setInterruptMask(_ mask: UInt16) {
-        value = (value & UInt16(0xfff0)) | UInt16(mask & TMS9900Status.INT)
+        value = (value & UInt16(0xfff0)) | UInt16(mask & TMS9900StatusBit.INT.rawValue)
     }
     
     func compareWordToZero(_ word: UInt16) {
-        setBit(TMS9900Status.EQ, (word == 0))
-        setBit(TMS9900Status.L, (word != 0))
-        setBit(TMS9900Status.A, ((word != 0) && !word.msb()))
+        setBit(.EQ, (word == 0))
+        setBit(.L, (word != 0))
+        setBit(.A, ((word != 0) && !word.msb()))
     }
     
     func compareByteToZero(_ byte: UInt8) {
-        setBit(TMS9900Status.EQ, (byte == 0))
-        setBit(TMS9900Status.L, (byte != 0))
-        setBit(TMS9900Status.A, ((byte != 0) && !byte.msb()))
+        setBit(.EQ, (byte == 0))
+        setBit(.L, (byte != 0))
+        setBit(.A, ((byte != 0) && !byte.msb()))
     }
     
-    func compareOddParity(_ byte: UInt8) {
-        setBit(TMS9900Status.OP, TMS9900Status.OddParityLookupTable[Int(byte)])
+    func compareByteOddParity(_ byte: UInt8) {
+        setBit(.OP, TMS9900Status.OddParityLookupTable[Int(byte)])
+    }
+    
+    
+    func setRawBits(_ bits: UInt16) {
+        value = value | bits
+    }
+    
+    func resetRawBits(_ bits: UInt16) {
+        value = value & ~bits
+    }
+    
+    func testRawBits(_ bits: UInt16) -> Bool {
+        return ((value & bits) != 0)
     }
 }
 
@@ -94,7 +103,8 @@ class TMS9900CPU: ObservableObject {
     @Published private(set) var instrPC: UInt16 = 0
     @Published private(set) var currentInstruction: TMS9900Instruction?
     
-    private var memory: MemoryModel
+    @Published private(set) var memory: MemoryModel
+    
     private var resetPending: Bool = false
     private var loadInterruptPending: Bool = false
     private var interruptPending: Bool = false
@@ -256,7 +266,7 @@ class TMS9900CPU: ObservableObject {
         
         if let xopArgumentAddress: UInt16 = xopArgumentAddress {
             writeRegister(11, xopArgumentAddress)
-            st.setBits(TMS9900Status.X)
+            st.setBit(.X, true)
         }
 
         setPC(readWord(addr.addingReportingOverflow(2).partialValue))

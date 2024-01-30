@@ -1,5 +1,5 @@
 //
-//  TMS9900Instructions.swift
+//  TMS9900Instruction.swift
 //  TI994A
 //
 //  Created by Mike Riccio on 1/25/24.
@@ -76,6 +76,14 @@ class TMS9900Instruction: CustomStringConvertible {
         decode()
     }
     
+    // Used for the X instruction
+    private init(cpu: TMS9900CPU, address: UInt16, opcode: UInt16) {
+        self.cpu = cpu
+        self.address = address
+        self.words = [ opcode ]
+        decode()
+    }
+    
     var description: String {
         let opName = opcodeName ?? "DATA"
         var s = opName.padding(toLength: 5, withPad: " ", startingAt: 0)
@@ -102,7 +110,7 @@ class TMS9900Instruction: CustomStringConvertible {
     }
     
     func execute() {
-        print(description)
+        print(">\(address.hex())   \(String(describing: self))")
         executor(cpu, self)
     }
     
@@ -132,6 +140,11 @@ class TMS9900Instruction: CustomStringConvertible {
             // 00 01 02 03 04 05 06 07 08 09 10 11 12 13 14 15
             //  0  0  0  0  1  0 OP OP  C  C  C  C  W  W  W  W
             decodeFormat5Instruction()
+        }
+        else if (opcodeSecondNybble >= UInt16(0x0400)) {
+            // 00 01 02 03 04 05 06 07 08 09 10 11 12 13 14 15
+            //  0  0  0  0  0  1 OP OP OP OP Ts Ts  S  S  S  S
+            decodeFormat6Instruction()
         }
         else if (opcodeSecondNybble >= UInt16(0x0200)) {
             // 00 01 02 03 04 05 06 07 08 09 10 11 12 13 14 15
@@ -163,81 +176,81 @@ class TMS9900Instruction: CustomStringConvertible {
         switch opcode {
         case 0x02:
             opcodeName = "SZCB"
-            executor = { (model, instr) in
-                let op1Address = model.getEffectiveAddress(operand: instr.operand1!)
-                let op1 = model.readByte(op1Address)
-                let op2Address = model.getEffectiveAddress(operand: instr.operand2!)
-                let op2 = model.readByte(op2Address)
+            executor = { (cpu, instr) in
+                let op1Address = cpu.getEffectiveAddress(operand: instr.operand1!)
+                let op1 = cpu.readByte(op1Address)
+                let op2Address = cpu.getEffectiveAddress(operand: instr.operand2!)
+                let op2 = cpu.readByte(op2Address)
                 let result: UInt8 = ~op1 & op2
-                model.writeByte(op2Address, result)
-                model.st.compareByteToZero(result)
-                model.st.compareOddParity(result)
+                cpu.writeByte(op2Address, result)
+                cpu.st.compareByteToZero(result)
+                cpu.st.compareByteOddParity(result)
             }
         case 0x03:
             opcodeName = "SB"
-            executor = { (model, instr) in
-                let op1Address = model.getEffectiveAddress(operand: instr.operand1!)
-                let op1 = model.readByte(op1Address)
-                let op2Address = model.getEffectiveAddress(operand: instr.operand2!)
-                let op2 = model.readByte(op2Address)
+            executor = { (cpu, instr) in
+                let op1Address = cpu.getEffectiveAddress(operand: instr.operand1!)
+                let op1 = cpu.readByte(op1Address)
+                let op2Address = cpu.getEffectiveAddress(operand: instr.operand2!)
+                let op2 = cpu.readByte(op2Address)
                 let result = op2.subtractingReportingOverflow(op1)
-                model.writeByte(op2Address, result.partialValue)
-                model.st.compareByteToZero(result.partialValue)
-                model.st.compareOddParity(result.partialValue)
-                model.st.setBit(TMS9900Status.C, result.overflow)
+                cpu.writeByte(op2Address, result.partialValue)
+                cpu.st.compareByteToZero(result.partialValue)
+                cpu.st.compareByteOddParity(result.partialValue)
+                cpu.st.setBit(.C, result.overflow)
                 // OV: If MSB(op1) != MSB(op2) and MSB(result) != MSB(op2)
-                model.st.setBit(TMS9900Status.OV, (op1.msb() != op2.msb() && (result.partialValue.msb() != op2.msb())))
+                cpu.st.setBit(.OV, (op1.msb() != op2.msb() && (result.partialValue.msb() != op2.msb())))
             }
         case 0x04:
             opcodeName = "CB"
-            executor = { (model, instr) in
-                let op1Address = model.getEffectiveAddress(operand: instr.operand1!)
-                let op1 = model.readByte(op1Address)
-                let op2Address = model.getEffectiveAddress(operand: instr.operand2!)
-                let op2 = model.readByte(op2Address)
-                model.st.setBit(TMS9900Status.L, (op1 > op2))
-                model.st.setBit(TMS9900Status.A, (Int8(bitPattern: op1) > Int8(bitPattern: op2)))
-                model.st.setBit(TMS9900Status.EQ, (op1 == op2))
-                model.st.compareOddParity(op1)
+            executor = { (cpu, instr) in
+                let op1Address = cpu.getEffectiveAddress(operand: instr.operand1!)
+                let op1 = cpu.readByte(op1Address)
+                let op2Address = cpu.getEffectiveAddress(operand: instr.operand2!)
+                let op2 = cpu.readByte(op2Address)
+                cpu.st.setBit(.L, (op1 > op2))
+                cpu.st.setBit(.A, (Int8(bitPattern: op1) > Int8(bitPattern: op2)))
+                cpu.st.setBit(.EQ, (op1 == op2))
+                cpu.st.compareByteOddParity(op1)
             }
         case 0x05:
             opcodeName = "AB"
-            executor = { (model, instr) in
-                let op1Address = model.getEffectiveAddress(operand: instr.operand1!)
-                let op1 = model.readByte(op1Address)
-                let op2Address = model.getEffectiveAddress(operand: instr.operand2!)
-                let op2 = model.readByte(op2Address)
+            executor = { (cpu, instr) in
+                let op1Address = cpu.getEffectiveAddress(operand: instr.operand1!)
+                let op1 = cpu.readByte(op1Address)
+                let op2Address = cpu.getEffectiveAddress(operand: instr.operand2!)
+                let op2 = cpu.readByte(op2Address)
                 let result = op2.addingReportingOverflow(op1)
-                model.writeByte(op2Address, result.partialValue)
-                model.st.compareByteToZero(result.partialValue)
-                model.st.compareOddParity(result.partialValue)
-                model.st.setBit(TMS9900Status.C, result.overflow)
+                cpu.writeByte(op2Address, result.partialValue)
+                cpu.st.compareByteToZero(result.partialValue)
+                cpu.st.compareByteOddParity(result.partialValue)
+                cpu.st.setBit(.C, result.overflow)
                 // OV: If MSB(op1) == MSB(op2) and MSB(result) != MSB(op2)
-                model.st.setBit(TMS9900Status.OV, (op1.msb() == op2.msb() && (result.partialValue.msb() != op2.msb())))
+                cpu.st.setBit(.OV, (op1.msb() == op2.msb() && (result.partialValue.msb() != op2.msb())))
             }
         case 0x06:
             opcodeName = "MOVB"
-            executor = { (model, instr) in
-                let op1Address = model.getEffectiveAddress(operand: instr.operand1!)
-                let op1 = model.readByte(op1Address)
+            executor = { (cpu, instr) in
+                let op1Address = cpu.getEffectiveAddress(operand: instr.operand1!)
+                let op1 = cpu.readByte(op1Address)
                 // op2 is explicitly fetched and not used by the TMS9900 according to the docs
-                let op2Address = model.getEffectiveAddress(operand: instr.operand2!)
-                let _ = model.readByte(op2Address)
-                model.writeByte(op2Address, op1)
-                model.st.compareByteToZero(op1)
-                model.st.compareOddParity(op1)
+                let op2Address = cpu.getEffectiveAddress(operand: instr.operand2!)
+                let _ = cpu.readByte(op2Address)
+                cpu.writeByte(op2Address, op1)
+                cpu.st.compareByteToZero(op1)
+                cpu.st.compareByteOddParity(op1)
             }
         case 0x07:
             opcodeName = "SOCB"
-            executor = { (model, instr) in
-                let op1Address = model.getEffectiveAddress(operand: instr.operand1!)
-                let op1 = model.readByte(op1Address)
-                let op2Address = model.getEffectiveAddress(operand: instr.operand2!)
-                let op2 = model.readByte(op2Address)
+            executor = { (cpu, instr) in
+                let op1Address = cpu.getEffectiveAddress(operand: instr.operand1!)
+                let op1 = cpu.readByte(op1Address)
+                let op2Address = cpu.getEffectiveAddress(operand: instr.operand2!)
+                let op2 = cpu.readByte(op2Address)
                 let result: UInt8 = op1 | op2
-                model.writeByte(op2Address, result)
-                model.st.compareByteToZero(result)
-                model.st.compareOddParity(result)
+                cpu.writeByte(op2Address, result)
+                cpu.st.compareByteToZero(result)
+                cpu.st.compareByteOddParity(result)
             }
        default:
             fatalError("Not reached")
@@ -251,75 +264,75 @@ class TMS9900Instruction: CustomStringConvertible {
         switch opcode {
         case 0x02:
             opcodeName = "SZC"
-            executor = { (model, instr) in
-                let op1Address = model.getEffectiveAddress(operand: instr.operand1!)
-                let op1 = model.readWord(op1Address)
-                let op2Address = model.getEffectiveAddress(operand: instr.operand2!)
-                let op2 = model.readWord(op2Address)
+            executor = { (cpu, instr) in
+                let op1Address = cpu.getEffectiveAddress(operand: instr.operand1!)
+                let op1 = cpu.readWord(op1Address)
+                let op2Address = cpu.getEffectiveAddress(operand: instr.operand2!)
+                let op2 = cpu.readWord(op2Address)
                 let result: UInt16 = ~op1 & op2
-                model.writeWord(op2Address, result)
-                model.st.compareWordToZero(result)
+                cpu.writeWord(op2Address, result)
+                cpu.st.compareWordToZero(result)
             }
         case 0x03:
             opcodeName = "S"
-            executor = { (model, instr) in
-                let op1Address = model.getEffectiveAddress(operand: instr.operand1!)
-                let op1 = model.readWord(op1Address)
-                let op2Address = model.getEffectiveAddress(operand: instr.operand2!)
-                let op2 = model.readWord(op2Address)
+            executor = { (cpu, instr) in
+                let op1Address = cpu.getEffectiveAddress(operand: instr.operand1!)
+                let op1 = cpu.readWord(op1Address)
+                let op2Address = cpu.getEffectiveAddress(operand: instr.operand2!)
+                let op2 = cpu.readWord(op2Address)
                 let result = op2.subtractingReportingOverflow(op1)
-                model.writeWord(op2Address, result.partialValue)
-                model.st.compareWordToZero(result.partialValue)
-                model.st.setBit(TMS9900Status.C, result.overflow)
+                cpu.writeWord(op2Address, result.partialValue)
+                cpu.st.compareWordToZero(result.partialValue)
+                cpu.st.setBit(.C, result.overflow)
                 // OV: If MSB(op1) != MSB(op2) and MSB(result) != MSB(op2)
-                model.st.setBit(TMS9900Status.OV, (op1.msb() != op2.msb() && (result.partialValue.msb() != op2.msb())))
+                cpu.st.setBit(.OV, (op1.msb() != op2.msb() && (result.partialValue.msb() != op2.msb())))
             }
         case 0x04:
             opcodeName = "C"
-            executor = { (model, instr) in
-                let op1Address = model.getEffectiveAddress(operand: instr.operand1!)
-                let op1 = model.readWord(op1Address)
-                let op2Address = model.getEffectiveAddress(operand: instr.operand2!)
-                let op2 = model.readWord(op2Address)
-                model.st.setBit(TMS9900Status.L, (op1 > op2))
-                model.st.setBit(TMS9900Status.A, (Int16(bitPattern: op1) > Int16(bitPattern: op2)))
-                model.st.setBit(TMS9900Status.EQ, (op1 == op2))
+            executor = { (cpu, instr) in
+                let op1Address = cpu.getEffectiveAddress(operand: instr.operand1!)
+                let op1 = cpu.readWord(op1Address)
+                let op2Address = cpu.getEffectiveAddress(operand: instr.operand2!)
+                let op2 = cpu.readWord(op2Address)
+                cpu.st.setBit(.L, (op1 > op2))
+                cpu.st.setBit(.A, (Int16(bitPattern: op1) > Int16(bitPattern: op2)))
+                cpu.st.setBit(.EQ, (op1 == op2))
             }
         case 0x05:
             opcodeName = "A"
-            executor = { (model, instr) in
-                let op1Address = model.getEffectiveAddress(operand: instr.operand1!)
-                let op1 = model.readWord(op1Address)
-                let op2Address = model.getEffectiveAddress(operand: instr.operand2!)
-                let op2 = model.readWord(op2Address)
+            executor = { (cpu, instr) in
+                let op1Address = cpu.getEffectiveAddress(operand: instr.operand1!)
+                let op1 = cpu.readWord(op1Address)
+                let op2Address = cpu.getEffectiveAddress(operand: instr.operand2!)
+                let op2 = cpu.readWord(op2Address)
                 let result = op2.addingReportingOverflow(op1)
-                model.writeWord(op2Address, result.partialValue)
-                model.st.compareWordToZero(result.partialValue)
-                model.st.setBit(TMS9900Status.C, result.overflow)
+                cpu.writeWord(op2Address, result.partialValue)
+                cpu.st.compareWordToZero(result.partialValue)
+                cpu.st.setBit(.C, result.overflow)
                 // OV: If MSB(op1) == MSB(op2) and MSB(result) != MSB(op2)
-                model.st.setBit(TMS9900Status.OV, (op1.msb() == op2.msb() && (result.partialValue.msb() != op2.msb())))
+                cpu.st.setBit(.OV, (op1.msb() == op2.msb() && (result.partialValue.msb() != op2.msb())))
             }
         case 0x06:
             opcodeName = "MOV"
-            executor = { (model, instr) in
-                let op1Address = model.getEffectiveAddress(operand: instr.operand1!)
-                let op1 = model.readWord(op1Address)
+            executor = { (cpu, instr) in
+                let op1Address = cpu.getEffectiveAddress(operand: instr.operand1!)
+                let op1 = cpu.readWord(op1Address)
                 // op2 is explicitly fetched and not used by the TMS9900 according to the docs
-                let op2Address = model.getEffectiveAddress(operand: instr.operand2!)
-                let _ = model.readWord(op2Address)
-                model.writeWord(op2Address, op1)
-                model.st.compareWordToZero(op1)
+                let op2Address = cpu.getEffectiveAddress(operand: instr.operand2!)
+                let _ = cpu.readWord(op2Address)
+                cpu.writeWord(op2Address, op1)
+                cpu.st.compareWordToZero(op1)
             }
         case 0x07:
             opcodeName = "SOC"
-            executor = { (model, instr) in
-                let op1Address = model.getEffectiveAddress(operand: instr.operand1!)
-                let op1 = model.readWord(op1Address)
-                let op2Address = model.getEffectiveAddress(operand: instr.operand2!)
-                let op2 = model.readWord(op2Address)
+            executor = { (cpu, instr) in
+                let op1Address = cpu.getEffectiveAddress(operand: instr.operand1!)
+                let op1 = cpu.readWord(op1Address)
+                let op2Address = cpu.getEffectiveAddress(operand: instr.operand2!)
+                let op2 = cpu.readWord(op2Address)
                 let result: UInt16 = op1 | op2
-                model.writeWord(op2Address, result)
-                model.st.compareWordToZero(result)
+                cpu.writeWord(op2Address, result)
+                cpu.st.compareWordToZero(result)
             }
        default:
             fatalError("Not reached")
@@ -356,91 +369,91 @@ class TMS9900Instruction: CustomStringConvertible {
         switch opcode {
         case 0x00:
             opcodeName = "JMP"
-            executor = { (model, instr) in
-                model.setPC(instr.operand1!.address!)
+            executor = { (cpu, instr) in
+                cpu.setPC(instr.operand1!.address!)
             }
         case 0x01:
             opcodeName = "JLT"
-            executor = { (model, instr) in
-                if (!model.st.testBits(TMS9900Status.A | TMS9900Status.EQ)) {
-                    model.setPC(instr.operand1!.address!)
+            executor = { (cpu, instr) in
+                if (!cpu.st.testBit(.A) && !cpu.st.testBit(.EQ)) {
+                    cpu.setPC(instr.operand1!.address!)
                 }
             }
         case 0x02:
             opcodeName = "JLE"
-            executor = { (model, instr) in
-                if (model.st.testBits(TMS9900Status.EQ) || !model.st.testBits(TMS9900Status.L)) {
-                    model.setPC(instr.operand1!.address!)
+            executor = { (cpu, instr) in
+                if (!cpu.st.testBit(.L) || cpu.st.testBit(.EQ)) {
+                    cpu.setPC(instr.operand1!.address!)
                 }
             }
         case 0x03:
             opcodeName = "JEQ"
-            executor = { (model, instr) in
-                if (model.st.testBits(TMS9900Status.EQ)) {
-                    model.setPC(instr.operand1!.address!)
+            executor = { (cpu, instr) in
+                if (cpu.st.testBit(.EQ)) {
+                    cpu.setPC(instr.operand1!.address!)
                 }
             }
         case 0x04:
             opcodeName = "JHE"
-            executor = { (model, instr) in
-                if (model.st.testBits(TMS9900Status.L | TMS9900Status.EQ)) {
-                    model.setPC(instr.operand1!.address!)
+            executor = { (cpu, instr) in
+                if (cpu.st.testBit(.L) || cpu.st.testBit(.EQ)) {
+                    cpu.setPC(instr.operand1!.address!)
                 }
             }
         case 0x05:
             opcodeName = "JGT"
-            executor = { (model, instr) in
-                if (model.st.testBits(TMS9900Status.A)) {
-                    model.setPC(instr.operand1!.address!)
+            executor = { (cpu, instr) in
+                if (cpu.st.testBit(.A)) {
+                    cpu.setPC(instr.operand1!.address!)
                 }
             }
         case 0x06:
             opcodeName = "JNE"
-            executor = { (model, instr) in
-                if (!model.st.testBits(TMS9900Status.EQ)) {
-                    model.setPC(instr.operand1!.address!)
+            executor = { (cpu, instr) in
+                if (!cpu.st.testBit(.EQ)) {
+                    cpu.setPC(instr.operand1!.address!)
                 }
             }
         case 0x07:
             opcodeName = "JNC"
-            executor = { (model, instr) in
-                if (!model.st.testBits(TMS9900Status.C)) {
-                    model.setPC(instr.operand1!.address!)
+            executor = { (cpu, instr) in
+                if (!cpu.st.testBit(.C)) {
+                    cpu.setPC(instr.operand1!.address!)
                 }
             }
         case 0x08:
             opcodeName = "JOC"
-            executor = { (model, instr) in
-                if (model.st.testBits(TMS9900Status.C)) {
-                    model.setPC(instr.operand1!.address!)
+            executor = { (cpu, instr) in
+                if (cpu.st.testBit(.C)) {
+                    cpu.setPC(instr.operand1!.address!)
                 }
             }
         case 0x09:
             opcodeName = "JNO"
-            executor = { (model, instr) in
-                if (!model.st.testBits(TMS9900Status.OV)) {
-                    model.setPC(instr.operand1!.address!)
+            executor = { (cpu, instr) in
+                if (!cpu.st.testBit(.OV)) {
+                    cpu.setPC(instr.operand1!.address!)
                 }
             }
         case 0x0a:
             opcodeName = "JL"
-            executor = { (model, instr) in
-                if (!model.st.testBits(TMS9900Status.L | TMS9900Status.EQ)) {
-                    model.setPC(instr.operand1!.address!)
+            executor = { (cpu, instr) in
+                if (!cpu.st.testBit(.L) && !cpu.st.testBit(.EQ)) {
+                    cpu.setPC(instr.operand1!.address!)
                 }
             }
         case 0x0b:
             opcodeName = "JH"
-            executor = { (model, instr) in
-                if (model.st.testBits(TMS9900Status.L) && !model.st.testBits(TMS9900Status.EQ)) {
-                    model.setPC(instr.operand1!.address!)
+            executor = { (cpu, instr) in
+                if (cpu.st.testBit(.L) && !cpu.st.testBit(.EQ)) {
+                    cpu.setPC(instr.operand1!.address!)
                 }
             }
         case 0x0c:
             opcodeName = "JOP"
-            executor = { (model, instr) in
-                if (model.st.testBits(TMS9900Status.OP)) {
-                    model.setPC(instr.operand1!.address!)
+            executor = { (cpu, instr) in
+                if (cpu.st.testBit(.OP)) {
+                    cpu.setPC(instr.operand1!.address!)
                 }
             }
         case 0x0d:
@@ -484,134 +497,134 @@ class TMS9900Instruction: CustomStringConvertible {
         switch opcode {
         case 0x00:
             opcodeName = "COC"
-            executor = { (model, instr) in
-                let op1Address = model.getEffectiveAddress(operand: instr.operand1!)
-                let op1 = model.readWord(op1Address)
-                let op2 = model.readRegister(instr.operand2!.register!)
-                model.st.setBit(TMS9900Status.EQ, ((op1 & ~op2) == 0))
+            executor = { (cpu, instr) in
+                let op1Address = cpu.getEffectiveAddress(operand: instr.operand1!)
+                let op1 = cpu.readWord(op1Address)
+                let op2 = cpu.readRegister(instr.operand2!.register!)
+                cpu.st.setBit(.EQ, ((op1 & ~op2) == 0))
             }
         case 0x01:
             opcodeName = "CZC"
-            executor = { (model, instr) in
-                let op1Address = model.getEffectiveAddress(operand: instr.operand1!)
-                let op1 = model.readWord(op1Address)
-                let op2 = model.readRegister(instr.operand2!.register!)
-                model.st.setBit(TMS9900Status.EQ, ((op1 & op2) == 0))
+            executor = { (cpu, instr) in
+                let op1Address = cpu.getEffectiveAddress(operand: instr.operand1!)
+                let op1 = cpu.readWord(op1Address)
+                let op2 = cpu.readRegister(instr.operand2!.register!)
+                cpu.st.setBit(.EQ, ((op1 & op2) == 0))
             }
         case 0x02:
             opcodeName = "XOR"
-            executor = { (model, instr) in
-                let op1Address = model.getEffectiveAddress(operand: instr.operand1!)
-                let op1 = model.readWord(op1Address)
-                let op2 = model.readRegister(instr.operand2!.register!)
+            executor = { (cpu, instr) in
+                let op1Address = cpu.getEffectiveAddress(operand: instr.operand1!)
+                let op1 = cpu.readWord(op1Address)
+                let op2 = cpu.readRegister(instr.operand2!.register!)
                 let result = UInt16(op1 ^ op2)
-                model.writeRegister(instr.operand2!.register!, result)
-                model.st.compareWordToZero(result)
+                cpu.writeRegister(instr.operand2!.register!, result)
+                cpu.st.compareWordToZero(result)
             }
         case 0x03:
             opcodeName = "XOP"
-            executor = { (model, instr) in
-                let op1Address = model.getEffectiveAddress(operand: instr.operand1!)
-                let blwpAddress = model.getEffectiveAddress(operand: instr.operand2!)
-                model.performBLWP(blwpAddress, xopArgumentAddress: op1Address)
+            executor = { (cpu, instr) in
+                let op1Address = cpu.getEffectiveAddress(operand: instr.operand1!)
+                let blwpAddress = cpu.getEffectiveAddress(operand: instr.operand2!)
+                cpu.performBLWP(blwpAddress, xopArgumentAddress: op1Address)
             }
         case 0x04:
             opcodeName = "LDCR"
-            executor = { (model, instr) in
-                let op1Address = model.getEffectiveAddress(operand: instr.operand1!)
+            executor = { (cpu, instr) in
+                let op1Address = cpu.getEffectiveAddress(operand: instr.operand1!)
                 let count: UInt16 = instr.operand2!.value!
-                let cruBaseAddress: UInt16 = (model.readRegister(12) >> 1) & UInt16(0x0fff)
+                let cruBaseAddress: UInt16 = (cpu.readRegister(12) >> 1) & UInt16(0x0fff)
                 if (instr.isByte) {
-                    var op1 = model.readByte(op1Address)
-                    model.st.compareByteToZero(op1)
-                    model.st.compareOddParity(op1)
+                    var op1 = cpu.readByte(op1Address)
+                    cpu.st.compareByteToZero(op1)
+                    cpu.st.compareByteOddParity(op1)
                     for index in 0..<count {
                         let cruAddress = cruBaseAddress.addingReportingOverflow(UInt16(index)).partialValue & UInt16(0x0fff)
                         let bit: Bool = ((op1 & 0x01) != 0)
-                        model.writeCRUBit(cruAddress, bit)
+                        cpu.writeCRUBit(cruAddress, bit)
                         op1 = UInt8(op1 >> 1)
                     }
                 }
                 else { // word
-                    var op1 = model.readWord(op1Address)
-                    model.st.compareWordToZero(op1)
+                    var op1 = cpu.readWord(op1Address)
+                    cpu.st.compareWordToZero(op1)
                     for index in 0..<count {
                         let cruAddress = cruBaseAddress.addingReportingOverflow(UInt16(index)).partialValue & UInt16(0x0fff)
                         let bit: Bool = ((op1 & 0x0001) != 0)
-                        model.writeCRUBit(cruAddress, bit)
+                        cpu.writeCRUBit(cruAddress, bit)
                         op1 = UInt16(op1 >> 1)
                     }
                 }
             }
         case 0x05:
             opcodeName = "STCR"
-            executor = { (model, instr) in
-                let op1Address = model.getEffectiveAddress(operand: instr.operand1!)
+            executor = { (cpu, instr) in
+                let op1Address = cpu.getEffectiveAddress(operand: instr.operand1!)
                 let count: UInt16 = instr.operand2!.value!
-                let cruBaseAddress: UInt16 = (model.readRegister(12) >> 1) & UInt16(0x0fff)
+                let cruBaseAddress: UInt16 = (cpu.readRegister(12) >> 1) & UInt16(0x0fff)
                 if (instr.isByte) {
-                    var op1 = model.readByte(op1Address)
+                    var op1 = cpu.readByte(op1Address)
                     var bitMask: UInt8 = UInt8(0x01)
                     for index in 0..<count {
                         let cruAddress = cruBaseAddress.addingReportingOverflow(UInt16(index)).partialValue & UInt16(0x0fff)
-                        if (model.readCRUBit(cruAddress)) {
+                        if (cpu.readCRUBit(cruAddress)) {
                             op1 = op1 | bitMask
                         } else {
                             op1 = op1 & ~bitMask
                         }
                         bitMask = bitMask << 1
                     }
-                    model.writeByte(op1Address, op1)
-                    model.st.compareByteToZero(op1)
-                    model.st.compareOddParity(op1)
+                    cpu.writeByte(op1Address, op1)
+                    cpu.st.compareByteToZero(op1)
+                    cpu.st.compareByteOddParity(op1)
                 }
                 else { // word
-                    var op1 = model.readWord(op1Address)
+                    var op1 = cpu.readWord(op1Address)
                     var bitMask: UInt16 = UInt16(0x0001)
                     for index in 0..<count {
                         let cruAddress = cruBaseAddress.addingReportingOverflow(UInt16(index)).partialValue & UInt16(0x0fff)
-                        if (model.readCRUBit(cruAddress)) {
+                        if (cpu.readCRUBit(cruAddress)) {
                             op1 = op1 | bitMask
                         } else {
                             op1 = op1 & ~bitMask
                         }
                         bitMask = bitMask << 1
                     }
-                    model.writeWord(op1Address, op1)
-                    model.st.compareWordToZero(op1)
+                    cpu.writeWord(op1Address, op1)
+                    cpu.st.compareWordToZero(op1)
                 }
             }
         case 0x06:
             opcodeName = "MPY"
-            executor = { (model, instr) in
-                let op1Address = model.getEffectiveAddress(operand: instr.operand1!)
-                let op1 = UInt32(model.readWord(op1Address))
+            executor = { (cpu, instr) in
+                let op1Address = cpu.getEffectiveAddress(operand: instr.operand1!)
+                let op1 = UInt32(cpu.readWord(op1Address))
                 let register: UInt = instr.operand2!.register!
-                let op2 = UInt32(model.readRegister(register))
+                let op2 = UInt32(cpu.readRegister(register))
                 let result: UInt32 = UInt32(op1 * op2)
                 let resultHighWord: UInt16 = UInt16((result >> 16) & UInt32(0xffff))
                 let resultLowWord: UInt16 = UInt16(result & UInt32(0xffff))
-                model.writeRegister(register, resultHighWord)
-                model.writeRegister(register + 1, resultLowWord)
+                cpu.writeRegister(register, resultHighWord)
+                cpu.writeRegister(register + 1, resultLowWord)
             }
         case 0x07:
             opcodeName = "DIV"
-            executor = { (model, instr) in
-                let op1Address = model.getEffectiveAddress(operand: instr.operand1!)
-                let op1 = UInt32(model.readWord(op1Address))
+            executor = { (cpu, instr) in
+                let op1Address = cpu.getEffectiveAddress(operand: instr.operand1!)
+                let op1 = UInt32(cpu.readWord(op1Address))
                 let register: UInt = instr.operand2!.register!
-                let op2HighWord = model.readRegister(register)
+                let op2HighWord = cpu.readRegister(register)
                 if (op1 > op2HighWord) {
-                    let op2LowWord = model.readRegister(register + 1)
+                    let op2LowWord = cpu.readRegister(register + 1)
                     let op2: UInt32 = (UInt32(op2HighWord) << 16) | UInt32(op2LowWord)
                     let quotient: UInt16 = UInt16(op2 / op1)
                     let remainder: UInt16 = UInt16(op2 % op1)
-                    model.writeRegister(register, quotient)
-                    model.writeRegister(register + 1, remainder)
-                    model.st.setBit(TMS9900Status.OV, false)
+                    cpu.writeRegister(register, quotient)
+                    cpu.writeRegister(register + 1, remainder)
+                    cpu.st.setBit(.OV, false)
                 }
                 else { // Overflow
-                    model.st.setBit(TMS9900Status.OV, true)
+                    cpu.st.setBit(.OV, true)
                 }
             }
         default:
@@ -632,38 +645,38 @@ class TMS9900Instruction: CustomStringConvertible {
         switch opcode {
         case 0x00:
             opcodeName = "SRA"
-            executor = { (model, instr) in
+            executor = { (cpu, instr) in
                 let count = instr.getFormat5ShiftCount(operand: instr.operand2!)
-                var value = model.readRegister(instr.operand1!.register!)
+                var value = cpu.readRegister(instr.operand1!.register!)
                 let signBit: UInt16 = UInt16(value & UInt16(0x8000))
                 var carryBit: Bool = false
                 for _ in 0..<count {
                     carryBit = value.lsb()
                     value = (value >> 1) | signBit
                 }
-                model.writeRegister(instr.operand1!.register!, value)
-                model.st.compareWordToZero(value)
-                model.st.setBit(TMS9900Status.C, carryBit)
+                cpu.writeRegister(instr.operand1!.register!, value)
+                cpu.st.compareWordToZero(value)
+                cpu.st.setBit(.C, carryBit)
             }
         case 0x01:
             opcodeName = "SRL"
-            executor = { (model, instr) in
+            executor = { (cpu, instr) in
                 let count = instr.getFormat5ShiftCount(operand: instr.operand2!)
-                var value = model.readRegister(instr.operand1!.register!)
+                var value = cpu.readRegister(instr.operand1!.register!)
                 var carryBit: Bool = false
                 for _ in 0..<count {
                     carryBit = value.lsb()
                     value = value >> 1
                 }
-                model.writeRegister(instr.operand1!.register!, value)
-                model.st.compareWordToZero(value)
-                model.st.setBit(TMS9900Status.C, carryBit)
+                cpu.writeRegister(instr.operand1!.register!, value)
+                cpu.st.compareWordToZero(value)
+                cpu.st.setBit(.C, carryBit)
             }
         case 0x02:
             opcodeName = "SLA"
-            executor = { (model, instr) in
+            executor = { (cpu, instr) in
                 let count = instr.getFormat5ShiftCount(operand: instr.operand2!)
-                var value = model.readRegister(instr.operand1!.register!)
+                var value = cpu.readRegister(instr.operand1!.register!)
                 let signBit = value.msb()
                 var carryBit: Bool = false
                 var overflow: Bool = false
@@ -674,16 +687,16 @@ class TMS9900Instruction: CustomStringConvertible {
                     }
                     value = value << 1
                 }
-                model.writeRegister(instr.operand1!.register!, value)
-                model.st.compareWordToZero(value)
-                model.st.setBit(TMS9900Status.C, carryBit)
-                model.st.setBit(TMS9900Status.OV, overflow)
+                cpu.writeRegister(instr.operand1!.register!, value)
+                cpu.st.compareWordToZero(value)
+                cpu.st.setBit(.C, carryBit)
+                cpu.st.setBit(.OV, overflow)
             }
         case 0x03:
             opcodeName = "SRC"
-            executor = { (model, instr) in
+            executor = { (cpu, instr) in
                 let count = instr.getFormat5ShiftCount(operand: instr.operand2!)
-                var value = model.readRegister(instr.operand1!.register!)
+                var value = cpu.readRegister(instr.operand1!.register!)
                 var carryBit: Bool = false
                 for _ in 0..<count {
                     carryBit = value.lsb()
@@ -692,9 +705,9 @@ class TMS9900Instruction: CustomStringConvertible {
                         value = value | UInt16(0x8000)
                     }
                 }
-                model.writeRegister(instr.operand1!.register!, value)
-                model.st.compareWordToZero(value)
-                model.st.setBit(TMS9900Status.C, carryBit)
+                cpu.writeRegister(instr.operand1!.register!, value)
+                cpu.st.compareWordToZero(value)
+                cpu.st.setBit(.C, carryBit)
             }
         default:
             fatalError("Not reached")
@@ -713,13 +726,158 @@ class TMS9900Instruction: CustomStringConvertible {
         return count
     }
     
-    
+
+    // 00 01 02 03 04 05 06 07 08 09 10 11 12 13 14 15
+    //  0  0  0  0  0  1 OP OP OP OP Ts Ts  S  S  S  S
+    private func decodeFormat6Instruction() {
+        let currentOpcode = words[0]
+        let opcode: UInt16 = UInt16((currentOpcode & UInt16(0x03c0)) >> 6)
+        operand1 = decodeOperand(bits: currentOpcode & UInt16(0x003f))
+        switch opcode {
+        case 0x00:
+            opcodeName = "BLWP"
+            executor = { (cpu, instr) in
+                cpu.performBLWP(cpu.getEffectiveAddress(operand: instr.operand1!))
+            }
+        case 0x01:
+            opcodeName = "B"
+            executor = { (cpu, instr) in
+                cpu.setPC(cpu.getEffectiveAddress(operand: instr.operand1!))
+            }
+        case 0x02:
+            opcodeName = "X"
+            executor = { (cpu, instr) in
+                let op1Address = cpu.getEffectiveAddress(operand: instr.operand1!)
+                let op1 = cpu.readWord(op1Address)
+                let newInstruction = TMS9900Instruction(cpu: cpu, address: op1Address, opcode: op1)
+                newInstruction.execute()
+            }
+        case 0x03:
+            opcodeName = "CLR"
+            executor = { (cpu, instr) in
+                let op1Address = cpu.getEffectiveAddress(operand: instr.operand1!)
+                _ = cpu.readWord(op1Address) // operand is fetched and not used
+                cpu.writeWord(op1Address, UInt16(0x0000))
+            }
+        case 0x04:
+            opcodeName = "NEG"
+            executor = { (cpu, instr) in
+                let op1Address = cpu.getEffectiveAddress(operand: instr.operand1!)
+                let op1 = cpu.readWord(op1Address)
+                let result = (~op1).addingReportingOverflow(UInt16(0x0001))
+                cpu.writeWord(op1Address, result.partialValue)
+                cpu.st.compareWordToZero(result.partialValue)
+                cpu.st.setBit(.C, result.overflow)
+                cpu.st.setBit(.OV, (op1 == UInt16(0x8000)))
+            }
+        case 0x05:
+            opcodeName = "INV"
+            executor = { (cpu, instr) in
+                let op1Address = cpu.getEffectiveAddress(operand: instr.operand1!)
+                let op1 = cpu.readWord(op1Address)
+                let result: UInt16 = ~op1
+                cpu.writeWord(op1Address, result)
+                cpu.st.compareWordToZero(result)
+            }
+        case 0x06:
+            opcodeName = "INC"
+            executor = { (cpu, instr) in
+                let op1Address = cpu.getEffectiveAddress(operand: instr.operand1!)
+                let op1 = cpu.readWord(op1Address)
+                let result = op1.addingReportingOverflow(UInt16(0x0001))
+                cpu.writeWord(op1Address, result.partialValue)
+                cpu.st.compareWordToZero(result.partialValue)
+                cpu.st.setBit(.C, result.overflow)
+                cpu.st.setBit(.OV, (!op1.msb() && result.partialValue.msb()))
+            }
+        case 0x07:
+            opcodeName = "INCT"
+            executor = { (cpu, instr) in
+                let op1Address = cpu.getEffectiveAddress(operand: instr.operand1!)
+                let op1 = cpu.readWord(op1Address)
+                let result = op1.addingReportingOverflow(UInt16(0x0002))
+                cpu.writeWord(op1Address, result.partialValue)
+                cpu.st.compareWordToZero(result.partialValue)
+                cpu.st.setBit(.C, result.overflow)
+                cpu.st.setBit(.OV, (!op1.msb() && result.partialValue.msb()))
+            }
+        case 0x08:
+            opcodeName = "DEC"
+            executor = { (cpu, instr) in
+                let op1Address = cpu.getEffectiveAddress(operand: instr.operand1!)
+                let op1 = cpu.readWord(op1Address)
+                let result = op1.subtractingReportingOverflow(UInt16(0x0001))
+                cpu.writeWord(op1Address, result.partialValue)
+                cpu.st.compareWordToZero(result.partialValue)
+                cpu.st.setBit(.C, result.overflow)
+                cpu.st.setBit(.OV, (op1.msb() && !result.partialValue.msb()))
+            }
+        case 0x09:
+            opcodeName = "DECT"
+            executor = { (cpu, instr) in
+                let op1Address = cpu.getEffectiveAddress(operand: instr.operand1!)
+                let op1 = cpu.readWord(op1Address)
+                let result = op1.subtractingReportingOverflow(UInt16(0x0002))
+                cpu.writeWord(op1Address, result.partialValue)
+                cpu.st.compareWordToZero(result.partialValue)
+                cpu.st.setBit(.C, result.overflow)
+                cpu.st.setBit(.OV, (op1.msb() && !result.partialValue.msb()))
+            }
+        case 0x0a:
+            opcodeName = "BL"
+            executor = { (cpu, instr) in
+                let op1Address = cpu.getEffectiveAddress(operand: instr.operand1!)
+                cpu.writeRegister(11, cpu.pc)
+                cpu.setPC(op1Address)
+            }
+        case 0x0b:
+            opcodeName = "SWPB"
+            executor = { (cpu, instr) in
+                let op1Address = cpu.getEffectiveAddress(operand: instr.operand1!)
+                let op1 = cpu.readWord(op1Address)
+                let result = op1.byteSwapped
+                cpu.writeWord(op1Address, result)
+            }
+        case 0x0c:
+            opcodeName = "SETO"
+            executor = { (cpu, instr) in
+                let op1Address = cpu.getEffectiveAddress(operand: instr.operand1!)
+                _ = cpu.readWord(op1Address) // operand is fetched and not used
+                cpu.writeWord(op1Address, UInt16(0xffff))
+            }
+        case 0x0d:
+            opcodeName = "ABS"
+            executor = { (cpu, instr) in
+                let op1Address = cpu.getEffectiveAddress(operand: instr.operand1!)
+                let op1 = cpu.readWord(op1Address)
+                if (op1.msb()) {
+                    // Negative -> Positive - write and set status
+                    let result = (~op1).addingReportingOverflow(UInt16(0x0001))
+                    cpu.writeWord(op1Address, result.partialValue)
+                    cpu.st.compareWordToZero(result.partialValue)
+                    cpu.st.setBit(.C, result.overflow)
+                    cpu.st.setBit(.OV, (op1 == UInt16(0x8000)))
+                }
+                else {
+                    // Positive remains unchanged - no write, reset C and OV
+                    cpu.st.compareWordToZero(op1)
+                    cpu.st.setBit(.C, false)
+                    cpu.st.setBit(.OV, false)
+                }
+            }
+        default:
+            fatalError("Not reached")
+        }
+    }
+            
+            
+            
     // 00 01 02 03 04 05 06 07 08 09 10 11 12 13 14 15
     //  0  0  0  0  0  0  1 OP OP OP OP  0  W  W  W  W
     // Immediate register:      0=LI, 1=AI, 2=ANDI, 3=ORI, 4=CI
     // Internal register store: 5=STWP, 6=STST
     // Internal register load:  7=LWPI, 8=LIMI
-    // Other:                   12=RTWP
+    // Control:                 12=RTWP
     // External (Invalid):      10=IDLE, 11=RSET, 13=CKON, 14=CKOF, 15=LREX
     // Invalid:                 9
     private func decodeFormat7or8Instruction() {
@@ -734,49 +892,49 @@ class TMS9900Instruction: CustomStringConvertible {
             switch opcode {
             case 0x00:
                 opcodeName = "LI"
-                executor = { (model, instr) in
+                executor = { (cpu, instr) in
                     let value = instr.operand2!.value!
-                    model.writeRegister(instr.operand1!.register!, value)
-                    model.st.compareWordToZero(value)
+                    cpu.writeRegister(instr.operand1!.register!, value)
+                    cpu.st.compareWordToZero(value)
                 }
             case 0x01:
                 opcodeName = "AI"
-                executor = { (model, instr) in
-                    let op1 = model.readRegister(instr.operand1!.register!)
+                executor = { (cpu, instr) in
+                    let op1 = cpu.readRegister(instr.operand1!.register!)
                     let op2 = instr.operand2!.value!
                     let sum = op1.addingReportingOverflow(op2)
-                    model.writeRegister(instr.operand1!.register!, sum.partialValue)
-                    model.st.compareWordToZero(sum.partialValue)
-                    model.st.setBit(TMS9900Status.C, sum.overflow)
+                    cpu.writeRegister(instr.operand1!.register!, sum.partialValue)
+                    cpu.st.compareWordToZero(sum.partialValue)
+                    cpu.st.setBit(.C, sum.overflow)
                     // OV: If MSB(W) == MSB(IOP) and MSB(result) != MSB(W)
-                    model.st.setBit(TMS9900Status.OV, (op1.msb() == op2.msb() && (op1.msb() != sum.partialValue.msb())))
+                    cpu.st.setBit(.OV, (op1.msb() == op2.msb() && (op1.msb() != sum.partialValue.msb())))
                 }
             case 0x02:
                 opcodeName = "ANDI"
-                executor = { (model, instr) in
-                    let op1 = model.readRegister(instr.operand1!.register!)
+                executor = { (cpu, instr) in
+                    let op1 = cpu.readRegister(instr.operand1!.register!)
                     let op2 = instr.operand2!.value!
                     let result = op1 & op2
-                    model.writeRegister(instr.operand1!.register!, result)
-                    model.st.compareWordToZero(result)
+                    cpu.writeRegister(instr.operand1!.register!, result)
+                    cpu.st.compareWordToZero(result)
                 }
             case 0x03:
                 opcodeName = "ORI"
-                executor = { (model, instr) in
-                    let op1 = model.readRegister(instr.operand1!.register!)
+                executor = { (cpu, instr) in
+                    let op1 = cpu.readRegister(instr.operand1!.register!)
                     let op2 = instr.operand2!.value!
                     let result = op1 | op2
-                    model.writeRegister(instr.operand1!.register!, result)
-                    model.st.compareWordToZero(result)
+                    cpu.writeRegister(instr.operand1!.register!, result)
+                    cpu.st.compareWordToZero(result)
                 }
             case 0x04:
                 opcodeName = "CI"
-                executor = { (model, instr) in
-                    let op1 = model.readRegister(instr.operand1!.register!)
+                executor = { (cpu, instr) in
+                    let op1 = cpu.readRegister(instr.operand1!.register!)
                     let op2 = instr.operand2!.value!
-                    model.st.setBit(TMS9900Status.EQ, op1 == op2)
-                    model.st.setBit(TMS9900Status.L, op1 > op2)
-                    model.st.setBit(TMS9900Status.A, Int16(bitPattern: op1) > Int16(bitPattern: op2))
+                    cpu.st.setBit(.EQ, (op1 == op2))
+                    cpu.st.setBit(.L, (op1 > op2))
+                    cpu.st.setBit(.A, (Int16(bitPattern: op1) > Int16(bitPattern: op2)))
                 }
             default:
                 fatalError("Not reached")
@@ -787,14 +945,14 @@ class TMS9900Instruction: CustomStringConvertible {
             operand1 = TMS9900Operand(mode: .register, register: register)
             if (opcode == 0x05) {
                 opcodeName = "STWP"
-                executor = { (model, instr) in
-                    model.writeRegister(instr.operand1!.register!, model.wp)
+                executor = { (cpu, instr) in
+                    cpu.writeRegister(instr.operand1!.register!, cpu.wp)
                 }
             }
             else { // opcode == 0x06
                 opcodeName = "STST"
-                executor = { (model, instr) in
-                    model.writeRegister(instr.operand1!.register!, model.st.value)
+                executor = { (cpu, instr) in
+                    cpu.writeRegister(instr.operand1!.register!, cpu.st.value)
                 }
             }
         }
@@ -804,14 +962,14 @@ class TMS9900Instruction: CustomStringConvertible {
             operand1 = TMS9900Operand(mode: .immediate, address: immediateValueAddress, value: fetchImmediateValueFromPC())
             if (opcode == 0x07) {
                 opcodeName = "LWPI"
-                executor = { (model, instr) in
-                    model.setWP(instr.operand1!.value!)
+                executor = { (cpu, instr) in
+                    cpu.setWP(instr.operand1!.value!)
                 }
             }
             else { // opcode == 0x08
                 opcodeName = "LIMI"
-                executor = { (model, instr) in
-                    model.st.setInterruptMask(instr.operand1!.value!)
+                executor = { (cpu, instr) in
+                    cpu.st.setInterruptMask(instr.operand1!.value!)
                 }
             }
         }
@@ -823,13 +981,13 @@ class TMS9900Instruction: CustomStringConvertible {
         }
         else if (opcode == 0x0c) {
             opcodeName = "RTWP"
-            executor = { (model, instr) in
-                let newWP = model.readRegister(13)
-                let newPC = model.readRegister(14)
-                let newST = model.readRegister(15)
-                model.setWP(newWP)
-                model.setST(newST)
-                model.setPC(newPC)
+            executor = { (cpu, instr) in
+                let newWP = cpu.readRegister(13)
+                let newPC = cpu.readRegister(14)
+                let newST = cpu.readRegister(15)
+                cpu.setWP(newWP)
+                cpu.setST(newST)
+                cpu.setPC(newPC)
             }
         }
         else if (opcode == 0x0d) {
