@@ -8,20 +8,22 @@
 import SwiftUI
 
 struct TMS9900View: View {
-    @ObservedObject private var model: TMS9900CPU
+    @ObservedObject private var cpu: TMS9900CPU
     @State private var pcString: String
     @State private var wpString: String
     @State private var stString: String
     @State private var gromAddressString: String
+    @State private var vdpAddressString: String
     @State private var showingResetAlert = false
     @State private var showingLoadInterruptAlert = false
 
-    public init(_ model: TMS9900CPU) {
-        self.model = model
-        pcString = model.instrPC.hex()
-        wpString = model.wp.hex()
-        stString = model.st.value.hex()
-        gromAddressString = model.memory.gromAddress.hex()
+    public init(_ cpu: TMS9900CPU) {
+        self.cpu = cpu
+        pcString = cpu.instrPC.hex()
+        wpString = cpu.wp.hex()
+        stString = cpu.st.value.hex()
+        gromAddressString = cpu.memory.gromAddress.hex()
+        vdpAddressString = cpu.memory.vdpAddress.hex()
     }
 
     var body: some View {
@@ -34,11 +36,11 @@ struct TMS9900View: View {
                         .onSubmit {
                             setST(stString)
                         }
-                        .onChange(of: model.st.value) {
-                            self.stString = model.st.value.hex()
+                        .onChange(of: cpu.st.value) {
+                            self.stString = cpu.st.value.hex()
                         }
                     Spacer().frame(width: 10)
-                    TMS9900StatusView(model)
+                    TMS9900StatusView(cpu)
                 }
 
                 Spacer().frame(height: 20)
@@ -50,13 +52,28 @@ struct TMS9900View: View {
                         .onSubmit {
                             setPC(pcString)
                         }
-                        .onChange(of: model.instrPC) {
-                            self.pcString = model.instrPC.hex()
+                        .onChange(of: cpu.instrPC) {
+                            self.pcString = cpu.instrPC.hex()
                         }
 
-                    Button("Step", systemImage: "forward.end.fill") {
-                        model.step();
+                    if (cpu.isRunning) {
+                        Button("Pause", systemImage: "pause.fill") {
+                            cpu.pause()
+                        }
+                        .labelStyle(.iconOnly)
                     }
+                    else {
+                        Button("Play", systemImage: "play.fill") {
+                            cpu.resume()
+                        }
+                        .labelStyle(.iconOnly)
+                    }
+                    Button("Step", systemImage: "forward.end.fill") {
+                        cpu.step();
+                    }
+                    .disabled(cpu.isRunning)
+                    .labelStyle(.iconOnly)
+                    
                     Spacer().frame(width: 135)
 
                     Button("Reset") {
@@ -67,7 +84,7 @@ struct TMS9900View: View {
                             title: Text("Are you sure you want to reset the CPU?"),
                             message: Text("This action cannot be undone"),
                             primaryButton: .destructive(Text("Yes")) {
-                                model.reset()
+                                cpu.reset()
                             },
                             secondaryButton: .cancel(Text("No"))
                         )
@@ -81,7 +98,7 @@ struct TMS9900View: View {
                             title: Text("Are you sure you want to issue a Load Interrupt?"),
                             message: Text("This action cannot be undone"),
                             primaryButton: .destructive(Text("Yes")) {
-                                model.loadInterrupt()
+                                cpu.loadInterrupt()
                             },
                             secondaryButton: .cancel(Text("No"))
                         )
@@ -89,8 +106,8 @@ struct TMS9900View: View {
                 }
                             
                 HStack {
-                    Text(model.instrPC.hex()).bold()
-                    if let currentInstruction = model.currentInstruction {
+                    Text(cpu.instrPC.hex()).bold()
+                    if let currentInstruction = cpu.currentInstruction {
                         Text(currentInstruction.wordsAsString).foregroundColor(.gray)
                         Text(currentInstruction.description)
                     }
@@ -106,8 +123,8 @@ struct TMS9900View: View {
                         .onSubmit {
                             setWP(wpString)
                         }
-                        .onChange(of: model.wp) {
-                            self.wpString = model.wp.hex()
+                        .onChange(of: cpu.wp) {
+                            self.wpString = cpu.wp.hex()
                         }
                     Spacer()
                 }
@@ -117,7 +134,7 @@ struct TMS9900View: View {
                         ForEach((0...3), id: \.self) { col in
                             let reg = UInt(row + (col * 4))
                             Text(String(format: "R%02d:", reg)).bold()
-                            Text(model.readRegister(reg).hex())
+                            Text(cpu.readRegister(reg).hex())
                             Spacer().frame(width: 36)
                         }
                         Spacer()
@@ -127,14 +144,29 @@ struct TMS9900View: View {
                 Spacer().frame(height: 20)
 
                 HStack {
+                    Text("VDP Address:").bold()
+                    TextField("", text: $vdpAddressString)
+                        .hexWordSize()
+                        .onSubmit {
+                            setGromAddress(vdpAddressString)
+                        }
+                        .onChange(of: cpu.memory.vdpAddress) {
+                            self.gromAddressString = cpu.memory.vdpAddress.hex()
+                        }
+                    Spacer()
+                }
+
+                Spacer().frame(height: 20)
+
+                HStack {
                     Text("GROM Address:").bold()
                     TextField("", text: $gromAddressString)
                         .hexWordSize()
                         .onSubmit {
                             setGromAddress(gromAddressString)
                         }
-                        .onChange(of: model.memory.gromAddress) {
-                            self.gromAddressString = model.memory.gromAddress.hex()
+                        .onChange(of: cpu.memory.gromAddress) {
+                            self.gromAddressString = cpu.memory.gromAddress.hex()
                         }
                     Spacer()
                 }
@@ -146,61 +178,61 @@ struct TMS9900View: View {
     }
     
     func setPC(_ pcString: String) {
-        model.setPC(UInt16(pcString, radix: 16) ?? 0)
-        model.decodeInstruction()
-        if let currentInstruction = model.currentInstruction {
+        cpu.setPC(UInt16(pcString, radix: 16) ?? 0)
+        cpu.decodeInstruction()
+        if let currentInstruction = cpu.currentInstruction {
             self.pcString = currentInstruction.address.hex()
         }
     }
     
     func setWP(_ wpString: String) {
-        model.setWP(UInt16(wpString, radix: 16) ?? 0)
-        self.wpString = model.wp.hex()
+        cpu.setWP(UInt16(wpString, radix: 16) ?? 0)
+        self.wpString = cpu.wp.hex()
     }
     
     func setST(_ stString: String) {
-        model.setST(UInt16(stString, radix: 16) ?? 0)
-        self.stString = model.st.value.hex()
+        cpu.setST(UInt16(stString, radix: 16) ?? 0)
+        self.stString = cpu.st.value.hex()
     }
     
     func setGromAddress(_ gromAddressString: String) {
-        model.memory.gromAddress = UInt16(gromAddressString, radix: 16) ?? 0
-        self.gromAddressString = model.memory.gromAddress.hex()
+        cpu.memory.gromAddress = UInt16(gromAddressString, radix: 16) ?? 0
+        self.gromAddressString = cpu.memory.gromAddress.hex()
     }
 }
 
 
 struct TMS9900StatusView: View {
-    @ObservedObject private var model: TMS9900CPU
+    @ObservedObject private var cpu: TMS9900CPU
     
-    public init(_ model: TMS9900CPU) {
-        self.model = model
+    public init(_ cpu: TMS9900CPU) {
+        self.cpu = cpu
     }
     
     var body: some View {
         HStack {
-            TMS9900StatusBitView(model, label: "L>", bit: .L)
-            TMS9900StatusBitView(model, label: "A>", bit: .A)
-            TMS9900StatusBitView(model, label: "=", bit: .EQ)
-            TMS9900StatusBitView(model, label: "C", bit: .C)
-            TMS9900StatusBitView(model, label: "O", bit: .OV)
-            TMS9900StatusBitView(model, label: "P", bit: .OP)
-            TMS9900StatusBitView(model, label: "X", bit: .X)
+            TMS9900StatusBitView(cpu, label: "L>", bit: .L)
+            TMS9900StatusBitView(cpu, label: "A>", bit: .A)
+            TMS9900StatusBitView(cpu, label: "=", bit: .EQ)
+            TMS9900StatusBitView(cpu, label: "C", bit: .C)
+            TMS9900StatusBitView(cpu, label: "O", bit: .OV)
+            TMS9900StatusBitView(cpu, label: "P", bit: .OP)
+            TMS9900StatusBitView(cpu, label: "X", bit: .X)
             Text("IntMask:")
                 .bold()
-            Text("\(String(describing: (model.st.value & TMS9900StatusBit.INT.rawValue)))")
+            Text("\(String(describing: (cpu.st.value & TMS9900StatusBit.INT.rawValue)))")
         }
     }
 }
 
 
 struct TMS9900StatusBitView: View {
-    @ObservedObject private var model: TMS9900CPU
+    @ObservedObject private var cpu: TMS9900CPU
     private var label: String
     private var bit: TMS9900StatusBit
     
-    public init(_ model: TMS9900CPU, label: String, bit: TMS9900StatusBit) {
-        self.model = model
+    public init(_ cpu: TMS9900CPU, label: String, bit: TMS9900StatusBit) {
+        self.cpu = cpu
         self.label = label
         self.bit = bit
     }
@@ -216,7 +248,7 @@ struct TMS9900StatusBitView: View {
     }
     
     private func getImageName() -> String {
-        if (model.st.testBit(bit)) {
+        if (cpu.st.testBit(bit)) {
             return "circle.fill"
         } else {
             return "circle"
@@ -224,7 +256,7 @@ struct TMS9900StatusBitView: View {
     }
     
     private func getImageColor() -> Color {
-        if (model.st.testBit(bit)) {
+        if (cpu.st.testBit(bit)) {
             return .green
         } else {
             return .black

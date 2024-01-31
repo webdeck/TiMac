@@ -110,7 +110,7 @@ class TMS9900Instruction: CustomStringConvertible {
     }
     
     func execute() {
-        print(">\(address.hex())   \(String(describing: self))")
+        // print(">\(address.hex())   \(String(describing: self))")
         executor(cpu, self)
     }
     
@@ -458,13 +458,40 @@ class TMS9900Instruction: CustomStringConvertible {
             }
         case 0x0d:
             opcodeName = "SBO"
-            // TODO: executor
+            executor = { (cpu, instr) in
+                var cruAddress: UInt16 = (cpu.readRegister(12) >> 1) & UInt16(0x0fff)
+                let cruOffset = instr.operand1!.offset!
+                if (cruOffset >= 0) {
+                    cruAddress = cruAddress.addingReportingOverflow(UInt16(cruOffset)).partialValue & UInt16(0x0fff)
+                } else {
+                    cruAddress = cruAddress.subtractingReportingOverflow(UInt16(-cruOffset)).partialValue & UInt16(0x0fff)
+                }
+                cpu.writeCRUBit(cruAddress, true)
+            }
         case 0x0e:
             opcodeName = "SBZ"
-            // TODO: executor
+            executor = { (cpu, instr) in
+                var cruAddress: UInt16 = (cpu.readRegister(12) >> 1) & UInt16(0x0fff)
+                let cruOffset = instr.operand1!.offset!
+                if (cruOffset >= 0) {
+                    cruAddress = cruAddress.addingReportingOverflow(UInt16(cruOffset)).partialValue & UInt16(0x0fff)
+                } else {
+                    cruAddress = cruAddress.subtractingReportingOverflow(UInt16(-cruOffset)).partialValue & UInt16(0x0fff)
+                }
+                cpu.writeCRUBit(cruAddress, false)
+            }
         case 0x0f:
             opcodeName = "TB"
-            // TODO: executor
+            executor = { (cpu, instr) in
+                var cruAddress: UInt16 = (cpu.readRegister(12) >> 1) & UInt16(0x0fff)
+                let cruOffset = instr.operand1!.offset!
+                if (cruOffset >= 0) {
+                    cruAddress = cruAddress.addingReportingOverflow(UInt16(cruOffset)).partialValue & UInt16(0x0fff)
+                } else {
+                    cruAddress = cruAddress.subtractingReportingOverflow(UInt16(-cruOffset)).partialValue & UInt16(0x0fff)
+                }
+                cpu.st.setBit(.EQ, cpu.readCRUBit(cruAddress))
+            }
         default:
             fatalError("Not reached")
         }

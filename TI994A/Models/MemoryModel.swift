@@ -87,6 +87,12 @@ class MemoryModel : ObservableObject {
     
     @Published var gromAddress: UInt16 = UInt16(0x0000)
     private var gromAddressChanging: Bool = false
+    private var gromCurrentByte: UInt8 = UInt8(0x00)
+    
+    @Published var vdpAddress: UInt16 = UInt16(0x0000)
+    @Published var vdpRegisters: [UInt8] = [0,0,0,0,0,0,0,0]
+    @Published var vdpStatusRegister: UInt8 = UInt8(0x00)
+    private var vdpAddressChanging: Bool = false
     
     
     private init(has32kExpansion: Bool) {
@@ -179,7 +185,7 @@ class MemoryModel : ObservableObject {
     
     private func writeWordInternal(_ address: UInt16, _ value: UInt16, instruction: TMS9900Instruction? = nil) {
         var addr = UInt16(address & UInt16(0xfffe))
-
+        
         if (addr >= UInt16(0x8000) && addr < UInt16(0x8400)) {
             // Scratchpad - no wait states - 0x80xx, 0x81xx, and 0x82xx all mapped to 0x83xx
             if ((addr & UInt16(0xff00)) != UInt16(0x8300)) {
@@ -196,7 +202,7 @@ class MemoryModel : ObservableObject {
             // Anything other than ROM (<0x2000) or Scratchpad has 4 cycles added for wait states on 8-bit bus
             instruction!.cycles += 4
         }
-
+        
         if (!self.has32kExpansion && ((addr >= UInt16(0x2000) && addr < UInt16(0x4000)) || addr >= UInt16(0xa000))) {
             print("MemoryModel: Ignoring write to missing 32k expansion: address=\(address.hex()), value=\(value.hex())")
             return
@@ -228,8 +234,7 @@ class MemoryModel : ObservableObject {
             // Ignore
             return UInt8(0x00)
         case 0x8800: // VDP Read
-            // TODO: VDP Read
-            return UInt8(0x00)
+            return readVDP(address, instruction: instruction)
         case 0x8c00: // VDP Write
             // Ignore
             return UInt8(0x00)
@@ -240,17 +245,18 @@ class MemoryModel : ObservableObject {
             // Ignore
             return UInt8(0x00)
         case 0x9800: // GROM Read
-            // TODO: GROM Read
             return readGROM(address, instruction: instruction)
         case 0x9c00: // GROM Write
             // Ignore
             return UInt8(0x00)
         default:
-             fatalError("Not reached")
+            fatalError("Not reached")
         }
     }
     
     private func readGROM(_ address: UInt16, instruction: TMS9900Instruction? = nil) -> UInt8 {
+        gromAddressChanging = false // Reading resets address setting
+        
         if ((address & UInt16(0x0002)) != 0) {
             // Read GROM address
             let result: UInt8 = UInt8(gromAddress >> 8)
@@ -263,11 +269,33 @@ class MemoryModel : ObservableObject {
         }
         else {
             // Read GROM data
-            let result: UInt8 = gromMemory.getByte(gromAddress)
+            let result: UInt8 = gromCurrentByte
+            // Pre-fetch next byte - GROM address is always one byte ahead of what's been read
+            gromCurrentByte = gromMemory.getByte(gromAddress)
             gromAddress = gromAddress.addingReportingOverflow(UInt16(0x0001)).partialValue
             if let instr = instruction {
-                instr.cycles += 13
+                instr.cycles += 19
             }
+            return result
+        }
+    }
+    
+    private func readVDP(_ address: UInt16, instruction: TMS9900Instruction? = nil) -> UInt8 {
+        vdpAddressChanging = false // Reading resets address setting
+        
+        if ((address & UInt16(0x0002)) != 0) {
+            // Read VDP Status Register
+            let result: UInt8 = vdpStatusRegister
+            // Clear the F, 5S, and C bits
+            vdpStatusRegister = vdpStatusRegister & UInt8(0x1f)
+            // TODO: Tell VDP it can trigger a new interupt...
+            // if result & 0x80...
+            return result
+        }
+        else {
+            // Read VDP data
+            let result: UInt8 = vdpMemory.getByte(vdpAddress)
+            vdpAddress = vdpAddress.addingReportingOverflow(UInt16(0x0001)).partialValue & UInt16(0x3fff)
             return result
         }
     }
@@ -282,11 +310,12 @@ class MemoryModel : ObservableObject {
             // Ignore
             break
         case 0x8c00: // VDP Write
-            print("MemoryModel: VDP Write not implemented: address=\(address.hex()) value=\(value.hex())")
+            writeVDP(address, value, instruction: instruction)
         case 0x9000: // Speech Read
             // Ignore
             break
         case 0x9400: // Speech Write
+            // TODO: Speech Write
             print("MemoryModel: Speech Write not implemented: address=\(address.hex()) value=\(value.hex())")
         case 0x9800: // GROM Read
             // Ignore
@@ -294,26 +323,70 @@ class MemoryModel : ObservableObject {
         case 0x9c00: // GROM write
             writeGROM(address, value, instruction: instruction)
         default:
-             fatalError("Not reached")
+            fatalError("Not reached")
         }
     }
     
     private func writeGROM(_ address: UInt16, _ value: UInt8, instruction: TMS9900Instruction? = nil) {
         if ((address & UInt16(0x0002)) != 0) {
-            // Write GROM address
+            // Write GROM address - first byte is MSB, second byte is LSB
             gromAddress = UInt16(gromAddress << 8) | UInt16(value)
-            if let instr = instruction {
-                instr.cycles += (gromAddressChanging) ? 21 : 15  // second write is more expensive
+            if (gromAddressChanging) {
+                // LSB being written - have full address now, so pre-fetch next byte - GROM address is always one byte ahead of what's been read
+                gromCurrentByte = gromMemory.getByte(gromAddress)
+                gromAddress = gromAddress.addingReportingOverflow(UInt16(0x0001)).partialValue
+                if let instr = instruction {
+                    instr.cycles += 21  // second write is more expensive
+                }
+            }
+            else if let instr = instruction {
+                instr.cycles += 15  // first write is less expensive
             }
             gromAddressChanging = !gromAddressChanging
         }
         else {
             // Write GROM data
+            gromAddressChanging = false
+            if let instr = instruction {
+                instr.cycles += 22
+            }
             print("MemoryModel: GROM Write Data not implemented: address=\(address.hex()) gromAddress=\(gromAddress.hex()) value=\(value.hex())")
             gromAddress = gromAddress.addingReportingOverflow(UInt16(0x0001)).partialValue
         }
     }
+    
+    private func writeVDP(_ address: UInt16, _ value: UInt8, instruction: TMS9900Instruction? = nil) {
+        if ((address & UInt16(0x0002)) != 0) {
+            // Write VDP address - first byte is LSB, second byte is MSB
+            if (vdpAddressChanging) {
+                // MSB being written
+                vdpAddress = vdpAddress & UInt16(0x00ff) | (UInt16(value) << 8)
+                if ((vdpAddress & UInt16(0x8000)) != 0) {
+                    // VDP register write
+                    let register: Int = Int(UInt16(vdpAddress & UInt16(0x0300)) >> 8)
+                    let value: UInt8 = UInt8(vdpAddress & UInt16(0xff))
+                    vdpRegisters[register] = value
+                }
+                vdpAddress = vdpAddress & UInt16(0x3fff)
+            }
+            else {
+                // LSB being written
+                vdpAddress = vdpAddress & UInt16(0xff00) | UInt16(value)
+                if let instr = instruction {
+                    instr.cycles += 15  // first write is less expensive
+                }
+            }
+            vdpAddressChanging = !vdpAddressChanging
+        }
+        else {
+            // Write VDP data
+            vdpAddressChanging = false
+            vdpMemory.setByte(vdpAddress, value)
+            vdpAddress = vdpAddress.addingReportingOverflow(UInt16(0x0001)).partialValue & UInt16(0x3fff)
+        }
+    }
 }
+
 
 
 public extension UInt8 {

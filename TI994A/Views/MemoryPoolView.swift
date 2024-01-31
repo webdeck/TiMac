@@ -57,14 +57,6 @@ struct MemoryPoolView: View {
                     Text(toASCII(address: rowAddr, length: 16))
                 }
             }
-            
-            Button("Munge it") {
-                if (wordOriented) {
-                    pool.setWord(address, UInt16(0xbeef))
-                } else {
-                    pool.setByte(address, UInt8(0xf8))
-                }
-            }
         }
         .font(.body.monospaced())
     }

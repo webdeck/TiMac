@@ -108,12 +108,38 @@ class TMS9900CPU: ObservableObject {
     private var resetPending: Bool = false
     private var loadInterruptPending: Bool = false
     private var interruptPending: Bool = false
+    private var stopRunning: Bool = false
     
     
     private init(_ memory: MemoryModel) {
         self.memory = memory
     }
     
+    
+    func pause() {
+        if (isRunning) {
+            stopRunning = true
+        }
+    }
+    
+    func resume() {
+        if (!isRunning && currentInstruction != nil) {
+            stopRunning = false
+            
+            DispatchQueue.global(qos: .background).async {
+                self.isRunning = true
+                
+                while (!self.stopRunning) {
+                    DispatchQueue.main.async {
+                        self.currentInstruction!.execute()
+                        self.decodeInstruction()
+                    }
+                }
+                
+                self.isRunning = false
+            }
+        }
+    }
     
     func step() {
         if (!isRunning) {
@@ -246,13 +272,14 @@ class TMS9900CPU: ObservableObject {
     func readCRUBit(_ cruAddress: UInt16) -> Bool {
         // TODO: implement readCRUBit
         // let cruAddr = UInt16(cruAddress & UInt16(0x0fff))
-        fatalError("readCRUBit not implemented")
+        print("readCRUBit not implemented addr=\(cruAddress)")
+        return false
     }
     
     func writeCRUBit(_ cruAddress: UInt16, _ bit: Bool) {
         // TODO: implement writeCRUBit
         // let cruAddr = UInt16(cruAddress & UInt16(0x0fff))
-        fatalError("writeCRUBit not implemented")
+        print("writeCRUBit not implemented addr=\(cruAddress) bit=\(bit)")
     }
     
 
