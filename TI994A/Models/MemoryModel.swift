@@ -164,9 +164,9 @@ class MemoryModel : ObservableObject {
         return (msb << 8) | lsb
     }
     
-    public func writeByte(_ address: UInt16, _ value: UInt8) {
+    public func writeByte(_ address: UInt16, _ value: UInt8, instruction: TMS9900Instruction? = nil) {
         // Implement read-before-write semantics
-        var word = readWord(address)
+        var word = readWord(address, instruction: instruction)
         if (address & UInt16(0x0001) != 0) {
             // Low byte
             word = (word & UInt16(0xff00)) | UInt16(value)
@@ -174,7 +174,7 @@ class MemoryModel : ObservableObject {
             // High byte
             word = (word & UInt16(0x00ff)) | (UInt16(value) << 8)
         }
-        writeWordInternal(address, word)
+        writeWordInternal(address, word, instruction: instruction)
     }
     
     public func writeWord(_ address: UInt16, _ value: UInt16, instruction: TMS9900Instruction? = nil) {

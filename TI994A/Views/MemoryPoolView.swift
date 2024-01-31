@@ -9,7 +9,6 @@ import SwiftUI
 
 struct MemoryPoolView: View {
     @ObservedObject private var pool: MemoryPool
-    @State private var addressString: String
     @State private var address: UInt16
     private var title: String
     private var wordOriented: Bool
@@ -19,18 +18,14 @@ struct MemoryPoolView: View {
         self.title = title
         self.wordOriented = wordOriented
         self.address = UInt16(address & UInt16(0xfffe))
-        self.addressString = String(format: "%04X", address)
     }
     
     var body: some View {
         VStack(alignment: .leading) {
             HStack {
                 Text("\(title) Address:").bold()
-                TextField("", text: $addressString)
+                TextField("", value: $address, formatter: HexWordFormatter())
                     .hexWordSize()
-                    .onSubmit {
-                        setAddress(addressString)
-                    }
                     .fixedSize()
                 Spacer()
             }
@@ -59,11 +54,6 @@ struct MemoryPoolView: View {
             }
         }
         .font(.body.monospaced())
-    }
-    
-    func setAddress(_ addressString: String) {
-        self.address = (UInt16(addressString, radix: 16) ?? 0) & UInt16(0xfffe)
-        self.addressString = String(format: "%04X", self.address)
     }
     
     func toASCII(address: UInt16, length: UInt16) -> String {

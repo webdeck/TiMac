@@ -23,6 +23,7 @@
 		BC9ADA1A2B5E3D590087E044 /* MemoryPoolView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC9ADA192B5E3D590087E044 /* MemoryPoolView.swift */; };
 		BCAF73F82B5F7A3600A50344 /* TMS9900CPU.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCAF73F72B5F7A3600A50344 /* TMS9900CPU.swift */; };
 		BCAF73FA2B5F90BF00A50344 /* TMS9900View.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCAF73F92B5F90BF00A50344 /* TMS9900View.swift */; };
+		BCBABF3B2B6AAFB40023DA5D /* TMS9900Status.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCBABF3A2B6AAFB40023DA5D /* TMS9900Status.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -55,6 +56,7 @@
 		BC9ADA192B5E3D590087E044 /* MemoryPoolView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MemoryPoolView.swift; sourceTree = "<group>"; };
 		BCAF73F72B5F7A3600A50344 /* TMS9900CPU.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TMS9900CPU.swift; sourceTree = "<group>"; };
 		BCAF73F92B5F90BF00A50344 /* TMS9900View.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TMS9900View.swift; sourceTree = "<group>"; };
+		BCBABF3A2B6AAFB40023DA5D /* TMS9900Status.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TMS9900Status.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -131,6 +133,7 @@
 			children = (
 				BC9ADA0A2B5E33310087E044 /* MemoryModel.swift */,
 				BCAF73F72B5F7A3600A50344 /* TMS9900CPU.swift */,
+				BCBABF3A2B6AAFB40023DA5D /* TMS9900Status.swift */,
 				BC0741FC2B638B9500F1A450 /* TMS9900Instruction.swift */,
 			);
 			path = Models;
@@ -261,6 +264,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				BCBABF3B2B6AAFB40023DA5D /* TMS9900Status.swift in Sources */,
 				BC9AD9F92B5E31930087E044 /* ContentView.swift in Sources */,
 				BC9AD9F72B5E31930087E044 /* TI994AApp.swift in Sources */,
 				BC07ABCC2B623A5B00BF8AA9 /* HexTextFieldExtensions.swift in Sources */,

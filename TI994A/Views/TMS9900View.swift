@@ -9,21 +9,11 @@ import SwiftUI
 
 struct TMS9900View: View {
     @ObservedObject private var cpu: TMS9900CPU
-    @State private var pcString: String
-    @State private var wpString: String
-    @State private var stString: String
-    @State private var gromAddressString: String
-    @State private var vdpAddressString: String
     @State private var showingResetAlert = false
     @State private var showingLoadInterruptAlert = false
 
     public init(_ cpu: TMS9900CPU) {
         self.cpu = cpu
-        pcString = cpu.instrPC.hex()
-        wpString = cpu.wp.hex()
-        stString = cpu.st.value.hex()
-        gromAddressString = cpu.memory.gromAddress.hex()
-        vdpAddressString = cpu.memory.vdpAddress.hex()
     }
 
     var body: some View {
@@ -31,14 +21,8 @@ struct TMS9900View: View {
             VStack(alignment: .leading) {
                 HStack {
                     Text("ST:").bold()
-                    TextField("", text: $stString)
+                    TextField("", value: $cpu.st.value, formatter: HexWordFormatter())
                         .hexWordSize()
-                        .onSubmit {
-                            setST(stString)
-                        }
-                        .onChange(of: cpu.st.value) {
-                            self.stString = cpu.st.value.hex()
-                        }
                     Spacer().frame(width: 10)
                     TMS9900StatusView(cpu)
                 }
@@ -47,15 +31,14 @@ struct TMS9900View: View {
 
                 HStack {
                     Text("PC:").bold()
-                    TextField("", text: $pcString)
+                    TextField("", value: $cpu.instrPC, formatter: HexWordFormatter())
                         .hexWordSize()
-                        .onSubmit {
-                            setPC(pcString)
-                        }
                         .onChange(of: cpu.instrPC) {
-                            self.pcString = cpu.instrPC.hex()
+                            if (!cpu.isRunning) {
+                                cpu.setPC(cpu.instrPC)
+                                cpu.decodeInstruction()
+                            }
                         }
-
                     if (cpu.isRunning) {
                         Button("Pause", systemImage: "pause.fill") {
                             cpu.pause()
@@ -118,14 +101,8 @@ struct TMS9900View: View {
 
                 HStack {
                     Text("WP:").bold()
-                    TextField("", text: $wpString)
+                    TextField("", value: $cpu.wp, formatter: HexWordFormatter())
                         .hexWordSize()
-                        .onSubmit {
-                            setWP(wpString)
-                        }
-                        .onChange(of: cpu.wp) {
-                            self.wpString = cpu.wp.hex()
-                        }
                     Spacer()
                 }
                             
@@ -145,14 +122,8 @@ struct TMS9900View: View {
 
                 HStack {
                     Text("VDP Address:").bold()
-                    TextField("", text: $vdpAddressString)
+                    TextField("", value: $cpu.memory.vdpAddress, formatter: HexWordFormatter())
                         .hexWordSize()
-                        .onSubmit {
-                            setGromAddress(vdpAddressString)
-                        }
-                        .onChange(of: cpu.memory.vdpAddress) {
-                            self.gromAddressString = cpu.memory.vdpAddress.hex()
-                        }
                     Spacer()
                 }
 
@@ -160,14 +131,8 @@ struct TMS9900View: View {
 
                 HStack {
                     Text("GROM Address:").bold()
-                    TextField("", text: $gromAddressString)
+                    TextField("", value: $cpu.memory.gromAddress, formatter: HexWordFormatter())
                         .hexWordSize()
-                        .onSubmit {
-                            setGromAddress(gromAddressString)
-                        }
-                        .onChange(of: cpu.memory.gromAddress) {
-                            self.gromAddressString = cpu.memory.gromAddress.hex()
-                        }
                     Spacer()
                 }
             }
@@ -175,29 +140,6 @@ struct TMS9900View: View {
             Spacer()
         }
         .font(.body.monospaced())
-    }
-    
-    func setPC(_ pcString: String) {
-        cpu.setPC(UInt16(pcString, radix: 16) ?? 0)
-        cpu.decodeInstruction()
-        if let currentInstruction = cpu.currentInstruction {
-            self.pcString = currentInstruction.address.hex()
-        }
-    }
-    
-    func setWP(_ wpString: String) {
-        cpu.setWP(UInt16(wpString, radix: 16) ?? 0)
-        self.wpString = cpu.wp.hex()
-    }
-    
-    func setST(_ stString: String) {
-        cpu.setST(UInt16(stString, radix: 16) ?? 0)
-        self.stString = cpu.st.value.hex()
-    }
-    
-    func setGromAddress(_ gromAddressString: String) {
-        cpu.memory.gromAddress = UInt16(gromAddressString, radix: 16) ?? 0
-        self.gromAddressString = cpu.memory.gromAddress.hex()
     }
 }
 
