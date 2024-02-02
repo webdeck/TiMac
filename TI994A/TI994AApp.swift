@@ -15,7 +15,7 @@ struct TI994AApp: App {
     
     var body: some Scene {
         WindowGroup("TI-99/4A", id: "emulator") {
-            TI994AView(keyboard: KeyboardModel.shared)
+            TI994AView(memory: MemoryModel.shared, keyboard: KeyboardModel.shared)
         }
         .windowResizability(.contentSize)
         Window("Explorer", id: "explorer") {
