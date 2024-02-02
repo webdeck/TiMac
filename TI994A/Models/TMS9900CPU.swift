@@ -9,7 +9,7 @@ import Foundation
 
 
 class TMS9900CPU: ObservableObject {
-    static let shared = TMS9900CPU(MemoryModel.shared)
+    static let shared = TMS9900CPU(memory: MemoryModel.shared, cru: TMS9901CRU.shared)
     
     @Published private(set) var isRunning: Bool = false
     
@@ -19,8 +19,10 @@ class TMS9900CPU: ObservableObject {
     
     @Published var instrPC: UInt16 = 0  // same as currentInstruction.address, but enables easy TextField binding...
     @Published private(set) var currentInstruction: TMS9900Instruction?
-    
+    @Published var debugInstructions: Bool = false
+
     @Published var memory: MemoryModel
+    @Published var cru: TMS9901CRU
     
     private var resetPending: Bool = false
     private var loadInterruptPending: Bool = false
@@ -28,8 +30,9 @@ class TMS9900CPU: ObservableObject {
     private var stopRunning: Bool = false
     
     
-    private init(_ memory: MemoryModel) {
+    private init(memory: MemoryModel, cru: TMS9901CRU) {
         self.memory = memory
+        self.cru = cru
     }
     
     
@@ -151,16 +154,11 @@ class TMS9900CPU: ObservableObject {
     
     
     func readCRUBit(_ cruAddress: UInt16, instruction: TMS9900Instruction? = nil) -> Bool {
-        // TODO: implement readCRUBit
-        // let cruAddr = UInt16(cruAddress & UInt16(0x0fff))
-        print("readCRUBit not implemented addr=\(cruAddress)")
-        return false
+        return cru.readBit(cruAddress)
     }
     
     func writeCRUBit(_ cruAddress: UInt16, _ bit: Bool, instruction: TMS9900Instruction? = nil) {
-        // TODO: implement writeCRUBit
-        // let cruAddr = UInt16(cruAddress & UInt16(0x0fff))
-        print("writeCRUBit not implemented addr=\(cruAddress) bit=\(bit)")
+        cru.writeBit(cruAddress, bit)
     }
     
 

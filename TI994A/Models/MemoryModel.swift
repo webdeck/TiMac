@@ -13,11 +13,11 @@ class MemoryPool : ObservableObject {
     
     private var buffer: UnsafeMutablePointer<UInt8>
     
-    init(capacity: Int, readOnly: Bool) {
+    init(capacity: Int, readOnly: Bool, initialValue: UInt8 = UInt8(0x00)) {
         self.readOnly = readOnly
         buffer = UnsafeMutablePointer<UInt8>.allocate(capacity: capacity)
         bytes = UnsafeMutableBufferPointer<UInt8>(start: buffer, count: capacity)
-        bytes.initialize(repeating: UInt8(0x00))
+        bytes.initialize(repeating: initialValue)
     }
     
     func loadBIOSFile(name: String, start: Int = 0, count: Int) -> Bool {
@@ -79,7 +79,7 @@ class MemoryModel : ObservableObject {
     static let gromMemorySize: Int = 0x10000
     static let gromMemoryBankSize: Int = 0x2000
     static let gromMemoryBanksRequired: Int = 3
-    
+
     @Published private(set) var has32kExpansion: Bool
     @Published private(set) var mainMemory: MemoryPool
     @Published private(set) var vdpMemory: MemoryPool
@@ -97,18 +97,18 @@ class MemoryModel : ObservableObject {
     
     private init(has32kExpansion: Bool) {
         self.has32kExpansion = has32kExpansion
-        self.mainMemory = MemoryPool(capacity: MemoryModel.mainMemorySize, readOnly: false)
-        self.vdpMemory = MemoryPool(capacity: MemoryModel.vdpMemorySize, readOnly: false)
-        self.gromMemory = MemoryPool(capacity: MemoryModel.gromMemorySize, readOnly: true)
+        self.mainMemory = MemoryPool(capacity: Self.mainMemorySize, readOnly: false)
+        self.vdpMemory = MemoryPool(capacity: Self.vdpMemorySize, readOnly: false)
+        self.gromMemory = MemoryPool(capacity: Self.gromMemorySize, readOnly: true)
         
-        if (!mainMemory.loadBIOSFile(name: "rom0", count: MemoryModel.mainMemoryBankSize)) {
+        if (!mainMemory.loadBIOSFile(name: "rom0", count: Self.mainMemoryBankSize)) {
             fatalError("Missing console ROM")
         }
         
-        for gromMemoryBank in 0..<MemoryModel.gromMemoryBanksRequired {
+        for gromMemoryBank in 0..<Self.gromMemoryBanksRequired {
             if (!gromMemory.loadBIOSFile(name: "grom\(gromMemoryBank)",
-                                         start: gromMemoryBank * MemoryModel.gromMemoryBankSize,
-                                         count: MemoryModel.gromMemoryBankSize)) {
+                                         start: gromMemoryBank * Self.gromMemoryBankSize,
+                                         count: Self.gromMemoryBankSize)) {
                 fatalError("Missing console GROM \(gromMemoryBank)")
             }
         }

@@ -57,7 +57,7 @@ struct TMS9900View: View {
                     .disabled(cpu.isRunning)
                     .labelStyle(.iconOnly)
                     
-                    Spacer().frame(width: 135)
+                    Spacer()
 
                     Button("Reset") {
                         showingResetAlert = true
@@ -91,10 +91,14 @@ struct TMS9900View: View {
                 HStack {
                     Text(cpu.instrPC.hex()).bold()
                     if let currentInstruction = cpu.currentInstruction {
-                        Text(currentInstruction.wordsAsString).foregroundColor(.gray)
+                        Text(currentInstruction.wordsAsString.padding(toLength: 14, withPad: " ", startingAt: 0)).foregroundColor(.gray)
                         Text(currentInstruction.description)
                     }
                     Spacer()
+                    Toggle(isOn: $cpu.debugInstructions) {
+                        Text("Debug Output")
+                    }
+                    .toggleStyle(.checkbox)
                 }
                 
                 Spacer().frame(height: 20)

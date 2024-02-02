@@ -21,12 +21,26 @@ enum TMS9900AddressingMode {
     case shiftCount
 }
 
-struct TMS9900Operand: CustomStringConvertible {
+class TMS9900Operand: CustomStringConvertible {
     var mode: TMS9900AddressingMode
     var register: UInt?
     var address: UInt16?
     var value: UInt16?
     var offset: Int?
+    var effectiveAddress: UInt16?
+    var fetchedValue: UInt16?
+    
+    init(mode: TMS9900AddressingMode, register: UInt? = nil, address: UInt16? = nil, 
+         value: UInt16? = nil, offset: Int? = nil, effectiveAddress: UInt16? = nil,
+         fetchedValue: UInt16? = nil) {
+        self.mode = mode
+        self.register = register
+        self.address = address
+        self.value = value
+        self.offset = offset
+        self.effectiveAddress = effectiveAddress
+        self.fetchedValue = fetchedValue
+    }
     
     var description: String {
         switch mode {
@@ -54,6 +68,17 @@ struct TMS9900Operand: CustomStringConvertible {
             return "\(value!)"
         }
     }
+    
+    var debugDescription: String {
+        var s = "[TMS9900Operand operand=\(description) mode=\(String(describing: mode))"
+        if let addr = effectiveAddress {
+            s = s + ", effectiveAddress=\(addr.hex())"
+        }
+        if let val = fetchedValue {
+            s = s + ", fetchedValue=\(val.hex())"
+        }
+        return s + "]"
+    }
 }
 
 
@@ -67,24 +92,27 @@ class TMS9900Instruction: CustomStringConvertible {
     var isByte: Bool = false
     var operand1: TMS9900Operand?
     var operand2: TMS9900Operand?
-    var st: TMS9900Status
+    var result: UInt16?
+    var stBefore: TMS9900Status
+    var stAfter: TMS9900Status
     var executor: (TMS9900Instruction) -> Void = { _  in fatalError("TMS9900Instruction: Undefined instruction executor") }
-    
     
     init(cpu: TMS9900CPU) {
         self.cpu = cpu
         self.address = cpu.pc
-        self.st = TMS9900Status(bits: cpu.st.getRawBits())
-        
+        self.stBefore = TMS9900Status(bits: cpu.st.getRawBits())
+        self.stAfter = TMS9900Status(bits: cpu.st.getRawBits())
+
         self.opcode = fetchAtPC()
         decode()
     }
     
-    // Used for the X instruction
+    // Only used for the X instruction
     private init(cpu: TMS9900CPU, address: UInt16, opcode: UInt16) {
         self.cpu = cpu
         self.address = address
-        self.st = TMS9900Status(bits: cpu.st.getRawBits())
+        self.stBefore = TMS9900Status(bits: cpu.st.getRawBits())
+        self.stAfter = TMS9900Status(bits: cpu.st.getRawBits())
 
         self.opcode = opcode
         self.words.append(opcode)
@@ -107,21 +135,43 @@ class TMS9900Instruction: CustomStringConvertible {
         return s
     }
     
-    var wordsAsString: String {
-        // max is 3 words per instruction, always 14 characters long
-        var s = String()
-        for word in words {
-            s = s + word.hex() + " "
+    var debugDescription: String {
+        var s = "TMS9900Instruction[address=\(address.hex()), instruction=\"\(description)\", words=\"\(wordsAsString)\" cycles=\(cycles), " +
+            "isByte=\(isByte), stBefore=\(stBefore.getRawBits().hex()) stAfter=\(stAfter.getRawBits().hex())"
+        if let op1 = operand1 {
+            s = s + ", op1=\(op1.debugDescription)"
         }
-        return s.padding(toLength: 14, withPad: " ", startingAt: 0)
+        if let op2 = operand2 {
+            s = s + ", op2=\(op2.debugDescription)"
+        }
+        if let r = result {
+            s = s + ", result=\(r.hex())"
+        }
+        return s + "]"
     }
     
+    var wordsAsString: String {
+        return words.map({"\($0.hex())"}).joined(separator: " ")
+    }
+    
+    func debugPrint(_ s: String) {
+        if (cpu.debugInstructions) {
+            print(s)
+        }
+    }
+    
+    
     func execute() {
-        // print(">\(address.hex())   \(String(describing: self))")
-        // let oldSTBits = st.getRawBits()
+        if (cpu.debugInstructions) {
+            print(">\(address.hex())   \(String(describing: self))")
+        }
+
         executor(self)
-        cpu.setST(st.getRawBits())
-        // print("ST: before=\(oldSTBits.hex()) after=\(st.getRawBits().hex())")
+        cpu.setST(stAfter.getRawBits())
+
+        if (cpu.debugInstructions) {
+            print(debugDescription)
+        }
     }
     
     
@@ -187,80 +237,68 @@ class TMS9900Instruction: CustomStringConvertible {
         case 0x02:
             opcodeName = "SZCB"
             executor = { instr in
-                let op1Address = instr.getEffectiveAddress(operand: instr.operand1!)
-                let op1 = instr.readByte(op1Address)
-                let op2Address = instr.getEffectiveAddress(operand: instr.operand2!)
-                let op2 = instr.readByte(op2Address)
+                let op1 = instr.readOperandByteValue(instr.operand1!)
+                let op2 = instr.readOperandByteValue(instr.operand2!)
                 let result: UInt8 = ~op1 & op2
-                instr.writeByte(op2Address, result)
-                instr.st.compareByteToZero(result)
-                instr.st.compareByteOddParity(result)
+                instr.writeOperandByteResult(instr.operand2!, result)
+                instr.stAfter.compareByteToZero(result)
+                instr.stAfter.compareByteOddParity(result)
             }
         case 0x03:
             opcodeName = "SB"
             executor = { instr in
-                let op1Address = instr.getEffectiveAddress(operand: instr.operand1!)
-                let op1 = instr.readByte(op1Address)
-                let op2Address = instr.getEffectiveAddress(operand: instr.operand2!)
-                let op2 = instr.readByte(op2Address)
+                let op1 = instr.readOperandByteValue(instr.operand1!)
+                let op2 = instr.readOperandByteValue(instr.operand2!)
                 let result = op2.subtractingReportingOverflow(op1)
-                instr.writeByte(op2Address, result.partialValue)
-                instr.st.compareByteToZero(result.partialValue)
-                instr.st.compareByteOddParity(result.partialValue)
-                instr.st.setBit(.C, result.overflow)
+                instr.writeOperandByteResult(instr.operand2!, result.partialValue)
+                instr.stAfter.compareByteToZero(result.partialValue)
+                instr.stAfter.compareByteOddParity(result.partialValue)
+                instr.stAfter.setBit(.C, result.overflow || (op1 == UInt8(0x00)))
                 // OV: If MSB(op1) != MSB(op2) and MSB(result) != MSB(op2)
-                instr.st.setBit(.OV, (op1.msb() != op2.msb() && (result.partialValue.msb() != op2.msb())))
+                instr.stAfter.setBit(.OV, (op1.msb() != op2.msb() && (result.partialValue.msb() != op2.msb())))
             }
         case 0x04:
             opcodeName = "CB"
             executor = { instr in
-                let op1Address = instr.getEffectiveAddress(operand: instr.operand1!)
-                let op1 = instr.readByte(op1Address)
-                let op2Address = instr.getEffectiveAddress(operand: instr.operand2!)
-                let op2 = instr.readByte(op2Address)
-                instr.st.setBit(.L, (op1 > op2))
-                instr.st.setBit(.A, (Int8(bitPattern: op1) > Int8(bitPattern: op2)))
-                instr.st.setBit(.EQ, (op1 == op2))
-                instr.st.compareByteOddParity(op1)
+                let op1 = instr.readOperandByteValue(instr.operand1!)
+                let op2 = instr.readOperandByteValue(instr.operand2!)
+                instr.stAfter.setBit(.L, (op1 > op2))
+                instr.stAfter.setBit(.A, (Int8(bitPattern: op1) > Int8(bitPattern: op2)))
+                instr.stAfter.setBit(.EQ, (op1 == op2))
+                instr.stAfter.compareByteOddParity(op1)
             }
         case 0x05:
             opcodeName = "AB"
             executor = { instr in
-                let op1Address = instr.getEffectiveAddress(operand: instr.operand1!)
-                let op1 = instr.readByte(op1Address)
-                let op2Address = instr.getEffectiveAddress(operand: instr.operand2!)
-                let op2 = instr.readByte(op2Address)
+                let op1 = instr.readOperandByteValue(instr.operand1!)
+                let op2 = instr.readOperandByteValue(instr.operand2!)
                 let result = op2.addingReportingOverflow(op1)
-                instr.writeByte(op2Address, result.partialValue)
-                instr.st.compareByteToZero(result.partialValue)
-                instr.st.compareByteOddParity(result.partialValue)
-                instr.st.setBit(.C, result.overflow)
+                instr.writeOperandByteResult(instr.operand2!, result.partialValue)
+                instr.stAfter.compareByteToZero(result.partialValue)
+                instr.stAfter.compareByteOddParity(result.partialValue)
+                instr.stAfter.setBit(.C, result.overflow)
                 // OV: If MSB(op1) == MSB(op2) and MSB(result) != MSB(op2)
-                instr.st.setBit(.OV, (op1.msb() == op2.msb() && (result.partialValue.msb() != op2.msb())))
+                instr.stAfter.setBit(.OV, (op1.msb() == op2.msb() && (result.partialValue.msb() != op2.msb())))
             }
         case 0x06:
             opcodeName = "MOVB"
             executor = { instr in
-                let op1Address = instr.getEffectiveAddress(operand: instr.operand1!)
-                let op1 = instr.readByte(op1Address)
-                // op2 is explicitly fetched and not used by the TMS9900 according to the docs
-                let op2Address = instr.getEffectiveAddress(operand: instr.operand2!)
-                let _ = instr.readByte(op2Address)
-                instr.writeByte(op2Address, op1)
-                instr.st.compareByteToZero(op1)
-                instr.st.compareByteOddParity(op1)
+                let op1 = instr.readOperandByteValue(instr.operand1!)
+                // op2 is explicitly fetched and not used according to the TMS9900 docs
+                let _ = instr.readOperandByteValue(instr.operand2!)
+                instr.writeOperandByteResult(instr.operand2!, op1)
+                instr.stAfter.compareByteToZero(op1)
+                instr.stAfter.compareByteOddParity(op1)
             }
         case 0x07:
             opcodeName = "SOCB"
             executor = { instr in
-                let op1Address = instr.getEffectiveAddress(operand: instr.operand1!)
-                let op1 = instr.readByte(op1Address)
-                let op2Address = instr.getEffectiveAddress(operand: instr.operand2!)
-                let op2 = instr.readByte(op2Address)
+                let op1 = instr.readOperandByteValue(instr.operand1!)
+                let op2 = instr.readOperandByteValue(instr.operand2!)
                 let result: UInt8 = op1 | op2
-                instr.writeByte(op2Address, result)
-                instr.st.compareByteToZero(result)
-                instr.st.compareByteOddParity(result)
+                instr.writeOperandByteResult(instr.operand2!, result)
+                instr.stAfter.compareByteToZero(result)
+                instr.stAfter.compareByteOddParity(result)
             }
         default:
             fatalError("Not reached")
@@ -274,74 +312,62 @@ class TMS9900Instruction: CustomStringConvertible {
         case 0x02:
             opcodeName = "SZC"
             executor = { instr in
-                let op1Address = instr.getEffectiveAddress(operand: instr.operand1!)
-                let op1 = instr.readWord(op1Address)
-                let op2Address = instr.getEffectiveAddress(operand: instr.operand2!)
-                let op2 = instr.readWord(op2Address)
+                let op1 = instr.readOperandWordValue(instr.operand1!)
+                let op2 = instr.readOperandWordValue(instr.operand2!)
                 let result: UInt16 = ~op1 & op2
-                instr.writeWord(op2Address, result)
-                instr.st.compareWordToZero(result)
+                instr.writeOperandWordResult(instr.operand2!, result)
+                instr.stAfter.compareWordToZero(result)
             }
         case 0x03:
             opcodeName = "S"
             executor = { instr in
-                let op1Address = instr.getEffectiveAddress(operand: instr.operand1!)
-                let op1 = instr.readWord(op1Address)
-                let op2Address = instr.getEffectiveAddress(operand: instr.operand2!)
-                let op2 = instr.readWord(op2Address)
+                let op1 = instr.readOperandWordValue(instr.operand1!)
+                let op2 = instr.readOperandWordValue(instr.operand2!)
                 let result = op2.subtractingReportingOverflow(op1)
-                instr.writeWord(op2Address, result.partialValue)
-                instr.st.compareWordToZero(result.partialValue)
-                instr.st.setBit(.C, result.overflow)
+                instr.writeOperandWordResult(instr.operand2!, result.partialValue)
+                instr.stAfter.compareWordToZero(result.partialValue)
+                instr.stAfter.setBit(.C, result.overflow || (op1 == UInt16(0x0000)))
                 // OV: If MSB(op1) != MSB(op2) and MSB(result) != MSB(op2)
-                instr.st.setBit(.OV, (op1.msb() != op2.msb() && (result.partialValue.msb() != op2.msb())))
+                instr.stAfter.setBit(.OV, (op1.msb() != op2.msb() && (result.partialValue.msb() != op2.msb())))
             }
         case 0x04:
             opcodeName = "C"
             executor = { instr in
-                let op1Address = instr.getEffectiveAddress(operand: instr.operand1!)
-                let op1 = instr.readWord(op1Address)
-                let op2Address = instr.getEffectiveAddress(operand: instr.operand2!)
-                let op2 = instr.readWord(op2Address)
-                instr.st.setBit(.L, (op1 > op2))
-                instr.st.setBit(.A, (Int16(bitPattern: op1) > Int16(bitPattern: op2)))
-                instr.st.setBit(.EQ, (op1 == op2))
+                let op1 = instr.readOperandWordValue(instr.operand1!)
+                let op2 = instr.readOperandWordValue(instr.operand2!)
+                instr.stAfter.setBit(.L, (op1 > op2))
+                instr.stAfter.setBit(.A, (Int16(bitPattern: op1) > Int16(bitPattern: op2)))
+                instr.stAfter.setBit(.EQ, (op1 == op2))
             }
         case 0x05:
             opcodeName = "A"
             executor = { instr in
-                let op1Address = instr.getEffectiveAddress(operand: instr.operand1!)
-                let op1 = instr.readWord(op1Address)
-                let op2Address = instr.getEffectiveAddress(operand: instr.operand2!)
-                let op2 = instr.readWord(op2Address)
+                let op1 = instr.readOperandWordValue(instr.operand1!)
+                let op2 = instr.readOperandWordValue(instr.operand2!)
                 let result = op2.addingReportingOverflow(op1)
-                instr.writeWord(op2Address, result.partialValue)
-                instr.st.compareWordToZero(result.partialValue)
-                instr.st.setBit(.C, result.overflow)
+                instr.writeOperandWordResult(instr.operand2!, result.partialValue)
+                instr.stAfter.compareWordToZero(result.partialValue)
+                instr.stAfter.setBit(.C, result.overflow)
                 // OV: If MSB(op1) == MSB(op2) and MSB(result) != MSB(op2)
-                instr.st.setBit(.OV, (op1.msb() == op2.msb() && (result.partialValue.msb() != op2.msb())))
+                instr.stAfter.setBit(.OV, (op1.msb() == op2.msb() && (result.partialValue.msb() != op2.msb())))
             }
         case 0x06:
             opcodeName = "MOV"
             executor = { instr in
-                let op1Address = instr.getEffectiveAddress(operand: instr.operand1!)
-                let op1 = instr.readWord(op1Address)
-                // op2 is explicitly fetched and not used by the TMS9900 according to the docs
-                let op2Address = instr.getEffectiveAddress(operand: instr.operand2!)
-                let _ = instr.readWord(op2Address)
-                instr.writeWord(op2Address, op1)
-                instr.st.compareWordToZero(op1)
+                let op1 = instr.readOperandWordValue(instr.operand1!)
+                // op2 is explicitly fetched and not used according to the TMS9900 docs
+                let _ = instr.readOperandWordValue(instr.operand2!)
+                instr.writeOperandWordResult(instr.operand2!, op1)
+                instr.stAfter.compareWordToZero(op1)
             }
         case 0x07:
             opcodeName = "SOC"
             executor = { instr in
-                let op1Address = instr.getEffectiveAddress(operand: instr.operand1!)
-                let op1 = instr.readWord(op1Address)
-                let op2Address = instr.getEffectiveAddress(operand: instr.operand2!)
-                let op2 = instr.readWord(op2Address)
+                let op1 = instr.readOperandWordValue(instr.operand1!)
+                let op2 = instr.readOperandWordValue(instr.operand2!)
                 let result: UInt16 = op1 | op2
-                instr.writeWord(op2Address, result)
-                instr.st.compareWordToZero(result)
+                instr.writeOperandWordResult(instr.operand2!, result)
+                instr.stAfter.compareWordToZero(result)
             }
         default:
             fatalError("Not reached")
@@ -383,126 +409,118 @@ class TMS9900Instruction: CustomStringConvertible {
         case 0x01:
             opcodeName = "JLT"
             executor = { instr in
-                if (!instr.st.testBit(.A) && !instr.st.testBit(.EQ)) {
+                if (!instr.stAfter.testBit(.A) && !instr.stAfter.testBit(.EQ)) {
                     instr.setPC(instr.operand1!.address!)
                 }
             }
         case 0x02:
             opcodeName = "JLE"
             executor = { instr in
-                if (!instr.st.testBit(.L) || instr.st.testBit(.EQ)) {
+                if (!instr.stAfter.testBit(.L) || instr.stAfter.testBit(.EQ)) {
                     instr.setPC(instr.operand1!.address!)
                 }
             }
         case 0x03:
             opcodeName = "JEQ"
             executor = { instr in
-                if (instr.st.testBit(.EQ)) {
+                if (instr.stAfter.testBit(.EQ)) {
                     instr.setPC(instr.operand1!.address!)
                 }
             }
         case 0x04:
             opcodeName = "JHE"
             executor = { instr in
-                if (instr.st.testBit(.L) || instr.st.testBit(.EQ)) {
+                if (instr.stAfter.testBit(.L) || instr.stAfter.testBit(.EQ)) {
                     instr.setPC(instr.operand1!.address!)
                 }
             }
         case 0x05:
             opcodeName = "JGT"
             executor = { instr in
-                if (instr.st.testBit(.A)) {
+                if (instr.stAfter.testBit(.A)) {
                     instr.setPC(instr.operand1!.address!)
                 }
             }
         case 0x06:
             opcodeName = "JNE"
             executor = { instr in
-                if (!instr.st.testBit(.EQ)) {
+                if (!instr.stAfter.testBit(.EQ)) {
                     instr.setPC(instr.operand1!.address!)
                 }
             }
         case 0x07:
             opcodeName = "JNC"
             executor = { instr in
-                if (!instr.st.testBit(.C)) {
+                if (!instr.stAfter.testBit(.C)) {
                     instr.setPC(instr.operand1!.address!)
                 }
             }
         case 0x08:
             opcodeName = "JOC"
             executor = { instr in
-                if (instr.st.testBit(.C)) {
+                if (instr.stAfter.testBit(.C)) {
                     instr.setPC(instr.operand1!.address!)
                 }
             }
         case 0x09:
             opcodeName = "JNO"
             executor = { instr in
-                if (!instr.st.testBit(.OV)) {
+                if (!instr.stAfter.testBit(.OV)) {
                     instr.setPC(instr.operand1!.address!)
                 }
             }
         case 0x0a:
             opcodeName = "JL"
             executor = { instr in
-                if (!instr.st.testBit(.L) && !instr.st.testBit(.EQ)) {
+                if (!instr.stAfter.testBit(.L) && !instr.stAfter.testBit(.EQ)) {
                     instr.setPC(instr.operand1!.address!)
                 }
             }
         case 0x0b:
             opcodeName = "JH"
             executor = { instr in
-                if (instr.st.testBit(.L) && !instr.st.testBit(.EQ)) {
+                if (instr.stAfter.testBit(.L) && !instr.stAfter.testBit(.EQ)) {
                     instr.setPC(instr.operand1!.address!)
                 }
             }
         case 0x0c:
             opcodeName = "JOP"
             executor = { instr in
-                if (instr.st.testBit(.OP)) {
+                if (instr.stAfter.testBit(.OP)) {
                     instr.setPC(instr.operand1!.address!)
                 }
             }
         case 0x0d:
             opcodeName = "SBO"
             executor = { instr in
-                var cruAddress: UInt16 = (instr.readRegister(12) >> 1) & UInt16(0x0fff)
-                let cruOffset = instr.operand1!.offset!
-                if (cruOffset >= 0) {
-                    cruAddress = cruAddress.addingReportingOverflow(UInt16(cruOffset)).partialValue & UInt16(0x0fff)
-                } else {
-                    cruAddress = cruAddress.subtractingReportingOverflow(UInt16(-cruOffset)).partialValue & UInt16(0x0fff)
-                }
-                instr.writeCRUBit(cruAddress, true)
+                instr.writeCRUBit(instr.decodeFormat2InstructionCRUAddress(), true)
             }
         case 0x0e:
             opcodeName = "SBZ"
             executor = { instr in
-                var cruAddress: UInt16 = (instr.readRegister(12) >> 1) & UInt16(0x0fff)
-                let cruOffset = instr.operand1!.offset!
-                if (cruOffset >= 0) {
-                    cruAddress = cruAddress.addingReportingOverflow(UInt16(cruOffset)).partialValue & UInt16(0x0fff)
-                } else {
-                    cruAddress = cruAddress.subtractingReportingOverflow(UInt16(-cruOffset)).partialValue & UInt16(0x0fff)
-                }
-                instr.writeCRUBit(cruAddress, false)
+                instr.writeCRUBit(instr.decodeFormat2InstructionCRUAddress(), false)
             }
         case 0x0f:
             opcodeName = "TB"
             executor = { instr in
-                var cruAddress: UInt16 = (instr.readRegister(12) >> 1) & UInt16(0x0fff)
-                let cruOffset = instr.operand1!.offset!
-                if (cruOffset >= 0) {
-                    cruAddress = cruAddress.addingReportingOverflow(UInt16(cruOffset)).partialValue & UInt16(0x0fff)
-                } else {
-                    cruAddress = cruAddress.subtractingReportingOverflow(UInt16(-cruOffset)).partialValue & UInt16(0x0fff)
-                }
-                instr.st.setBit(.EQ, instr.readCRUBit(cruAddress))
+                instr.stAfter.setBit(.EQ, instr.readCRUBit(instr.decodeFormat2InstructionCRUAddress()))
             }
         default:
             fatalError("Not reached")
         }
+    }
+    
+    private func decodeFormat2InstructionCRUAddress() -> UInt16 {
+        let cruAddress: UInt16 = (readRegister(12) >> 1) & UInt16(0x0fff)
+        let cruOffset = operand1!.offset!
+        var result: UInt16
+        if (cruOffset >= 0) {
+            result = cruAddress.addingReportingOverflow(UInt16(cruOffset)).partialValue & UInt16(0x0fff)
+        } else {
+            result = cruAddress.subtractingReportingOverflow(UInt16(-cruOffset)).partialValue & UInt16(0x0fff)
+        }
+        operand1!.effectiveAddress = result
+        return result
     }
     
     
@@ -532,28 +550,25 @@ class TMS9900Instruction: CustomStringConvertible {
         case 0x00:
             opcodeName = "COC"
             executor = { instr in
-                let op1Address = instr.getEffectiveAddress(operand: instr.operand1!)
-                let op1 = instr.readWord(op1Address)
-                let op2 = instr.readRegister(instr.operand2!.register!)
-                instr.st.setBit(.EQ, ((op1 & ~op2) == 0))
+                let op1 = instr.readOperandWordValue(instr.operand1!)
+                let op2 = instr.readOperandWordValue(instr.operand2!)
+                instr.stAfter.setBit(.EQ, ((op1 & ~op2) == 0))
             }
         case 0x01:
             opcodeName = "CZC"
             executor = { instr in
-                let op1Address = instr.getEffectiveAddress(operand: instr.operand1!)
-                let op1 = instr.readWord(op1Address)
-                let op2 = instr.readRegister(instr.operand2!.register!)
-                instr.st.setBit(.EQ, ((op1 & op2) == 0))
+                let op1 = instr.readOperandWordValue(instr.operand1!)
+                let op2 = instr.readOperandWordValue(instr.operand2!)
+                instr.stAfter.setBit(.EQ, ((op1 & op2) == 0))
             }
         case 0x02:
             opcodeName = "XOR"
             executor = { instr in
-                let op1Address = instr.getEffectiveAddress(operand: instr.operand1!)
-                let op1 = instr.readWord(op1Address)
-                let op2 = instr.readRegister(instr.operand2!.register!)
+                let op1 = instr.readOperandWordValue(instr.operand1!)
+                let op2 = instr.readOperandWordValue(instr.operand2!)
                 let result = UInt16(op1 ^ op2)
-                instr.writeRegister(instr.operand2!.register!, result)
-                instr.st.compareWordToZero(result)
+                instr.writeOperandWordResult(instr.operand2!, result)
+                instr.stAfter.compareWordToZero(result)
             }
         case 0x03:
             opcodeName = "XOP"
@@ -565,13 +580,12 @@ class TMS9900Instruction: CustomStringConvertible {
         case 0x04:
             opcodeName = "LDCR"
             executor = { instr in
-                let op1Address = instr.getEffectiveAddress(operand: instr.operand1!)
                 let count: UInt16 = instr.operand2!.value!
                 let cruBaseAddress: UInt16 = (instr.readRegister(12) >> 1) & UInt16(0x0fff)
                 if (instr.isByte) {
-                    var op1 = instr.readByte(op1Address)
-                    instr.st.compareByteToZero(op1)
-                    instr.st.compareByteOddParity(op1)
+                    var op1 = instr.readOperandByteValue(instr.operand1!)
+                    instr.stAfter.compareByteToZero(op1)
+                    instr.stAfter.compareByteOddParity(op1)
                     for index in 0..<count {
                         let cruAddress = cruBaseAddress.addingReportingOverflow(UInt16(index)).partialValue & UInt16(0x0fff)
                         let bit: Bool = ((op1 & 0x01) != 0)
@@ -580,8 +594,8 @@ class TMS9900Instruction: CustomStringConvertible {
                     }
                 }
                 else { // word
-                    var op1 = instr.readWord(op1Address)
-                    instr.st.compareWordToZero(op1)
+                    var op1 = instr.readOperandWordValue(instr.operand1!)
+                    instr.stAfter.compareWordToZero(op1)
                     for index in 0..<count {
                         let cruAddress = cruBaseAddress.addingReportingOverflow(UInt16(index)).partialValue & UInt16(0x0fff)
                         let bit: Bool = ((op1 & 0x0001) != 0)
@@ -593,46 +607,45 @@ class TMS9900Instruction: CustomStringConvertible {
         case 0x05:
             opcodeName = "STCR"
             executor = { instr in
-                let op1Address = instr.getEffectiveAddress(operand: instr.operand1!)
+                let _ = instr.getEffectiveAddress(operand: instr.operand1!)
                 let count: UInt16 = instr.operand2!.value!
                 let cruBaseAddress: UInt16 = (instr.readRegister(12) >> 1) & UInt16(0x0fff)
                 if (instr.isByte) {
-                    var op1 = instr.readByte(op1Address)
+                    var result = UInt8(0x00)
                     var bitMask: UInt8 = UInt8(0x01)
                     for index in 0..<count {
                         let cruAddress = cruBaseAddress.addingReportingOverflow(UInt16(index)).partialValue & UInt16(0x0fff)
                         if (instr.readCRUBit(cruAddress)) {
-                            op1 = op1 | bitMask
+                            result = result | bitMask
                         } else {
-                            op1 = op1 & ~bitMask
+                            result = result & ~bitMask
                         }
                         bitMask = bitMask << 1
                     }
-                    instr.writeByte(op1Address, op1)
-                    instr.st.compareByteToZero(op1)
-                    instr.st.compareByteOddParity(op1)
+                    instr.writeOperandByteResult(instr.operand1!, result)
+                    instr.stAfter.compareByteToZero(result)
+                    instr.stAfter.compareByteOddParity(result)
                 }
                 else { // word
-                    var op1 = instr.readWord(op1Address)
+                    var result = UInt16(0x0000)
                     var bitMask: UInt16 = UInt16(0x0001)
                     for index in 0..<count {
                         let cruAddress = cruBaseAddress.addingReportingOverflow(UInt16(index)).partialValue & UInt16(0x0fff)
                         if (instr.readCRUBit(cruAddress)) {
-                            op1 = op1 | bitMask
+                            result = result | bitMask
                         } else {
-                            op1 = op1 & ~bitMask
+                            result = result & ~bitMask
                         }
                         bitMask = bitMask << 1
                     }
-                    instr.writeWord(op1Address, op1)
-                    instr.st.compareWordToZero(op1)
+                    instr.writeOperandWordResult(instr.operand1!, result)
+                    instr.stAfter.compareWordToZero(result)
                 }
             }
         case 0x06:
             opcodeName = "MPY"
             executor = { instr in
-                let op1Address = instr.getEffectiveAddress(operand: instr.operand1!)
-                let op1 = UInt32(instr.readWord(op1Address))
+                let op1 = UInt32(instr.readOperandWordValue(instr.operand1!))
                 let register: UInt = instr.operand2!.register!
                 let op2 = UInt32(instr.readRegister(register))
                 let result: UInt32 = UInt32(op1 * op2)
@@ -644,8 +657,7 @@ class TMS9900Instruction: CustomStringConvertible {
         case 0x07:
             opcodeName = "DIV"
             executor = { instr in
-                let op1Address = instr.getEffectiveAddress(operand: instr.operand1!)
-                let op1 = UInt32(instr.readWord(op1Address))
+                let op1 = UInt32(instr.readOperandWordValue(instr.operand1!))
                 let register: UInt = instr.operand2!.register!
                 let op2HighWord = instr.readRegister(register)
                 if (op1 > op2HighWord) {
@@ -655,10 +667,10 @@ class TMS9900Instruction: CustomStringConvertible {
                     let remainder: UInt16 = UInt16(op2 % op1)
                     instr.writeRegister(register, quotient)
                     instr.writeRegister(register + 1, remainder)
-                    instr.st.setBit(.OV, false)
+                    instr.stAfter.setBit(.OV, false)
                 }
                 else { // Overflow
-                    instr.st.setBit(.OV, true)
+                    instr.stAfter.setBit(.OV, true)
                 }
             }
         default:
@@ -680,36 +692,36 @@ class TMS9900Instruction: CustomStringConvertible {
             opcodeName = "SRA"
             executor = { instr in
                 let count = instr.getFormat5ShiftCount(operand: instr.operand2!)
-                var value = instr.readRegister(instr.operand1!.register!)
+                var value = instr.readOperandWordValue(instr.operand1!)
                 let signBit: UInt16 = UInt16(value & UInt16(0x8000))
                 var carryBit: Bool = false
                 for _ in 0..<count {
                     carryBit = value.lsb()
                     value = (value >> 1) | signBit
                 }
-                instr.writeRegister(instr.operand1!.register!, value)
-                instr.st.compareWordToZero(value)
-                instr.st.setBit(.C, carryBit)
+                instr.writeOperandWordResult(instr.operand1!, value)
+                instr.stAfter.compareWordToZero(value)
+                instr.stAfter.setBit(.C, carryBit)
             }
         case 0x01:
             opcodeName = "SRL"
             executor = { instr in
                 let count = instr.getFormat5ShiftCount(operand: instr.operand2!)
-                var value = instr.readRegister(instr.operand1!.register!)
+                var value = instr.readOperandWordValue(instr.operand1!)
                 var carryBit: Bool = false
                 for _ in 0..<count {
                     carryBit = value.lsb()
                     value = value >> 1
                 }
-                instr.writeRegister(instr.operand1!.register!, value)
-                instr.st.compareWordToZero(value)
-                instr.st.setBit(.C, carryBit)
+                instr.writeOperandWordResult(instr.operand1!, value)
+                instr.stAfter.compareWordToZero(value)
+                instr.stAfter.setBit(.C, carryBit)
             }
         case 0x02:
             opcodeName = "SLA"
             executor = { instr in
                 let count = instr.getFormat5ShiftCount(operand: instr.operand2!)
-                var value = instr.readRegister(instr.operand1!.register!)
+                var value = instr.readOperandWordValue(instr.operand1!)
                 let signBit = value.msb()
                 var carryBit: Bool = false
                 var overflow: Bool = false
@@ -720,16 +732,16 @@ class TMS9900Instruction: CustomStringConvertible {
                     }
                     value = value << 1
                 }
-                instr.writeRegister(instr.operand1!.register!, value)
-                instr.st.compareWordToZero(value)
-                instr.st.setBit(.C, carryBit)
-                instr.st.setBit(.OV, overflow)
+                instr.writeOperandWordResult(instr.operand1!, value)
+                instr.stAfter.compareWordToZero(value)
+                instr.stAfter.setBit(.C, carryBit)
+                instr.stAfter.setBit(.OV, overflow)
             }
         case 0x03:
             opcodeName = "SRC"
             executor = { instr in
                 let count = instr.getFormat5ShiftCount(operand: instr.operand2!)
-                var value = instr.readRegister(instr.operand1!.register!)
+                var value = instr.readOperandWordValue(instr.operand1!)
                 var carryBit: Bool = false
                 for _ in 0..<count {
                     carryBit = value.lsb()
@@ -738,9 +750,9 @@ class TMS9900Instruction: CustomStringConvertible {
                         value = value | UInt16(0x8000)
                     }
                 }
-                instr.writeRegister(instr.operand1!.register!, value)
-                instr.st.compareWordToZero(value)
-                instr.st.setBit(.C, carryBit)
+                instr.writeOperandWordResult(instr.operand1!, value)
+                instr.stAfter.compareWordToZero(value)
+                instr.stAfter.setBit(.C, carryBit)
             }
         default:
             fatalError("Not reached")
@@ -780,80 +792,73 @@ class TMS9900Instruction: CustomStringConvertible {
             opcodeName = "X"
             executor = { instr in
                 let op1Address = instr.getEffectiveAddress(operand: instr.operand1!)
-                let op1 = instr.readWord(op1Address)
+                let op1 = instr.readOperandWordValue(instr.operand1!)
                 let newInstruction = TMS9900Instruction(cpu: instr.cpu, address: op1Address, opcode: op1)
                 newInstruction.execute()
             }
         case 0x03:
             opcodeName = "CLR"
             executor = { instr in
-                let op1Address = instr.getEffectiveAddress(operand: instr.operand1!)
-                _ = instr.readWord(op1Address) // operand is fetched and not used
-                instr.writeWord(op1Address, UInt16(0x0000))
+                let _ = instr.readOperandWordValue(instr.operand1!) // operand value is fetched and not used
+                instr.writeOperandWordResult(instr.operand1!, UInt16(0x0000))
             }
         case 0x04:
             opcodeName = "NEG"
             executor = { instr in
-                let op1Address = instr.getEffectiveAddress(operand: instr.operand1!)
-                let op1 = instr.readWord(op1Address)
+                let op1 = instr.readOperandWordValue(instr.operand1!)
                 let result = (~op1).addingReportingOverflow(UInt16(0x0001))
-                instr.writeWord(op1Address, result.partialValue)
-                instr.st.compareWordToZero(result.partialValue)
-                instr.st.setBit(.C, result.overflow)
-                instr.st.setBit(.OV, (op1 == UInt16(0x8000)))
+                instr.writeOperandWordResult(instr.operand1!, result.partialValue)
+                instr.stAfter.compareWordToZero(result.partialValue)
+                instr.stAfter.setBit(.C, result.overflow)
+                instr.stAfter.setBit(.OV, (op1 == UInt16(0x8000)))
             }
         case 0x05:
             opcodeName = "INV"
             executor = { instr in
-                let op1Address = instr.getEffectiveAddress(operand: instr.operand1!)
-                let op1 = instr.readWord(op1Address)
+                let op1 = instr.readOperandWordValue(instr.operand1!)
                 let result: UInt16 = ~op1
-                instr.writeWord(op1Address, result)
-                instr.st.compareWordToZero(result)
+                instr.writeOperandWordResult(instr.operand1!, result)
+                instr.stAfter.compareWordToZero(result)
             }
         case 0x06:
             opcodeName = "INC"
             executor = { instr in
-                let op1Address = instr.getEffectiveAddress(operand: instr.operand1!)
-                let op1 = instr.readWord(op1Address)
+                let op1 = instr.readOperandWordValue(instr.operand1!)
                 let result = op1.addingReportingOverflow(UInt16(0x0001))
-                instr.writeWord(op1Address, result.partialValue)
-                instr.st.compareWordToZero(result.partialValue)
-                instr.st.setBit(.C, result.overflow)
-                instr.st.setBit(.OV, (!op1.msb() && result.partialValue.msb()))
+                instr.writeOperandWordResult(instr.operand1!, result.partialValue)
+                instr.stAfter.compareWordToZero(result.partialValue)
+                instr.stAfter.setBit(.C, !result.overflow)
+                instr.stAfter.setBit(.OV, (!op1.msb() && result.partialValue.msb()))
             }
         case 0x07:
             opcodeName = "INCT"
             executor = { instr in
-                let op1Address = instr.getEffectiveAddress(operand: instr.operand1!)
-                let op1 = instr.readWord(op1Address)
+                let op1 = instr.readOperandWordValue(instr.operand1!)
                 let result = op1.addingReportingOverflow(UInt16(0x0002))
-                instr.writeWord(op1Address, result.partialValue)
-                instr.st.compareWordToZero(result.partialValue)
-                instr.st.setBit(.C, result.overflow)
-                instr.st.setBit(.OV, (!op1.msb() && result.partialValue.msb()))
+                instr.writeOperandWordResult(instr.operand1!, result.partialValue)
+                instr.stAfter.compareWordToZero(result.partialValue)
+                instr.stAfter.setBit(.C, !result.overflow)
+                instr.stAfter.setBit(.OV, (!op1.msb() && result.partialValue.msb()))
             }
         case 0x08:
             opcodeName = "DEC"
             executor = { instr in
-                let op1Address = instr.getEffectiveAddress(operand: instr.operand1!)
-                let op1 = instr.readWord(op1Address)
+                let op1 = instr.readOperandWordValue(instr.operand1!)
                 let result = op1.subtractingReportingOverflow(UInt16(0x0001))
-                instr.writeWord(op1Address, result.partialValue)
-                instr.st.compareWordToZero(result.partialValue)
-                instr.st.setBit(.C, result.overflow)
-                instr.st.setBit(.OV, (op1.msb() && !result.partialValue.msb()))
+                instr.writeOperandWordResult(instr.operand1!, result.partialValue)
+                instr.stAfter.compareWordToZero(result.partialValue)
+                instr.stAfter.setBit(.C, !result.overflow)
+                instr.stAfter.setBit(.OV, (op1.msb() && !result.partialValue.msb()))
             }
         case 0x09:
             opcodeName = "DECT"
             executor = { instr in
-                let op1Address = instr.getEffectiveAddress(operand: instr.operand1!)
-                let op1 = instr.readWord(op1Address)
+                let op1 = instr.readOperandWordValue(instr.operand1!)
                 let result = op1.subtractingReportingOverflow(UInt16(0x0002))
-                instr.writeWord(op1Address, result.partialValue)
-                instr.st.compareWordToZero(result.partialValue)
-                instr.st.setBit(.C, result.overflow)
-                instr.st.setBit(.OV, (op1.msb() && !result.partialValue.msb()))
+                instr.writeOperandWordResult(instr.operand1!, result.partialValue)
+                instr.stAfter.compareWordToZero(result.partialValue)
+                instr.stAfter.setBit(.C, !result.overflow)
+                instr.stAfter.setBit(.OV, (op1.msb() && !result.partialValue.msb()))
             }
         case 0x0a:
             opcodeName = "BL"
@@ -865,36 +870,33 @@ class TMS9900Instruction: CustomStringConvertible {
         case 0x0b:
             opcodeName = "SWPB"
             executor = { instr in
-                let op1Address = instr.getEffectiveAddress(operand: instr.operand1!)
-                let op1 = instr.readWord(op1Address)
+                let op1 = instr.readOperandWordValue(instr.operand1!)
                 let result = op1.byteSwapped
-                instr.writeWord(op1Address, result)
+                instr.writeOperandWordResult(instr.operand1!, result)
             }
         case 0x0c:
             opcodeName = "SETO"
             executor = { instr in
-                let op1Address = instr.getEffectiveAddress(operand: instr.operand1!)
-                _ = instr.readWord(op1Address) // operand is fetched and not used
-                instr.writeWord(op1Address, UInt16(0xffff))
+                let _ = instr.readOperandWordValue(instr.operand1!) // operand value is fetched and not used
+                instr.writeOperandWordResult(instr.operand1!, UInt16(0xffff))
             }
         case 0x0d:
             opcodeName = "ABS"
             executor = { instr in
-                let op1Address = instr.getEffectiveAddress(operand: instr.operand1!)
-                let op1 = instr.readWord(op1Address)
+                let op1 = instr.readOperandWordValue(instr.operand1!)
                 if (op1.msb()) {
                     // Negative -> Positive - write and set status
                     let result = (~op1).addingReportingOverflow(UInt16(0x0001))
-                    instr.writeWord(op1Address, result.partialValue)
-                    instr.st.compareWordToZero(result.partialValue)
-                    instr.st.setBit(.C, result.overflow)
-                    instr.st.setBit(.OV, (op1 == UInt16(0x8000)))
+                    instr.writeOperandWordResult(instr.operand1!, result.partialValue)
+                    instr.stAfter.compareWordToZero(result.partialValue)
+                    instr.stAfter.setBit(.C, result.overflow)
+                    instr.stAfter.setBit(.OV, (op1 == UInt16(0x8000)))
                 }
                 else {
                     // Positive remains unchanged - no write, reset C and OV
-                    instr.st.compareWordToZero(op1)
-                    instr.st.setBit(.C, false)
-                    instr.st.setBit(.OV, false)
+                    instr.stAfter.compareWordToZero(op1)
+                    instr.stAfter.setBit(.C, false)
+                    instr.stAfter.setBit(.OV, false)
                 }
             }
         default:
@@ -925,47 +927,47 @@ class TMS9900Instruction: CustomStringConvertible {
                 opcodeName = "LI"
                 executor = { instr in
                     let value = instr.operand2!.value!
-                    instr.writeRegister(instr.operand1!.register!, value)
-                    instr.st.compareWordToZero(value)
+                    instr.writeOperandWordResult(instr.operand1!, value)
+                    instr.stAfter.compareWordToZero(value)
                 }
             case 0x01:
                 opcodeName = "AI"
                 executor = { instr in
-                    let op1 = instr.readRegister(instr.operand1!.register!)
+                    let op1 = instr.readOperandWordValue(instr.operand1!)
                     let op2 = instr.operand2!.value!
                     let sum = op1.addingReportingOverflow(op2)
-                    instr.writeRegister(instr.operand1!.register!, sum.partialValue)
-                    instr.st.compareWordToZero(sum.partialValue)
-                    instr.st.setBit(.C, sum.overflow)
+                    instr.writeOperandWordResult(instr.operand1!, sum.partialValue)
+                    instr.stAfter.compareWordToZero(sum.partialValue)
+                    instr.stAfter.setBit(.C, sum.overflow)
                     // OV: If MSB(W) == MSB(IOP) and MSB(result) != MSB(W)
-                    instr.st.setBit(.OV, (op1.msb() == op2.msb() && (op1.msb() != sum.partialValue.msb())))
+                    instr.stAfter.setBit(.OV, (op1.msb() == op2.msb() && (op1.msb() != sum.partialValue.msb())))
                 }
             case 0x02:
                 opcodeName = "ANDI"
                 executor = { instr in
-                    let op1 = instr.readRegister(instr.operand1!.register!)
+                    let op1 = instr.readOperandWordValue(instr.operand1!)
                     let op2 = instr.operand2!.value!
                     let result = op1 & op2
-                    instr.writeRegister(instr.operand1!.register!, result)
-                    instr.st.compareWordToZero(result)
+                    instr.writeOperandWordResult(instr.operand1!, result)
+                    instr.stAfter.compareWordToZero(result)
                 }
             case 0x03:
                 opcodeName = "ORI"
                 executor = { instr in
-                    let op1 = instr.readRegister(instr.operand1!.register!)
+                    let op1 = instr.readOperandWordValue(instr.operand1!)
                     let op2 = instr.operand2!.value!
                     let result = op1 | op2
-                    instr.writeRegister(instr.operand1!.register!, result)
-                    instr.st.compareWordToZero(result)
+                    instr.writeOperandWordResult(instr.operand1!, result)
+                    instr.stAfter.compareWordToZero(result)
                 }
             case 0x04:
                 opcodeName = "CI"
                 executor = { instr in
-                    let op1 = instr.readRegister(instr.operand1!.register!)
+                    let op1 = instr.readOperandWordValue(instr.operand1!)
                     let op2 = instr.operand2!.value!
-                    instr.st.setBit(.EQ, (op1 == op2))
-                    instr.st.setBit(.L, (op1 > op2))
-                    instr.st.setBit(.A, (Int16(bitPattern: op1) > Int16(bitPattern: op2)))
+                    instr.stAfter.setBit(.EQ, (op1 == op2))
+                    instr.stAfter.setBit(.L, (op1 > op2))
+                    instr.stAfter.setBit(.A, (Int16(bitPattern: op1) > Int16(bitPattern: op2)))
                 }
             default:
                 fatalError("Not reached")
@@ -977,13 +979,13 @@ class TMS9900Instruction: CustomStringConvertible {
             if (op == 0x05) {
                 opcodeName = "STWP"
                 executor = { instr in
-                    instr.writeRegister(instr.operand1!.register!, instr.getWP())
+                    instr.writeOperandWordResult(instr.operand1!, instr.getWP())
                 }
             }
             else { // opcode == 0x06
                 opcodeName = "STST"
                 executor = { instr in
-                    instr.writeRegister(instr.operand1!.register!, instr.st.getRawBits())
+                    instr.writeOperandWordResult(instr.operand1!, instr.stAfter.getRawBits())
                 }
             }
         }
@@ -1000,7 +1002,7 @@ class TMS9900Instruction: CustomStringConvertible {
             else { // opcode == 0x08
                 opcodeName = "LIMI"
                 executor = { instr in
-                    instr.st.setInterruptMask(instr.operand1!.value!)
+                    instr.stAfter.setInterruptMask(instr.operand1!.value!)
                 }
             }
         }
@@ -1018,7 +1020,7 @@ class TMS9900Instruction: CustomStringConvertible {
                 let newST = instr.readRegister(15)
                 instr.setWP(newWP)
                 instr.setPC(newPC)
-                instr.st.setRawBits(newST)
+                instr.stAfter.setRawBits(newST)
             }
         }
         else if (op == 0x0d) {
@@ -1058,41 +1060,75 @@ class TMS9900Instruction: CustomStringConvertible {
     }
     
     
-    // SIDE EFFECT: Auto-increment mode will increment the register
+    // SIDE EFFECT: Auto-increment mode will increment the register the first time this is called for an operand
+    private func readOperandWordValue(_ operand: TMS9900Operand) -> UInt16 {
+        let addr = getEffectiveAddress(operand: operand)
+        let value: UInt16 = readWord(addr)
+        operand.fetchedValue = value
+        return value
+    }
+    
+    // SIDE EFFECT: Auto-increment mode will increment the register the first time this is called for an operand
+    private func readOperandByteValue(_ operand: TMS9900Operand) -> UInt8 {
+        let addr = getEffectiveAddress(operand: operand)
+        let value: UInt8 = readByte(addr)
+        operand.fetchedValue = UInt16(value)
+        return value
+    }
+    
+    private func writeOperandWordResult(_ operand: TMS9900Operand, _ value: UInt16) {
+        let addr = getEffectiveAddress(operand: operand)
+        writeWord(addr, value)
+        result = value
+    }
+
+    private func writeOperandByteResult(_ operand: TMS9900Operand, _ value: UInt8) {
+        let addr = getEffectiveAddress(operand: operand)
+        writeByte(addr, value)
+        result = UInt16(value)
+    }
+
+    // SIDE EFFECT: Auto-increment mode will increment the register the first time this is called for an operand
     private func getEffectiveAddress(operand: TMS9900Operand) -> UInt16 {
+        if (operand.effectiveAddress != nil) {
+            return operand.effectiveAddress!
+        }
+        
         switch operand.mode {
         case .register:
-            return getWP().addingReportingOverflow(UInt16(operand.register! * 2)).partialValue
+            operand.effectiveAddress = getWP().addingReportingOverflow(UInt16(operand.register! * 2)).partialValue
         case .registerIndirect:
-            return readRegister(UInt(operand.register!))
+            operand.effectiveAddress = readRegister(UInt(operand.register!))
         case .registerIndirectIncrement:
             let value = readRegister(UInt(operand.register!))
             let increment = isByte ? UInt16(1) : UInt16(2)
             writeRegister(UInt(operand.register!), value.addingReportingOverflow(increment).partialValue)
-            return value
+            operand.effectiveAddress = value
         case .direct:
-            return operand.address!
+            operand.effectiveAddress = operand.address!
         case .indexed:
-            return operand.address!.addingReportingOverflow(readRegister(UInt(operand.register!))).partialValue
+            operand.effectiveAddress = operand.address!.addingReportingOverflow(readRegister(UInt(operand.register!))).partialValue
         case .immediate:
-            return operand.address!
+            operand.effectiveAddress = operand.address!
         case .pcRelative:
-            return operand.address!
+            operand.effectiveAddress = operand.address!
         case .cruRelative:
             let cruBase: UInt16 = (readRegister(12) >> 1) & UInt16(0x0fff)
             if (operand.offset! < 0) {
-                return cruBase.subtractingReportingOverflow(UInt16(-operand.offset!)).partialValue
+                operand.effectiveAddress = cruBase.subtractingReportingOverflow(UInt16(-operand.offset!)).partialValue
             } else {
-                return cruBase.addingReportingOverflow(UInt16(operand.offset!)).partialValue
+                operand.effectiveAddress = cruBase.addingReportingOverflow(UInt16(operand.offset!)).partialValue
             }
         case .cruBitCount:
             fatalError("CRU Bit Count has no Effective Address")
         case .xop:
             let xopNumber = UInt16(operand.value!)
-            return(UInt16(0x0040) + UInt16(xopNumber * 4))
+            operand.effectiveAddress = (UInt16(0x0040) + UInt16(xopNumber * 4))
         case .shiftCount:
             fatalError("Shift Count has no Effective Address")
         }
+        
+        return operand.effectiveAddress!
     }
     
     
