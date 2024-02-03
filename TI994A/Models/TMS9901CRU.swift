@@ -115,6 +115,7 @@ class TMS9901CRU: ObservableObject {
         }
     }
     
+    
     func readBit(_ cruAddress: UInt16) -> Bool {
         let cruAddr = getEffectiveAddress(cruAddress)
         if (isConsoleBit(cruAddr)) {
@@ -133,6 +134,11 @@ class TMS9901CRU: ObservableObject {
             // TODO: Handle non-console bits...
             setRawBit(cruAddr, bit)
         }
+    }
+    
+    
+    func vdpInterrupt() {
+        // TODO: Implement vdp interrupt
     }
 
     

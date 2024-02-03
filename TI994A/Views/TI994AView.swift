@@ -8,13 +8,19 @@
 import SwiftUI
 
 struct TI994AView: View {
-    @ObservedObject private var memory: MemoryModel
     private var keyboard: KeyboardModel
+    private var displayLink: DisplayLink
+    
+    @ObservedObject private var renderer: TI994AViewRenderer
+    
     @State private var windowNumber: Int = 0
 
-    init(memory: MemoryModel, keyboard: KeyboardModel) {
-        self.memory = memory
+
+    init(keyboard: KeyboardModel) {
         self.keyboard = keyboard
+        self.displayLink = DisplayLink(onQueue: DispatchQueue.global(qos: .userInteractive))!
+        self.renderer = TI994AViewRenderer.shared
+        displayLink.callback = renderNewFrame
     }
     
     var body: some View {
@@ -28,13 +34,17 @@ struct TI994AView: View {
             // TODO: Implement VDP
             VStack(alignment: .center) {
                 ForEach((0...23), id: \.self) { row in
-                    let rowAddr: UInt16 = UInt16(row * 32)
-                    Text(toASCII(address: rowAddr, length: 32))
+                    Text(renderer.screenContents[row])
                         .font(.system(size: 12).monospaced())
+                }
+                HStack {
+                    Text("FPS: \(renderer.fps)")
+                        .font(.footnote)
+                    Spacer()
                 }
             }
             .padding(0.0)
-        }        
+        }
         .frame(minWidth: 256*2, maxWidth: 256*2, minHeight: 192*2, maxHeight: 192*2)
         .onAppear{
             NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
@@ -46,23 +56,13 @@ struct TI994AView: View {
             NSEvent.addLocalMonitorForEvents(matching: .flagsChanged) { event in
                 return self.handleKeyModifierEvent(event: event)
             }
+            displayLink.start()
+        }
+        .onDisappear() {
+            displayLink.cancel()
         }
     }
     
-    func toASCII(address: UInt16, length: UInt16) -> String {
-        var s = ""
-        let lastAddr = address.addingReportingOverflow(length - 1).partialValue
-        for addr in address...lastAddr {
-            let byte = memory.vdpMemory.getByte(addr)
-            if (byte >= 32 && byte < 127) {
-                s = s + String(Character(UnicodeScalar(byte)))
-            } else {
-                s = s + "\u{2727}"
-            }
-        }
-        return s
-    }
-
     func handleKeyEvent(event: NSEvent) -> NSEvent? {
         if (event.windowNumber != self.windowNumber) {
             return event // only capture events for this window
@@ -124,6 +124,79 @@ struct HostingWindowFinder: NSViewRepresentable {
 }
 
 
+class TI994AViewRenderer: ObservableObject {
+    static let shared = TI994AViewRenderer()
+    
+    @Published var screenContents: [String] = Array<String>(repeating: "", count: 24)
+    @Published var fps: Int = 0
+    
+    private var memory = MemoryModel.shared
+    private var cru = TMS9901CRU.shared
+    
+    private var frameCurrentSecond = DispatchTime.now().uptimeNanoseconds / NSEC_PER_SEC
+    private var frameCount: Int = 0
+    private let maxFrameTimeNanoseconds = dispatch_time_t(16_666_666)
+    
+    private init () {
+        updateScreenContents()
+    }
+    
+    func updateScreenContents() {
+        for row in 0..<24 {
+            screenContents[row] = toASCII(address: UInt16(row * 32), length: UInt16(32))
+        }
+    }
+    
+    func toASCII(address: UInt16, length: UInt16) -> String {
+        var s = ""
+        let lastAddr = address.addingReportingOverflow(length - 1).partialValue
+        for addr in address...lastAddr {
+            let byte = memory.vdpMemory.getByte(addr)
+            if (byte >= 32 && byte < 127) {
+                s = s + String(Character(UnicodeScalar(byte)))
+            } else {
+                s = s + "\u{2727}"
+            }
+        }
+        return s
+    }
+    
+    
+    func renderNewFrame() {
+        let startTime = DispatchTime.now().uptimeNanoseconds
+        updateScreenContents()
+        let endTime = DispatchTime.now().uptimeNanoseconds
+        
+        let renderTimeNanoseconds = endTime - startTime
+        if (renderTimeNanoseconds > maxFrameTimeNanoseconds) {
+            print("Long render: \(renderTimeNanoseconds / NSEC_PER_MSEC)ms")
+        }
+        
+        //DispatchQueue.global(qos: .background).async {
+            self.cru.vdpInterrupt()
+        //}
+        
+        let currentSecond = startTime / NSEC_PER_SEC
+        if (frameCurrentSecond == currentSecond) {
+            frameCount += 1
+        } else {
+            if (frameCount > 0) {
+                fps = frameCount
+            }
+            frameCurrentSecond = currentSecond
+            frameCount = 1
+        }
+    }
+}
+
+func renderNewFrame() {
+    DispatchQueue.main.async {
+        TI994AViewRenderer.shared.renderNewFrame()
+    }
+}
+
+
+
 #Preview {
-    TI994AView(memory: MemoryModel.shared, keyboard: KeyboardModel.shared)
+    TI994AView(keyboard: KeyboardModel.shared)
 }

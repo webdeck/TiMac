@@ -7,7 +7,7 @@
 
 import SwiftUI
 
-struct ExplorerView: View {
+struct CPUExplorerView: View {
     var body: some View {
         HStack {
             VStack(alignment: .leading) {
@@ -27,5 +27,5 @@ struct ExplorerView: View {
 }
 
 #Preview {
-    ExplorerView()
+    CPUExplorerView()
 }

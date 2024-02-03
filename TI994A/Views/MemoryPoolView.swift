@@ -53,6 +53,7 @@ struct MemoryPoolView: View {
                 }
             }
         }
+        .padding(20.0)
         .font(.body.monospaced())
     }
     

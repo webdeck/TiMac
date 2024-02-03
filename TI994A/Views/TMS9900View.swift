@@ -143,6 +143,7 @@ struct TMS9900View: View {
 
             Spacer()
         }
+        .padding(20.0)
         .font(.body.monospaced())
     }
 }
