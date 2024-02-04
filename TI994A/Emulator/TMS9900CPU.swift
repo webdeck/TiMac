@@ -56,6 +56,12 @@ class TMS9900CPU {
                         self.currentInstruction!.execute()
                         self.totalInstructionTime += self.currentInstruction!.decodeTime + self.currentInstruction!.executionTime
                         self.instructionCount += dispatch_time_t(1)
+                        
+                        if (self.interruptPending && self.st.getInterruptMask() >= 2) {
+                            self.interruptPending = false
+                            self.performBLWP(UInt16(0x0004))
+                        }
+                        
                         self.decodeInstruction()
                     }
                 }
@@ -106,6 +112,23 @@ class TMS9900CPU {
         loadInterruptPending = false
         performBLWP(UInt16(0xfffc))
         st.setRawBits(st.getRawBits() & UInt16(0xfff0))
+    }
+    
+    
+    func peripheralInterrupt() {
+        cru.writeBit(UInt16(0x0001), true)
+        interrupt()
+    }
+    
+    func vdpInterrupt() {
+        cru.writeBit(UInt16(0x0002), true)
+        interrupt()
+    }
+    
+    private func interrupt() {
+        if (isRunning) {
+            interruptPending = true
+        }
     }
     
 

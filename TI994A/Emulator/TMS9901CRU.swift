@@ -52,7 +52,7 @@ enum CRUBitMode {
     case notConnected
 }
 
-class TMS9901CRU: ObservableObject {
+class TMS9901CRU {
     static let shared = TMS9901CRU(keyboard: KeyboardMatrix.shared)
     static let cruBitsSize: Int = 0x1000
     
@@ -102,7 +102,7 @@ class TMS9901CRU: ObservableObject {
         ConsoleCRUBit.remapTo7.rawValue:            .mirrored
     ]
 
-    @Published private(set) var cruBits: MemoryPool
+    private(set) var cruBits: MemoryPool
 
     var keyboard: KeyboardMatrix
 
@@ -136,12 +136,7 @@ class TMS9901CRU: ObservableObject {
         }
     }
     
-    
-    func vdpInterrupt() {
-        // TODO: Implement vdp interrupt
-    }
-
-    
+        
     private func getEffectiveAddress(_ cruAddress: UInt16) -> UInt16 {
         let addr: UInt16 = UInt16(cruAddress & UInt16(0x0fff))
         if (addr != cruAddress) {

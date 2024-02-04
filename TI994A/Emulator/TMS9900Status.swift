@@ -61,6 +61,10 @@ class TMS9900Status: ObservableObject {
     }
     
     
+    func getInterruptMask() -> Int {
+        return Int(value & TMS9900StatusBit.INT.rawValue)
+    }
+    
     func setInterruptMask(_ mask: UInt16) {
         value = (value & UInt16(0xfff0)) | UInt16(mask & TMS9900StatusBit.INT.rawValue)
     }
