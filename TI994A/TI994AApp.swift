@@ -17,67 +17,77 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 struct TI994AApp: App {
     @Environment(\.openWindow) private var openWindow
     @Environment(\.dismissWindow) private var dismissWindow
-    @State private var model = AppModel()
+    @State private var model = AppModel.shared
 
     init() {
         TMS9900CPU.shared.reset()
     }
     
     var body: some Scene {
-        Window("TI-99/4A", id: model.windowIdEmulatorr) {
-            TI994AView(keyboard: KeyboardModel.shared)
+        Window("TI-99/4A", id: AppWindowId.emulator.rawValue) {
+            TI994AView(keyboard: KeyboardMatrix.shared)
                 .onAppear {
+                    model.setWindowOpen(.emulator, true)
                     TMS9900CPU.shared.resume()
                 }
-        }
-        .windowResizability(.contentSize)
-        
-        Window("CPU Explorer", id: model.windowIdCPUExplorer) {
-            TMS9900View(TMS9900CPU.shared)
-                .onAppear {
-                    if (model.isShowingCPUExplorer) {
-                        openWindow(id: model.windowIdCPUExplorer)
-                    } else {
-                        dismissWindow(id: model.windowIdCPUExplorer)
-                    }
+                .onDisappear() {
+                    TMS9900CPU.shared.pause()
                 }
         }
         .windowResizability(.contentSize)
+        .keyboardShortcut("1")
 
-        Window("VDP Explorer", id: model.windowIdVDPExplorer) {
-            MemoryPoolView(pool: MemoryModel.shared.vdpMemory, title: "VDP", wordOriented: false)
+        Window("CPU Explorer", id: AppWindowId.cpuExplorer.rawValue) {
+            TMS9900View()
                 .onAppear {
-                    if (model.isShowingVDPExplorer) {
-                        openWindow(id: model.windowIdVDPExplorer)
-                    } else {
-                        dismissWindow(id: model.windowIdVDPExplorer)
-                    }
+                    handleWindowOnAppear(.cpuExplorer)
                 }
         }
         .windowResizability(.contentSize)
+        .keyboardShortcut("2")
 
-        Window("Memory Explorer", id: model.windowIdMemoryExplorer) {
-            MemoryPoolView(pool: MemoryModel.shared.mainMemory, title: "CPU", address: UInt16(0x8300))
+        Window("VDP Explorer", id: AppWindowId.vdpExplorer.rawValue) {
+            MemoryPoolView(pool: MemoryBus.shared.vdpMemory, id: .vdpExplorer, title: "VDP", wordOriented: false)
                 .onAppear {
-                    if (model.isShowingMemoryExplorer) {
-                        openWindow(id: model.windowIdMemoryExplorer)
-                    } else {
-                        dismissWindow(id: model.windowIdMemoryExplorer)
-                    }
+                    handleWindowOnAppear(.vdpExplorer)
                 }
         }
         .windowResizability(.contentSize)
-        
-        Window("GROM Explorer", id: model.windowIdGROMExplorer) {
-            MemoryPoolView(pool: MemoryModel.shared.gromMemory, title: "GROM", wordOriented: false)
+        .keyboardShortcut("3")
+
+        Window("Memory Explorer", id: AppWindowId.memoryExplorer.rawValue) {
+            MemoryPoolView(pool: MemoryBus.shared.mainMemory, id: .memoryExplorer, title: "CPU", address: UInt16(0x8300))
                 .onAppear {
-                    if (model.isShowingGROMExplorer) {
-                        openWindow(id: model.windowIdGROMExplorer)
-                    } else {
-                        dismissWindow(id: model.windowIdGROMExplorer)
-                    }
+                    handleWindowOnAppear(.memoryExplorer)
                 }
         }
         .windowResizability(.contentSize)
+        .keyboardShortcut("4")
+
+        Window("GROM Explorer", id: AppWindowId.gromExplorer.rawValue) {
+            MemoryPoolView(pool: MemoryBus.shared.gromMemory, id: .gromExplorer, title: "GROM", wordOriented: false)
+                .onAppear {
+                    handleWindowOnAppear(.gromExplorer)
+                }
+        }
+        .windowResizability(.contentSize)
+        .keyboardShortcut("5")
+    }
+    
+    
+    func openWindow(_ id: AppWindowId) {
+        openWindow(id: id.rawValue)
+        model.setWindowOpen(id, true)
+    }
+    
+    func closeWindow(_ id: AppWindowId) {
+        model.setWindowOpen(id, false)
+        dismissWindow(id: id.rawValue)
+    }
+    
+    func handleWindowOnAppear(_ id: AppWindowId) {
+        if (model.isWindowOpen(id)) {
+            openWindow(id)
+        }
     }
 }

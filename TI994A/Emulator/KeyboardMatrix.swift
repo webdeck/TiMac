@@ -12,8 +12,8 @@ struct KeyboardMatrixLocation {
     var col: Int
 }
 
-class KeyboardModel {
-    static let shared: KeyboardModel = KeyboardModel()
+class KeyboardMatrix {
+    static let shared: KeyboardMatrix = KeyboardMatrix()
     
     var matrix: [[Bool]] = Array(repeating: Array(repeating: false, count: 9),
                                  count: 8)

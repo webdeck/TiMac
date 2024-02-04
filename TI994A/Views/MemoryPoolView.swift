@@ -10,51 +10,61 @@ import SwiftUI
 struct MemoryPoolView: View {
     @ObservedObject private var pool: MemoryPool
     @State private var address: UInt16
+    private var id: AppWindowId
     private var title: String
     private var wordOriented: Bool
     
-    public init(pool: MemoryPool, title: String, wordOriented: Bool = true, address: UInt16 = 0) {
+    public init(pool: MemoryPool, id: AppWindowId, title: String, wordOriented: Bool = true, address: UInt16 = 0) {
         self.pool = pool
+        self.id = id
         self.title = title
         self.wordOriented = wordOriented
         self.address = UInt16(address & UInt16(0xfffe))
     }
     
     var body: some View {
-        VStack(alignment: .leading) {
-            HStack {
-                Text("\(title) Address:").bold()
-                TextField("", value: $address, formatter: HexWordFormatter())
-                    .hexWordSize()
-                    .fixedSize()
-                Spacer()
-            }
-            
-            Text("")
-            
-            ForEach((0...15), id: \.self) { row in
-                HStack {
-                    let rowAddr = self.address.addingReportingOverflow(UInt16(row * 16)).partialValue
-                    Text(String(format: ">%04X:", rowAddr)).bold()
-                    if (wordOriented) {
-                        ForEach((0...7), id: \.self) { col in
-                            let colAddr = rowAddr.addingReportingOverflow(UInt16(col * 2)).partialValue
-                            Text(String(format: "%04X", pool.getWord(colAddr)))
-                        }
-                    }
-                    else {
-                        ForEach((0...15), id: \.self) { col in
-                            let colAddr = rowAddr.addingReportingOverflow(UInt16(col)).partialValue
-                            Text(String(format: "%02X", pool.getByte(colAddr)))
-                        }
-                    }
-                    Text(" ")
-                    Text(toASCII(address: rowAddr, length: 16))
+        ZStack {
+            HostingWindowFinder { window in
+                if let window = window {
+                    AppModel.shared.registerWindow(self.id, window.windowNumber)
                 }
             }
-        }
-        .padding(20.0)
+
+            VStack(alignment: .leading) {
+                HStack {
+                    Text("\(title) Address:").bold()
+                    TextField("", value: $address, formatter: HexWordFormatter())
+                        .hexWordSize()
+                        .fixedSize()
+                    Spacer()
+                }
+                
+                Text("")
+                
+                ForEach((0...15), id: \.self) { row in
+                    HStack {
+                        let rowAddr = self.address.addingReportingOverflow(UInt16(row * 16)).partialValue
+                        Text(String(format: ">%04X:", rowAddr)).bold()
+                        if (wordOriented) {
+                            ForEach((0...7), id: \.self) { col in
+                                let colAddr = rowAddr.addingReportingOverflow(UInt16(col * 2)).partialValue
+                                Text(String(format: "%04X", pool.getWord(colAddr)))
+                            }
+                        }
+                        else {
+                            ForEach((0...15), id: \.self) { col in
+                                let colAddr = rowAddr.addingReportingOverflow(UInt16(col)).partialValue
+                                Text(String(format: "%02X", pool.getByte(colAddr)))
+                            }
+                        }
+                        Text(" ")
+                        Text(toASCII(address: rowAddr, length: 16))
+                    }
+                }
+            }
+            .padding(20.0)
         .font(.body.monospaced())
+        }
     }
     
     func toASCII(address: UInt16, length: UInt16) -> String {
@@ -74,5 +84,5 @@ struct MemoryPoolView: View {
 
 
 #Preview {
-    MemoryPoolView(pool: MemoryModel.shared.mainMemory, title: "CPU")
+    MemoryPoolView(pool: MemoryBus.shared.mainMemory, id: .memoryExplorer, title: "CPU")
 }

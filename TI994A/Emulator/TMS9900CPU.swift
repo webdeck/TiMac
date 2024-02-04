@@ -8,21 +8,21 @@
 import Foundation
 
 
-class TMS9900CPU: ObservableObject {
-    static let shared = TMS9900CPU(memory: MemoryModel.shared, cru: TMS9901CRU.shared)
+class TMS9900CPU {
+    static let shared = TMS9900CPU(memory: MemoryBus.shared, cru: TMS9901CRU.shared)
     
-    @Published private(set) var isRunning: Bool = false
+    var isRunning: Bool = false
     
-    @Published var pc: UInt16 = 0
-    @Published var wp: UInt16 = 0
-    @Published var st: TMS9900Status = TMS9900Status()
+    var pc: UInt16 = 0
+    var wp: UInt16 = 0
+    var st: TMS9900Status = TMS9900Status()
     
-    @Published var instrPC: UInt16 = 0  // same as currentInstruction.address, but enables easy TextField binding...
-    @Published private(set) var currentInstruction: TMS9900Instruction?
-    @Published var debugInstructions: Bool = false
+    var instrPC: UInt16 = 0  // same as currentInstruction.address, but enables easy TextField binding...
+    var currentInstruction: TMS9900Instruction?
+    var debugInstructions: Bool = false
 
-    @Published var memory: MemoryModel
-    @Published var cru: TMS9901CRU
+    var memory: MemoryBus
+    var cru: TMS9901CRU
     
     private var resetPending: Bool = false
     private var loadInterruptPending: Bool = false
@@ -30,7 +30,7 @@ class TMS9900CPU: ObservableObject {
     private var stopRunning: Bool = false
     
     
-    private init(memory: MemoryModel, cru: TMS9901CRU) {
+    private init(memory: MemoryBus, cru: TMS9901CRU) {
         self.memory = memory
         self.cru = cru
     }
@@ -46,6 +46,7 @@ class TMS9900CPU: ObservableObject {
         if (!isRunning && currentInstruction != nil) {
             stopRunning = false
             isRunning = true
+            AppModel.shared.startRefreshing()
 
             DispatchQueue.global(qos: .background).async {
                 while (!self.stopRunning) {
@@ -57,6 +58,7 @@ class TMS9900CPU: ObservableObject {
                 
                 DispatchQueue.main.async {
                     self.isRunning = false
+                    AppModel.shared.stopRefreshing()
                 }
             }
         }
@@ -66,6 +68,7 @@ class TMS9900CPU: ObservableObject {
         if (!isRunning) {
             currentInstruction!.execute()
             decodeInstruction()
+            AppModel.shared.refreshAllModels()
         }
     }
     
@@ -75,6 +78,7 @@ class TMS9900CPU: ObservableObject {
         } else {
             resetInternal()
             decodeInstruction()
+            AppModel.shared.refreshAllModels()
         }
     }
     
@@ -90,6 +94,7 @@ class TMS9900CPU: ObservableObject {
         } else {
             loadInterruptInternal()
             decodeInstruction()
+            AppModel.shared.refreshAllModels()
         }
     }
     

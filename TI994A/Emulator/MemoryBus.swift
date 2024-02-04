@@ -71,8 +71,8 @@ class MemoryPool : ObservableObject {
 }
 
 
-class MemoryModel : ObservableObject {
-    static let shared = MemoryModel(has32kExpansion: true)
+class MemoryBus : ObservableObject {
+    static let shared = MemoryBus(has32kExpansion: true)
     static let mainMemorySize: Int = 0x10000
     static let mainMemoryBankSize: Int = 0x2000
     static let vdpMemorySize: Int = 0x4000

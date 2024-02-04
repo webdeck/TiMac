@@ -95,9 +95,12 @@ class TMS9900Instruction: CustomStringConvertible {
     var result: UInt16?
     var stBefore: TMS9900Status
     var stAfter: TMS9900Status
+    var decodeTime: dispatch_time_t = 0
+    var executionTime: dispatch_time_t = 0
     var executor: (TMS9900Instruction) -> Void = { _  in fatalError("TMS9900Instruction: Undefined instruction executor") }
     
     init(cpu: TMS9900CPU) {
+        let startDecode = DispatchTime.now().uptimeNanoseconds
         self.cpu = cpu
         self.address = cpu.pc
         self.stBefore = TMS9900Status(bits: cpu.st.getRawBits())
@@ -105,10 +108,12 @@ class TMS9900Instruction: CustomStringConvertible {
 
         self.opcode = fetchAtPC()
         decode()
+        decodeTime = DispatchTime.now().uptimeNanoseconds - startDecode
     }
     
     // Only used for the X instruction
     private init(cpu: TMS9900CPU, address: UInt16, opcode: UInt16) {
+        let startDecode = DispatchTime.now().uptimeNanoseconds
         self.cpu = cpu
         self.address = address
         self.stBefore = TMS9900Status(bits: cpu.st.getRawBits())
@@ -117,6 +122,7 @@ class TMS9900Instruction: CustomStringConvertible {
         self.opcode = opcode
         self.words.append(opcode)
         decode()
+        decodeTime = DispatchTime.now().uptimeNanoseconds - startDecode
     }
     
     var description: String {
@@ -136,8 +142,9 @@ class TMS9900Instruction: CustomStringConvertible {
     }
     
     var debugDescription: String {
+        let cycleTime: dispatch_time_t = dispatch_time_t(cycles) * 333
         var s = "TMS9900Instruction[address=\(address.hex()), instruction=\"\(description)\", words=\"\(wordsAsString)\" cycles=\(cycles), " +
-            "isByte=\(isByte), stBefore=\(stBefore.getRawBits().hex()) stAfter=\(stAfter.getRawBits().hex())"
+            "cycleTime=\(cycleTime), isByte=\(isByte), stBefore=\(stBefore.getRawBits().hex()) stAfter=\(stAfter.getRawBits().hex())"
         if let op1 = operand1 {
             s = s + ", op1=\(op1.debugDescription)"
         }
@@ -147,7 +154,7 @@ class TMS9900Instruction: CustomStringConvertible {
         if let r = result {
             s = s + ", result=\(r.hex())"
         }
-        return s + "]"
+        return s + ", decodeTime=\(decodeTime), executionTime=\(executionTime)]"
     }
     
     var wordsAsString: String {
@@ -166,8 +173,10 @@ class TMS9900Instruction: CustomStringConvertible {
             print(">\(address.hex())   \(String(describing: self))")
         }
 
+        let startExecute = DispatchTime.now().uptimeNanoseconds
         executor(self)
         cpu.setST(stAfter.getRawBits())
+        executionTime = DispatchTime.now().uptimeNanoseconds - startExecute
 
         if (cpu.debugInstructions) {
             print(debugDescription)

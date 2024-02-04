@@ -53,7 +53,7 @@ enum CRUBitMode {
 }
 
 class TMS9901CRU: ObservableObject {
-    static let shared = TMS9901CRU(keyboard: KeyboardModel.shared)
+    static let shared = TMS9901CRU(keyboard: KeyboardMatrix.shared)
     static let cruBitsSize: Int = 0x1000
     
     private static let cruBitsToInitializeToZero: [UInt16] = [0,1,2,3,4,5,6,7,8,9,10,25,27]
@@ -104,9 +104,9 @@ class TMS9901CRU: ObservableObject {
 
     @Published private(set) var cruBits: MemoryPool
 
-    var keyboard: KeyboardModel
+    var keyboard: KeyboardMatrix
 
-    private init(keyboard: KeyboardModel) {
+    private init(keyboard: KeyboardMatrix) {
         self.keyboard = keyboard
         self.cruBits = MemoryPool(capacity: Self.cruBitsSize, readOnly: false, initialValue: UInt8(0x01))
         

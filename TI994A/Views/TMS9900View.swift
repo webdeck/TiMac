@@ -8,178 +8,176 @@
 import SwiftUI
 
 struct TMS9900View: View {
-    @ObservedObject private var cpu: TMS9900CPU
+    @ObservedObject private var model = TMS9900ViewModel(windowId: .cpuExplorer)
     @State private var showingResetAlert = false
     @State private var showingLoadInterruptAlert = false
 
-    public init(_ cpu: TMS9900CPU) {
-        self.cpu = cpu
-    }
-
     var body: some View {
-        HStack(alignment: .top) {
-            VStack(alignment: .leading) {
-                HStack {
-                    Text("ST:").bold()
-                    TextField("", value: $cpu.st.value, formatter: HexWordFormatter())
-                        .hexWordSize()
-                    Spacer().frame(width: 10)
-                    TMS9900StatusView(cpu)
-                }
-
-                Spacer().frame(height: 20)
-
-                HStack {
-                    Text("PC:").bold()
-                    TextField("", value: $cpu.instrPC, formatter: HexWordFormatter())
-                        .hexWordSize()
-                        .onChange(of: cpu.instrPC) {
-                            if (!cpu.isRunning) {
-                                cpu.setPC(cpu.instrPC)
-                                cpu.decodeInstruction()
-                            }
-                        }
-                    if (cpu.isRunning) {
-                        Button("Pause", systemImage: "pause.fill") {
-                            cpu.pause()
-                        }
-                        .labelStyle(.iconOnly)
-                    }
-                    else {
-                        Button("Play", systemImage: "play.fill") {
-                            cpu.resume()
-                        }
-                        .labelStyle(.iconOnly)
-                    }
-                    Button("Step", systemImage: "forward.end.fill") {
-                        cpu.step();
-                    }
-                    .disabled(cpu.isRunning)
-                    .labelStyle(.iconOnly)
-                    
-                    Spacer()
-
-                    Button("Reset") {
-                        showingResetAlert = true
-                    }
-                    .alert(isPresented:$showingResetAlert) {
-                        Alert(
-                            title: Text("Are you sure you want to reset the CPU?"),
-                            message: Text("This action cannot be undone"),
-                            primaryButton: .destructive(Text("Yes")) {
-                                cpu.reset()
-                            },
-                            secondaryButton: .cancel(Text("No"))
-                        )
-                    }
-
-                    Button("Load Int") {
-                        showingLoadInterruptAlert = true
-                    }
-                    .alert(isPresented:$showingLoadInterruptAlert) {
-                        Alert(
-                            title: Text("Are you sure you want to issue a Load Interrupt?"),
-                            message: Text("This action cannot be undone"),
-                            primaryButton: .destructive(Text("Yes")) {
-                                cpu.loadInterrupt()
-                            },
-                            secondaryButton: .cancel(Text("No"))
-                        )
-                    }
-                }
-                            
-                HStack {
-                    Text(cpu.instrPC.hex()).bold()
-                    if let currentInstruction = cpu.currentInstruction {
-                        Text(currentInstruction.wordsAsString.padding(toLength: 14, withPad: " ", startingAt: 0)).foregroundColor(.gray)
-                        Text(currentInstruction.description)
-                    }
-                    Spacer()
-                    Toggle(isOn: $cpu.debugInstructions) {
-                        Text("Debug Output")
-                    }
-                    .toggleStyle(.checkbox)
-                }
-                
-                Spacer().frame(height: 20)
-
-                HStack {
-                    Text("WP:").bold()
-                    TextField("", value: $cpu.wp, formatter: HexWordFormatter())
-                        .hexWordSize()
-                    Spacer()
-                }
-                            
-                ForEach((0...3), id: \.self) { row in
-                    HStack {
-                        ForEach((0...3), id: \.self) { col in
-                            let reg = UInt(row + (col * 4))
-                            Text(String(format: "R%02d:", reg)).bold()
-                            Text(cpu.readRegister(reg).hex())
-                            Spacer().frame(width: 36)
-                        }
-                        Spacer()
-                    }
-                }
-                
-                Spacer().frame(height: 20)
-
-                HStack {
-                    Text("VDP Address:").bold()
-                    TextField("", value: $cpu.memory.vdpAddress, formatter: HexWordFormatter())
-                        .hexWordSize()
-                    Spacer()
-                }
-
-                Spacer().frame(height: 20)
-
-                HStack {
-                    Text("GROM Address:").bold()
-                    TextField("", value: $cpu.memory.gromAddress, formatter: HexWordFormatter())
-                        .hexWordSize()
-                    Spacer()
+        ZStack {
+            HostingWindowFinder { window in
+                if let window = window {
+                    AppModel.shared.registerWindow(.cpuExplorer, window.windowNumber)
                 }
             }
 
-            Spacer()
-        }
-        .padding(20.0)
+            HStack(alignment: .top) {
+                VStack(alignment: .leading) {
+                    HStack {
+                        Text("ST:").bold()
+                        TextField("", value: $model.st, formatter: HexWordFormatter())
+                            .hexWordSize()
+                        Spacer().frame(width: 10)
+                        TMS9900StatusView(model)
+                    }
+
+                    Spacer().frame(height: 20)
+
+                    HStack {
+                        Text("PC:").bold()
+                        TextField("", value: $model.instrPC, formatter: HexWordFormatter())
+                            .hexWordSize()
+                        if (model.isRunning) {
+                            Button("Pause", systemImage: "pause.fill") {
+                                model.pause()
+                            }
+                            .labelStyle(.iconOnly)
+                        }
+                        else {
+                            Button("Play", systemImage: "play.fill") {
+                                model.resume()
+                            }
+                            .labelStyle(.iconOnly)
+                        }
+                        Button("Step", systemImage: "forward.end.fill") {
+                            model.step();
+                        }
+                        .disabled(model.isRunning)
+                        .labelStyle(.iconOnly)
+                        
+                        Spacer()
+
+                        Button("Reset") {
+                            showingResetAlert = true
+                        }
+                        .alert(isPresented:$showingResetAlert) {
+                            Alert(
+                                title: Text("Are you sure you want to reset the CPU?"),
+                                message: Text("This action cannot be undone"),
+                                primaryButton: .destructive(Text("Yes")) {
+                                    model.reset()
+                                },
+                                secondaryButton: .cancel(Text("No"))
+                            )
+                        }
+
+                        Button("Load Int") {
+                            showingLoadInterruptAlert = true
+                        }
+                        .alert(isPresented:$showingLoadInterruptAlert) {
+                            Alert(
+                                title: Text("Are you sure you want to issue a Load Interrupt?"),
+                                message: Text("This action cannot be undone"),
+                                primaryButton: .destructive(Text("Yes")) {
+                                    model.loadInterrupt()
+                                },
+                                secondaryButton: .cancel(Text("No"))
+                            )
+                        }
+                    }
+                                
+                    HStack {
+                        Text(model.instrPC.hex()).bold()
+                        if let currentInstruction = model.currentInstruction {
+                            Text(currentInstruction.wordsAsString.padding(toLength: 14, withPad: " ", startingAt: 0)).foregroundColor(.gray)
+                            Text(currentInstruction.description)
+                        }
+                        Spacer()
+                        Toggle(isOn: $model.debugInstructions) {
+                            Text("Debug Output")
+                        }
+                        .toggleStyle(.checkbox)
+                    }
+                    
+                    Spacer().frame(height: 20)
+
+                    HStack {
+                        Text("WP:").bold()
+                        TextField("", value: $model.wp, formatter: HexWordFormatter())
+                            .hexWordSize()
+                        Spacer()
+                    }
+                                
+                    ForEach((0...3), id: \.self) { row in
+                        HStack {
+                            ForEach((0...3), id: \.self) { col in
+                                let reg = UInt(row + (col * 4))
+                                Text(String(format: "R%02d:", reg)).bold()
+                                Text(model.readRegister(reg).hex())
+                                Spacer().frame(width: 36)
+                            }
+                            Spacer()
+                        }
+                    }
+                    
+                    Spacer().frame(height: 20)
+
+                    HStack {
+                        Text("VDP Address:").bold()
+                        TextField("", value: $model.vdpAddress, formatter: HexWordFormatter())
+                            .hexWordSize()
+                        Spacer()
+                    }
+
+                    Spacer().frame(height: 20)
+
+                    HStack {
+                        Text("GROM Address:").bold()
+                        TextField("", value: $model.gromAddress, formatter: HexWordFormatter())
+                            .hexWordSize()
+                        Spacer()
+                    }
+                }
+
+                Spacer()
+            }
+            .padding(20.0)
         .font(.body.monospaced())
+        }
     }
 }
 
 
 struct TMS9900StatusView: View {
-    @ObservedObject private var cpu: TMS9900CPU
+    @ObservedObject private var model: TMS9900ViewModel
     
-    public init(_ cpu: TMS9900CPU) {
-        self.cpu = cpu
+    public init(_ model: TMS9900ViewModel) {
+        self.model = model
     }
     
     var body: some View {
         HStack {
-            TMS9900StatusBitView(cpu, label: "L>", bit: .L)
-            TMS9900StatusBitView(cpu, label: "A>", bit: .A)
-            TMS9900StatusBitView(cpu, label: "=", bit: .EQ)
-            TMS9900StatusBitView(cpu, label: "C", bit: .C)
-            TMS9900StatusBitView(cpu, label: "O", bit: .OV)
-            TMS9900StatusBitView(cpu, label: "P", bit: .OP)
-            TMS9900StatusBitView(cpu, label: "X", bit: .X)
+            TMS9900StatusBitView(model, label: "L>", bit: .L)
+            TMS9900StatusBitView(model, label: "A>", bit: .A)
+            TMS9900StatusBitView(model, label: "=", bit: .EQ)
+            TMS9900StatusBitView(model, label: "C", bit: .C)
+            TMS9900StatusBitView(model, label: "O", bit: .OV)
+            TMS9900StatusBitView(model, label: "P", bit: .OP)
+            TMS9900StatusBitView(model, label: "X", bit: .X)
             Text("IntMask:")
                 .bold()
-            Text("\(String(describing: (cpu.st.value & TMS9900StatusBit.INT.rawValue)))")
+            Text("\(String(describing: (model.st & TMS9900StatusBit.INT.rawValue)))")
         }
     }
 }
 
 
 struct TMS9900StatusBitView: View {
-    @ObservedObject private var cpu: TMS9900CPU
+    @ObservedObject private var model: TMS9900ViewModel
     private var label: String
     private var bit: TMS9900StatusBit
     
-    public init(_ cpu: TMS9900CPU, label: String, bit: TMS9900StatusBit) {
-        self.cpu = cpu
+    public init(_ model: TMS9900ViewModel, label: String, bit: TMS9900StatusBit) {
+        self.model = model
         self.label = label
         self.bit = bit
     }
@@ -195,7 +193,7 @@ struct TMS9900StatusBitView: View {
     }
     
     private func getImageName() -> String {
-        if (cpu.st.testBit(bit)) {
+        if ((model.st & bit.rawValue) != 0) {
             return "circle.fill"
         } else {
             return "circle"
@@ -203,7 +201,7 @@ struct TMS9900StatusBitView: View {
     }
     
     private func getImageColor() -> Color {
-        if (cpu.st.testBit(bit)) {
+        if ((model.st & bit.rawValue) != 0) {
             return .green
         } else {
             return .black
@@ -213,5 +211,5 @@ struct TMS9900StatusBitView: View {
 
 
 #Preview {
-    TMS9900View(TMS9900CPU.shared)
+    TMS9900View()
 }
