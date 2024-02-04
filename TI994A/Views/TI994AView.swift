@@ -35,11 +35,6 @@ struct TI994AView: View {
                     Text(model.screenContents[row])
                         .font(.system(size: 12).monospaced())
                 }
-                HStack {
-                    Text("FPS: \(model.fps)")
-                        .font(.footnote)
-                    Spacer()
-                }
             }
             .padding(0.0)
         }

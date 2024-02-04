@@ -28,6 +28,8 @@ class TMS9900CPU {
     private var loadInterruptPending: Bool = false
     private var interruptPending: Bool = false
     private var stopRunning: Bool = false
+    private var totalInstructionTime: dispatch_time_t = 0
+    private var instructionCount: dispatch_time_t = 0
     
     
     private init(memory: MemoryBus, cru: TMS9901CRU) {
@@ -52,6 +54,8 @@ class TMS9900CPU {
                 while (!self.stopRunning) {
                     DispatchQueue.main.async {
                         self.currentInstruction!.execute()
+                        self.totalInstructionTime += self.currentInstruction!.decodeTime + self.currentInstruction!.executionTime
+                        self.instructionCount += dispatch_time_t(1)
                         self.decodeInstruction()
                     }
                 }
@@ -108,6 +112,22 @@ class TMS9900CPU {
     func decodeInstruction() {
         instrPC = pc
         currentInstruction = TMS9900Instruction(cpu: self)
+    }
+    
+    func getInstructionCount() -> dispatch_time_t {
+        return instructionCount
+    }
+    
+    // Side-effect - resets instruction count and averaging
+    func getAverageInstructionTime() -> dispatch_time_t {
+        if (instructionCount > 0) {
+            let result = totalInstructionTime / instructionCount
+            totalInstructionTime = 0
+            instructionCount = 0
+            return result
+        } else {
+            return 0
+        }
     }
 
     

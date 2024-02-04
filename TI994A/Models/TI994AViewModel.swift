@@ -12,13 +12,10 @@ class TI994AViewModel: RefreshableViewModel {
     static let shared = TI994AViewModel(windowId: .emulator)
         
     @Published var screenContents: [String] = Array<String>(repeating: "", count: 24)
-    @Published var fps: Int = 0
     
     private var memory = MemoryBus.shared
     private var cru = TMS9901CRU.shared
     
-    private var frameCurrentSecond = DispatchTime.now().uptimeNanoseconds / NSEC_PER_SEC
-    private var frameCount: Int = 0
     private let maxFrameTimeNanoseconds = dispatch_time_t(16_666_666)
     
     
@@ -51,17 +48,6 @@ class TI994AViewModel: RefreshableViewModel {
         let renderTimeNanoseconds = endTime - startTime
         if (renderTimeNanoseconds > maxFrameTimeNanoseconds) {
             print("Long render: \(renderTimeNanoseconds / NSEC_PER_MSEC)ms")
-        }
-        
-        let currentSecond = startTime / NSEC_PER_SEC
-        if (frameCurrentSecond == currentSecond) {
-            frameCount += 1
-        } else {
-            if (frameCount > 0) {
-                fps = frameCount
-            }
-            frameCurrentSecond = currentSecond
-            frameCount = 1
         }
     }
 }

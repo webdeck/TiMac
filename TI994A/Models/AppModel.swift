@@ -84,10 +84,12 @@ class AppModel: NSObject, ObservableObject {
     }
     
     func setWindowOpen(_ windowId: AppWindowId, _ isOpen: Bool) {
+        print("***** setWindowOpen \(String(describing: windowId))")
         isWindowOpen[windowId] = isOpen
     }
     
     func setWindowOpen(_ windowNumber: Int, _ isOpen: Bool) {
+        print("***** setWindowOpen \(windowNumber)")
         if let windowId = windowNumberToIdMap[windowNumber] {
             setWindowOpen(windowId, isOpen)
         }
@@ -100,6 +102,7 @@ class AppModel: NSObject, ObservableObject {
     
     // Side effect - marks window as open, since that's the only way it gets a window ID number
     func registerWindow(_ windowId: AppWindowId, _ windowNumber: Int) {
+        print("***** registerWindow \(String(describing: windowId)) \(windowNumber)")
         windowIdToNumberMap[windowId] = windowNumber
         windowNumberToIdMap[windowNumber] = windowId
         isWindowOpen[windowId] = true
@@ -111,6 +114,7 @@ class AppModel: NSObject, ObservableObject {
     }
     
     func setActiveWindow(_ windowNumber: Int) {
+        print("***** setActiveWindow \(windowNumber)")
         if let windowId = windowNumberToIdMap[windowNumber] {
             print("***** setActiveWindow \(String(describing: windowId))")
             activeWindow = windowId

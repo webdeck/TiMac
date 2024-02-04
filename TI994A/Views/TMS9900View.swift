@@ -136,6 +136,14 @@ struct TMS9900View: View {
                             .hexWordSize()
                         Spacer()
                     }
+                    
+                    Spacer().frame(height: 20)
+
+                    HStack {
+                        Text("Instructions/Sec: \(model.instructionCount)")
+                        Spacer()
+                        Text("\(model.averageInstructionTime)ns/Instruction")
+                    }
                 }
 
                 Spacer()
@@ -143,6 +151,7 @@ struct TMS9900View: View {
             .padding(20.0)
         .font(.body.monospaced())
         }
+        .padding(20.0)
     }
 }
 

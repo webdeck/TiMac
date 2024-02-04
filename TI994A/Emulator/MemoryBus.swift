@@ -7,9 +7,9 @@
 
 import Foundation
 
-class MemoryPool : ObservableObject {
-    @Published private(set) var bytes: UnsafeMutableBufferPointer<UInt8>
-    @Published var readOnly: Bool
+class MemoryPool  {
+    private(set) var bytes: UnsafeMutableBufferPointer<UInt8>
+    private(set) var readOnly: Bool
     
     private var buffer: UnsafeMutablePointer<UInt8>
     
@@ -47,7 +47,6 @@ class MemoryPool : ObservableObject {
             print("MemoryPool: Ignoring write to read-only pool: address=\(address.hex()) value=\(value.hex())")
         } else {
             bytes[Int(address)] = value
-            self.objectWillChange.send()
         }
     }
     
@@ -65,13 +64,12 @@ class MemoryPool : ObservableObject {
             let addr = Int(address & UInt16(0xfffe))
             bytes[addr + 1] = UInt8(value & UInt16(0x00ff))
             bytes[addr] = UInt8(value >> 8)
-            self.objectWillChange.send()
         }
     }
 }
 
 
-class MemoryBus : ObservableObject {
+class MemoryBus {
     static let shared = MemoryBus(has32kExpansion: true)
     static let mainMemorySize: Int = 0x10000
     static let mainMemoryBankSize: Int = 0x2000
@@ -80,18 +78,18 @@ class MemoryBus : ObservableObject {
     static let gromMemoryBankSize: Int = 0x2000
     static let gromMemoryBanksRequired: Int = 3
 
-    @Published private(set) var has32kExpansion: Bool
-    @Published private(set) var mainMemory: MemoryPool
-    @Published private(set) var vdpMemory: MemoryPool
-    @Published private(set) var gromMemory: MemoryPool
+    private(set) var has32kExpansion: Bool
+    private(set) var mainMemory: MemoryPool
+    private(set) var vdpMemory: MemoryPool
+    private(set) var gromMemory: MemoryPool
     
-    @Published var gromAddress: UInt16 = UInt16(0x0000)
+    var gromAddress: UInt16 = UInt16(0x0000)
     private var gromAddressChanging: Bool = false
     private var gromCurrentByte: UInt8 = UInt8(0x00)
     
-    @Published var vdpAddress: UInt16 = UInt16(0x0000)
-    @Published var vdpRegisters: [UInt8] = [0,0,0,0,0,0,0,0]
-    @Published var vdpStatusRegister: UInt8 = UInt8(0x00)
+    var vdpAddress: UInt16 = UInt16(0x0000)
+    var vdpRegisters: [UInt8] = [0,0,0,0,0,0,0,0]
+    var vdpStatusRegister: UInt8 = UInt8(0x00)
     private var vdpAddressChanging: Bool = false
     
     

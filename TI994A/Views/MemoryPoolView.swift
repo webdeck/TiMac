@@ -8,18 +8,17 @@
 import SwiftUI
 
 struct MemoryPoolView: View {
-    @ObservedObject private var pool: MemoryPool
-    @State private var address: UInt16
+    @ObservedObject private var model: MemoryPoolViewModel
     private var id: AppWindowId
     private var title: String
     private var wordOriented: Bool
     
     public init(pool: MemoryPool, id: AppWindowId, title: String, wordOriented: Bool = true, address: UInt16 = 0) {
-        self.pool = pool
+        self.model = MemoryPoolViewModel(pool: pool, size: UInt16(0x0100), windowId: id)
         self.id = id
         self.title = title
         self.wordOriented = wordOriented
-        self.address = UInt16(address & UInt16(0xfffe))
+        self.model.startAddress = UInt16(address & UInt16(0xfffe))
     }
     
     var body: some View {
@@ -33,7 +32,7 @@ struct MemoryPoolView: View {
             VStack(alignment: .leading) {
                 HStack {
                     Text("\(title) Address:").bold()
-                    TextField("", value: $address, formatter: HexWordFormatter())
+                    TextField("", value: $model.startAddress, formatter: HexWordFormatter())
                         .hexWordSize()
                         .fixedSize()
                     Spacer()
@@ -43,22 +42,23 @@ struct MemoryPoolView: View {
                 
                 ForEach((0...15), id: \.self) { row in
                     HStack {
-                        let rowAddr = self.address.addingReportingOverflow(UInt16(row * 16)).partialValue
+                        let rowOffset = UInt16(row * 16)
+                        let rowAddr = model.startAddress.addingReportingOverflow(rowOffset).partialValue
                         Text(String(format: ">%04X:", rowAddr)).bold()
                         if (wordOriented) {
                             ForEach((0...7), id: \.self) { col in
-                                let colAddr = rowAddr.addingReportingOverflow(UInt16(col * 2)).partialValue
-                                Text(String(format: "%04X", pool.getWord(colAddr)))
+                                let colOffset = rowOffset.addingReportingOverflow(UInt16(col * 2)).partialValue
+                                Text(String(format: "%04X", model.getWord(colOffset)))
                             }
                         }
                         else {
                             ForEach((0...15), id: \.self) { col in
-                                let colAddr = rowAddr.addingReportingOverflow(UInt16(col)).partialValue
-                                Text(String(format: "%02X", pool.getByte(colAddr)))
+                                let colOffset = rowOffset.addingReportingOverflow(UInt16(col)).partialValue
+                                Text(String(format: "%02X", model.getByte(colOffset)))
                             }
                         }
                         Text(" ")
-                        Text(toASCII(address: rowAddr, length: 16))
+                        Text(toASCII(offset: rowOffset, length: 16))
                     }
                 }
             }
@@ -67,11 +67,11 @@ struct MemoryPoolView: View {
         }
     }
     
-    func toASCII(address: UInt16, length: UInt16) -> String {
+    func toASCII(offset: UInt16, length: UInt16) -> String {
         var s = ""
-        let lastAddr = address.addingReportingOverflow(length - 1).partialValue
-        for addr in address...lastAddr {
-            let byte = pool.getByte(addr)
+        let lastAddr = offset.addingReportingOverflow(length - 1).partialValue
+        for addr in offset...lastAddr {
+            let byte = model.getByte(addr)
             if (byte >= 32 && byte < 127) {
                 s = s + String(Character(UnicodeScalar(byte)))
             } else {

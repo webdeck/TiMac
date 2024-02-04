@@ -46,6 +46,10 @@ class TMS9900ViewModel: RefreshableViewModel {
     @Published var gromAddress: UInt16 = 0 {
         didSet { if (!cpu.isRunning) { cpu.memory.gromAddress = gromAddress } }
     }
+    
+    
+    @Published private(set) var instructionCount: dispatch_time_t = 0
+    @Published private(set) var averageInstructionTime: dispatch_time_t = 0
 
         
     func pause() {
@@ -93,5 +97,8 @@ class TMS9900ViewModel: RefreshableViewModel {
         
         vdpAddress = cpu.memory.vdpAddress
         gromAddress = cpu.memory.gromAddress
+        
+        instructionCount = cpu.getInstructionCount()
+        averageInstructionTime = cpu.getAverageInstructionTime()
     }
 }
