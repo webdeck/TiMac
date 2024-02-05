@@ -23,7 +23,6 @@
 		BC9AD9FE2B5E31940087E044 /* Preview Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = BC9AD9FD2B5E31940087E044 /* Preview Assets.xcassets */; };
 		BC9ADA092B5E33030087E044 /* rom0.bin in Resources */ = {isa = PBXBuildFile; fileRef = BC9ADA082B5E33030087E044 /* rom0.bin */; };
 		BC9ADA0B2B5E33310087E044 /* MemoryBus.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC9ADA0A2B5E33310087E044 /* MemoryBus.swift */; };
-		BC9ADA132B5E3B350087E044 /* TI994ATests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC9ADA122B5E3B350087E044 /* TI994ATests.swift */; };
 		BC9ADA1A2B5E3D590087E044 /* MemoryPoolView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC9ADA192B5E3D590087E044 /* MemoryPoolView.swift */; };
 		BCAF73F82B5F7A3600A50344 /* TMS9900CPU.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCAF73F72B5F7A3600A50344 /* TMS9900CPU.swift */; };
 		BCAF73FA2B5F90BF00A50344 /* TMS9900View.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCAF73F92B5F90BF00A50344 /* TMS9900View.swift */; };
@@ -32,17 +31,8 @@
 		BCBABF412B6B2CB00023DA5D /* KeyboardMatrix.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCBABF402B6B2CB00023DA5D /* KeyboardMatrix.swift */; };
 		BCBABF432B6B4B7B0023DA5D /* TMS9901CRU.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCBABF422B6B4B7B0023DA5D /* TMS9901CRU.swift */; };
 		BCC44B1F2B703E90009665E0 /* MemoryPoolViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCC44B1E2B703E90009665E0 /* MemoryPoolViewModel.swift */; };
+		BCC44B212B705F96009665E0 /* TMS9918AVDP.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCC44B202B705F96009665E0 /* TMS9918AVDP.swift */; };
 /* End PBXBuildFile section */
-
-/* Begin PBXContainerItemProxy section */
-		BC9ADA142B5E3B350087E044 /* PBXContainerItemProxy */ = {
-			isa = PBXContainerItemProxy;
-			containerPortal = BC9AD9EB2B5E31930087E044 /* Project object */;
-			proxyType = 1;
-			remoteGlobalIDString = BC9AD9F22B5E31930087E044;
-			remoteInfo = TI994A;
-		};
-/* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
 		BC0741FC2B638B9500F1A450 /* TMS9900Instruction.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TMS9900Instruction.swift; sourceTree = "<group>"; };
@@ -63,8 +53,6 @@
 		BC9AD9FF2B5E31940087E044 /* TI994A.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = TI994A.entitlements; sourceTree = "<group>"; };
 		BC9ADA082B5E33030087E044 /* rom0.bin */ = {isa = PBXFileReference; lastKnownFileType = archive.macbinary; path = rom0.bin; sourceTree = "<group>"; };
 		BC9ADA0A2B5E33310087E044 /* MemoryBus.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MemoryBus.swift; sourceTree = "<group>"; };
-		BC9ADA102B5E3B350087E044 /* TI994ATests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = TI994ATests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
-		BC9ADA122B5E3B350087E044 /* TI994ATests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TI994ATests.swift; sourceTree = "<group>"; };
 		BC9ADA192B5E3D590087E044 /* MemoryPoolView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MemoryPoolView.swift; sourceTree = "<group>"; };
 		BCAF73F72B5F7A3600A50344 /* TMS9900CPU.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TMS9900CPU.swift; sourceTree = "<group>"; };
 		BCAF73F92B5F90BF00A50344 /* TMS9900View.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TMS9900View.swift; sourceTree = "<group>"; };
@@ -73,17 +61,11 @@
 		BCBABF402B6B2CB00023DA5D /* KeyboardMatrix.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardMatrix.swift; sourceTree = "<group>"; };
 		BCBABF422B6B4B7B0023DA5D /* TMS9901CRU.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TMS9901CRU.swift; sourceTree = "<group>"; };
 		BCC44B1E2B703E90009665E0 /* MemoryPoolViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MemoryPoolViewModel.swift; sourceTree = "<group>"; };
+		BCC44B202B705F96009665E0 /* TMS9918AVDP.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TMS9918AVDP.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
 		BC9AD9F02B5E31930087E044 /* Frameworks */ = {
-			isa = PBXFrameworksBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-		};
-		BC9ADA0D2B5E3B350087E044 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -101,6 +83,7 @@
 				BCBABF3A2B6AAFB40023DA5D /* TMS9900Status.swift */,
 				BC0741FC2B638B9500F1A450 /* TMS9900Instruction.swift */,
 				BCBABF422B6B4B7B0023DA5D /* TMS9901CRU.swift */,
+				BCC44B202B705F96009665E0 /* TMS9918AVDP.swift */,
 				BCBABF402B6B2CB00023DA5D /* KeyboardMatrix.swift */,
 			);
 			path = Emulator;
@@ -110,7 +93,6 @@
 			isa = PBXGroup;
 			children = (
 				BC9AD9F52B5E31930087E044 /* TI994A */,
-				BC9ADA112B5E3B350087E044 /* TI994ATests */,
 				BC9AD9F42B5E31930087E044 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -119,7 +101,6 @@
 			isa = PBXGroup;
 			children = (
 				BC9AD9F32B5E31930087E044 /* TI994A.app */,
-				BC9ADA102B5E3B350087E044 /* TI994ATests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -183,14 +164,6 @@
 			path = BIOS;
 			sourceTree = "<group>";
 		};
-		BC9ADA112B5E3B350087E044 /* TI994ATests */ = {
-			isa = PBXGroup;
-			children = (
-				BC9ADA122B5E3B350087E044 /* TI994ATests.swift */,
-			);
-			path = TI994ATests;
-			sourceTree = "<group>";
-		};
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
@@ -211,24 +184,6 @@
 			productReference = BC9AD9F32B5E31930087E044 /* TI994A.app */;
 			productType = "com.apple.product-type.application";
 		};
-		BC9ADA0F2B5E3B350087E044 /* TI994ATests */ = {
-			isa = PBXNativeTarget;
-			buildConfigurationList = BC9ADA162B5E3B350087E044 /* Build configuration list for PBXNativeTarget "TI994ATests" */;
-			buildPhases = (
-				BC9ADA0C2B5E3B350087E044 /* Sources */,
-				BC9ADA0D2B5E3B350087E044 /* Frameworks */,
-				BC9ADA0E2B5E3B350087E044 /* Resources */,
-			);
-			buildRules = (
-			);
-			dependencies = (
-				BC9ADA152B5E3B350087E044 /* PBXTargetDependency */,
-			);
-			name = TI994ATests;
-			productName = TI994ATests;
-			productReference = BC9ADA102B5E3B350087E044 /* TI994ATests.xctest */;
-			productType = "com.apple.product-type.bundle.unit-test";
-		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -241,10 +196,6 @@
 				TargetAttributes = {
 					BC9AD9F22B5E31930087E044 = {
 						CreatedOnToolsVersion = 15.2;
-					};
-					BC9ADA0F2B5E3B350087E044 = {
-						CreatedOnToolsVersion = 15.2;
-						TestTargetID = BC9AD9F22B5E31930087E044;
 					};
 				};
 			};
@@ -262,7 +213,6 @@
 			projectRoot = "";
 			targets = (
 				BC9AD9F22B5E31930087E044 /* TI994A */,
-				BC9ADA0F2B5E3B350087E044 /* TI994ATests */,
 			);
 		};
 /* End PBXProject section */
@@ -279,13 +229,6 @@
 				BC9AD9FB2B5E31940087E044 /* Assets.xcassets in Resources */,
 				BC9362692B609C3000FEF249 /* grom0.bin in Resources */,
 				BC93626D2B609C4100FEF249 /* grom2.bin in Resources */,
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-		};
-		BC9ADA0E2B5E3B350087E044 /* Resources */ = {
-			isa = PBXResourcesBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -312,27 +255,12 @@
 				BCBABF412B6B2CB00023DA5D /* KeyboardMatrix.swift in Sources */,
 				BC9ADA1A2B5E3D590087E044 /* MemoryPoolView.swift in Sources */,
 				BCAF73FA2B5F90BF00A50344 /* TMS9900View.swift in Sources */,
+				BCC44B212B705F96009665E0 /* TMS9918AVDP.swift in Sources */,
 				BC0741FD2B638B9500F1A450 /* TMS9900Instruction.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		BC9ADA0C2B5E3B350087E044 /* Sources */ = {
-			isa = PBXSourcesBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-				BC9ADA132B5E3B350087E044 /* TI994ATests.swift in Sources */,
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-		};
 /* End PBXSourcesBuildPhase section */
-
-/* Begin PBXTargetDependency section */
-		BC9ADA152B5E3B350087E044 /* PBXTargetDependency */ = {
-			isa = PBXTargetDependency;
-			target = BC9AD9F22B5E31930087E044 /* TI994A */;
-			targetProxy = BC9ADA142B5E3B350087E044 /* PBXContainerItemProxy */;
-		};
-/* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
 		BC9ADA002B5E31940087E044 /* Debug */ = {
@@ -448,6 +376,7 @@
 				MACOSX_DEPLOYMENT_TARGET = 14.2;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
 				SDKROOT = macosx;
 				SWIFT_COMPILATION_MODE = wholemodule;
 			};
@@ -507,40 +436,6 @@
 			};
 			name = Release;
 		};
-		BC9ADA172B5E3B350087E044 /* Debug */ = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				BUNDLE_LOADER = "$(TEST_HOST)";
-				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
-				DEVELOPMENT_TEAM = CAHG9S7557;
-				GENERATE_INFOPLIST_FILE = YES;
-				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.webdeck.TI994ATests;
-				PRODUCT_NAME = "$(TARGET_NAME)";
-				SWIFT_EMIT_LOC_STRINGS = NO;
-				SWIFT_VERSION = 5.0;
-				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/TI994A.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/TI994A";
-			};
-			name = Debug;
-		};
-		BC9ADA182B5E3B350087E044 /* Release */ = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				BUNDLE_LOADER = "$(TEST_HOST)";
-				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
-				DEVELOPMENT_TEAM = CAHG9S7557;
-				GENERATE_INFOPLIST_FILE = YES;
-				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.webdeck.TI994ATests;
-				PRODUCT_NAME = "$(TARGET_NAME)";
-				SWIFT_EMIT_LOC_STRINGS = NO;
-				SWIFT_VERSION = 5.0;
-				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/TI994A.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/TI994A";
-			};
-			name = Release;
-		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -558,15 +453,6 @@
 			buildConfigurations = (
 				BC9ADA032B5E31940087E044 /* Debug */,
 				BC9ADA042B5E31940087E044 /* Release */,
-			);
-			defaultConfigurationIsVisible = 0;
-			defaultConfigurationName = Release;
-		};
-		BC9ADA162B5E3B350087E044 /* Build configuration list for PBXNativeTarget "TI994ATests" */ = {
-			isa = XCConfigurationList;
-			buildConfigurations = (
-				BC9ADA172B5E3B350087E044 /* Debug */,
-				BC9ADA182B5E3B350087E044 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
