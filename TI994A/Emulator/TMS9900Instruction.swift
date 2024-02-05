@@ -21,7 +21,7 @@ enum TMS9900AddressingMode {
     case shiftCount
 }
 
-class TMS9900Operand: CustomStringConvertible {
+class TMS9900Operand: CustomStringConvertible, NSCopying {
     var mode: TMS9900AddressingMode
     var register: UInt?
     var address: UInt16?
@@ -79,10 +79,21 @@ class TMS9900Operand: CustomStringConvertible {
         }
         return s + "]"
     }
+    
+    func copy(with zone: NSZone? = nil) -> Any {
+        return TMS9900Operand(
+            mode: mode,
+            register: register,
+            address: address,
+            value: value,
+            offset: offset,
+            effectiveAddress: effectiveAddress,
+            fetchedValue: fetchedValue)
+    }
 }
 
 
-class TMS9900Instruction: CustomStringConvertible {
+class TMS9900Instruction: CustomStringConvertible, NSCopying {
     var cpu: TMS9900CPU
     var address: UInt16
     var words: [UInt16] = []
@@ -99,13 +110,14 @@ class TMS9900Instruction: CustomStringConvertible {
     var executionTime: dispatch_time_t = 0
     var executor: (TMS9900Instruction) -> Void = { _  in fatalError("TMS9900Instruction: Undefined instruction executor") }
     
+    
     init(cpu: TMS9900CPU) {
         let startDecode = DispatchTime.now().uptimeNanoseconds
         self.cpu = cpu
         self.address = cpu.pc
         self.stBefore = TMS9900Status(bits: cpu.st.getRawBits())
         self.stAfter = TMS9900Status(bits: cpu.st.getRawBits())
-
+        
         self.opcode = fetchAtPC()
         decode()
         decodeTime = DispatchTime.now().uptimeNanoseconds - startDecode
@@ -118,12 +130,36 @@ class TMS9900Instruction: CustomStringConvertible {
         self.address = address
         self.stBefore = TMS9900Status(bits: cpu.st.getRawBits())
         self.stAfter = TMS9900Status(bits: cpu.st.getRawBits())
-
+        
         self.opcode = opcode
         self.words.append(opcode)
         decode()
         decodeTime = DispatchTime.now().uptimeNanoseconds - startDecode
     }
+    
+    // Only used for copying
+    private init(instruction: TMS9900Instruction, with zone: NSZone? = nil) {
+        self.cpu = instruction.cpu
+        self.address = instruction.address
+        self.words = instruction.words
+        self.opcode = instruction.opcode
+        self.opcodeName = instruction.opcodeName
+        self.cycles = instruction.cycles
+        self.isByte = instruction.isByte
+        if let operand1 = instruction.operand1 {
+            self.operand1 = operand1.copy(with: zone) as! TMS9900Operand?
+        }
+        if let operand2 = instruction.operand2 {
+            self.operand2 = operand2.copy(with: zone) as! TMS9900Operand?
+        }
+        self.result = instruction.result
+        self.stBefore = instruction.stBefore.copy(with: zone) as! TMS9900Status
+        self.stAfter = instruction.stAfter.copy(with: zone) as! TMS9900Status
+        self.decodeTime = instruction.decodeTime
+        self.executionTime = instruction.executionTime
+        self.executor = instruction.executor
+    }
+    
     
     var description: String {
         let opName = opcodeName ?? "DATA"
@@ -165,6 +201,10 @@ class TMS9900Instruction: CustomStringConvertible {
         if (cpu.debugInstructions) {
             print(s)
         }
+    }
+    
+    func copy(with zone: NSZone? = nil) -> Any {
+        return TMS9900Instruction(instruction: self, with: zone)
     }
     
     

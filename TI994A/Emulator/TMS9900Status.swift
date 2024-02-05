@@ -21,8 +21,8 @@ enum TMS9900StatusBit: UInt16 {
 }
 
 
-class TMS9900Status: ObservableObject {
-    @Published var value: UInt16
+class TMS9900Status: NSCopying {
+    var value: UInt16
 
     private static let OddParityLookupTable: [Bool] = [
         false,  true,  true, false,  true, false, false,  true,  true, false, false,  true, false,  true,  true, false,
@@ -47,6 +47,11 @@ class TMS9900Status: ObservableObject {
     init(bits: UInt16 = 0) {
         value = bits
     }
+    
+    func copy(with zone: NSZone? = nil) -> Any {
+        return TMS9900Status(bits: value)
+    }
+
     
     func testBit(_ bit: TMS9900StatusBit) -> Bool {
         return ((value & bit.rawValue) != 0)

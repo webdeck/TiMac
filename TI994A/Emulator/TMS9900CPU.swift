@@ -24,6 +24,8 @@ class TMS9900CPU {
     var memory: MemoryBus
     var cru: TMS9901CRU
     
+    let lock = NSRecursiveLock()
+
     private var resetPending: Bool = false
     private var loadInterruptPending: Bool = false
     private var interruptPending: Bool = false
@@ -50,9 +52,9 @@ class TMS9900CPU {
             isRunning = true
             AppModel.shared.startRefreshing()
 
-            DispatchQueue.global(qos: .background).async {
+            DispatchQueue.global(qos: .userInitiated).async {
                 while (!self.stopRunning) {
-                    DispatchQueue.main.async {
+                    self.lock.withLock {
                         self.currentInstruction!.execute()
                         self.totalInstructionTime += self.currentInstruction!.decodeTime + self.currentInstruction!.executionTime
                         self.instructionCount += dispatch_time_t(1)
@@ -77,8 +79,10 @@ class TMS9900CPU {
     
     func step() {
         if (!isRunning) {
-            currentInstruction!.execute()
-            decodeInstruction()
+            lock.withLock {
+                currentInstruction!.execute()
+                decodeInstruction()
+            }
             AppModel.shared.refreshAllModels()
         }
     }
@@ -87,13 +91,15 @@ class TMS9900CPU {
         if (isRunning) {
             resetPending = true
         } else {
-            resetInternal()
-            decodeInstruction()
+            lock.withLock {
+                resetInternal()
+                decodeInstruction()
+            }
             AppModel.shared.refreshAllModels()
         }
     }
     
-    func resetInternal() {
+    private func resetInternal() {
         resetPending = false
         performBLWP(UInt16(0x0000))
         st.setRawBits(st.getRawBits() & UInt16(0xfff0))
@@ -103,13 +109,15 @@ class TMS9900CPU {
         if (isRunning) {
             loadInterruptPending = true
         } else {
-            loadInterruptInternal()
-            decodeInstruction()
+            lock.withLock {
+                loadInterruptInternal()
+                decodeInstruction()
+            }
             AppModel.shared.refreshAllModels()
         }
     }
     
-    func loadInterruptInternal() {
+    private func loadInterruptInternal() {
         loadInterruptPending = false
         performBLWP(UInt16(0xfffc))
         st.setRawBits(st.getRawBits() & UInt16(0xfff0))
@@ -137,44 +145,99 @@ class TMS9900CPU {
     }
     
 
-    func decodeInstruction() {
+    private func decodeInstruction() {
         instrPC = pc
         currentInstruction = TMS9900Instruction(cpu: self)
     }
     
     func getInstructionCount() -> dispatch_time_t {
-        return instructionCount
+        lock.withLock {
+            return instructionCount
+        }
     }
     
     // Side-effect - resets instruction count and averaging
     func getAverageInstructionTime() -> dispatch_time_t {
-        if (instructionCount > 0) {
-            let result = totalInstructionTime / instructionCount
-            totalInstructionTime = 0
-            instructionCount = 0
-            return result
-        } else {
-            return 0
+        lock.withLock {
+            if (instructionCount > 0) {
+                let result = totalInstructionTime / instructionCount
+                totalInstructionTime = 0
+                instructionCount = 0
+                return result
+            } else {
+                return 0
+            }
         }
     }
 
     
-    func setPC(_ addr: UInt16, instruction: TMS9900Instruction? = nil) {
+    // Updastes current PC if paused; returns the current instruction PC
+    func setPCifPaused(_ addr: UInt16, instruction: TMS9900Instruction? = nil) -> UInt16 {
+        lock.withLock {
+            if (!isRunning && (addr != instrPC)) {
+                setPC(addr, instruction: instruction)
+                decodeInstruction()
+                return addr
+            }
+            return instrPC
+        }
+    }
+    
+    internal func setPC(_ addr: UInt16, instruction: TMS9900Instruction? = nil) {
         pc = addr & UInt16(0xfffe)
     }
     
-    func fetchAtPC(instruction: TMS9900Instruction? = nil) -> UInt16 {
+    internal func fetchAtPC(instruction: TMS9900Instruction? = nil) -> UInt16 {
         let value = readWord(pc, instruction: instruction)
         pc = pc.addingReportingOverflow(2).partialValue
         return value
     }
     
+    
     func setWP(_ addr: UInt16, instruction: TMS9900Instruction? = nil) {
         wp = addr & UInt16(0xfffe)
     }
+
+    func setWPifPaused(_ addr: UInt16, instruction: TMS9900Instruction? = nil) -> UInt16 {
+        lock.withLock {
+            if (!isRunning && (addr != wp)) {
+                setWP(addr, instruction: instruction)
+            }
+            return wp
+        }
+    }
+
     
     func setST(_ statusBits: UInt16) {
         self.st.setRawBits(statusBits)
+    }
+    
+    func setSTifPaused(_ statusBits: UInt16) -> UInt16 {
+        lock.withLock {
+            if (!isRunning) {
+                setST(statusBits)
+            }
+            return st.getRawBits()
+        }
+    }
+
+    
+    func setVDPAddressIfPaused(_ addr: UInt16) -> UInt16 {
+        lock.withLock {
+            if (!isRunning) {
+                memory.vdpAddress = addr
+            }
+            return memory.vdpAddress
+        }
+    }
+    
+    func setGromAddressIfPaused(_ addr: UInt16) -> UInt16 {
+        lock.withLock {
+            if (!isRunning) {
+                memory.gromAddress = addr
+            }
+            return memory.gromAddress
+        }
     }
     
 
@@ -215,7 +278,7 @@ class TMS9900CPU {
     }
     
 
-    func performBLWP(_ address: UInt16, xopArgumentAddress: UInt16? = nil, interruptMask: UInt16? = nil, instruction: TMS9900Instruction? = nil) {
+    internal func performBLWP(_ address: UInt16, xopArgumentAddress: UInt16? = nil, interruptMask: UInt16? = nil, instruction: TMS9900Instruction? = nil) {
         let addr: UInt16 = address & UInt16(0xfffe)
         let oldWP = wp
         setWP(readWord(addr), instruction: instruction)

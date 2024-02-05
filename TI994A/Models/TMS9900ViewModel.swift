@@ -13,21 +13,33 @@ class TMS9900ViewModel: RefreshableViewModel {
     @Published private(set) var isRunning: Bool = false
     
     @Published var pc: UInt16 = 0 {
-        didSet { if (!cpu.isRunning) { cpu.pc = pc } }
+        didSet {
+            if (oldValue != pc) {
+                pc = cpu.setPCifPaused(pc)
+            }
+        }
     }
+    
     @Published var wp: UInt16 = 0 {
-        didSet { if (!cpu.isRunning) { cpu.wp = wp } }
+        didSet {
+            if (oldValue != wp) {
+                wp = cpu.setWPifPaused(wp)
+            }
+        }
     }
+    
     @Published var st: UInt16 = 0 {
-        didSet { if (!cpu.isRunning) { cpu.st.setRawBits(st) } }
+        didSet {
+            if (oldValue != st) {
+                st = cpu.setSTifPaused(st)
+            }
+        }
     }
     
     @Published var instrPC: UInt16 = 0 {
         didSet {
-            // Need to update the PC and decode the new instruction
-            if (!cpu.isRunning) {
-                cpu.setPC(instrPC)
-                cpu.decodeInstruction()
+            if (oldValue != instrPC) {
+                instrPC = cpu.setPCifPaused(instrPC)
             }
         }
     }
@@ -41,10 +53,19 @@ class TMS9900ViewModel: RefreshableViewModel {
     @Published var registers: [UInt16] = [ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 ]
     
     @Published var vdpAddress: UInt16 = 0 {
-        didSet { if (!cpu.isRunning) { cpu.memory.vdpAddress = vdpAddress } }
+        didSet {
+            if (oldValue != vdpAddress) {
+                vdpAddress = cpu.setVDPAddressIfPaused(vdpAddress)
+            }
+        }
     }
+    
     @Published var gromAddress: UInt16 = 0 {
-        didSet { if (!cpu.isRunning) { cpu.memory.gromAddress = gromAddress } }
+        didSet {
+            if (oldValue != gromAddress) {
+                gromAddress = cpu.setGromAddressIfPaused(gromAddress)
+            }
+        }
     }
     
     
@@ -81,24 +102,31 @@ class TMS9900ViewModel: RefreshableViewModel {
     
         
     override func refresh() {
-        isRunning = cpu.isRunning
-        
-        pc = cpu.pc
-        wp = cpu.wp
-        st = cpu.st.getRawBits()
-        
-        instrPC = cpu.instrPC
-        currentInstruction = cpu.currentInstruction
-        debugInstructions = cpu.debugInstructions
+        cpu.lock.withLock {
+            isRunning = cpu.isRunning
+            
+            pc = cpu.pc
+            wp = cpu.wp
+            st = cpu.st.getRawBits()
+            
+            instrPC = cpu.instrPC
+            if let ins = cpu.currentInstruction {
+                currentInstruction = ins.copy() as! TMS9900Instruction?
+            } else {
+                currentInstruction = nil
+            }
 
-        for register in 0..<16 {
-            registers[register] = cpu.readRegister(UInt(register))
+            debugInstructions = cpu.debugInstructions
+
+            for register in 0..<16 {
+                registers[register] = cpu.readRegister(UInt(register))
+            }
+            
+            vdpAddress = cpu.memory.vdpAddress
+            gromAddress = cpu.memory.gromAddress
+            
+            instructionCount = cpu.getInstructionCount()
+            averageInstructionTime = cpu.getAverageInstructionTime()
         }
-        
-        vdpAddress = cpu.memory.vdpAddress
-        gromAddress = cpu.memory.gromAddress
-        
-        instructionCount = cpu.getInstructionCount()
-        averageInstructionTime = cpu.getAverageInstructionTime()
     }
 }
