@@ -59,7 +59,8 @@ class TMS9900CPU {
                         
                         if (self.interruptPending && self.st.getInterruptMask() >= 2) {
                             self.interruptPending = false
-                            self.performBLWP(UInt16(0x0004))
+                            // All CRU interrupts on the TI come in at level 1 - timer, vdp, and peripheral
+                            self.performBLWP(UInt16(0x0004), interruptMask: UInt16(0x0000))
                         }
                         
                         self.decodeInstruction()
@@ -116,12 +117,16 @@ class TMS9900CPU {
     
     
     func peripheralInterrupt() {
-        cru.writeBit(UInt16(0x0001), true)
+        interrupt()
+    }
+    
+    func cruTimerInterrupt() {
+        cru.writeBit(UInt16(0x0001), false)
         interrupt()
     }
     
     func vdpInterrupt() {
-        cru.writeBit(UInt16(0x0002), true)
+        cru.writeBit(UInt16(0x0002), false)
         interrupt()
     }
     
@@ -210,7 +215,7 @@ class TMS9900CPU {
     }
     
 
-    func performBLWP(_ address: UInt16, xopArgumentAddress: UInt16? = nil, instruction: TMS9900Instruction? = nil) {
+    func performBLWP(_ address: UInt16, xopArgumentAddress: UInt16? = nil, interruptMask: UInt16? = nil, instruction: TMS9900Instruction? = nil) {
         let addr: UInt16 = address & UInt16(0xfffe)
         let oldWP = wp
         setWP(readWord(addr), instruction: instruction)
@@ -223,6 +228,9 @@ class TMS9900CPU {
             st.setBit(.X, true)
         }
 
+        if let interruptMask = interruptMask {
+            st.setInterruptMask(interruptMask)
+        }
         setPC(readWord(addr.addingReportingOverflow(2).partialValue, instruction: instruction), instruction: instruction)
     }
 }

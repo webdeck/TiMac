@@ -12,6 +12,7 @@ class TI994AViewModel: RefreshableViewModel {
     static let shared = TI994AViewModel(windowId: .emulator)
         
     @Published var screenContents: [String] = Array<String>(repeating: "", count: 24)
+    @Published var basicBias: Bool = false
     
     private var memory = MemoryBus.shared
     private var cru = TMS9901CRU.shared
@@ -29,7 +30,10 @@ class TI994AViewModel: RefreshableViewModel {
         var s = ""
         let lastAddr = address.addingReportingOverflow(length - 1).partialValue
         for addr in address...lastAddr {
-            let byte = memory.vdpMemory.getByte(addr)
+            var byte = memory.vdpMemory.getByte(addr)
+            if (basicBias) {
+                byte = UInt8(max(0, Int(byte) - 0x60))
+            }
             if (byte >= 32 && byte < 127) {
                 s = s + String(Character(UnicodeScalar(byte)))
             } else {

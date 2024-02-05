@@ -35,6 +35,12 @@ struct TI994AView: View {
                     Text(model.screenContents[row])
                         .font(.system(size: 12).monospaced())
                 }
+                Toggle(isOn: $model.basicBias) {
+                    Text("Basic Bias")
+                }
+                .toggleStyle(.checkbox)
+                .font(.footnote)
+
             }
             .padding(0.0)
         }
