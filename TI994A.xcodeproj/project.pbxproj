@@ -32,6 +32,7 @@
 		BCBABF432B6B4B7B0023DA5D /* TMS9901CRU.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCBABF422B6B4B7B0023DA5D /* TMS9901CRU.swift */; };
 		BCC44B1F2B703E90009665E0 /* MemoryPoolViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCC44B1E2B703E90009665E0 /* MemoryPoolViewModel.swift */; };
 		BCC44B212B705F96009665E0 /* TMS9918AVDP.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCC44B202B705F96009665E0 /* TMS9918AVDP.swift */; };
+		BCD10D752B72115F002FFDE8 /* TMS9900TimingStats.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCD10D742B72115F002FFDE8 /* TMS9900TimingStats.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -62,6 +63,7 @@
 		BCBABF422B6B4B7B0023DA5D /* TMS9901CRU.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TMS9901CRU.swift; sourceTree = "<group>"; };
 		BCC44B1E2B703E90009665E0 /* MemoryPoolViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MemoryPoolViewModel.swift; sourceTree = "<group>"; };
 		BCC44B202B705F96009665E0 /* TMS9918AVDP.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TMS9918AVDP.swift; sourceTree = "<group>"; };
+		BCD10D742B72115F002FFDE8 /* TMS9900TimingStats.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TMS9900TimingStats.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -81,6 +83,7 @@
 				BC9ADA0A2B5E33310087E044 /* MemoryBus.swift */,
 				BCAF73F72B5F7A3600A50344 /* TMS9900CPU.swift */,
 				BCBABF3A2B6AAFB40023DA5D /* TMS9900Status.swift */,
+				BCD10D742B72115F002FFDE8 /* TMS9900TimingStats.swift */,
 				BC0741FC2B638B9500F1A450 /* TMS9900Instruction.swift */,
 				BCBABF422B6B4B7B0023DA5D /* TMS9901CRU.swift */,
 				BCC44B202B705F96009665E0 /* TMS9918AVDP.swift */,
@@ -247,6 +250,7 @@
 				BCC44B1F2B703E90009665E0 /* MemoryPoolViewModel.swift in Sources */,
 				BC07ABCC2B623A5B00BF8AA9 /* HexTextFieldExtensions.swift in Sources */,
 				BCBABF432B6B4B7B0023DA5D /* TMS9901CRU.swift in Sources */,
+				BCD10D752B72115F002FFDE8 /* TMS9900TimingStats.swift in Sources */,
 				BCBABF3F2B6B1BA90023DA5D /* TI994AView.swift in Sources */,
 				BC9ADA0B2B5E33310087E044 /* MemoryBus.swift in Sources */,
 				BC5592802B6F4EDD00EDC0F8 /* TMS9900ViewModel.swift in Sources */,

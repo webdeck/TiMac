@@ -139,11 +139,11 @@ struct TMS9900View: View {
                     
                     Spacer().frame(height: 20)
 
-                    HStack {
-                        Text("Instructions/Sec: \(model.instructionCount)")
-                        Spacer()
-                        Text("\(model.averageInstructionTime)ns/Instruction")
-                    }
+                    Text("Instructions/Sec:  \(model.timingStats.instructionCount)")
+                    Text("Instruction Time:  \(model.timingStats.averageInstructionTime)ns")
+                    Text("Instruction Delta: \(model.timingStats.averageInstructionDelta)ns")
+                    Text("Sleep Time:        \(model.timingStats.averageSleepTime)ns")
+                    Text("Slow Instructions: \(model.timingStats.slowInstructionPercentage)%")
                 }
 
                 Spacer()

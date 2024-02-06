@@ -186,7 +186,7 @@ class TMS9901CRU {
     
     private func readConsoleBit(_ cruAddress: UInt16) -> Bool {
         if let mode = Self.cruConsoleBitMode[cruAddress] {
-            if ((mode != .input) && (mode != .inputOutput)) {
+            if ((mode != .input) && (mode != .inputOutput) && (mode != .inputPlus)) {
                 print("CRU: Ignoring read of non-input bit \(cruAddress.hex())")
                 return false
             }

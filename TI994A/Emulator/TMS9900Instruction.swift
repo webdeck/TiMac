@@ -178,7 +178,7 @@ class TMS9900Instruction: CustomStringConvertible, NSCopying {
     }
     
     var debugDescription: String {
-        let cycleTime: dispatch_time_t = dispatch_time_t(cycles) * 333
+        let cycleTime: dispatch_time_t = dispatch_time_t(cycles) * 333 + dispatch_time_t(cycles) / 3
         var s = "TMS9900Instruction[address=\(address.hex()), instruction=\"\(description)\", words=\"\(wordsAsString)\" cycles=\(cycles), " +
             "cycleTime=\(cycleTime), isByte=\(isByte), stBefore=\(stBefore.getRawBits().hex()) stAfter=\(stAfter.getRawBits().hex())"
         if let op1 = operand1 {
@@ -271,6 +271,7 @@ class TMS9900Instruction: CustomStringConvertible, NSCopying {
         isByte = (opcode & UInt16(0x1000)) != 0
         operand1 = decodeOperand(bits: opcode & UInt16(0x003f))
         operand2 = decodeOperand(bits: (opcode >> 6) & UInt16(0x003f))
+        cycles += 14
         
         if (isByte) {
             decodeFormat1ByteInstruction()
@@ -281,7 +282,7 @@ class TMS9900Instruction: CustomStringConvertible, NSCopying {
     
     private func decodeFormat1ByteInstruction() {
         let op = (opcode & UInt16(0xe000)) >> 13
-        
+
         switch op {
         case 0x02:
             opcodeName = "SZCB"
@@ -438,6 +439,7 @@ class TMS9900Instruction: CustomStringConvertible, NSCopying {
                 address = getPC().addingReportingOverflow(UInt16(offset * 2)).partialValue
             }
             operand1 = TMS9900Operand(mode: .pcRelative, address: address, offset: offset)
+            cycles += 8 // add 2 if jump is taken
         }
         else {
             // CRU instructions
@@ -447,18 +449,21 @@ class TMS9900Instruction: CustomStringConvertible, NSCopying {
                 cruOffset = offset - 0x0100
             }
             operand1 = TMS9900Operand(mode: .cruRelative, offset: cruOffset)
+            cycles += 12
         }
         
         switch op {
         case 0x00:
             opcodeName = "JMP"
             executor = { instr in
+                instr.cycles += 2
                 instr.setPC(instr.operand1!.address!)
             }
         case 0x01:
             opcodeName = "JLT"
             executor = { instr in
                 if (!instr.stAfter.testBit(.A) && !instr.stAfter.testBit(.EQ)) {
+                    instr.cycles += 2
                     instr.setPC(instr.operand1!.address!)
                 }
             }
@@ -466,6 +471,7 @@ class TMS9900Instruction: CustomStringConvertible, NSCopying {
             opcodeName = "JLE"
             executor = { instr in
                 if (!instr.stAfter.testBit(.L) || instr.stAfter.testBit(.EQ)) {
+                    instr.cycles += 2
                     instr.setPC(instr.operand1!.address!)
                 }
             }
@@ -473,6 +479,7 @@ class TMS9900Instruction: CustomStringConvertible, NSCopying {
             opcodeName = "JEQ"
             executor = { instr in
                 if (instr.stAfter.testBit(.EQ)) {
+                    instr.cycles += 2
                     instr.setPC(instr.operand1!.address!)
                 }
             }
@@ -480,6 +487,7 @@ class TMS9900Instruction: CustomStringConvertible, NSCopying {
             opcodeName = "JHE"
             executor = { instr in
                 if (instr.stAfter.testBit(.L) || instr.stAfter.testBit(.EQ)) {
+                    instr.cycles += 2
                     instr.setPC(instr.operand1!.address!)
                 }
             }
@@ -487,6 +495,7 @@ class TMS9900Instruction: CustomStringConvertible, NSCopying {
             opcodeName = "JGT"
             executor = { instr in
                 if (instr.stAfter.testBit(.A)) {
+                    instr.cycles += 2
                     instr.setPC(instr.operand1!.address!)
                 }
             }
@@ -494,6 +503,7 @@ class TMS9900Instruction: CustomStringConvertible, NSCopying {
             opcodeName = "JNE"
             executor = { instr in
                 if (!instr.stAfter.testBit(.EQ)) {
+                    instr.cycles += 2
                     instr.setPC(instr.operand1!.address!)
                 }
             }
@@ -501,6 +511,7 @@ class TMS9900Instruction: CustomStringConvertible, NSCopying {
             opcodeName = "JNC"
             executor = { instr in
                 if (!instr.stAfter.testBit(.C)) {
+                    instr.cycles += 2
                     instr.setPC(instr.operand1!.address!)
                 }
             }
@@ -508,6 +519,7 @@ class TMS9900Instruction: CustomStringConvertible, NSCopying {
             opcodeName = "JOC"
             executor = { instr in
                 if (instr.stAfter.testBit(.C)) {
+                    instr.cycles += 2
                     instr.setPC(instr.operand1!.address!)
                 }
             }
@@ -515,6 +527,7 @@ class TMS9900Instruction: CustomStringConvertible, NSCopying {
             opcodeName = "JNO"
             executor = { instr in
                 if (!instr.stAfter.testBit(.OV)) {
+                    instr.cycles += 2
                     instr.setPC(instr.operand1!.address!)
                 }
             }
@@ -522,6 +535,7 @@ class TMS9900Instruction: CustomStringConvertible, NSCopying {
             opcodeName = "JL"
             executor = { instr in
                 if (!instr.stAfter.testBit(.L) && !instr.stAfter.testBit(.EQ)) {
+                    instr.cycles += 2
                     instr.setPC(instr.operand1!.address!)
                 }
             }
@@ -529,6 +543,7 @@ class TMS9900Instruction: CustomStringConvertible, NSCopying {
             opcodeName = "JH"
             executor = { instr in
                 if (instr.stAfter.testBit(.L) && !instr.stAfter.testBit(.EQ)) {
+                    instr.cycles += 2
                     instr.setPC(instr.operand1!.address!)
                 }
             }
@@ -536,6 +551,7 @@ class TMS9900Instruction: CustomStringConvertible, NSCopying {
             opcodeName = "JOP"
             executor = { instr in
                 if (instr.stAfter.testBit(.OP)) {
+                    instr.cycles += 2
                     instr.setPC(instr.operand1!.address!)
                 }
             }
@@ -584,15 +600,26 @@ class TMS9900Instruction: CustomStringConvertible, NSCopying {
         if (op == 0x03) {
             // XOP (Format 9)
             operand2 = TMS9900Operand(mode: .xop, value: UInt16(dest))
+            cycles += 36
         }
         else if (op == 0x04 || op == 0x05) {
             // Format 4
             let count: UInt16 = (dest > 0) ? dest : UInt16(16)
             operand2 = TMS9900Operand(mode: .cruBitCount, value: count)
             isByte = (count <= 8)
+            if (count < 8) {
+                cycles += 42
+            } else if (count == 8) {
+                cycles += 44
+            } else if (count < 16) {
+                cycles += 58
+            } else {
+                cycles += 60
+            }
         } else {
             // Format 3 or 9
             operand2 = TMS9900Operand(mode: .register, register: UInt(dest))
+            cycles += 14 // note: MPY and DIV will add more below
         }
         
         switch op {
@@ -693,6 +720,7 @@ class TMS9900Instruction: CustomStringConvertible, NSCopying {
             }
         case 0x06:
             opcodeName = "MPY"
+            cycles += (52 - 14)
             executor = { instr in
                 let op1 = UInt32(instr.readOperandWordValue(instr.operand1!))
                 let register: UInt = instr.operand2!.register!
@@ -710,6 +738,7 @@ class TMS9900Instruction: CustomStringConvertible, NSCopying {
                 let register: UInt = instr.operand2!.register!
                 let op2HighWord = instr.readRegister(register)
                 if (op1 > op2HighWord) {
+                    instr.cycles += (92 - 14) // TODO: This actually varies between 92 to 124 based on the division...
                     let op2LowWord = instr.readRegister(register + 1)
                     let op2: UInt32 = (UInt32(op2HighWord) << 16) | UInt32(op2LowWord)
                     let quotient: UInt16 = UInt16(op2 / op1)
@@ -719,6 +748,7 @@ class TMS9900Instruction: CustomStringConvertible, NSCopying {
                     instr.stAfter.setBit(.OV, false)
                 }
                 else { // Overflow
+                    instr.cycles += (16 - 14)
                     instr.stAfter.setBit(.OV, true)
                 }
             }
@@ -736,6 +766,8 @@ class TMS9900Instruction: CustomStringConvertible, NSCopying {
         let register = UInt(opcode & UInt16(0x000f))
         operand1 = TMS9900Operand(mode: .register, register: register)
         operand2 = TMS9900Operand(mode: .shiftCount, value: UInt16(count))
+        cycles += 12 // plus 8 if reading R0 and plus 2 * shift count
+
         switch op {
         case 0x00:
             opcodeName = "SRA"
@@ -812,11 +844,13 @@ class TMS9900Instruction: CustomStringConvertible, NSCopying {
     private func getFormat5ShiftCount(operand: TMS9900Operand) -> Int {
         var count = Int(operand.value!)
         if (count == 0) {
+            cycles += 8
             count = Int(readRegister(0) & UInt16(0x000f))
             if (count == 0) {
                 count = 16
             }
         }
+        cycles += (2 * count)
         return count
     }
     
@@ -826,33 +860,40 @@ class TMS9900Instruction: CustomStringConvertible, NSCopying {
     private func decodeFormat6Instruction() {
         let op: UInt16 = UInt16((opcode & UInt16(0x03c0)) >> 6)
         operand1 = decodeOperand(bits: opcode & UInt16(0x003f))
+        
         switch op {
         case 0x00:
             opcodeName = "BLWP"
+            cycles += 26
             executor = { instr in
                 instr.performBLWP(instr.getEffectiveAddress(operand: instr.operand1!))
             }
         case 0x01:
             opcodeName = "B"
+            cycles += 8
             executor = { instr in
                 instr.setPC(instr.getEffectiveAddress(operand: instr.operand1!))
             }
         case 0x02:
             opcodeName = "X"
+            cycles += 4
             executor = { instr in
                 let op1Address = instr.getEffectiveAddress(operand: instr.operand1!)
                 let op1 = instr.readOperandWordValue(instr.operand1!)
                 let newInstruction = TMS9900Instruction(cpu: instr.cpu, address: op1Address, opcode: op1)
                 newInstruction.execute()
+                instr.cycles += newInstruction.cycles
             }
         case 0x03:
             opcodeName = "CLR"
+            cycles += 10
             executor = { instr in
                 let _ = instr.readOperandWordValue(instr.operand1!) // operand value is fetched and not used
                 instr.writeOperandWordResult(instr.operand1!, UInt16(0x0000))
             }
         case 0x04:
             opcodeName = "NEG"
+            cycles += 12
             executor = { instr in
                 let op1 = instr.readOperandWordValue(instr.operand1!)
                 let result = (~op1).addingReportingOverflow(UInt16(0x0001))
@@ -863,6 +904,7 @@ class TMS9900Instruction: CustomStringConvertible, NSCopying {
             }
         case 0x05:
             opcodeName = "INV"
+            cycles += 10
             executor = { instr in
                 let op1 = instr.readOperandWordValue(instr.operand1!)
                 let result: UInt16 = ~op1
@@ -871,6 +913,7 @@ class TMS9900Instruction: CustomStringConvertible, NSCopying {
             }
         case 0x06:
             opcodeName = "INC"
+            cycles += 10
             executor = { instr in
                 let op1 = instr.readOperandWordValue(instr.operand1!)
                 let result = op1.addingReportingOverflow(UInt16(0x0001))
@@ -881,6 +924,7 @@ class TMS9900Instruction: CustomStringConvertible, NSCopying {
             }
         case 0x07:
             opcodeName = "INCT"
+            cycles += 10
             executor = { instr in
                 let op1 = instr.readOperandWordValue(instr.operand1!)
                 let result = op1.addingReportingOverflow(UInt16(0x0002))
@@ -891,6 +935,7 @@ class TMS9900Instruction: CustomStringConvertible, NSCopying {
             }
         case 0x08:
             opcodeName = "DEC"
+            cycles += 10
             executor = { instr in
                 let op1 = instr.readOperandWordValue(instr.operand1!)
                 let result = op1.subtractingReportingOverflow(UInt16(0x0001))
@@ -901,6 +946,7 @@ class TMS9900Instruction: CustomStringConvertible, NSCopying {
             }
         case 0x09:
             opcodeName = "DECT"
+            cycles += 10
             executor = { instr in
                 let op1 = instr.readOperandWordValue(instr.operand1!)
                 let result = op1.subtractingReportingOverflow(UInt16(0x0002))
@@ -911,6 +957,7 @@ class TMS9900Instruction: CustomStringConvertible, NSCopying {
             }
         case 0x0a:
             opcodeName = "BL"
+            cycles += 12
             executor = { instr in
                 let op1Address = instr.getEffectiveAddress(operand: instr.operand1!)
                 instr.writeRegister(11, instr.getPC())
@@ -918,6 +965,7 @@ class TMS9900Instruction: CustomStringConvertible, NSCopying {
             }
         case 0x0b:
             opcodeName = "SWPB"
+            cycles += 10
             executor = { instr in
                 let op1 = instr.readOperandWordValue(instr.operand1!)
                 let result = op1.byteSwapped
@@ -925,16 +973,19 @@ class TMS9900Instruction: CustomStringConvertible, NSCopying {
             }
         case 0x0c:
             opcodeName = "SETO"
+            cycles += 10
             executor = { instr in
                 let _ = instr.readOperandWordValue(instr.operand1!) // operand value is fetched and not used
                 instr.writeOperandWordResult(instr.operand1!, UInt16(0xffff))
             }
         case 0x0d:
             opcodeName = "ABS"
+            cycles += 10 // add 2 more if negative
             executor = { instr in
                 let op1 = instr.readOperandWordValue(instr.operand1!)
                 if (op1.msb()) {
                     // Negative -> Positive - write and set status
+                    instr.cycles += 2
                     let result = (~op1).addingReportingOverflow(UInt16(0x0001))
                     instr.writeOperandWordResult(instr.operand1!, result.partialValue)
                     instr.stAfter.compareWordToZero(result.partialValue)
@@ -971,6 +1022,8 @@ class TMS9900Instruction: CustomStringConvertible, NSCopying {
             operand1 = TMS9900Operand(mode: .register, register: register)
             let immediateValueAddress = getPC()
             operand2 = TMS9900Operand(mode: .immediate, address: immediateValueAddress, value: fetchAtPC())
+            cycles += 14
+            
             switch op {
             case 0x00:
                 opcodeName = "LI"
@@ -1025,6 +1078,8 @@ class TMS9900Instruction: CustomStringConvertible, NSCopying {
         else if (op <= 0x06) {
             // operand1=RegisterW
             operand1 = TMS9900Operand(mode: .register, register: register)
+            cycles += 8
+            
             if (op == 0x05) {
                 opcodeName = "STWP"
                 executor = { instr in
@@ -1042,14 +1097,17 @@ class TMS9900Instruction: CustomStringConvertible, NSCopying {
             // operand1=IMM
             let immediateValueAddress = getPC()
             operand1 = TMS9900Operand(mode: .immediate, address: immediateValueAddress, value: fetchAtPC())
+            
             if (op == 0x07) {
                 opcodeName = "LWPI"
+                cycles += 10
                 executor = { instr in
                     instr.setWP(instr.operand1!.value!)
                 }
             }
             else { // opcode == 0x08
                 opcodeName = "LIMI"
+                cycles += 16
                 executor = { instr in
                     instr.stAfter.setInterruptMask(instr.operand1!.value!)
                 }
@@ -1057,12 +1115,17 @@ class TMS9900Instruction: CustomStringConvertible, NSCopying {
         }
         else if (op == 0x0a) {
             opcodeName = "IDLE"
+            cycles += 12
+            print("Illegal instruction: IDLE")
         }
         else if (op == 0x0b) {
             opcodeName = "RSET"
+            cycles += 12
+            print("Illegal instruction: RSET")
         }
         else if (op == 0x0c) {
             opcodeName = "RTWP"
+            cycles += 14
             executor = { instr in
                 let newWP = instr.readRegister(13)
                 let newPC = instr.readRegister(14)
@@ -1074,12 +1137,18 @@ class TMS9900Instruction: CustomStringConvertible, NSCopying {
         }
         else if (op == 0x0d) {
             opcodeName = "CKON"
+            cycles += 12
+            print("Illegal instruction: CKON")
         }
         else if (op == 0x0e) {
             opcodeName = "CKOF"
+            cycles += 12
+            print("Illegal instruction: CKOF")
         }
         else if (op == 0x0f) {
             opcodeName = "LREX"
+            cycles += 12
+            print("Illegal instruction: LREX")
         }
     }
     
@@ -1148,15 +1217,19 @@ class TMS9900Instruction: CustomStringConvertible, NSCopying {
             operand.effectiveAddress = getWP().addingReportingOverflow(UInt16(operand.register! * 2)).partialValue
         case .registerIndirect:
             operand.effectiveAddress = readRegister(UInt(operand.register!))
+            cycles += 4
         case .registerIndirectIncrement:
             let value = readRegister(UInt(operand.register!))
             let increment = isByte ? UInt16(1) : UInt16(2)
             writeRegister(UInt(operand.register!), value.addingReportingOverflow(increment).partialValue)
             operand.effectiveAddress = value
+            cycles += isByte ? 6 : 8
         case .direct:
             operand.effectiveAddress = operand.address!
+            cycles += 8
         case .indexed:
             operand.effectiveAddress = operand.address!.addingReportingOverflow(readRegister(UInt(operand.register!))).partialValue
+            cycles += 8
         case .immediate:
             operand.effectiveAddress = operand.address!
         case .pcRelative:

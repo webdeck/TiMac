@@ -69,8 +69,7 @@ class TMS9900ViewModel: RefreshableViewModel {
     }
     
     
-    @Published private(set) var instructionCount: dispatch_time_t = 0
-    @Published private(set) var averageInstructionTime: dispatch_time_t = 0
+    @Published private(set) var timingStats = TMS9900TimingStats()
 
         
     func pause() {
@@ -125,8 +124,7 @@ class TMS9900ViewModel: RefreshableViewModel {
             vdpAddress = cpu.memory.vdpAddress
             gromAddress = cpu.memory.gromAddress
             
-            instructionCount = cpu.getInstructionCount()
-            averageInstructionTime = cpu.getAverageInstructionTime()
+            timingStats = cpu.getAndResetTimingStats()
         }
     }
 }

@@ -30,9 +30,10 @@ class TMS9900CPU {
     private var loadInterruptPending: Bool = false
     private var interruptPending: Bool = false
     private var stopRunning: Bool = false
-    private var totalInstructionTime: dispatch_time_t = 0
-    private var instructionCount: dispatch_time_t = 0
-    
+    private var lastInstructionDispatchTime: DispatchTime = DispatchTime.now()
+    private var cumulativeLateNS: dispatch_time_t = 0
+    private var timingStats = TMS9900TimingStats()
+
     
     private init(memory: MemoryBus, cru: TMS9901CRU) {
         self.memory = memory
@@ -46,43 +47,37 @@ class TMS9900CPU {
         }
     }
     
-    func resume() {
+    func resume()  {
         if (!isRunning && currentInstruction != nil) {
             stopRunning = false
             isRunning = true
             AppModel.shared.startRefreshing()
-
-            DispatchQueue.global(qos: .userInitiated).async {
+            cumulativeLateNS = 0
+            
+            let runThread = Thread {
                 while (!self.stopRunning) {
-                    self.lock.withLock {
-                        self.currentInstruction!.execute()
-                        self.totalInstructionTime += self.currentInstruction!.decodeTime + self.currentInstruction!.executionTime
-                        self.instructionCount += dispatch_time_t(1)
-                        
-                        if (self.interruptPending && self.st.getInterruptMask() >= 2) {
-                            self.interruptPending = false
-                            // All CRU interrupts on the TI come in at level 1 - timer, vdp, and peripheral
-                            self.performBLWP(UInt16(0x0004), interruptMask: UInt16(0x0000))
-                        }
-                        
-                        self.decodeInstruction()
+                    self.lastInstructionDispatchTime = DispatchTime.now()
+                    let sleepTime = self.executeCurrentInstruction(withInterrupts: true)
+                    if (sleepTime > 0) {
+                        Thread.sleep(forTimeInterval: Double(sleepTime) / Double(NSEC_PER_SEC))
                     }
                 }
-                
+            
                 DispatchQueue.main.async {
                     self.isRunning = false
                     AppModel.shared.stopRefreshing()
                 }
             }
+            runThread.qualityOfService = .userInteractive
+            runThread.threadPriority = 1
+            runThread.start()
         }
     }
     
+    // Note: Does not check for interrupts pending
     func step() {
         if (!isRunning) {
-            lock.withLock {
-                currentInstruction!.execute()
-                decodeInstruction()
-            }
+            _ = executeCurrentInstruction(withInterrupts: false)
             AppModel.shared.refreshAllModels()
         }
     }
@@ -93,7 +88,7 @@ class TMS9900CPU {
         } else {
             lock.withLock {
                 resetInternal()
-                decodeInstruction()
+                _ = decodeInstruction()
             }
             AppModel.shared.refreshAllModels()
         }
@@ -111,7 +106,7 @@ class TMS9900CPU {
         } else {
             lock.withLock {
                 loadInterruptInternal()
-                decodeInstruction()
+                _ = decodeInstruction()
             }
             AppModel.shared.refreshAllModels()
         }
@@ -145,39 +140,94 @@ class TMS9900CPU {
     }
     
 
-    private func decodeInstruction() {
-        instrPC = pc
-        currentInstruction = TMS9900Instruction(cpu: self)
-    }
-    
-    func getInstructionCount() -> dispatch_time_t {
+    // Side effect: If running, advances PC as it decodes
+    private func decodeInstruction() -> TMS9900Instruction {
         lock.withLock {
-            return instructionCount
+            instrPC = pc
+            let instruction = TMS9900Instruction(cpu: self)
+            currentInstruction = instruction
+            if (!isRunning) {
+                setPC(instrPC)
+            }
+            return instruction
         }
     }
     
-    // Side-effect - resets instruction count and averaging
-    func getAverageInstructionTime() -> dispatch_time_t {
+    // Needs current decoded instruction
+    // Returns time to sleep in ns before executing next instruction
+    private func executeCurrentInstruction(withInterrupts: Bool) -> dispatch_time_t {
         lock.withLock {
-            if (instructionCount > 0) {
-                let result = totalInstructionTime / instructionCount
-                totalInstructionTime = 0
-                instructionCount = 0
-                return result
-            } else {
+            let instruction = decodeInstruction()
+            instruction.execute()
+            
+            if (withInterrupts) {
+                if (resetPending) {
+                    instruction.cycles += 26
+                    resetInternal()
+                }
+                else if (loadInterruptPending) {
+                    instruction.cycles += 22
+                    loadInterruptInternal()
+                }
+                else if (interruptPending && st.getInterruptMask() >= 2) {
+                    interruptPending = false
+                    instruction.cycles += 22
+                    // All CRU interrupts on the TI come in at level 1 - timer, vdp, and peripheral
+                    performBLWP(UInt16(0x0004), interruptMask: UInt16(0x0000))
+                }
+            }
+            
+            // 333 1/3 ns per clock cycle at 3Mhz
+            let cycles = instruction.cycles
+            let instructionCycleNS = (dispatch_time_t(cycles) * 333) + (dispatch_time_t(cycles) / 3)
+
+            let now = DispatchTime.now()
+            let elapsedInstructionNS = now.uptimeNanoseconds - lastInstructionDispatchTime.uptimeNanoseconds
+            timingStats.instructionCount += 1
+            timingStats.totalInstructionTime += Int(elapsedInstructionNS)
+            if (elapsedInstructionNS > instructionCycleNS) {
+                let lateNS = elapsedInstructionNS - instructionCycleNS
+                cumulativeLateNS += lateNS
+                if (debugInstructions) {
+                    print("Instruction took \(lateNS)ns too long: \(instruction.debugDescription)")
+                }
+                timingStats.slowInstructions += 1
+                timingStats.totalInstructionDelta += Int(lateNS)
                 return 0
             }
+
+            var sleepTime = instructionCycleNS - elapsedInstructionNS
+            // if we have prior instructions that were late, then shorten the sleep time
+            if (sleepTime > cumulativeLateNS) {
+                sleepTime -= cumulativeLateNS
+                cumulativeLateNS = 0
+            } else {
+                cumulativeLateNS -= sleepTime
+                return 0
+            }
+            
+            timingStats.totalInstructionDelta -= Int(sleepTime)
+            timingStats.totalSleepTime += Int(sleepTime)
+            return sleepTime
+        }
+    }
+    
+    
+    func getAndResetTimingStats() -> TMS9900TimingStats {
+        lock.withLock {
+            let stats = self.timingStats
+            timingStats = TMS9900TimingStats()
+            return stats
         }
     }
 
     
-    // Updastes current PC if paused; returns the current instruction PC
-    func setPCifPaused(_ addr: UInt16, instruction: TMS9900Instruction? = nil) -> UInt16 {
+    // Updastes current PC if paused and decode the instruction there without moving PC; returns the current instruction PC
+    func setPCifPaused(_ addr: UInt16) -> UInt16 {
         lock.withLock {
             if (!isRunning && (addr != instrPC)) {
-                setPC(addr, instruction: instruction)
-                decodeInstruction()
-                return addr
+                setPC(addr)
+                _ = decodeInstruction()
             }
             return instrPC
         }
@@ -187,6 +237,7 @@ class TMS9900CPU {
         pc = addr & UInt16(0xfffe)
     }
     
+    // Returns word at PC and increments PC by 2
     internal func fetchAtPC(instruction: TMS9900Instruction? = nil) -> UInt16 {
         let value = readWord(pc, instruction: instruction)
         pc = pc.addingReportingOverflow(2).partialValue
