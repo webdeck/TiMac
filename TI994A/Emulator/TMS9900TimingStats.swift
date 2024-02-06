@@ -9,41 +9,36 @@ import Foundation
 
 
 struct TMS9900TimingStats {
-    var totalInstructionTime: Int = 0
-    var totalInstructionDelta: Int = 0
+    var totalInstructionTime: Int = 0   // running total of wall clock time executing instructions
+    var totalInstructionDelta: Int = 0  // running total difference of expected execution time vs wall clock time - negative is too fast, positive is too slow
     var totalSleepTime: Int = 0
+    var totalSleepDelta: Int = 0
+    var totalLateTime: Int = 0
+    var currentCumulativeLateTime: Int = 0
     var slowInstructions: Int = 0
-    var instructionCount: Int = 0
+    var instructionCount: Int = 1
     
     var averageInstructionTime: Int {
-        if (instructionCount > 0) {
-            return totalInstructionTime / instructionCount
-        } else {
-            return 0
-        }
+        return totalInstructionTime / instructionCount
     }
     
     var averageInstructionDelta: Int {
-        if (instructionCount > 0) {
-            return totalInstructionDelta / instructionCount
-        } else {
-            return 0
-        }
+        return totalInstructionDelta / instructionCount
     }
     
     var averageSleepTime: Int {
-        if (instructionCount > 0) {
-            return totalSleepTime / instructionCount
-        } else {
-            return 0
-        }
+        return totalSleepTime / instructionCount
+    }
+    
+    var averageSleepDelta: Int {
+        return totalSleepDelta / instructionCount
+    }
+    
+    var averageLateTime: Int {
+        return totalLateTime / instructionCount
     }
     
     var slowInstructionPercentage: Double {
-        if (instructionCount > 0) {
-            return (Double(slowInstructions) / Double(instructionCount) * 100.0)
-        } else {
-            return 0.0
-        }
+        return (Double(slowInstructions) / Double(instructionCount) * 100.0)
     }
 }

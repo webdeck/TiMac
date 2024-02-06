@@ -72,6 +72,15 @@ struct TI994AApp: App {
         }
         .windowResizability(.contentSize)
         .keyboardShortcut("5")
+        
+        Window("Timing Stats", id: AppWindowId.timingStats.rawValue) {
+            TimingStatsView()
+                .onAppear {
+                    handleWindowOnAppear(.timingStats)
+                }
+        }
+        .windowResizability(.contentSize)
+        .keyboardShortcut("6")
     }
     
     

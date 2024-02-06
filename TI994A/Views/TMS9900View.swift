@@ -136,20 +136,12 @@ struct TMS9900View: View {
                             .hexWordSize()
                         Spacer()
                     }
-                    
-                    Spacer().frame(height: 20)
-
-                    Text("Instructions/Sec:  \(model.timingStats.instructionCount)")
-                    Text("Instruction Time:  \(model.timingStats.averageInstructionTime)ns")
-                    Text("Instruction Delta: \(model.timingStats.averageInstructionDelta)ns")
-                    Text("Sleep Time:        \(model.timingStats.averageSleepTime)ns")
-                    Text("Slow Instructions: \(model.timingStats.slowInstructionPercentage)%")
                 }
 
                 Spacer()
             }
             .padding(20.0)
-        .font(.body.monospaced())
+            .font(.body.monospaced())
         }
         .padding(20.0)
     }

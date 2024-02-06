@@ -69,9 +69,6 @@ class TMS9900ViewModel: RefreshableViewModel {
     }
     
     
-    @Published private(set) var timingStats = TMS9900TimingStats()
-
-        
     func pause() {
         cpu.pause()
         isRunning = false
@@ -123,8 +120,6 @@ class TMS9900ViewModel: RefreshableViewModel {
             
             vdpAddress = cpu.memory.vdpAddress
             gromAddress = cpu.memory.gromAddress
-            
-            timingStats = cpu.getAndResetTimingStats()
         }
     }
 }
