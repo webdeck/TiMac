@@ -100,9 +100,8 @@ class KeyboardMatrix {
     
     // Returns false if key is not part of the emulated keyboard
     func setKeyPressed(keyCode: CGKeyCode, isPressed: Bool) -> Bool {
-        print("setKeyPressed: keyCode=\(String(describing: keyCode)) isPressed=\(isPressed)")
         if let loc = Self.keyMatrixMap[keyCode] {
-            print("->\(String(describing: loc))")
+            // print("->\(String(describing: loc))")
             matrix[loc.row][loc.col] = isPressed
             return true
         }

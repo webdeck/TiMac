@@ -62,12 +62,15 @@ class TMS9900CPU {
             
             let runThread = Thread {
                 Thread.setThreadPriority(1)
-                
+                let activity = ProcessInfo().beginActivity(options: ProcessInfo.ActivityOptions.userInitiated, reason: "Emulator Running")
+
                 while (!self.stopRunning) {
                     let sleepTime = self.executeCurrentInstruction(withInterrupts: true)
                     self.sleepUntilNextInstruction(sleepTime: sleepTime)
                 }
             
+                ProcessInfo().endActivity(activity)
+
                 DispatchQueue.main.async {
                     self.isRunning = false
                     AppModel.shared.stopRefreshing()
