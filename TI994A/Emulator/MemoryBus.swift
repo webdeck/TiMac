@@ -77,6 +77,7 @@ class MemoryBus {
     static let gromMemorySize: Int = 0x10000
     static let gromMemoryBankSize: Int = 0x2000
     static let gromMemoryBanksRequired: Int = 3
+    static let gromMemoryBanksMax: Int = 8
 
     private(set) var has32kExpansion: Bool
     private(set) var mainMemory: MemoryPool
@@ -103,11 +104,16 @@ class MemoryBus {
             fatalError("Missing console ROM")
         }
         
-        for gromMemoryBank in 0..<Self.gromMemoryBanksRequired {
+        _ = mainMemory.loadBIOSFile(name: "rom3", start: 0x6000, count: Self.mainMemoryBankSize)
+        
+        for gromMemoryBank in 0..<Self.gromMemoryBanksMax {
             if (!gromMemory.loadBIOSFile(name: "grom\(gromMemoryBank)",
                                          start: gromMemoryBank * Self.gromMemoryBankSize,
                                          count: Self.gromMemoryBankSize)) {
-                fatalError("Missing console GROM \(gromMemoryBank)")
+                if (gromMemoryBank < Self.gromMemoryBanksRequired) {
+                    fatalError("Missing console GROM \(gromMemoryBank)")
+
+                }
             }
         }
     }
@@ -145,11 +151,11 @@ class MemoryBus {
             print("MemoryModel: Ignoring read from DSR space: address=\(address.hex())")
             return UInt16(0)
         }
-        else if (addr >= UInt16(0x6000) && addr < UInt16(0x8000)) {
-            // TODO: Cartridge read implementation
-            print("MemoryModel: Ignoring read from cartridge space: address=\(address.hex())")
-            return UInt16(0)
-        }
+        //else if (addr >= UInt16(0x6000) && addr < UInt16(0x8000)) {
+        //    // TODO: Cartridge read implementation with bank switching...
+        //    print("MemoryModel: Ignoring read from cartridge space: address=\(address.hex())")
+        //    return UInt16(0)
+        //}
         else if (addr >= UInt16(0x8400) && addr < UInt16(0xa000)) {
             // Mapped memory ports
             let result = UInt16(mappedRead(addr, instruction: instruction))
