@@ -73,7 +73,7 @@ struct TI994AView: View {
         if (event.isARepeat) {
             return nil
         }
-        if (keyboard.setKeyPressed(keyCode: keyCode, isPressed: keyCode.isPressed)) {
+        if (keyboard.setKeyPressed(keyCode: keyCode, isPressed: keyCode.isPressed, modifierFlags: event.modifierFlags)) {
             return nil
         }
         return event
@@ -93,7 +93,7 @@ struct TI994AView: View {
                 if (modifier == .kVK_Command) {
                     return event // let command keys be handled for menu options, etc...
                 }
-                if (keyboard.setKeyPressed(keyCode: modifier, isPressed: modifier.isPressed)) {
+                if (keyboard.setKeyPressed(keyCode: modifier, isPressed: modifier.isPressed, modifierFlags: event.modifierFlags)) {
                     return nil
                 }
             }

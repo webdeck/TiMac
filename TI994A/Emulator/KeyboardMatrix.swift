@@ -5,6 +5,7 @@
 //  Created by Mike Riccio on 1/31/24.
 //
 
+import SwiftUI
 import CoreGraphics
 
 struct KeyboardMatrixLocation {
@@ -18,93 +19,150 @@ class KeyboardMatrix {
     var matrix: [[Bool]] = Array(repeating: Array(repeating: false, count: 9),
                                  count: 8)
     
+    // Regular Mac keys that map to TI key matrix
     // row corresponds to cru bit (row+3)
-    private static let keyMatrixMap: [CGKeyCode: KeyboardMatrixLocation] = [
-        .kVK_ANSI_Equal:        KeyboardMatrixLocation(row: 0, col: 0),
-        .kVK_ANSI_Period:       KeyboardMatrixLocation(row: 0, col: 1),
-        .kVK_ANSI_Comma:        KeyboardMatrixLocation(row: 0, col: 2),
-        .kVK_ANSI_M:            KeyboardMatrixLocation(row: 0, col: 3),
-        .kVK_ANSI_N:            KeyboardMatrixLocation(row: 0, col: 4),
-        .kVK_ANSI_Slash:        KeyboardMatrixLocation(row: 0, col: 5),
-        .kVK_Escape:            KeyboardMatrixLocation(row: 0, col: 6),
-        .kVK_Tab:               KeyboardMatrixLocation(row: 0, col: 7),
+    private static let keyMatrixMap: [CGKeyCode: [KeyboardMatrixLocation]] = [
+        .kVK_ANSI_Equal:        [KeyboardMatrixLocation(row: 0, col: 0)],
+        .kVK_ANSI_Period:       [KeyboardMatrixLocation(row: 0, col: 1)],
+        .kVK_ANSI_Comma:        [KeyboardMatrixLocation(row: 0, col: 2)],
+        .kVK_ANSI_M:            [KeyboardMatrixLocation(row: 0, col: 3)],
+        .kVK_ANSI_N:            [KeyboardMatrixLocation(row: 0, col: 4)],
+        .kVK_ANSI_Slash:        [KeyboardMatrixLocation(row: 0, col: 5)],
+        .kVK_Escape:            [KeyboardMatrixLocation(row: 0, col: 6)],   // Joy1 fire
+        .kVK_Tab:               [KeyboardMatrixLocation(row: 0, col: 7)],   // Joy2 fire
 
-        .kVK_Space:             KeyboardMatrixLocation(row: 1, col: 0),
-        .kVK_ANSI_L:            KeyboardMatrixLocation(row: 1, col: 1),
-        .kVK_ANSI_K:            KeyboardMatrixLocation(row: 1, col: 2),
-        .kVK_ANSI_J:            KeyboardMatrixLocation(row: 1, col: 3),
-        .kVK_ANSI_H:            KeyboardMatrixLocation(row: 1, col: 4),
-        .kVK_ANSI_Semicolon:    KeyboardMatrixLocation(row: 1, col: 5),
-        .kVK_LeftArrow:         KeyboardMatrixLocation(row: 1, col: 6),
-        .kVK_ANSI_Keypad4:      KeyboardMatrixLocation(row: 1, col: 7),
+        .kVK_Space:             [KeyboardMatrixLocation(row: 1, col: 0)],
+        .kVK_ANSI_L:            [KeyboardMatrixLocation(row: 1, col: 1)],
+        .kVK_ANSI_K:            [KeyboardMatrixLocation(row: 1, col: 2)],
+        .kVK_ANSI_J:            [KeyboardMatrixLocation(row: 1, col: 3)],
+        .kVK_ANSI_H:            [KeyboardMatrixLocation(row: 1, col: 4)],
+        .kVK_ANSI_Semicolon:    [KeyboardMatrixLocation(row: 1, col: 5)],
+        .kVK_LeftArrow:         [KeyboardMatrixLocation(row: 1, col: 6),    // Joy1 left
+                                 KeyboardMatrixLocation(row: 4, col: 0),    // Function
+                                 KeyboardMatrixLocation(row: 5, col: 1)],   // S
+        .kVK_ANSI_Keypad4:      [KeyboardMatrixLocation(row: 1, col: 7)],   // Joy2 left
 
-        .kVK_Return:            KeyboardMatrixLocation(row: 2, col: 0),
-        .kVK_ANSI_O:            KeyboardMatrixLocation(row: 2, col: 1),
-        .kVK_ANSI_I:            KeyboardMatrixLocation(row: 2, col: 2),
-        .kVK_ANSI_U:            KeyboardMatrixLocation(row: 2, col: 3),
-        .kVK_ANSI_Y:            KeyboardMatrixLocation(row: 2, col: 4),
-        .kVK_ANSI_P:            KeyboardMatrixLocation(row: 2, col: 5),
-        .kVK_RightArrow:        KeyboardMatrixLocation(row: 2, col: 6),
-        .kVK_ANSI_Keypad6:      KeyboardMatrixLocation(row: 2, col: 7),
+        .kVK_Return:            [KeyboardMatrixLocation(row: 2, col: 0)],
+        .kVK_ANSI_O:            [KeyboardMatrixLocation(row: 2, col: 1)],
+        .kVK_ANSI_I:            [KeyboardMatrixLocation(row: 2, col: 2)],
+        .kVK_ANSI_U:            [KeyboardMatrixLocation(row: 2, col: 3)],
+        .kVK_ANSI_Y:            [KeyboardMatrixLocation(row: 2, col: 4)],
+        .kVK_ANSI_P:            [KeyboardMatrixLocation(row: 2, col: 5)],
+        .kVK_RightArrow:        [KeyboardMatrixLocation(row: 2, col: 6),    // Joy1 right
+                                 KeyboardMatrixLocation(row: 4, col: 0),    // Function
+                                 KeyboardMatrixLocation(row: 5, col: 2)],   // D
+        .kVK_ANSI_Keypad6:      [KeyboardMatrixLocation(row: 2, col: 7)],   // Joy2 right
 
-        // nothing              KeyboardMatrixLocation(row: 3, col: 0),
-        .kVK_ANSI_9:            KeyboardMatrixLocation(row: 3, col: 1),
-        .kVK_ANSI_8:            KeyboardMatrixLocation(row: 3, col: 2),
-        .kVK_ANSI_7:            KeyboardMatrixLocation(row: 3, col: 3),
-        .kVK_ANSI_6:            KeyboardMatrixLocation(row: 3, col: 4),
-        .kVK_ANSI_0:            KeyboardMatrixLocation(row: 3, col: 5),
-        .kVK_DownArrow:         KeyboardMatrixLocation(row: 3, col: 6),
-        .kVK_ANSI_Keypad5:      KeyboardMatrixLocation(row: 3, col: 7),
+        // nothing              [KeyboardMatrixLocation(row: 3, col: 0)],
+        .kVK_ANSI_9:            [KeyboardMatrixLocation(row: 3, col: 1)],
+        .kVK_ANSI_8:            [KeyboardMatrixLocation(row: 3, col: 2)],
+        .kVK_ANSI_7:            [KeyboardMatrixLocation(row: 3, col: 3)],
+        .kVK_ANSI_6:            [KeyboardMatrixLocation(row: 3, col: 4)],
+        .kVK_ANSI_0:            [KeyboardMatrixLocation(row: 3, col: 5)],
+        .kVK_DownArrow:         [KeyboardMatrixLocation(row: 3, col: 6),    // Joy1 down
+                                 KeyboardMatrixLocation(row: 4, col: 0),    // Function
+                                 KeyboardMatrixLocation(row: 7, col: 1)],   // X
+        .kVK_ANSI_Keypad5:      [KeyboardMatrixLocation(row: 3, col: 7)],   // Joy2 down
 
-        .kVK_Option:            KeyboardMatrixLocation(row: 4, col: 0),
-        .kVK_ANSI_2:            KeyboardMatrixLocation(row: 4, col: 1),
-        .kVK_ANSI_3:            KeyboardMatrixLocation(row: 4, col: 2),
-        .kVK_ANSI_4:            KeyboardMatrixLocation(row: 4, col: 3),
-        .kVK_ANSI_5:            KeyboardMatrixLocation(row: 4, col: 4),
-        .kVK_ANSI_1:            KeyboardMatrixLocation(row: 4, col: 5),
-        .kVK_UpArrow:           KeyboardMatrixLocation(row: 4, col: 6),
-        .kVK_ANSI_Keypad8:      KeyboardMatrixLocation(row: 4, col: 7),
-        .kVK_CapsLock:          KeyboardMatrixLocation(row: 4, col: 8),
+        .kVK_Option:            [KeyboardMatrixLocation(row: 4, col: 0)],
+        .kVK_ANSI_2:            [KeyboardMatrixLocation(row: 4, col: 1)],
+        .kVK_ANSI_3:            [KeyboardMatrixLocation(row: 4, col: 2)],
+        .kVK_ANSI_4:            [KeyboardMatrixLocation(row: 4, col: 3)],
+        .kVK_ANSI_5:            [KeyboardMatrixLocation(row: 4, col: 4)],
+        .kVK_ANSI_1:            [KeyboardMatrixLocation(row: 4, col: 5)],
+        .kVK_UpArrow:           [KeyboardMatrixLocation(row: 4, col: 6),    // Joy1 up
+                                 KeyboardMatrixLocation(row: 4, col: 0),    // Function
+                                 KeyboardMatrixLocation(row: 6, col: 2)],   // E
+        .kVK_ANSI_Keypad8:      [KeyboardMatrixLocation(row: 4, col: 7)],   // Joy2 up
+        .kVK_CapsLock:          [KeyboardMatrixLocation(row: 4, col: 8)],
 
-        .kVK_Shift:             KeyboardMatrixLocation(row: 5, col: 0),
-        .kVK_ANSI_S:            KeyboardMatrixLocation(row: 5, col: 1),
-        .kVK_ANSI_D:            KeyboardMatrixLocation(row: 5, col: 2),
-        .kVK_ANSI_F:            KeyboardMatrixLocation(row: 5, col: 3),
-        .kVK_ANSI_G:            KeyboardMatrixLocation(row: 5, col: 4),
-        .kVK_ANSI_A:            KeyboardMatrixLocation(row: 5, col: 5),
-        // nothing              KeyboardMatrixLocation(row: 5, col: 6),
-        // nothing              KeyboardMatrixLocation(row: 5, col: 7),
+        .kVK_Shift:             [KeyboardMatrixLocation(row: 5, col: 0)],
+        .kVK_ANSI_S:            [KeyboardMatrixLocation(row: 5, col: 1)],
+        .kVK_ANSI_D:            [KeyboardMatrixLocation(row: 5, col: 2)],
+        .kVK_ANSI_F:            [KeyboardMatrixLocation(row: 5, col: 3)],
+        .kVK_ANSI_G:            [KeyboardMatrixLocation(row: 5, col: 4)],
+        .kVK_ANSI_A:            [KeyboardMatrixLocation(row: 5, col: 5)],
+        // nothing              [KeyboardMatrixLocation(row: 5, col: 6)],
+        // nothing              [KeyboardMatrixLocation(row: 5, col: 7)],
         
-        .kVK_Control:           KeyboardMatrixLocation(row: 6, col: 0),
-        .kVK_ANSI_W:            KeyboardMatrixLocation(row: 6, col: 1),
-        .kVK_ANSI_E:            KeyboardMatrixLocation(row: 6, col: 2),
-        .kVK_ANSI_R:            KeyboardMatrixLocation(row: 6, col: 3),
-        .kVK_ANSI_T:            KeyboardMatrixLocation(row: 6, col: 4),
-        .kVK_ANSI_Q:            KeyboardMatrixLocation(row: 6, col: 5),
-        // nothing              KeyboardMatrixLocation(row: 6, col: 6),
-        // nothing              KeyboardMatrixLocation(row: 6, col: 7),
+        .kVK_Control:           [KeyboardMatrixLocation(row: 6, col: 0)],
+        .kVK_ANSI_W:            [KeyboardMatrixLocation(row: 6, col: 1)],
+        .kVK_ANSI_E:            [KeyboardMatrixLocation(row: 6, col: 2)],
+        .kVK_ANSI_R:            [KeyboardMatrixLocation(row: 6, col: 3)],
+        .kVK_ANSI_T:            [KeyboardMatrixLocation(row: 6, col: 4)],
+        .kVK_ANSI_Q:            [KeyboardMatrixLocation(row: 6, col: 5)],
+        // nothing              [KeyboardMatrixLocation(row: 6, col: 6)],
+        // nothing              [KeyboardMatrixLocation(row: 6, col: 7)],
         
-        // nothing              KeyboardMatrixLocation(row: 7, col: 0),
-        .kVK_ANSI_X:            KeyboardMatrixLocation(row: 7, col: 1),
-        .kVK_ANSI_C:            KeyboardMatrixLocation(row: 7, col: 2),
-        .kVK_ANSI_V:            KeyboardMatrixLocation(row: 7, col: 3),
-        .kVK_ANSI_B:            KeyboardMatrixLocation(row: 7, col: 4),
-        .kVK_ANSI_Z:            KeyboardMatrixLocation(row: 7, col: 5)
-        // nothing              KeyboardMatrixLocation(row: 7, col: 6),
-        // nothing              KeyboardMatrixLocation(row: 7, col: 7)
+        // nothing              [KeyboardMatrixLocation(row: 7, col: 0)],
+        .kVK_ANSI_X:            [KeyboardMatrixLocation(row: 7, col: 1)],
+        .kVK_ANSI_C:            [KeyboardMatrixLocation(row: 7, col: 2)],
+        .kVK_ANSI_V:            [KeyboardMatrixLocation(row: 7, col: 3)],
+        .kVK_ANSI_B:            [KeyboardMatrixLocation(row: 7, col: 4)],
+        .kVK_ANSI_Z:            [KeyboardMatrixLocation(row: 7, col: 5)],
+        // nothing              [KeyboardMatrixLocation(row: 7, col: 6)],
+        // nothing              [KeyboardMatrixLocation(row: 7, col: 7)],
+        
+        // Regular keys that map to shift keys...
+        .kVK_ANSI_Minus:        [KeyboardMatrixLocation(row: 5, col: 0),    // - = Shift-/
+                                 KeyboardMatrixLocation(row: 0, col: 5)],
+
+        // Regular keys that map to function keys...
+        .kVK_ANSI_LeftBracket:  [KeyboardMatrixLocation(row: 4, col: 0),    // [ = Function-R
+                                 KeyboardMatrixLocation(row: 6, col: 3)],
+        .kVK_ANSI_RightBracket: [KeyboardMatrixLocation(row: 4, col: 0),    // ] = Function-T
+                                 KeyboardMatrixLocation(row: 6, col: 4)],
+        .kVK_ANSI_Quote:        [KeyboardMatrixLocation(row: 4, col: 0),    // ' = Function-O
+                                 KeyboardMatrixLocation(row: 2, col: 1)],
+        .kVK_ANSI_Backslash:    [KeyboardMatrixLocation(row: 4, col: 0),    // \ = Function-Z
+                                 KeyboardMatrixLocation(row: 7, col: 5)],
+        .kVK_ANSI_Grave:        [KeyboardMatrixLocation(row: 4, col: 0),    // ` = Function-C
+                                 KeyboardMatrixLocation(row: 7, col: 2)],
+        .kVK_ForwardDelete:     [KeyboardMatrixLocation(row: 4, col: 0),    // fwd-delete = Function-1
+                                 KeyboardMatrixLocation(row: 4, col: 5)]
     ]
     
+    // Shifted Mac keys that map to function keys
+    // row corresponds to cru bit (row+3) - for when shift modifier is in effect
+    private static let keyShiftMatrixMap: [CGKeyCode: [KeyboardMatrixLocation]] = [
+        .kVK_ANSI_Grave:        [KeyboardMatrixLocation(row: 4, col: 0),    // ~ = Function-W
+                                 KeyboardMatrixLocation(row: 6, col: 1)],
+        .kVK_ANSI_Minus:        [KeyboardMatrixLocation(row: 4, col: 0),    // _ = Function-U
+                                 KeyboardMatrixLocation(row: 2, col: 3)],
+        .kVK_ANSI_Slash:        [KeyboardMatrixLocation(row: 4, col: 0),    // ? = Function-I
+                                 KeyboardMatrixLocation(row: 2, col: 2)],
+        .kVK_ANSI_Quote:        [KeyboardMatrixLocation(row: 4, col: 0),    // " = Function-P
+                                 KeyboardMatrixLocation(row: 2, col: 5)],
+        .kVK_ANSI_Backslash:    [KeyboardMatrixLocation(row: 4, col: 0),    // | = Function-A
+                                 KeyboardMatrixLocation(row: 5, col: 5)],
+        .kVK_ANSI_LeftBracket:  [KeyboardMatrixLocation(row: 4, col: 0),    // { = Function-F
+                                 KeyboardMatrixLocation(row: 5, col: 3)],
+        .kVK_ANSI_RightBracket: [KeyboardMatrixLocation(row: 4, col: 0),    // } = Function-G
+                                 KeyboardMatrixLocation(row: 5, col: 4)]
+    ]
+
     private init() {
     }
     
     
     // Returns false if key is not part of the emulated keyboard
-    func setKeyPressed(keyCode: CGKeyCode, isPressed: Bool) -> Bool {
-        if let loc = Self.keyMatrixMap[keyCode] {
-            // print("->\(String(describing: loc))")
-            matrix[loc.row][loc.col] = isPressed
+    func setKeyPressed(keyCode: CGKeyCode, isPressed: Bool, modifierFlags: NSEvent.ModifierFlags) -> Bool {
+        if (modifierFlags.contains(.shift)) {
+            if let locs = Self.keyShiftMatrixMap[keyCode] {
+                for loc in locs {
+                    matrix[loc.row][loc.col] = isPressed
+                }
+                return true
+            }
+        }
+        
+        if let locs = Self.keyMatrixMap[keyCode] {
+            for loc in locs {
+                matrix[loc.row][loc.col] = isPressed
+            }
             return true
         }
+        
         return false
     }
     
