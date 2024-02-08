@@ -73,7 +73,6 @@ class MemoryBus {
     static let shared = MemoryBus(has32kExpansion: true)
     static let mainMemorySize: Int = 0x10000
     static let mainMemoryBankSize: Int = 0x2000
-    static let vdpMemorySize: Int = 0x4000
     static let gromMemorySize: Int = 0x10000
     static let gromMemoryBankSize: Int = 0x2000
     static let gromMemoryBanksRequired: Int = 3
@@ -81,23 +80,18 @@ class MemoryBus {
 
     private(set) var has32kExpansion: Bool
     private(set) var mainMemory: MemoryPool
-    private(set) var vdpMemory: MemoryPool
     private(set) var gromMemory: MemoryPool
+    
+    private var vdp: TMS9918AVDP = TMS9918AVDP.shared
     
     var gromAddress: UInt16 = UInt16(0x0000)
     private var gromAddressChanging: Bool = false
     private var gromCurrentByte: UInt8 = UInt8(0x00)
-    
-    var vdpAddress: UInt16 = UInt16(0x0000)
-    var vdpRegisters: [UInt8] = [0,0,0,0,0,0,0,0]
-    var vdpStatusRegister: UInt8 = UInt8(0x00)
-    private var vdpAddressChanging: Bool = false
-    
+        
     
     private init(has32kExpansion: Bool) {
         self.has32kExpansion = has32kExpansion
         self.mainMemory = MemoryPool(capacity: Self.mainMemorySize, readOnly: false)
-        self.vdpMemory = MemoryPool(capacity: Self.vdpMemorySize, readOnly: false)
         self.gromMemory = MemoryPool(capacity: Self.gromMemorySize, readOnly: true)
         
         if (!mainMemory.loadBIOSFile(name: "rom0", count: Self.mainMemoryBankSize)) {
@@ -238,7 +232,7 @@ class MemoryBus {
             // Ignore
             return UInt8(0x00)
         case 0x8800: // VDP Read
-            return readVDP(address, instruction: instruction)
+            return vdp.mappedRead(address, instruction: instruction)
         case 0x8c00: // VDP Write
             // Ignore
             return UInt8(0x00)
@@ -284,26 +278,6 @@ class MemoryBus {
         }
     }
     
-    private func readVDP(_ address: UInt16, instruction: TMS9900Instruction? = nil) -> UInt8 {
-        vdpAddressChanging = false // Reading resets address setting
-        
-        if ((address & UInt16(0x0002)) != 0) {
-            // Read VDP Status Register
-            let result: UInt8 = vdpStatusRegister
-            // Clear the F, 5S, and C bits
-            vdpStatusRegister = vdpStatusRegister & UInt8(0x1f)
-            // TODO: Tell VDP it can trigger a new interupt...
-            // if result & 0x80...
-            return result
-        }
-        else {
-            // Read VDP data
-            let result: UInt8 = vdpMemory.getByte(vdpAddress)
-            vdpAddress = vdpAddress.addingReportingOverflow(UInt16(0x0001)).partialValue & UInt16(0x3fff)
-            return result
-        }
-    }
-    
     
     private func mappedWrite(_ address: UInt16, _ value: UInt8, instruction: TMS9900Instruction? = nil) {
         switch (address & UInt16(0xfc00)) {
@@ -314,7 +288,7 @@ class MemoryBus {
             // Ignore
             break
         case 0x8c00: // VDP Write
-            writeVDP(address, value, instruction: instruction)
+            vdp.mappedWrite(address, value, instruction: instruction)
         case 0x9000: // Speech Read
             // Ignore
             break
@@ -356,37 +330,6 @@ class MemoryBus {
             }
             print("MemoryModel: GROM Write Data not implemented: address=\(address.hex()) gromAddress=\(gromAddress.hex()) value=\(value.hex())")
             gromAddress = gromAddress.addingReportingOverflow(UInt16(0x0001)).partialValue
-        }
-    }
-    
-    private func writeVDP(_ address: UInt16, _ value: UInt8, instruction: TMS9900Instruction? = nil) {
-        if ((address & UInt16(0x0002)) != 0) {
-            // Write VDP address - first byte is LSB, second byte is MSB
-            if (vdpAddressChanging) {
-                // MSB being written
-                vdpAddress = vdpAddress & UInt16(0x00ff) | (UInt16(value) << 8)
-                if ((vdpAddress & UInt16(0x8000)) != 0) {
-                    // VDP register write
-                    let register: Int = Int(UInt16(vdpAddress & UInt16(0x0300)) >> 8)
-                    let value: UInt8 = UInt8(vdpAddress & UInt16(0xff))
-                    vdpRegisters[register] = value
-                }
-                vdpAddress = vdpAddress & UInt16(0x3fff)
-            }
-            else {
-                // LSB being written
-                vdpAddress = vdpAddress & UInt16(0xff00) | UInt16(value)
-                if let instr = instruction {
-                    instr.cycles += 15  // first write is less expensive
-                }
-            }
-            vdpAddressChanging = !vdpAddressChanging
-        }
-        else {
-            // Write VDP data
-            vdpAddressChanging = false
-            vdpMemory.setByte(vdpAddress, value)
-            vdpAddress = vdpAddress.addingReportingOverflow(UInt16(0x0001)).partialValue & UInt16(0x3fff)
         }
     }
 }

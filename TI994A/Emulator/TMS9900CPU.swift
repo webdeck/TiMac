@@ -316,9 +316,9 @@ class TMS9900CPU {
     func setVDPAddressIfPaused(_ addr: UInt16) -> UInt16 {
         lock.withLock {
             if (!isRunning) {
-                memory.vdpAddress = addr
+                TMS9918AVDP.shared.address = addr
             }
-            return memory.vdpAddress
+            return TMS9918AVDP.shared.address
         }
     }
     

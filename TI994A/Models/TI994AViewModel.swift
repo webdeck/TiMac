@@ -14,7 +14,7 @@ class TI994AViewModel: RefreshableViewModel {
     @Published var screenContents: [String] = Array<String>(repeating: "", count: 24)
     @Published var basicBias: Bool = false
     
-    private var memory = MemoryBus.shared
+    private var vdp = TMS9918AVDP.shared
     private var cru = TMS9901CRU.shared
     
     private let maxFrameTimeNanoseconds = dispatch_time_t(16_666_666)
@@ -30,7 +30,7 @@ class TI994AViewModel: RefreshableViewModel {
         var s = ""
         let lastAddr = address.addingReportingOverflow(length - 1).partialValue
         for addr in address...lastAddr {
-            var byte = memory.vdpMemory.getByte(addr)
+            var byte = vdp.memory.getByte(addr)
             if (basicBias) {
                 byte = UInt8(max(0, Int(byte) - 0x60))
             }

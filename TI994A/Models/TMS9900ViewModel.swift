@@ -118,7 +118,7 @@ class TMS9900ViewModel: RefreshableViewModel {
                 registers[register] = cpu.readRegister(UInt(register))
             }
             
-            vdpAddress = cpu.memory.vdpAddress
+            vdpAddress = TMS9918AVDP.shared.address
             gromAddress = cpu.memory.gromAddress
         }
     }
