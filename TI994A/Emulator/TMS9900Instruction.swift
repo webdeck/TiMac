@@ -919,7 +919,7 @@ class TMS9900Instruction: CustomStringConvertible, NSCopying {
                 let result = op1.addingReportingOverflow(UInt16(0x0001))
                 instr.writeOperandWordResult(instr.operand1!, result.partialValue)
                 instr.stAfter.compareWordToZero(result.partialValue)
-                instr.stAfter.setBit(.C, !result.overflow)
+                instr.stAfter.setBit(.C, (result.partialValue == UInt16(0x0000)))
                 instr.stAfter.setBit(.OV, (!op1.msb() && result.partialValue.msb()))
             }
         case 0x07:
@@ -930,7 +930,7 @@ class TMS9900Instruction: CustomStringConvertible, NSCopying {
                 let result = op1.addingReportingOverflow(UInt16(0x0002))
                 instr.writeOperandWordResult(instr.operand1!, result.partialValue)
                 instr.stAfter.compareWordToZero(result.partialValue)
-                instr.stAfter.setBit(.C, !result.overflow)
+                instr.stAfter.setBit(.C, (result.partialValue <= UInt16(0x0001)))
                 instr.stAfter.setBit(.OV, (!op1.msb() && result.partialValue.msb()))
             }
         case 0x08:
@@ -941,7 +941,7 @@ class TMS9900Instruction: CustomStringConvertible, NSCopying {
                 let result = op1.subtractingReportingOverflow(UInt16(0x0001))
                 instr.writeOperandWordResult(instr.operand1!, result.partialValue)
                 instr.stAfter.compareWordToZero(result.partialValue)
-                instr.stAfter.setBit(.C, !result.overflow)
+                instr.stAfter.setBit(.C, (result.partialValue != UInt16(0xffff)))
                 instr.stAfter.setBit(.OV, (op1.msb() && !result.partialValue.msb()))
             }
         case 0x09:
@@ -952,7 +952,7 @@ class TMS9900Instruction: CustomStringConvertible, NSCopying {
                 let result = op1.subtractingReportingOverflow(UInt16(0x0002))
                 instr.writeOperandWordResult(instr.operand1!, result.partialValue)
                 instr.stAfter.compareWordToZero(result.partialValue)
-                instr.stAfter.setBit(.C, !result.overflow)
+                instr.stAfter.setBit(.C, (result.partialValue < UInt16(0xfffe)))
                 instr.stAfter.setBit(.OV, (op1.msb() && !result.partialValue.msb()))
             }
         case 0x0a:
