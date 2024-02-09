@@ -9,11 +9,13 @@ import Foundation
 
 class MemoryPool  {
     private(set) var bytes: UnsafeMutableBufferPointer<UInt8>
+    private(set) var capacity: Int
     private(set) var readOnly: Bool
     
     private var buffer: UnsafeMutablePointer<UInt8>
     
     init(capacity: Int, readOnly: Bool, initialValue: UInt8 = UInt8(0x00)) {
+        self.capacity = capacity
         self.readOnly = readOnly
         buffer = UnsafeMutablePointer<UInt8>.allocate(capacity: capacity)
         bytes = UnsafeMutableBufferPointer<UInt8>(start: buffer, count: capacity)

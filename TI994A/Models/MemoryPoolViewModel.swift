@@ -44,8 +44,9 @@ class MemoryPoolViewModel: RefreshableViewModel {
     
     
     override func refresh() {
+        let capacity = pool.capacity
         for offset: UInt16 in 0..<size {
-            bytes[Int(offset)] = pool.getByte(startAddress + offset)
+            bytes[Int(offset)] = pool.getByte(UInt16(Int(startAddress + offset) % capacity))
         }
         objectWillChange.send()
     }
