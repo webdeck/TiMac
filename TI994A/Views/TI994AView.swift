@@ -6,19 +6,20 @@
 //
 
 import SwiftUI
+import SpriteKit
 
 struct TI994AView: View {
     private var keyboard: KeyboardMatrix
     
-    @ObservedObject private var model: TI994AViewModel
+    @ObservedObject private var model = TI994AViewModel.shared
     
     @State private var windowNumber: Int = 0
 
 
     init(keyboard: KeyboardMatrix) {
         self.keyboard = keyboard
-        self.model = TI994AViewModel.shared
     }
+    
     
     var body: some View {
         ZStack {
@@ -29,22 +30,30 @@ struct TI994AView: View {
                 }
             }
             
+            model.backgroundColor
+                .ignoresSafeArea()
+            
             // TODO: Implement VDP
-            VStack(alignment: .center) {
-                ForEach((0...23), id: \.self) { row in
-                    Text(model.screenContents[row])
-                        .font(.system(size: 12).monospaced())
-                }
-                Toggle(isOn: $model.basicBias) {
-                    Text("Basic Bias")
-                }
-                .toggleStyle(.checkbox)
-                .font(.footnote)
+            if (!model.isScreenBlanked) {
+                VStack(alignment: .center) {
+                    ForEach((0...23), id: \.self) { row in
+                        Text(model.screenContents[row])
+                            .font(.system(size: 12).monospaced())
+                    }
+                    Toggle(isOn: $model.basicBias) {
+                        Text("Basic Bias")
+                    }
+                    .toggleStyle(.checkbox)
+                    .font(.footnote)
 
+                }
+                .padding(0.0)
+                
+                SpriteView(scene: model.scene)
+                    .padding(20.0)
             }
-            .padding(0.0)
         }
-        .frame(minWidth: 256*2, maxWidth: 256*2, minHeight: 192*2, maxHeight: 192*2)
+        .frame(minWidth: 256*2+20, maxWidth: 256*2+20, minHeight: 192*2+20, maxHeight: 192*2+20)
         .onAppear{
             NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
                 return self.handleKeyEvent(event: event)

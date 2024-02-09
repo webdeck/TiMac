@@ -5,18 +5,23 @@
 //  Created by Mike Riccio on 2/3/24.
 //
 
-import Foundation
+import SwiftUI
+import SpriteKit
 
 
 class TI994AViewModel: RefreshableViewModel {
     static let shared = TI994AViewModel(windowId: .emulator)
-        
+    
+    @Published var scene = VDPScene(vdp: TMS9918AVDP.shared)
+    @Published var isScreenBlanked = true
+    @Published var backgroundColor = Color.black
+    
     @Published var screenContents: [String] = Array<String>(repeating: "", count: 24)
     @Published var basicBias: Bool = false
     
     private var vdp = TMS9918AVDP.shared
     private var cru = TMS9901CRU.shared
-    
+        
     private let maxFrameTimeNanoseconds = dispatch_time_t(16_666_666)
     
     
@@ -47,13 +52,43 @@ class TI994AViewModel: RefreshableViewModel {
     override func refresh() {
         let startTime = DispatchTime.now().uptimeNanoseconds
         updateScreenContents()
+        scene.refresh()
+        isScreenBlanked = vdp.isScreenBlanked()
+        backgroundColor = vdp.getBackgroundColor()
         let endTime = DispatchTime.now().uptimeNanoseconds
         
         let renderTimeNanoseconds = endTime - startTime
         if (renderTimeNanoseconds > maxFrameTimeNanoseconds) {
             print("Long render: \(renderTimeNanoseconds / NSEC_PER_MSEC)ms")
         }
+        
+        objectWillChange.send()
     }
 }
 
 
+class VDPScene: SKScene {
+    private var vdp: TMS9918AVDP
+    private var sprite: SKSpriteNode
+    
+    init(vdp: TMS9918AVDP) {
+        self.vdp = vdp
+        sprite = SKSpriteNode(texture: vdp.getScreenBufferTexture())
+        super.init(size: TMS9918AVDP.screenSize)
+        
+        scaleMode = .aspectFit
+        sprite.anchorPoint = CGPoint(x: 0, y:0)
+        addChild(sprite)
+    }
+    
+    required init?(coder aDecoder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+    
+    func refresh() {
+        vdp.refresh()
+        if let texture = vdp.getScreenBufferTextureIfChaged() {
+            sprite.texture = texture
+        }
+    }
+}
