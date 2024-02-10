@@ -1,5 +1,5 @@
 //
-//  MemoryModel.swift
+//  MemoryBus.swift
 //  TI994A
 //
 //  Created by Mike Riccio on 1/21/24.
@@ -45,10 +45,10 @@ class MemoryPool  {
     }
     
     func setByte(_ address: UInt16, _ value: UInt8) {
-        if (readOnly) {
-            print("MemoryPool: Ignoring write to read-only pool: address=\(address.hex()) value=\(value.hex())")
-        } else {
+        if (!readOnly) {
             bytes[Int(address)] = value
+//        } else {
+//            print("MemoryPool: Ignoring write to read-only pool: address=\(address.hex()) value=\(value.hex())")
         }
     }
     
@@ -60,12 +60,12 @@ class MemoryPool  {
     }
     
     func setWord(_ address: UInt16, _ value: UInt16) {
-        if (readOnly) {
-            print("MemoryPool: Ignoring write to read-only pool: address=\(address.hex()) value=\(value.hex())")
-        } else {
+        if (!readOnly) {
             let addr = Int(address & UInt16(0xfffe))
             bytes[addr + 1] = UInt8(value & UInt16(0x00ff))
             bytes[addr] = UInt8(value >> 8)
+//        } else {
+//            print("MemoryPool: Ignoring write to read-only pool: address=\(address.hex()) value=\(value.hex())")
         }
     }
 }
@@ -89,6 +89,8 @@ class MemoryBus {
     var gromAddress: UInt16 = UInt16(0x0000)
     private var gromAddressChanging: Bool = false
     private var gromCurrentByte: UInt8 = UInt8(0x00)
+    
+    var isDebug = false
         
     
     private init(has32kExpansion: Bool) {
@@ -133,7 +135,9 @@ class MemoryBus {
             // Scratchpad - no wait states - 0x80xx, 0x81xx, and 0x82xx all mapped to 0x83xx
             if ((addr & UInt16(0xff00)) != UInt16(0x8300)) {
                 let newAddr = UInt16(0x8300) | (addr & UInt16(0x00ff))
-                print("MemoryModel: Mapping read from scratchpad RAM: address=\(address.hex()) to \(newAddr.hex())")
+                if (isDebug) {
+                    print("MemoryBus: Mapping read from scratchpad RAM: address=\(address.hex()) to \(newAddr.hex())")
+                }
                 addr = newAddr
             }
         }
@@ -144,12 +148,14 @@ class MemoryBus {
         
         if (addr >= UInt16(0x4000) && addr < UInt16(0x6000)) {
             // TODO: DSR read implementation
-            print("MemoryModel: Ignoring read from DSR space: address=\(address.hex())")
+            if (isDebug) {
+                print("MemoryBus: Ignoring read from DSR space: address=\(address.hex())")
+            }
             return UInt16(0)
         }
         //else if (addr >= UInt16(0x6000) && addr < UInt16(0x8000)) {
         //    // TODO: Cartridge read implementation with bank switching...
-        //    print("MemoryModel: Ignoring read from cartridge space: address=\(address.hex())")
+        //    print("MemoryBus: Ignoring read from cartridge space: address=\(address.hex())")
         //    return UInt16(0)
         //}
         else if (addr >= UInt16(0x8400) && addr < UInt16(0xa000)) {
@@ -190,12 +196,16 @@ class MemoryBus {
             // Scratchpad - no wait states - 0x80xx, 0x81xx, and 0x82xx all mapped to 0x83xx
             if ((addr & UInt16(0xff00)) != UInt16(0x8300)) {
                 let newAddr = UInt16(0x8300) | (addr & UInt16(0x00ff))
-                print("MemoryModel: Mapping write to scratchpad RAM: address=\(address.hex()) to \(newAddr.hex()), value=\(value.hex())")
+                if (isDebug) {
+                    print("MemoryBus: Mapping write to scratchpad RAM: address=\(address.hex()) to \(newAddr.hex()), value=\(value.hex())")
+                }
                 addr = newAddr
             }
         }
         else if (addr < UInt16(0x2000)) {
-            print("MemoryModel: Ignoring write to ROM: address=\(address.hex()), value=\(value.hex())")
+            if (isDebug) {
+                print("MemoryBus: Ignoring write to ROM: address=\(address.hex()), value=\(value.hex())")
+            }
             return
         }
         else if (instruction != nil) {
@@ -204,17 +214,23 @@ class MemoryBus {
         }
         
         if (!self.has32kExpansion && ((addr >= UInt16(0x2000) && addr < UInt16(0x4000)) || addr >= UInt16(0xa000))) {
-            print("MemoryModel: Ignoring write to missing 32k expansion: address=\(address.hex()), value=\(value.hex())")
+            if (isDebug) {
+                print("MemoryBus: Ignoring write to missing 32k expansion: address=\(address.hex()), value=\(value.hex())")
+            }
             return
         }
         if (addr >= UInt16(0x4000) && addr < UInt16(0x6000)) {
             // TODO: DSR write implementation
-            print("MemoryModel: Ignoring write to DSR space: address=\(address.hex()), value=\(value.hex())")
+            if (isDebug) {
+                print("MemoryBus: Ignoring write to DSR space: address=\(address.hex()), value=\(value.hex())")
+            }
             return
         }
         if (addr >= UInt16(0x6000) && addr < UInt16(0x8000)) {
-            // TODO: Cartridge write implementation
-            print("MemoryModel: Ignoring write to cartridge space: address=\(address.hex()), value=\(value.hex())")
+            // TODO: Cartridge write implementation for bank switching
+            if (isDebug) {
+                print("MemoryBus: Ignoring write to cartridge space: address=\(address.hex()), value=\(value.hex())")
+            }
             return
         }
         if (addr >= UInt16(0x8400) && addr < UInt16(0xa000)) {
@@ -285,7 +301,9 @@ class MemoryBus {
         switch (address & UInt16(0xfc00)) {
         case 0x8400: // Sound Write
             // TODO: Sound Write
-            print("MemoryModel: Sound Write not implemented: address=\(address.hex()) value=\(value.hex())")
+            if (isDebug) {
+                print("MemoryBus: Sound Write not implemented: address=\(address.hex()) value=\(value.hex())")
+            }
         case 0x8800: // VDP Read
             // Ignore
             break
@@ -296,7 +314,9 @@ class MemoryBus {
             break
         case 0x9400: // Speech Write
             // TODO: Speech Write
-            print("MemoryModel: Speech Write not implemented: address=\(address.hex()) value=\(value.hex())")
+            if (isDebug) {
+                print("MemoryBus: Speech Write not implemented: address=\(address.hex()) value=\(value.hex())")
+            }
         case 0x9800: // GROM Read
             // Ignore
             break
@@ -330,7 +350,9 @@ class MemoryBus {
             if let instr = instruction {
                 instr.cycles += 22
             }
-            print("MemoryModel: GROM Write Data not implemented: address=\(address.hex()) gromAddress=\(gromAddress.hex()) value=\(value.hex())")
+            if (isDebug) {
+                print("MemoryBus: GROM Write Data not implemented: address=\(address.hex()) gromAddress=\(gromAddress.hex()) value=\(value.hex())")
+            }
             gromAddress = gromAddress.addingReportingOverflow(UInt16(0x0001)).partialValue
         }
     }

@@ -26,9 +26,9 @@ class TI994AViewModel: RefreshableViewModel {
         let endTime = DispatchTime.now().uptimeNanoseconds
         
         let renderTimeNanoseconds = endTime - startTime
-        if (renderTimeNanoseconds > maxFrameTimeNanoseconds) {
-            print("Long render: \(renderTimeNanoseconds / NSEC_PER_MSEC)ms")
-        }
+//        if (renderTimeNanoseconds > maxFrameTimeNanoseconds) {
+//            print("Long render: \(renderTimeNanoseconds / NSEC_PER_MSEC)ms")
+//        }
         
         objectWillChange.send()
     }

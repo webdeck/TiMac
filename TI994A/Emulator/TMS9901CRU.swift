@@ -105,6 +105,9 @@ class TMS9901CRU {
     private(set) var cruBits: MemoryPool
 
     var keyboard: KeyboardMatrix
+    
+    var isDebug = false
+    
 
     private init(keyboard: KeyboardMatrix) {
         self.keyboard = keyboard
@@ -139,23 +142,25 @@ class TMS9901CRU {
         
     private func getEffectiveAddress(_ cruAddress: UInt16) -> UInt16 {
         let addr: UInt16 = UInt16(cruAddress & UInt16(0x0fff))
-        if (addr != cruAddress) {
+        if (isDebug && addr != cruAddress) {
             print("CRU: invalid address mapped into address space: \(cruAddress.hex()) -> \(addr.hex())")
         }
         // Fitst 32 bits repeat throughout the first >800 bits
         if (addr < UInt16(0x0800)) {
             let consoleAddr = UInt16(addr & UInt16(0x003f))
-            if (consoleAddr != addr) {
+            if (isDebug && consoleAddr != addr) {
                 print("CRU: remapped console cru bit to first 32 bits: \(addr.hex()) -> \(consoleAddr.hex())")
             }
             // Worse, some bits mirror others among these 32...
             if let remappedAddr = Self.cruConsoleBitRemapper[consoleAddr] {
-                print("CRU: remapped mirrored console cru bit: \(addr.hex()) -> \(remappedAddr.hex())")
+                if (isDebug) {
+                    print("CRU: remapped mirrored console cru bit: \(addr.hex()) -> \(remappedAddr.hex())")
+                }
                 return remappedAddr
             }
             return consoleAddr
         }
-        else {
+        else if (isDebug) {
             print("CRU: address outside console range: \(addr.hex())")
         }
         return addr
@@ -187,7 +192,9 @@ class TMS9901CRU {
     private func readConsoleBit(_ cruAddress: UInt16) -> Bool {
         if let mode = Self.cruConsoleBitMode[cruAddress] {
             if ((mode != .input) && (mode != .inputOutput) && (mode != .inputPlus)) {
-                print("CRU: Ignoring read of non-input bit \(cruAddress.hex())")
+                if (isDebug) {
+                    print("CRU: Ignoring read of non-input bit \(cruAddress.hex())")
+                }
                 return false
             }
         }
@@ -202,7 +209,9 @@ class TMS9901CRU {
     private func writeConsoleBit(_ cruAddress: UInt16, _ bit: Bool) {
         if let mode = Self.cruConsoleBitMode[cruAddress] {
             if ((mode != .output) && (mode != .inputOutput) && (mode != .inputPlus)) {
-                print("CRU: Ignoring write of non-output bit \(cruAddress.hex()) value=\(bit)")
+                if (isDebug) {
+                    print("CRU: Ignoring write of non-output bit \(cruAddress.hex()) value=\(bit)")
+                }
                 return
             }
         }
