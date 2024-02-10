@@ -131,13 +131,17 @@ class TMS9900CPU {
     }
     
     func cruTimerInterrupt() {
-        cru.writeBit(UInt16(0x0001), false)
-        interrupt()
+        if (cru.readBit(UInt16(0x0001))) {
+            cru.writeBit(UInt16(0x0001), false)
+            interrupt()
+        }
     }
     
     func vdpInterrupt() {
-        cru.writeBit(UInt16(0x0002), false)
-        interrupt()
+        if (cru.readBit(UInt16(0x0002))) {
+            cru.writeBit(UInt16(0x0002), false)
+            interrupt()
+        }
     }
     
     private func interrupt() {

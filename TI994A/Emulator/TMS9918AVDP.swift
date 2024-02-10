@@ -22,8 +22,9 @@ enum TMS9918AVDPMode: Int {
 
 class TMS9918AVDP {
     static let shared = TMS9918AVDP()
-    static let memorySize: Int = 0x4000
-    static let screenSize = CGSize(width: 256, height: 192)
+    
+    let memorySize: Int = 0x4000
+    let screenSize = CGSize(width: 256, height: 192)
     
     private(set) var memory: MemoryPool
     
@@ -36,110 +37,78 @@ class TMS9918AVDP {
     private var isAddressChanging: Bool = false
 
     private var mode: TMS9918AVDPMode = .graphics1
-    private var screenBaseAddr: UInt16 = 0
-    private var colorBaseAddr: UInt16 = 0
-    private var characterPatternBaseAddr: UInt16 = 0
-    private var spriteAttributeBaseAddr: UInt16 = 0
-    private var spritePatternBaseAddr: UInt16 = 0
-    
+    private var screenBaseAddr: UInt16 =            0x0000
+    private var screenLastAddr: UInt16 =            0x02ff
+    private var colorBaseAddr: UInt16 =             0x0000
+    private var colorLastAddr: UInt16 =             0x001f
+    private var characterPatternBaseAddr: UInt16 =  0x0000
+    private var characterPatternLastAddr: UInt16 =  0x07ff
+    private var spriteAttributeBaseAddr: UInt16 =   0x0000
+    private var spriteAttributeLastAddr: UInt16 =   0x007f
+    private var spritePatternBaseAddr: UInt16 =     0x0000
+    private var spritePatternLastAddr: UInt16 =     0x03ff
+
     private var needsScreenRedraw: Bool = false
     private var hasScreenChanged: Bool = true
     private var screenBuffer: UnsafeMutableRawPointer
-    private var screenBufferBytes: UnsafeMutablePointer<UInt8>
+    private var screenBufferBytes: UnsafeMutablePointer<UInt32>
     private var screenBufferData: Data
     private var screenBufferTexture: SKTexture
     private let screenBufferLock = NSRecursiveLock()
 
 
-    
-#if false
-    // Thanks: https://lospec.com/palette-list/tms9918-vdp
-    private let colorPalette = [
-        Color(hex: 0x000000, alpha: 0.0),   // Transparent
-        Color(hex: 0x000000),               // Black
-        Color(hex: 0x21c842),               // Medium Green
-        Color(hex: 0x5edc78),               // Light Green
-        Color(hex: 0x5455ed),               // Dark Blue
-        Color(hex: 0x7d76fc),               // Light Blue
-        Color(hex: 0xd4524d),               // Dark Red
-        Color(hex: 0x42ebf5),               // Cyan
-        Color(hex: 0xfc5554),               // Medium Red
-        Color(hex: 0xff7978),               // Light Red
-        Color(hex: 0xd4c154),               // Dark Yellow
-        Color(hex: 0xe6ce80),               // Light Yellow
-        Color(hex: 0x21b03b),               // Dark Green
-        Color(hex: 0xc95bba),               // Magenta
-        Color(hex: 0xcccccc),               // Gray
-        Color(hex: 0xffffff)                // White
-    ]
-#endif
-#if false
-    // From Classic99
-    private let colorPalette = [
-        Color(hex: 0x000000, alpha: 0.0),   // Transparent
-        Color(hex: 0x000000),               // Black
-        Color(hex: 0x20C840),               // Medium Green
-        Color(hex: 0x58D878),               // Light Green
-        Color(hex: 0x5050E8),               // Dark Blue
-        Color(hex: 0x7870F8),               // Light Blue
-        Color(hex: 0xD05048),               // Dark Red
-        Color(hex: 0x40E8F0),               // Cyan
-        Color(hex: 0xF85050),               // Medium Red
-        Color(hex: 0xF87878),               // Light Red
-        Color(hex: 0xD0C050),               // Dark Yellow
-        Color(hex: 0xE0C880),               // Light Yellow
-        Color(hex: 0x20B038),               // Dark Green
-        Color(hex: 0xC858B8),               // Magenta
-        Color(hex: 0x0C8C8C),               // Gray
-        Color(hex: 0xF8F8F8)                // White
-    ]
-#endif
+    // RGBA color bytes
     // From F18A default palette - https://forums.atariage.com/topic/207586-f18a-programming-info-and-resources/
-    private let colorPalette = [
-        Color(hex: 0x000000, alpha: 0.0),   // Transparent
-        Color(hex: 0x000000),               // Black
-        Color(hex: 0x22cc33),               // Medium Green
-        Color(hex: 0x55dd66),               // Light Green
-        Color(hex: 0x5544ff),               // Dark Blue
-        Color(hex: 0x7766ff),               // Light Blue
-        Color(hex: 0xdd5544),               // Dark Red
-        Color(hex: 0x44eeff),               // Cyan
-        Color(hex: 0xff5544),               // Medium Red
-        Color(hex: 0xff7766),               // Light Red
-        Color(hex: 0xddcc33),               // Dark Yellow
-        Color(hex: 0xeedd66),               // Light Yellow
-        Color(hex: 0x22bb22),               // Dark Green
-        Color(hex: 0xcc55cc),               // Magenta
-        Color(hex: 0xcccccc),               // Gray
-        Color(hex: 0xffffff)                // White
+    private let colorPaletteBytes: [UInt32] = [
+        //AABBGGRR - byte order reversed!
+        0x00000000, // Transparent
+        0xff000000, // Black
+        0xff33cc22, // Medium Green
+        0xff66dd55, // Light Green
+        0xffff4455, // Dark Blue
+        0xffff6677, // Light Blue
+        0xff4455dd, // Dark Red
+        0xffffee44, // Cyan
+        0xff4455ff, // Medium Red
+        0xff6677ff, // Light Red
+        0xff33ccdd, // Dark Yellow
+        0xff66ddee, // Light Yellow
+        0xff22bb22, // Dark Green
+        0xffcc55cc, // Magenta
+        0xffcccccc, // Gray
+        0xffffffff  // White
     ]
     
+    private var blankScreenTextures = [SKTexture]()
+        
     
     private init() {
-        self.memory = MemoryPool(capacity: Self.memorySize, readOnly: false)
+        self.memory = MemoryPool(capacity: memorySize, readOnly: false)
         
-        let width = Int(Self.screenSize.width)
-        let height = Int(Self.screenSize.height)
-        let bitsPerComponent = 8
-        let bitsPerPixel = 4 * bitsPerComponent
-        let bytesPerRow = bitsPerPixel * width / 8
-        let screenBufferSize = height * bytesPerRow
-        screenBuffer = UnsafeMutableRawPointer.allocate(byteCount: screenBufferSize, alignment: MemoryLayout<UInt8>.alignment)
-        screenBufferBytes = screenBuffer.initializeMemory(as: UInt8.self, to: UInt8(0xff))
+        for index in 0..<colorPaletteBytes.count {
+            let buffer = UnsafeMutableRawPointer.allocate(byteCount: 4, alignment: 0)
+            _ = buffer.initializeMemory(as: UInt32.self, to: colorPaletteBytes[index])
+            blankScreenTextures.append(SKTexture(data: Data(bytes: buffer, count: 4), size: CGSize(width: 1, height: 1)))
+        }
+        
+        let width = Int(screenSize.width)
+        let height = Int(screenSize.height)
+        let screenBufferSize = width * height * 4
+        screenBuffer = UnsafeMutableRawPointer.allocate(byteCount: screenBufferSize, alignment: 0)
+        screenBufferBytes = screenBuffer.initializeMemory(as: UInt32.self, to: UInt32(0x00000000))
         screenBufferData = Data(bytesNoCopy: screenBuffer, count: screenBufferSize, deallocator: .none)
-        screenBufferTexture = SKTexture(data: screenBufferData, size: Self.screenSize)
+        screenBufferTexture = SKTexture(data: screenBufferData, size: screenSize)
     }
     
     func refresh() {
         screenBufferLock.withLock() {
             if (needsScreenRedraw) {
-                // TODO: refresh the screen
-                for pixel in 0..<Int(Self.screenSize.width * Self.screenSize.height) {
-                    let index = pixel * 4
-                    screenBufferBytes[index+0] = UInt8(drand48() * 0xff) // R
-                    screenBufferBytes[index+1] = UInt8(drand48() * 0xff) // G
-                    screenBufferBytes[index+2] = UInt8(drand48() * 0xff) // B
-                    screenBufferBytes[index+3] = UInt8(0xff) // A
+                switch mode {
+                case .graphics1:
+                    renderGraphics1()
+                default:
+                    // TODO: Render other modes
+                    break
                 }
                 
                 needsScreenRedraw = false
@@ -157,11 +126,15 @@ class TMS9918AVDP {
         return screenBufferTexture
     }
     
+    func getBlankScreenBufferTexture() -> SKTexture {
+        return blankScreenTextures[Int(registers[7] & 0x0f)]
+    }
+    
     func getScreenBufferTextureIfChaged() -> SKTexture? {
         screenBufferLock.withLock() {
             if (hasScreenChanged) {
                 hasScreenChanged = false
-                screenBufferTexture = SKTexture(data: screenBufferData, size: Self.screenSize)
+                screenBufferTexture = SKTexture(data: screenBufferData, size: screenSize, flipped: true)
                 return screenBufferTexture
             }
             return nil
@@ -173,11 +146,11 @@ class TMS9918AVDP {
         return ((registers[1] & 0x40) == 0)
     }
     
-    func getBackgroundColor() -> Color {
-        return colorPalette[Int(registers[7] & 0x0f)]
+    func getBackgroundColorNumber() -> Int {
+        return Int(registers[7] & 0x0f)
     }
     
-    
+
     func mappedRead(_ portAddress: UInt16, instruction: TMS9900Instruction? = nil) -> UInt8 {
         isAddressChanging = false // Reading resets address setting
         
@@ -222,9 +195,12 @@ class TMS9918AVDP {
             // Write VDP data
             isAddressChanging = false
             memory.setByte(address, value)
+            let needsRedraw = checkIfRedrawNeeded(address: address)
             address = address.addingReportingOverflow(UInt16(0x0001)).partialValue & UInt16(0x3fff)
-            screenBufferLock.withLock() {
-                needsScreenRedraw = true
+            if (needsRedraw) {
+                screenBufferLock.withLock() {
+                    needsScreenRedraw = true
+                }
             }
         }
     }
@@ -256,17 +232,64 @@ class TMS9918AVDP {
                 // Compute new base addressed
                 else if (register < 7) {
                     screenBaseAddr = UInt16(registers[2]) << 10
-                    
+                    screenLastAddr = screenBaseAddr + UInt16(0x02ff)
                     colorBaseAddr = UInt16(registers[3]) << 6
+                    colorLastAddr = colorBaseAddr + UInt16(0x001f)
                     characterPatternBaseAddr = UInt16(registers[4]) << 11
+                    characterPatternLastAddr = characterPatternBaseAddr + UInt16(0x07ff)
                     spriteAttributeBaseAddr = UInt16(registers[5]) << 7
+                    spriteAttributeLastAddr = spriteAttributeBaseAddr + UInt16(0x007f)
                     spritePatternBaseAddr = UInt16(registers[6]) << 11
+                    spritePatternLastAddr = spritePatternBaseAddr + UInt16(0x03ff)
                 }
+                
                 needsScreenRedraw = true
             }
         }
     }
-        
+    
+    private func checkIfRedrawNeeded(address: UInt16) -> Bool {
+        // TODO: Take mode into account
+        if (address >= screenBaseAddr && address <= screenLastAddr) {
+            return true
+        }
+        else if (address >= colorBaseAddr && address <= colorLastAddr) {
+            return true
+        }
+        else if (address >= characterPatternBaseAddr && address <= characterPatternLastAddr) {
+            return true
+        }
+        else if (address >= spriteAttributeBaseAddr && address <= spriteAttributeLastAddr) {
+            return true
+        }
+        else {
+            return (address >= spritePatternBaseAddr && address <= spritePatternLastAddr)
+        }
+    }
+    
+    
+    private func renderGraphics1() {
+        for row in 0...23 {
+            for col in 0...31 {
+                let screenAddr = screenBaseAddr + UInt16(row * 32 + col)
+                let character: UInt16 = UInt16(memory.getByte(screenAddr))
+                let colors = memory.getByte(colorBaseAddr + (character >> 3))
+                let foregroundColor = colorPaletteBytes[Int(colors >> 4)]
+                let backgroundColor = colorPaletteBytes[Int(colors & 0x0f)]
+                let patternAddr = characterPatternBaseAddr + (character << 3)
+
+                for patternRow in 0...7 {
+                    var pattern = memory.getByte(patternAddr + UInt16(patternRow))
+                    for patternCol in 0...7 {
+                        let color = ((pattern & 0x80) != 0) ? foregroundColor : backgroundColor
+                        screenBufferBytes[(row * 8 + patternRow) * 32 * 8 + col * 8 + patternCol] = color
+                        pattern = pattern << 1
+                    }
+                }
+            }
+        }
+    }
+    
     
     private func debugPrint(_ s: String) {
         if (debug) {

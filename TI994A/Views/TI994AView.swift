@@ -30,30 +30,10 @@ struct TI994AView: View {
                 }
             }
             
-            model.backgroundColor
-                .ignoresSafeArea()
-            
-            // TODO: Implement VDP
-            if (!model.isScreenBlanked) {
-                VStack(alignment: .center) {
-                    ForEach((0...23), id: \.self) { row in
-                        Text(model.screenContents[row])
-                            .font(.system(size: 12).monospaced())
-                    }
-                    Toggle(isOn: $model.basicBias) {
-                        Text("Basic Bias")
-                    }
-                    .toggleStyle(.checkbox)
-                    .font(.footnote)
-
-                }
-                .padding(0.0)
-                
-                SpriteView(scene: model.scene)
-                    .padding(20.0)
-            }
+            SpriteView(scene: model.scene, options: [.allowsTransparency])
+                .frame(width: 256*2+40, height: 192*2+40)
         }
-        .frame(minWidth: 256*2+20, maxWidth: 256*2+20, minHeight: 192*2+20, maxHeight: 192*2+20)
+        .frame(minWidth: 256*2+40, maxWidth: 256*2+40, minHeight: 192*2+40, maxHeight: 192*2+40)
         .onAppear{
             NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
                 return self.handleKeyEvent(event: event)
