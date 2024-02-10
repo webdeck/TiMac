@@ -139,9 +139,7 @@ class AppModel: NSObject {
     }
     
     func refreshAllModels() {
-        DispatchQueue.main.async {
-            TMS9900CPU.shared.vdpInterrupt()
-            
+        DispatchQueue.main.async {            
             for (windowId, model) in self.refreshableModels {
                 if (self.isWindowOpen(windowId)) {
                     model.refresh()
