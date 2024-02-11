@@ -6,7 +6,6 @@
 //
 
 import SwiftUI
-import SpriteKit
 import Bitmap
 
 
@@ -53,37 +52,6 @@ class TMS9918AVDP {
     private let screenBufferLock = NSRecursiveLock()
     private var needsScreenRedraw: Bool = false
     private var hasScreenChanged: Bool = true
-    
-    #if false
-    private var screenBuffer: UnsafeMutableRawPointer
-    private var screenBufferBytes: UnsafeMutablePointer<UInt32>
-    private var screenBufferData: Data
-    private var screenBufferTexture: SKTexture
-    private var blankScreenTextures = [SKTexture]()
-
-    // RGBA color bytes
-    // From F18A default palette - https://forums.atariage.com/topic/207586-f18a-programming-info-and-resources/
-    private let colorPaletteBytes: [UInt32] = [
-        //AABBGGRR - byte order reversed!
-        0x00000000, // Transparent
-        0xff000000, // Black
-        0xff33cc22, // Medium Green
-        0xff66dd55, // Light Green
-        0xffff4455, // Dark Blue
-        0xffff6677, // Light Blue
-        0xff4455dd, // Dark Red
-        0xffffee44, // Cyan
-        0xff4455ff, // Medium Red
-        0xff6677ff, // Light Red
-        0xff33ccdd, // Dark Yellow
-        0xff66ddee, // Light Yellow
-        0xff22bb22, // Dark Green
-        0xffcc55cc, // Magenta
-        0xffcccccc, // Gray
-        0xffffffff  // White
-    ]
-    #endif
-    
     private var screenBitmap: Bitmap
     private var blankScreenBitmaps = [Bitmap]()
     
@@ -109,21 +77,6 @@ class TMS9918AVDP {
     
     private init() {
         self.memory = MemoryPool(capacity: memorySize, readOnly: false)
-        #if false
-        for index in 0..<colorPaletteBytes.count {
-            let buffer = UnsafeMutableRawPointer.allocate(byteCount: 4, alignment: 0)
-            _ = buffer.initializeMemory(as: UInt32.self, to: colorPaletteBytes[index])
-            blankScreenTextures.append(SKTexture(data: Data(bytes: buffer, count: 4), size: CGSize(width: 1, height: 1)))
-        }
-        
-        let width = Int(screenSize.width)
-        let height = Int(screenSize.height)
-        let screenBufferSize = width * height * 4
-        screenBuffer = UnsafeMutableRawPointer.allocate(byteCount: screenBufferSize, alignment: 0)
-        screenBufferBytes = screenBuffer.initializeMemory(as: UInt32.self, to: UInt32(0x00000000))
-        screenBufferData = Data(bytesNoCopy: screenBuffer, count: screenBufferSize, deallocator: .none)
-        screenBufferTexture = SKTexture(data: screenBufferData, size: screenSize)
-        #endif
         
         let width = Int(screenSize.width)
         let height = Int(screenSize.height)
@@ -160,26 +113,6 @@ class TMS9918AVDP {
         }
     }
     
-    #if false
-    func getScreenBufferTexture() -> SKTexture {
-        return screenBufferTexture
-    }
-    
-    func getBlankScreenBufferTexture() -> SKTexture {
-        return blankScreenTextures[Int(registers[7] & 0x0f)]
-    }
-    
-    func getScreenBufferTextureIfChaged() -> SKTexture? {
-        screenBufferLock.withLock() {
-            if (hasScreenChanged) {
-                hasScreenChanged = false
-                screenBufferTexture = SKTexture(data: screenBufferData, size: screenSize, flipped: true)
-                return screenBufferTexture
-            }
-            return nil
-        }
-    }
-    #endif
     
     func getScreenBitmap() -> Bitmap {
         return screenBitmap
@@ -298,6 +231,7 @@ class TMS9918AVDP {
         }
     }
     
+    
     private func checkIfRedrawNeeded(address: UInt16) -> Bool {
         // TODO: Take mode into account
         if (address >= screenBaseAddr && address <= screenLastAddr) {
@@ -316,35 +250,7 @@ class TMS9918AVDP {
             return (address >= spritePatternBaseAddr && address <= spritePatternLastAddr)
         }
     }
-    
-    #if false
-    private func renderGraphics1() {
-        for row in 0...23 {
-            for col in 0...31 {
-                let screenAddr = screenBaseAddr + UInt16(row * 32 + col)
-                let character: UInt16 = UInt16(memory.getByte(screenAddr))
-                let colors = memory.getByte(colorBaseAddr + (character >> 3))
-                let foregroundColor = colorPaletteBytes[Int(colors >> 4)]
-                let backgroundColor = colorPaletteBytes[Int(colors & 0x0f)]
-                let patternAddr = characterPatternBaseAddr + (character << 3)
-
-                for patternRow in 0...7 {
-                    var pattern = memory.getByte(patternAddr + UInt16(patternRow))
-                    for patternCol in 0...7 {
-                        let color = ((pattern & 0x80) != 0) ? foregroundColor : backgroundColor
-                        screenBufferBytes[(row * 8 + patternRow) * 32 * 8 + col * 8 + patternCol] = color
-                        pattern = pattern << 1
-                    }
-                }
-            }
-        }
         
-        for sprite in stride(from: 31, to: 0, by: -1) {
-            // TODO: Render sprites
-        }
-    }
-    #endif
-    
     private func renderGraphics1() {
         for row in 0...23 {
             for col in 0...31 {

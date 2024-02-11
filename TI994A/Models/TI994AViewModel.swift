@@ -6,15 +6,11 @@
 //
 
 import SwiftUI
-import SpriteKit
 
 
 class TI994AViewModel: RefreshableViewModel {
     static let shared = TI994AViewModel(windowId: .emulator)
     
-    #if false
-    @Published var scene = VDPScene(vdp: TMS9918AVDP.shared)
-    #endif
     @Published var backgroundImage: Image
     @Published var screenImage: Image
     @Published var isScreenVisible: Bool
@@ -36,9 +32,6 @@ class TI994AViewModel: RefreshableViewModel {
     
     override func refresh() {
         let startTime = DispatchTime.now().uptimeNanoseconds
-        #if false
-        scene.refresh()
-        #endif
         
         vdp.refresh()
 
@@ -81,65 +74,3 @@ class TI994AViewModel: RefreshableViewModel {
         return stats
     }
 }
-
-#if false
-class VDPScene: SKScene {
-    let screenBorder: CGFloat = 20
-    
-    private var vdp: TMS9918AVDP
-    private var backgroundColorNumber: Int
-    private var backgroundSprite: SKSpriteNode
-    private var sprite: SKSpriteNode
-    private var isScreenBlanked = false
-    
-    init(vdp: TMS9918AVDP) {
-        self.vdp = vdp
-        let screenSize = CGSize(width: vdp.screenSize.width * 2, height: vdp.screenSize.height * 2)
-        let screenSizeWithBorder = CGSize(width: (vdp.screenSize.width + screenBorder) * 2, height: (vdp.screenSize.height + screenBorder) * 2)
-        backgroundColorNumber = vdp.getBackgroundColorNumber()
-        backgroundSprite = SKSpriteNode(texture: vdp.getBlankScreenBufferTexture(), size: screenSizeWithBorder)
-        sprite = SKSpriteNode(texture: vdp.getScreenBufferTexture(), size: screenSize)
-        super.init(size: screenSizeWithBorder)
-
-        anchorPoint = CGPoint(x: 0, y: 0)
-        scaleMode = .aspectFit
-        
-        backgroundSprite.anchorPoint = CGPoint(x: 0, y: 0)
-        backgroundSprite.position = CGPoint(x: 0, y: 0)
-        backgroundSprite.blendMode = .replace
-        backgroundSprite.zPosition = -1
-        addChild(backgroundSprite)
-
-        sprite.anchorPoint = CGPoint(x: 0, y:0)
-        sprite.position = CGPoint(x: screenBorder, y: screenBorder)
-        sprite.isHidden = true
-        addChild(sprite)
-    }
-    
-    required init?(coder aDecoder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
-    
-    func refresh() {
-        vdp.refresh()
-
-        let backgroundColor = vdp.getBackgroundColorNumber()
-        if (backgroundColor != backgroundColorNumber) {
-            backgroundColorNumber = backgroundColor
-            backgroundSprite.texture = vdp.getBlankScreenBufferTexture()
-        }
-
-        let blanked = vdp.isScreenBlanked()
-        if (blanked != isScreenBlanked) {
-            isScreenBlanked = blanked
-            sprite.isHidden = blanked
-        }
-
-        if (!blanked) {
-            if let texture = vdp.getScreenBufferTextureIfChaged() {
-                sprite.texture = texture
-            }
-        }
-    }
-}
-#endif

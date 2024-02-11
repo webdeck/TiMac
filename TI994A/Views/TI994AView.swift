@@ -6,7 +6,6 @@
 //
 
 import SwiftUI
-import SpriteKit
 
 struct TI994AView: View {
     private var keyboard: KeyboardMatrix
@@ -29,10 +28,6 @@ struct TI994AView: View {
                     AppModel.shared.registerWindow(.emulator, windowNumber)
                 }
             }
-            #if false
-            SpriteView(scene: model.scene, options: [.allowsTransparency], debugOptions: [.showsFPS, .showsNodeCount])
-                .frame(width: 256*2+40, height: 192*2+40)
-            #endif
             
             model.backgroundImage
                 .resizable()
