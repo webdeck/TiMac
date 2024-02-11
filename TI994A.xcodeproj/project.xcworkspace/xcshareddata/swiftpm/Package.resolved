@@ -1,0 +1,23 @@
+{
+  "pins" : [
+    {
+      "identity" : "bitmap",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/dagronf/Bitmap",
+      "state" : {
+        "revision" : "17e64628106a7c9184f950cf78f7db77d249eddc",
+        "version" : "0.6.2"
+      }
+    },
+    {
+      "identity" : "swiftimagereadwrite",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/dagronf/SwiftImageReadWrite",
+      "state" : {
+        "revision" : "96361ba7f9dce5184d95aba8ea90d9faa4acabb2",
+        "version" : "1.6.1"
+      }
+    }
+  ],
+  "version" : 2
+}

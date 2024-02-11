@@ -29,9 +29,21 @@ struct TI994AView: View {
                     AppModel.shared.registerWindow(.emulator, windowNumber)
                 }
             }
-            
-            SpriteView(scene: model.scene, options: [.allowsTransparency])
+            #if false
+            SpriteView(scene: model.scene, options: [.allowsTransparency], debugOptions: [.showsFPS, .showsNodeCount])
                 .frame(width: 256*2+40, height: 192*2+40)
+            #endif
+            
+            model.backgroundImage
+                .resizable()
+                .scaledToFill()
+                .ignoresSafeArea()
+            
+            if (model.isScreenVisible) {
+                model.screenImage
+                    .resizable()
+                    .frame(width: 256*2, height: 192*2)
+            }
         }
         .frame(minWidth: 256*2+40, maxWidth: 256*2+40, minHeight: 192*2+40, maxHeight: 192*2+40)
         .onAppear{

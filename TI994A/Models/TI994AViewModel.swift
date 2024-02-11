@@ -12,29 +12,77 @@ import SpriteKit
 class TI994AViewModel: RefreshableViewModel {
     static let shared = TI994AViewModel(windowId: .emulator)
     
+    #if false
     @Published var scene = VDPScene(vdp: TMS9918AVDP.shared)
-        
+    #endif
+    @Published var backgroundImage: Image
+    @Published var screenImage: Image
+    @Published var isScreenVisible: Bool
+    
     private var vdp = TMS9918AVDP.shared
-    private var cru = TMS9901CRU.shared
-        
-    private let maxFrameTimeNanoseconds = dispatch_time_t(16_666_666)
+    private var backgroundColorNumber: Int
 
+    private let maxFrameTimeNanoseconds = dispatch_time_t(16_666_666)
+    private var timingStats = TMS9918ATimingStats()
+
+    
+    override init(windowId: AppWindowId) {
+        backgroundImage = Image(nsImage: vdp.getBlankScreenBitmap().image!)
+        screenImage = Image(nsImage: vdp.getScreenBitmap().image!)
+        isScreenVisible = !vdp.isScreenBlanked()
+        backgroundColorNumber = vdp.getBackgroundColorNumber()
+        super.init(windowId: windowId)
+    }
     
     override func refresh() {
         let startTime = DispatchTime.now().uptimeNanoseconds
+        #if false
         scene.refresh()
+        #endif
+        
+        vdp.refresh()
+
+        let backgroundColor = vdp.getBackgroundColorNumber()
+        if (backgroundColor != backgroundColorNumber) {
+            backgroundColorNumber = backgroundColor
+            backgroundImage = Image(nsImage: vdp.getBlankScreenBitmap().image!)
+        }
+
+        let visible = !vdp.isScreenBlanked()
+        if (visible != isScreenVisible) {
+            isScreenVisible = visible
+        }
+
+        if (visible) {
+            if let bitmap = vdp.getScreenBitmapIfChanged() {
+                screenImage = Image(nsImage: bitmap.image!)
+            }
+        }
+
         let endTime = DispatchTime.now().uptimeNanoseconds
         
         let renderTimeNanoseconds = endTime - startTime
-//        if (renderTimeNanoseconds > maxFrameTimeNanoseconds) {
-//            print("Long render: \(renderTimeNanoseconds / NSEC_PER_MSEC)ms")
-//        }
         
-        objectWillChange.send()
+        timingStats.totalFrameTime += Int(renderTimeNanoseconds)
+        timingStats.frameCount += 1
+
+        if (renderTimeNanoseconds > maxFrameTimeNanoseconds) {
+            timingStats.slowFrames += 1
+//            print("Long render: \(renderTimeNanoseconds / NSEC_PER_MSEC)ms")
+        }
+        
+        //objectWillChange.send()
+    }
+    
+    
+    func getAndResetTimingStats() -> TMS9918ATimingStats {
+        let stats = timingStats
+        timingStats = TMS9918ATimingStats()
+        return stats
     }
 }
 
-
+#if false
 class VDPScene: SKScene {
     let screenBorder: CGFloat = 20
     
@@ -58,11 +106,12 @@ class VDPScene: SKScene {
         
         backgroundSprite.anchorPoint = CGPoint(x: 0, y: 0)
         backgroundSprite.position = CGPoint(x: 0, y: 0)
+        backgroundSprite.blendMode = .replace
+        backgroundSprite.zPosition = -1
         addChild(backgroundSprite)
 
         sprite.anchorPoint = CGPoint(x: 0, y:0)
         sprite.position = CGPoint(x: screenBorder, y: screenBorder)
-        sprite.zPosition = 1.0
         sprite.isHidden = true
         addChild(sprite)
     }
@@ -93,3 +142,4 @@ class VDPScene: SKScene {
         }
     }
 }
+#endif

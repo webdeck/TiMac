@@ -7,6 +7,7 @@
 
 import SwiftUI
 import SpriteKit
+import Bitmap
 
 
 enum TMS9918AVDPMode: Int {
@@ -25,6 +26,7 @@ class TMS9918AVDP {
     
     let memorySize: Int = 0x4000
     let screenSize = CGSize(width: 256, height: 192)
+    let screenBorder = 20
     
     private(set) var memory: MemoryPool
     
@@ -48,14 +50,16 @@ class TMS9918AVDP {
     private var spritePatternBaseAddr: UInt16 =     0x0000
     private var spritePatternLastAddr: UInt16 =     0x03ff
 
+    private let screenBufferLock = NSRecursiveLock()
     private var needsScreenRedraw: Bool = false
     private var hasScreenChanged: Bool = true
+    
+    #if false
     private var screenBuffer: UnsafeMutableRawPointer
     private var screenBufferBytes: UnsafeMutablePointer<UInt32>
     private var screenBufferData: Data
     private var screenBufferTexture: SKTexture
-    private let screenBufferLock = NSRecursiveLock()
-
+    private var blankScreenTextures = [SKTexture]()
 
     // RGBA color bytes
     // From F18A default palette - https://forums.atariage.com/topic/207586-f18a-programming-info-and-resources/
@@ -78,13 +82,34 @@ class TMS9918AVDP {
         0xffcccccc, // Gray
         0xffffffff  // White
     ]
+    #endif
     
-    private var blankScreenTextures = [SKTexture]()
-        
+    private var screenBitmap: Bitmap
+    private var blankScreenBitmaps = [Bitmap]()
+    
+    private let bitmapColorPalette: [Bitmap.RGBA] = [
+        Bitmap.RGBA(r: 0x00, g: 0x00, b: 0x00, a: 0x00),    // Transparent
+        Bitmap.RGBA(r: 0x00, g: 0x00, b: 0x00),             // Black
+        Bitmap.RGBA(r: 0x22, g: 0xcc, b: 0x33),             // Medium Green
+        Bitmap.RGBA(r: 0x55, g: 0xdd, b: 0x66),             // Light Green
+        Bitmap.RGBA(r: 0x55, g: 0x44, b: 0xff),             // Dark Blue
+        Bitmap.RGBA(r: 0x77, g: 0x66, b: 0xff),             // Light Blue
+        Bitmap.RGBA(r: 0xdd, g: 0x55, b: 0x44),             // Dark Red
+        Bitmap.RGBA(r: 0x44, g: 0xee, b: 0xff),             // Cyan
+        Bitmap.RGBA(r: 0xff, g: 0x55, b: 0x44),             // Medium Red
+        Bitmap.RGBA(r: 0xff, g: 0x77, b: 0x66),             // Light Red
+        Bitmap.RGBA(r: 0xdd, g: 0xcc, b: 0x33),             // Dark Yellow
+        Bitmap.RGBA(r: 0xee, g: 0xdd, b: 0x66),             // Light Yellow
+        Bitmap.RGBA(r: 0x22, g: 0xbb, b: 0x22),             // Dark Green
+        Bitmap.RGBA(r: 0xcc, g: 0x55, b: 0xcc),             // Magenta
+        Bitmap.RGBA(r: 0xcc, g: 0xcc, b: 0xcc),             // Gray
+        Bitmap.RGBA(r: 0xff, g: 0xff, b: 0xff)              // White
+    ]
+            
     
     private init() {
         self.memory = MemoryPool(capacity: memorySize, readOnly: false)
-        
+        #if false
         for index in 0..<colorPaletteBytes.count {
             let buffer = UnsafeMutableRawPointer.allocate(byteCount: 4, alignment: 0)
             _ = buffer.initializeMemory(as: UInt32.self, to: colorPaletteBytes[index])
@@ -98,6 +123,18 @@ class TMS9918AVDP {
         screenBufferBytes = screenBuffer.initializeMemory(as: UInt32.self, to: UInt32(0x00000000))
         screenBufferData = Data(bytesNoCopy: screenBuffer, count: screenBufferSize, deallocator: .none)
         screenBufferTexture = SKTexture(data: screenBufferData, size: screenSize)
+        #endif
+        
+        let width = Int(screenSize.width)
+        let height = Int(screenSize.height)
+        screenBitmap = try! Bitmap(width: width, height: height)
+
+        for index in 0..<bitmapColorPalette.count {
+            let bitmap = try! Bitmap(width: 1, height: 1)
+            bitmap[0,0] = bitmapColorPalette[index]
+            try! bitmap.scaleImage(to: CGSize(width: width + 2*screenBorder, height: height + 2*screenBorder))
+            blankScreenBitmaps.append(bitmap)
+        }
     }
     
     func refresh() {
@@ -123,6 +160,7 @@ class TMS9918AVDP {
         }
     }
     
+    #if false
     func getScreenBufferTexture() -> SKTexture {
         return screenBufferTexture
     }
@@ -141,7 +179,25 @@ class TMS9918AVDP {
             return nil
         }
     }
+    #endif
     
+    func getScreenBitmap() -> Bitmap {
+        return screenBitmap
+    }
+    
+    func getBlankScreenBitmap() -> Bitmap {
+        return blankScreenBitmaps[Int(registers[7] & 0x0f)]
+    }
+    
+    func getScreenBitmapIfChanged() -> Bitmap? {
+        screenBufferLock.withLock() {
+            if (hasScreenChanged) {
+                hasScreenChanged = false
+                return screenBitmap
+            }
+            return nil
+        }
+    }
     
     func isScreenBlanked() -> Bool {
         return ((registers[1] & 0x40) == 0)
@@ -194,13 +250,8 @@ class TMS9918AVDP {
             // Write VDP data
             isAddressChanging = false
             memory.setByte(address, value)
-            let needsRedraw = checkIfRedrawNeeded(address: address)
             address = address.addingReportingOverflow(UInt16(0x0001)).partialValue & UInt16(0x3fff)
-            if (needsRedraw) {
-                screenBufferLock.withLock() {
-                    needsScreenRedraw = true
-                }
-            }
+            needsScreenRedraw = checkIfRedrawNeeded(address: address)
         }
     }
     
@@ -266,7 +317,7 @@ class TMS9918AVDP {
         }
     }
     
-    
+    #if false
     private func renderGraphics1() {
         for row in 0...23 {
             for col in 0...31 {
@@ -287,8 +338,39 @@ class TMS9918AVDP {
                 }
             }
         }
+        
+        for sprite in stride(from: 31, to: 0, by: -1) {
+            // TODO: Render sprites
+        }
     }
+    #endif
     
+    private func renderGraphics1() {
+        for row in 0...23 {
+            for col in 0...31 {
+                let screenAddr = screenBaseAddr + UInt16(row * 32 + col)
+                let character: UInt16 = UInt16(memory.getByte(screenAddr))
+                let colors = memory.getByte(colorBaseAddr + (character >> 3))
+                let foregroundColor = bitmapColorPalette[Int(colors >> 4)]
+                let backgroundColor = bitmapColorPalette[Int(colors & 0x0f)]
+                let patternAddr = characterPatternBaseAddr + (character << 3)
+
+                for patternRow in 0...7 {
+                    var pattern = memory.getByte(patternAddr + UInt16(patternRow))
+                    for patternCol in 0...7 {
+                        let color = ((pattern & 0x80) != 0) ? foregroundColor : backgroundColor
+                        screenBitmap[col*8+patternCol, (23-row)*8+(7-patternRow)] = color
+                        pattern = pattern << 1
+                    }
+                }
+            }
+        }
+        
+        for sprite in stride(from: 31, to: 0, by: -1) {
+            // TODO: Render sprites
+        }
+    }
+
     
     private func debugPrint(_ s: String) {
         if (debug) {
