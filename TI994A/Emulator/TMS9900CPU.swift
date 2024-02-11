@@ -40,6 +40,11 @@ class TMS9900CPU {
         return cumulativeSleepDeltaNS / cumulativeSleepDeltaCount
     }
 
+    #if DEBUG
+    private var lastInstructions = [String](repeating: "", count: 50)
+    private var lastInstructionIndex = 0
+    #endif
+    
     
     private init(memory: MemoryBus, cru: TMS9901CRU) {
         self.memory = memory
@@ -169,6 +174,10 @@ class TMS9900CPU {
         lock.withLock {
             lastInstructionDispatchTime = DispatchTime.now().uptimeNanoseconds
             let instruction = decodeInstruction()
+            #if DEBUG
+            lastInstructions[lastInstructionIndex] = "\(instruction.address.hex()): \(instruction.description)"
+            lastInstructionIndex = (lastInstructionIndex + 1) % lastInstructions.count
+            #endif
             instruction.execute()
             
             if (withInterrupts) {
