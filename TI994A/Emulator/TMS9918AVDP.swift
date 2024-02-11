@@ -116,8 +116,9 @@ class TMS9918AVDP {
             }
         }
         
-        // Check interrupt-enable bit
-        if ((registers[1] & 0x20) != 0) {
+        // Check interrupt-enable bit and status register
+        if (((registers[1] & 0x20) != 0) && ((statusRegister & 0x80) == 0)) {
+            statusRegister |= 0x80
             TMS9900CPU.shared.vdpInterrupt()
         }
     }
@@ -159,8 +160,6 @@ class TMS9918AVDP {
             let result: UInt8 = statusRegister
             // Clear the F, 5S, and C bits
             statusRegister = statusRegister & UInt8(0x1f)
-            // TODO: Tell VDP it can trigger a new interupt...
-            // if result & 0x80...
             return result
         }
         else {
