@@ -47,7 +47,7 @@ struct TI994AApp: App {
         .keyboardShortcut("2")
 
         Window("VDP Explorer", id: AppWindowId.vdpExplorer.rawValue) {
-            MemoryPoolView(pool: TMS9918AVDP.shared.memory, id: .vdpExplorer, title: "VDP", wordOriented: false)
+            TMS9918AView()
                 .onAppear {
                     handleWindowOnAppear(.vdpExplorer)
                 }
