@@ -8,7 +8,13 @@
 import Foundation
 
 
-class RefreshableViewModel: ObservableObject {
+class RefreshableViewModel: ObservableObject, Equatable {
+    let uuid = UUID()
+    
+    static func == (lhs: RefreshableViewModel, rhs: RefreshableViewModel) -> Bool {
+        return (lhs.uuid == rhs.uuid)
+    }
+    
     init(windowId: AppWindowId) {
         AppModel.shared.addRefreshableViewModel(windowId: windowId, model: self)
     }

@@ -21,7 +21,7 @@ class AppModel: NSObject {
     static let shared = AppModel()
     
     private var displayLink: DisplayLink?
-    private var refreshableModels = [AppWindowId:RefreshableViewModel]()
+    private var refreshableModels = [AppWindowId:[UUID:RefreshableViewModel]]()
     private var isWindowOpen = [AppWindowId:Bool]()
     private var windowIdToNumberMap = [AppWindowId:Int]()
     private var windowNumberToIdMap = [Int:AppWindowId]()
@@ -135,14 +135,18 @@ class AppModel: NSObject {
     }
     
     func addRefreshableViewModel(windowId: AppWindowId, model: RefreshableViewModel) {
-        refreshableModels[windowId] = model
+        var models = refreshableModels[windowId, default: [:]]
+        models[model.uuid] = model
+        refreshableModels[windowId] = models
     }
     
     func refreshAllModels() {
         DispatchQueue.main.async {            
-            for (windowId, model) in self.refreshableModels {
+            for (windowId, models) in self.refreshableModels {
                 if (self.isWindowOpen(windowId)) {
-                    model.refresh()
+                    for (_, model) in models {
+                        model.refresh()
+                    }
                 }
             }
         }
