@@ -18,112 +18,135 @@ enum TMS9918AVDPMode: Int {
     case bitmapmulticolor = 5
     case illegal6 = 6
     case illegal7 = 7
+    
+    func hasSprites() -> Bool {
+        switch self {
+        case .graphics1, .graphics2, .multicolor, .bitmapmulticolor:
+            return true
+        default:
+            return false
+        }
+    }
 }
+
 
 class TMS9918AVDP {
     static let shared = TMS9918AVDP()
     
     let memorySize: Int = 0x4000
-    let screenSize = CGSize(width: 256, height: 192)
+    let screenWidth = 256
+    let screenHeight = 192
     let screenBorder = 20
     
     private(set) var memory: MemoryPool
     
     var address: UInt16 = UInt16(0x0000)
     var registers: [UInt8] = [0,0,0,0,0,0,0,0]
-    private var registerMasks: [UInt8] = [ 0x03, 0xfd, 0x0f, 0xff, 0x07, 0x7f, 0x07, 0xff ]
+    private var registerMasks: [UInt8] = [ 0x03, 0xfb, 0x0f, 0xff, 0x07, 0x7f, 0x07, 0xff ]
+    let reg1FlagScreenEnabled: UInt8 = UInt8(0x40)
+    let reg1FlagInterruptsEnabled: UInt8 = UInt8(0x20)
+    let reg1FlagSpriteSize: UInt8 = UInt8(0x02)
+    let reg1FlagSpriteMag: UInt8 = UInt8(0x01)
+    
     var statusRegister: UInt8 = UInt8(0x00)
+    let statusFlagInterrupt: UInt8 = UInt8(0x80)
+    let statusFlag5Sprites: UInt8 = UInt8(0x40)
+    let statusFlagCoincidence: UInt8 = UInt8(0x20)
+    let statusFlag5thSpriteMask: UInt8 = UInt8(0x1f)
+    let statusFlagSpritesMask: UInt8 = UInt8(0x7f)
+    
     var debug: Bool = true
 
     private var isAddressChanging: Bool = false
 
-    private var mode: TMS9918AVDPMode = .graphics1
-    private var screenBaseAddr: UInt16 =            0x0000
-    private var screenLastAddr: UInt16 =            0x02ff
-    private var colorBaseAddr: UInt16 =             0x0000
-    private var colorLastAddr: UInt16 =             0x001f
-    private var characterPatternBaseAddr: UInt16 =  0x0000
-    private var characterPatternLastAddr: UInt16 =  0x07ff
-    private var spriteAttributeBaseAddr: UInt16 =   0x0000
-    private var spriteAttributeLastAddr: UInt16 =   0x007f
-    private var spritePatternBaseAddr: UInt16 =     0x0000
-    private var spritePatternLastAddr: UInt16 =     0x03ff
+    private(set) var mode: TMS9918AVDPMode = .graphics1
+    private(set) var screenBaseAddr: UInt16 =            0x0000
+    private(set) var screenLastAddr: UInt16 =            0x02ff
+    private(set) var colorBaseAddr: UInt16 =             0x0000
+    private(set) var colorLastAddr: UInt16 =             0x001f
+    private(set) var characterPatternBaseAddr: UInt16 =  0x0000
+    private(set) var characterPatternLastAddr: UInt16 =  0x07ff
+    private(set) var spriteAttributeBaseAddr: UInt16 =   0x0000
+    private(set) var spriteAttributeLastAddr: UInt16 =   0x007f
+    private(set) var spritePatternBaseAddr: UInt16 =     0x0000
+    private(set) var spritePatternLastAddr: UInt16 =     0x03ff
+    private(set) var numActiveSprites = 0
 
-    private let screenBufferLock = NSRecursiveLock()
-    private var needsScreenRedraw: Bool = false
+    private let renderingLock = NSRecursiveLock()
+    private var needsScreenRedraw: Bool = true
+    private var needsSpriteRedraw: Bool = true
     private var hasScreenChanged: Bool = true
     private var screenBitmap: Bitmap
+    private var spriteBitmap: Bitmap
     private var blankScreenBitmaps = [Bitmap]()
     
     private let bitmapColorPalette: [Bitmap.RGBA] = [
-        Bitmap.RGBA(r: 0x00, g: 0x00, b: 0x00, a: 0x00),    // Transparent
-        Bitmap.RGBA(r: 0x00, g: 0x00, b: 0x00),             // Black
-        Bitmap.RGBA(r: 0x22, g: 0xcc, b: 0x33),             // Medium Green
-        Bitmap.RGBA(r: 0x55, g: 0xdd, b: 0x66),             // Light Green
-        Bitmap.RGBA(r: 0x55, g: 0x44, b: 0xff),             // Dark Blue
-        Bitmap.RGBA(r: 0x77, g: 0x66, b: 0xff),             // Light Blue
-        Bitmap.RGBA(r: 0xdd, g: 0x55, b: 0x44),             // Dark Red
-        Bitmap.RGBA(r: 0x44, g: 0xee, b: 0xff),             // Cyan
-        Bitmap.RGBA(r: 0xff, g: 0x55, b: 0x44),             // Medium Red
-        Bitmap.RGBA(r: 0xff, g: 0x77, b: 0x66),             // Light Red
-        Bitmap.RGBA(r: 0xdd, g: 0xcc, b: 0x33),             // Dark Yellow
-        Bitmap.RGBA(r: 0xee, g: 0xdd, b: 0x66),             // Light Yellow
-        Bitmap.RGBA(r: 0x22, g: 0xbb, b: 0x22),             // Dark Green
-        Bitmap.RGBA(r: 0xcc, g: 0x55, b: 0xcc),             // Magenta
-        Bitmap.RGBA(r: 0xcc, g: 0xcc, b: 0xcc),             // Gray
-        Bitmap.RGBA(r: 0xff, g: 0xff, b: 0xff)              // White
+        Bitmap.RGBA(r: 0x00, g: 0x00, b: 0x00, a: 0x00),    // 0: Transparent
+        Bitmap.RGBA(r: 0x00, g: 0x00, b: 0x00),             // 1: Black
+        Bitmap.RGBA(r: 0x22, g: 0xcc, b: 0x33),             // 2: Medium Green
+        Bitmap.RGBA(r: 0x55, g: 0xdd, b: 0x66),             // 3: Light Green
+        Bitmap.RGBA(r: 0x55, g: 0x44, b: 0xff),             // 4: Dark Blue
+        Bitmap.RGBA(r: 0x77, g: 0x66, b: 0xff),             // 5: Light Blue
+        Bitmap.RGBA(r: 0xdd, g: 0x55, b: 0x44),             // 6: Dark Red
+        Bitmap.RGBA(r: 0x44, g: 0xee, b: 0xff),             // 7: Cyan
+        Bitmap.RGBA(r: 0xff, g: 0x55, b: 0x44),             // 8: Medium Red
+        Bitmap.RGBA(r: 0xff, g: 0x77, b: 0x66),             // 9: Light Red
+        Bitmap.RGBA(r: 0xdd, g: 0xcc, b: 0x33),             // A: Dark Yellow
+        Bitmap.RGBA(r: 0xee, g: 0xdd, b: 0x66),             // B: Light Yellow
+        Bitmap.RGBA(r: 0x22, g: 0xbb, b: 0x22),             // C: Dark Green
+        Bitmap.RGBA(r: 0xcc, g: 0x55, b: 0xcc),             // D: Magenta
+        Bitmap.RGBA(r: 0xcc, g: 0xcc, b: 0xcc),             // E: Gray
+        Bitmap.RGBA(r: 0xff, g: 0xff, b: 0xff)              // F: White
     ]
             
     
     private init() {
         self.memory = MemoryPool(capacity: memorySize, readOnly: false)
         
-        let width = Int(screenSize.width)
-        let height = Int(screenSize.height)
-        screenBitmap = try! Bitmap(width: width, height: height)
+        screenBitmap = try! Bitmap(width: screenWidth, height: screenHeight)
+        spriteBitmap = try! Bitmap(width: screenWidth, height: screenHeight)
 
         for index in 0..<bitmapColorPalette.count {
             let bitmap = try! Bitmap(width: 1, height: 1)
             bitmap[0,0] = bitmapColorPalette[index]
-            try! bitmap.scaleImage(to: CGSize(width: width + 2*screenBorder, height: height + 2*screenBorder))
+            try! bitmap.scaleImage(to: CGSize(width: screenWidth + 2*screenBorder, height: screenHeight + 2*screenBorder))
             blankScreenBitmaps.append(bitmap)
         }
     }
     
+    
     func refresh() {
-        screenBufferLock.withLock() {
-            if (needsScreenRedraw) {
-                switch mode {
-                case .graphics1:
-                    renderGraphics1()
-                default:
-                    // TODO: Render other modes
-                    break
-                }
-                
+        renderingLock.withLock() {
+            if (needsSpriteRedraw) {
+                renderScreen()
+                renderSprites()
+                needsScreenRedraw = false
+                needsSpriteRedraw = false
+                hasScreenChanged = true
+            }
+            else if (needsScreenRedraw) {
+                renderScreen()
                 needsScreenRedraw = false
                 hasScreenChanged = true
             }
         }
         
         // Check interrupt-enable bit and status register
-        if (((registers[1] & 0x20) != 0) && ((statusRegister & 0x80) == 0)) {
-            statusRegister |= 0x80
+        if (((registers[1] & reg1FlagInterruptsEnabled) != 0) && ((statusRegister & statusFlagInterrupt) == 0)) {
+            statusRegister |= statusFlagInterrupt
             TMS9900CPU.shared.vdpInterrupt()
         }
     }
     
     
+    // MARK: Screen Bitmap
+        
     func getScreenBitmap() -> Bitmap {
         return screenBitmap
     }
     
-    func getBlankScreenBitmap() -> Bitmap {
-        return blankScreenBitmaps[Int(registers[7] & 0x0f)]
-    }
-    
     func getScreenBitmapIfChanged() -> Bitmap? {
-        screenBufferLock.withLock() {
+        renderingLock.withLock() {
             if (hasScreenChanged) {
                 hasScreenChanged = false
                 return screenBitmap
@@ -132,15 +155,24 @@ class TMS9918AVDP {
         }
     }
     
+    
+    // MARK: Background Bitmap
+    
     func isScreenBlanked() -> Bool {
-        return ((registers[1] & 0x40) == 0)
+        return ((registers[1] & reg1FlagScreenEnabled) == 0)
     }
     
     func getBackgroundColorNumber() -> Int {
         return Int(registers[7] & 0x0f)
     }
+
+    func getBlankScreenBitmap() -> Bitmap {
+        return blankScreenBitmaps[getBackgroundColorNumber()]
+    }
     
 
+    // MARK: Mapped access for MemoryBus
+    
     func mappedRead(_ portAddress: UInt16, instruction: TMS9900Instruction? = nil) -> UInt8 {
         isAddressChanging = false // Reading resets address setting
         
@@ -148,7 +180,7 @@ class TMS9918AVDP {
             // Read VDP Status Register
             let result: UInt8 = statusRegister
             // Clear the F, 5S, and C bits
-            statusRegister = statusRegister & UInt8(0x1f)
+            statusRegister = statusRegister & statusFlag5thSpriteMask
             return result
         }
         else {
@@ -182,9 +214,18 @@ class TMS9918AVDP {
         else {
             // Write VDP data
             isAddressChanging = false
-            memory.setByte(address, value)
+            if (memory.getByte(address) != value) {
+                memory.setByte(address, value)
+                
+                if (!needsSpriteRedraw && checkIfSpriteRedrawNeeded(address: address)) {
+                    needsSpriteRedraw = true
+                }
+                if (!needsScreenRedraw && checkIfScreenRedrawNeeded(address: address)) {
+                    needsScreenRedraw = true
+                }
+            }
+
             address = address.addingReportingOverflow(UInt16(0x0001)).partialValue & UInt16(0x3fff)
-            needsScreenRedraw = checkIfRedrawNeeded(address: address)
         }
     }
     
@@ -192,7 +233,7 @@ class TMS9918AVDP {
         debugPrint("setRegister(\(register), \(value.hex()))")
         let oldValue = registers[register]
         if (value != oldValue) {
-            screenBufferLock.withLock() {
+            renderingLock.withLock() {
                 registers[register] = value
                 
                 let maskedValue: UInt8 = value & registerMasks[register]
@@ -205,8 +246,10 @@ class TMS9918AVDP {
                 if (register <= 1) {
                     let modeNumber = Int(((registers[0] & UInt8(0x20)) >> 1) | ((registers[1] & UInt8(0x18)) >> 2))
                     if let mode = TMS9918AVDPMode(rawValue: modeNumber) {
-                        self.mode = mode
-                        debugPrint("New mode: \(String(describing: mode))")
+                        if (mode != self.mode) {
+                            self.mode = mode
+                            debugPrint("New mode: \(String(describing: mode))")
+                        }
                     } else {
                         print("VDP: Illegal mode: \(modeNumber)")
                     }
@@ -227,21 +270,27 @@ class TMS9918AVDP {
                 }
                 
                 needsScreenRedraw = true
+                needsSpriteRedraw = true
             }
         }
     }
     
-    
-    private func checkIfRedrawNeeded(address: UInt16) -> Bool {
-        // TODO: Take mode into account
+    private func checkIfScreenRedrawNeeded(address: UInt16) -> Bool {
+        // TODO: Take mode into account??? multicolor???
         if (address >= screenBaseAddr && address <= screenLastAddr) {
             return true
         }
         else if (address >= colorBaseAddr && address <= colorLastAddr) {
             return true
         }
-        else if (address >= characterPatternBaseAddr && address <= characterPatternLastAddr) {
-            return true
+        else {
+            return (address >= characterPatternBaseAddr && address <= characterPatternLastAddr)
+        }
+    }
+
+    private func checkIfSpriteRedrawNeeded(address: UInt16) -> Bool {
+        if (!mode.hasSprites()) {
+            return false
         }
         else if (address >= spriteAttributeBaseAddr && address <= spriteAttributeLastAddr) {
             return true
@@ -250,7 +299,20 @@ class TMS9918AVDP {
             return (address >= spritePatternBaseAddr && address <= spritePatternLastAddr)
         }
     }
-        
+
+    
+    // MARK: - Render screen
+    
+    private func renderScreen() {
+        switch mode {
+        case .graphics1:
+            renderGraphics1()
+        default:
+            // TODO: Render other modes
+            break
+        }
+    }
+    
     private func renderGraphics1() {
         for row in 0...23 {
             for col in 0...31 {
@@ -271,16 +333,163 @@ class TMS9918AVDP {
                 }
             }
         }
-        
-        for sprite in stride(from: 31, to: 0, by: -1) {
-            // TODO: Render sprites
-        }
     }
+    
+    
+    // MARK: - Render sprites
+    
+    private func renderSprites() {
+        spriteBitmap = try! Bitmap(width: screenWidth, height: screenHeight)
+        statusRegister &= statusFlagSpritesMask // clear sprite flags
 
+        guard (mode.hasSprites()) else {
+            return
+        }
+        
+        let spriteSize = ((registers[1] & reg1FlagSpriteSize) != 0)
+        let spritePixels = (spriteSize) ? 16 : 8
+        let numSprites = 32
+        let spriteMag = ((registers[1] & reg1FlagSpriteMag) != 0)
+        let effectiveSpritePixels = spritePixels * ((spriteMag) ? 2 : 1)
+
+        // First pass: build out sprite attributes and array of sprites on each row
+        var spritesOnRow: [[Int]] = Array(repeating: Array(), count: screenHeight)
+        let spriteAttributes = Array<SpriteAttributes>(unsafeUninitializedCapacity: numSprites) { buffer, initializedCount in
+            initializedCount = 0
+            var addr = spriteAttributeBaseAddr
+            
+            for spriteNum in 0..<numSprites {
+                let row = memory.getByte(addr)
+                if (row == 0xd0) {
+                    self.numActiveSprites = spriteNum
+                    break
+                }
+                
+                let sprite = SpriteAttributes(
+                    rowByte: row,
+                    colByte: memory.getByte(addr + 1),
+                    patternByte: memory.getByte(addr + 2),
+                    fourthByte: memory.getByte(addr + 3)
+                )
+                buffer[spriteNum] = sprite
+                
+                let effectiveRow = sprite.effectiveRow
+                for r in effectiveRow..<(effectiveRow + effectiveSpritePixels) {
+                    if ((r >= 0) && (r < screenHeight)) {
+                        spritesOnRow[r].append(spriteNum)
+                    }
+                }
+                
+                addr += 4
+                initializedCount += 1
+            }
+        }
+
+        // Second pass: render sprites on each row and check for 5th sprite and coincidence
+        var fifthSprite = false
+        var fifthSpriteNum = 0
+        var coincidence = false
+        for row in 0..<screenHeight {
+            let sprites = spritesOnRow[row]
+            var numSpritesOnRow = sprites.count
+            if (numSpritesOnRow > 4) {
+                // fifth sprite on row
+                numSpritesOnRow = 4
+                if (!fifthSprite) {
+                    fifthSprite = true
+                    fifthSpriteNum = sprites[4]
+                }
+            }
+            for spriteIndex in stride(from: (numSpritesOnRow - 1), through: 0, by: -1) {
+                if (renderSpriteRow(attr: spriteAttributes[sprites[spriteIndex]], atScreenRow: row, size: spriteSize, mag: spriteMag)) {
+                    coincidence = true
+                }
+            }
+        }
+        
+        // Set status flags
+        if (coincidence) {
+            statusRegister |= statusFlagCoincidence
+        }
+        if (fifthSprite) {
+            statusRegister |= statusFlag5Sprites
+            statusRegister |= (UInt8(fifthSpriteNum) & statusFlag5thSpriteMask)
+        }
+        
+        try! screenBitmap.drawBitmap(spriteBitmap)
+    }
+    
+    private func renderSpriteRow(attr: SpriteAttributes, atScreenRow: Int, size: Bool, mag: Bool) -> Bool {
+        let effectiveSpritePixels = ((size) ? 16 : 8) * ((mag) ? 2 : 1)
+        let bitmapRow = (screenHeight - 1) - atScreenRow
+        let patternRow = (atScreenRow - attr.effectiveRow) / ((mag) ? 2 : 1)
+        let patternAddr = spritePatternBaseAddr + UInt16(attr.patternNum * 8 + patternRow)
+        let spriteCol = attr.effectiveCol
+        let color = bitmapColorPalette[attr.colorNum]
+        var pattern = memory.getByte(patternAddr)
+        var coinc = false
+        
+        for patternCol in 0..<effectiveSpritePixels {
+            if (size && (patternCol == (effectiveSpritePixels / 2))) {
+                // Double size sprite - right half is pattern + 2
+                pattern = memory.getByte(patternAddr + 8*2)
+            }
+            let col = spriteCol + patternCol
+            if ((col >= 0) && (col < screenWidth) && ((pattern & 0x80) != 0)) {
+                // Sprite pixel is on screen and set
+                if (spriteBitmap[col, bitmapRow] != bitmapColorPalette[0]) {
+                    // Another sprite has already set this pixel
+                    coinc = true
+                }
+                spriteBitmap[col, bitmapRow] = color
+            }
+            if (!mag || ((patternCol % 2) == 1)) {
+                pattern = pattern << 1
+            }
+        }
+        
+        return coinc
+    }
+    
+    
+    // MARK: - Debug
     
     private func debugPrint(_ s: String) {
         if (debug) {
             print("VDP: " + s)
+        }
+    }
+}
+
+
+struct SpriteAttributes {
+    var row: Int
+    var col: Int
+    var patternNum: Int
+    var earlyClock: Bool
+    var colorNum: Int
+    
+    init(rowByte: UInt8, colByte: UInt8, patternByte: UInt8, fourthByte: UInt8) {
+        row = Int(rowByte)
+        col = Int(colByte)
+        patternNum = Int(patternByte)
+        earlyClock = ((fourthByte & 0x10) != 0)
+        colorNum = Int(fourthByte & 0x0f)
+    }
+    
+    var effectiveRow: Int {
+        if (row > 0xd0) {
+            return row - 0xff
+        } else {
+            return row + 1
+        }
+    }
+    
+    var effectiveCol: Int {
+        if (earlyClock) {
+            return col - 0x20
+        } else {
+            return col
         }
     }
 }
