@@ -13,10 +13,14 @@ struct MemoryPoolView: View {
     private var title: String
     private var wordOriented: Bool
     
-    public init(pool: MemoryPool, id: AppWindowId, title: String, wordOriented: Bool = true, address: UInt16 = 0) {
+    public init(pool: MemoryPool, id: AppWindowId, title: String? = nil, wordOriented: Bool = true, address: UInt16 = 0) {
         self.model = MemoryPoolViewModel(pool: pool, size: UInt16(0x0100), windowId: id)
         self.id = id
-        self.title = title
+        if let t = title {
+            self.title = t + " "
+        } else {
+            self.title = ""
+        }
         self.wordOriented = wordOriented
         self.model.startAddress = UInt16(address & UInt16(0xfffe))
     }
