@@ -81,6 +81,15 @@ struct TI994AApp: App {
         }
         .windowResizability(.contentSize)
         .keyboardShortcut("6")
+        
+        Window("Module Picker", id: AppWindowId.modulePicker.rawValue) {
+            ModulePickerView()
+                .onAppear {
+                    handleWindowOnAppear(.modulePicker)
+                }
+        }
+        .windowResizability(.contentSize)
+        .keyboardShortcut("o")
     }
     
     

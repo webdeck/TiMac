@@ -7,7 +7,7 @@
 
 import Foundation
 
-class MemoryPool  {
+class MemoryPool {
     private(set) var bytes: UnsafeMutableBufferPointer<UInt8>
     private(set) var capacity: Int
     private(set) var readOnly: Bool
@@ -24,17 +24,21 @@ class MemoryPool  {
     
     func loadBIOSFile(name: String, start: Int = 0, count: Int) -> Bool {
         if let biosURL = Bundle.main.url(forResource: name, withExtension: "bin") {
-            do {
-                let data = try Data(contentsOf: biosURL)
-                let buffer = UnsafeMutableBufferPointer<UInt8>(start: buffer + start, count: count)
-                data.copyBytes(to: buffer, count: min(count, data.count))
-            } catch {
-                print("Unable to load BIOS file \(name).bin: \(error.localizedDescription)")
-                return false
-            }
+            return loadFile(url: biosURL, start: start, count: count)
         }
         else {
             print("Unable to locate BIOS file in resources: \(name).bin")
+            return false
+        }
+    }
+    
+    func loadFile(url: URL, start: Int = 0, count: Int) -> Bool {
+        do {
+            let data = try Data(contentsOf: url)
+            let buffer = UnsafeMutableBufferPointer<UInt8>(start: buffer + start, count: count)
+            data.copyBytes(to: buffer, count: min(count, data.count))
+        } catch {
+            print("Unable to load  file \(String(describing: url)) \(error.localizedDescription)")
             return false
         }
         return true
@@ -71,18 +75,93 @@ class MemoryPool  {
 }
 
 
-class MemoryBus {
-    static let shared = MemoryBus(has32kExpansion: true)
-    static let mainMemorySize: Int = 0x10000
-    static let mainMemoryBankSize: Int = 0x2000
+class OverlayedModuleMemoryPool: MemoryPool {
+    var module: Module? = nil
+}
+
+
+class GromMemoryPool: OverlayedModuleMemoryPool {
     static let gromMemorySize: Int = 0x10000
     static let gromMemoryBankSize: Int = 0x2000
     static let gromMemoryBanksRequired: Int = 3
     static let gromMemoryBanksMax: Int = 8
+    
+    
+    init() {
+        super.init(capacity: Self.gromMemorySize, readOnly: true)
+        
+        for gromMemoryBank in 0..<Self.gromMemoryBanksRequired {
+            if (!loadBIOSFile(name: "grom\(gromMemoryBank)",
+                              start: gromMemoryBank * Self.gromMemoryBankSize,
+                              count: Self.gromMemoryBankSize))
+            {
+                fatalError("Missing console GROM \(gromMemoryBank)")
+            }
+        }
+    }
+    
+    override func getByte(_ address: UInt16) -> UInt8 {
+        if (address >= 0x6000) {
+            if let m = module {
+                return m.getGromByte(address)
+            }
+        }
+        return super.getByte(address)
+    }
+    
+    override func getWord(_ address: UInt16) -> UInt16 {
+        if (address >= 0x6000) {
+            if let m = module {
+                return m.getGromWord(address)
+            }
+        }
+        return super.getWord(address)
+    }
+}
+
+
+class MainMemoryPool: OverlayedModuleMemoryPool {
+    static let mainMemorySize: Int = 0x10000
+    static let mainMemoryBankSize: Int = 0x2000
+
+    
+    init() {
+        super.init(capacity: Self.mainMemorySize, readOnly: false)
+        
+        if (!loadBIOSFile(name: "rom0", count: Self.mainMemoryBankSize)) {
+            fatalError("Missing console ROM")
+        }
+    }
+    
+    override func getByte(_ address: UInt16) -> UInt8 {
+        if (address >= 0x6000 && address < 0x8000) {
+            if let m = module {
+                return m.getRomByte(address)
+            }
+        }
+        return super.getByte(address)
+    }
+    
+    override func getWord(_ address: UInt16) -> UInt16 {
+        if (address >= 0x6000 && address < 0x8000) {
+            if let m = module {
+                return m.getRomWord(address)
+            }
+        }
+        return super.getWord(address)
+    }
+}
+
+
+
+class MemoryBus {
+    static let shared = MemoryBus(has32kExpansion: true)
 
     private(set) var has32kExpansion: Bool
-    private(set) var mainMemory: MemoryPool
-    private(set) var gromMemory: MemoryPool
+    private(set) var mainMemory: MainMemoryPool
+    private(set) var gromMemory: GromMemoryPool
+    
+    private(set) var module: Module?
     
     private var vdp: TMS9918AVDP = TMS9918AVDP.shared
     
@@ -95,25 +174,16 @@ class MemoryBus {
     
     private init(has32kExpansion: Bool) {
         self.has32kExpansion = has32kExpansion
-        self.mainMemory = MemoryPool(capacity: Self.mainMemorySize, readOnly: false)
-        self.gromMemory = MemoryPool(capacity: Self.gromMemorySize, readOnly: true)
-        
-        if (!mainMemory.loadBIOSFile(name: "rom0", count: Self.mainMemoryBankSize)) {
-            fatalError("Missing console ROM")
-        }
-        
-        _ = mainMemory.loadBIOSFile(name: "rom3", start: 0x6000, count: Self.mainMemoryBankSize)
-        
-        for gromMemoryBank in 0..<Self.gromMemoryBanksMax {
-            if (!gromMemory.loadBIOSFile(name: "grom\(gromMemoryBank)",
-                                         start: gromMemoryBank * Self.gromMemoryBankSize,
-                                         count: Self.gromMemoryBankSize)) {
-                if (gromMemoryBank < Self.gromMemoryBanksRequired) {
-                    fatalError("Missing console GROM \(gromMemoryBank)")
-
-                }
-            }
-        }
+        self.mainMemory = MainMemoryPool()
+        self.gromMemory = GromMemoryPool()
+    }
+    
+    
+    public func loadModule(module: Module?) {
+        self.module = module
+        gromMemory.module = module
+        mainMemory.module = module
+        TMS9900CPU.shared.reset()
     }
     
     
