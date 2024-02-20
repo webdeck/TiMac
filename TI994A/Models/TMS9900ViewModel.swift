@@ -45,7 +45,8 @@ class TMS9900ViewModel: RefreshableViewModel {
     }
     
     @Published private(set) var currentInstruction: TMS9900Instruction?
-    
+    @Published private(set) var previousInstruction: TMS9900Instruction?
+
     @Published var debugInstructions: Bool = false {
         didSet { cpu.debugInstructions = debugInstructions }
     }
@@ -110,6 +111,12 @@ class TMS9900ViewModel: RefreshableViewModel {
                 currentInstruction = ins.copy() as! TMS9900Instruction?
             } else {
                 currentInstruction = nil
+            }
+
+            if let ins = cpu.previousInstruction {
+                previousInstruction = ins.copy() as! TMS9900Instruction?
+            } else {
+                previousInstruction = nil
             }
 
             debugInstructions = cpu.debugInstructions

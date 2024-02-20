@@ -86,6 +86,19 @@ struct TMS9900View: View {
                     }
                                 
                     HStack {
+                        if let previousInstruction = model.previousInstruction {
+                            Text(previousInstruction.address.hex()).bold()
+                            Text(previousInstruction.wordsAsString.padding(toLength: 14, withPad: " ", startingAt: 0))
+                            Text(previousInstruction.description)
+                        }
+                        else {
+                            Text(" ")
+                        }
+                        Spacer()
+                    }
+                    .foregroundColor(.gray)
+                    
+                    HStack {
                         Text(model.instrPC.hex()).bold()
                         if let currentInstruction = model.currentInstruction {
                             Text(currentInstruction.wordsAsString.padding(toLength: 14, withPad: " ", startingAt: 0)).foregroundColor(.gray)

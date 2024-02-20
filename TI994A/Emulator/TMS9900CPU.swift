@@ -19,8 +19,9 @@ class TMS9900CPU {
     
     var instrPC: UInt16 = 0  // same as currentInstruction.address, but enables easy TextField binding...
     var currentInstruction: TMS9900Instruction?
+    var previousInstruction: TMS9900Instruction?
     var debugInstructions: Bool = false
-
+    
     var memory: MemoryBus
     var cru: TMS9901CRU
     
@@ -41,7 +42,7 @@ class TMS9900CPU {
     }
 
     #if DEBUG
-    private var lastInstructions = [String](repeating: "", count: 50)
+    private var lastInstructions = [String](repeating: "", count: 100)
     private var lastInstructionIndex = 0
     #endif
     
@@ -70,7 +71,7 @@ class TMS9900CPU {
                 let activity = ProcessInfo().beginActivity(options: ProcessInfo.ActivityOptions.userInitiated, reason: "Emulator Running")
 
                 while (!self.stopRunning) {
-                    let sleepTime = self.executeCurrentInstruction(withInterrupts: true)
+                    let sleepTime = self.executeCurrentInstruction()
                     self.sleepUntilNextInstruction(sleepTime: sleepTime)
                 }
             
@@ -79,6 +80,7 @@ class TMS9900CPU {
                 DispatchQueue.main.async {
                     self.isRunning = false
                     AppModel.shared.stopRefreshing()
+                    AppModel.shared.refreshAllModels()
                 }
             }
             runThread.qualityOfService = .userInteractive
@@ -89,7 +91,7 @@ class TMS9900CPU {
     // Note: Does not check for interrupts pending
     func step() {
         if (!isRunning) {
-            _ = executeCurrentInstruction(withInterrupts: false)
+            _ = executeCurrentInstruction(isStepping: true)
             AppModel.shared.refreshAllModels()
         }
     }
@@ -157,12 +159,13 @@ class TMS9900CPU {
     
 
     // Side effect: If running, advances PC as it decodes
-    private func decodeInstruction() -> TMS9900Instruction {
+    private func decodeInstruction(isStepping: Bool = false) -> TMS9900Instruction {
         lock.withLock {
             instrPC = pc
             let instruction = TMS9900Instruction(cpu: self)
+            previousInstruction = currentInstruction
             currentInstruction = instruction
-            if (!isRunning) {
+            if (!isRunning && !isStepping) {
                 setPC(instrPC)
             }
             return instruction
@@ -170,17 +173,17 @@ class TMS9900CPU {
     }
     
     // Returns time to sleep in ns before executing next instruction
-    private func executeCurrentInstruction(withInterrupts: Bool) -> Int {
+    private func executeCurrentInstruction(isStepping: Bool = false) -> Int {
         lock.withLock {
             lastInstructionDispatchTime = DispatchTime.now().uptimeNanoseconds
-            let instruction = decodeInstruction()
+            let instruction = decodeInstruction(isStepping: isStepping)
             #if DEBUG
             lastInstructions[lastInstructionIndex] = "\(instruction.address.hex()): \(instruction.description)"
             lastInstructionIndex = (lastInstructionIndex + 1) % lastInstructions.count
             #endif
             instruction.execute()
             
-            if (withInterrupts) {
+            if (!isStepping) {
                 if (resetPending) {
                     instruction.cycles += 26
                     resetInternal()
@@ -400,4 +403,14 @@ class TMS9900CPU {
         }
         setPC(readWord(addr.addingReportingOverflow(2).partialValue, instruction: instruction), instruction: instruction)
     }
+    
+    
+    #if DEBUG
+    func debugPrintLastInstructions() {
+        for index in 0..<lastInstructions.count {
+            let i = (index + lastInstructionIndex) % lastInstructions.count
+            print(lastInstructions[i])
+        }
+    }
+    #endif
 }
