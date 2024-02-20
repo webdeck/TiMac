@@ -56,6 +56,12 @@ class ModuleFolder: ModuleListItem {
         self.url = url
         super.init(displayName: displayName, isFolder: true)
         
+        findFiles()
+        loadModules()
+        buildChildren()
+    }
+    
+    private func findFiles() {
         let keys: [URLResourceKey] = [.isRegularFileKey, .fileSizeKey, .isDirectoryKey]
         let keySet = Set(keys)
         let options: FileManager.DirectoryEnumerationOptions = [.skipsHiddenFiles, .skipsPackageDescendants, .skipsSubdirectoryDescendants]
@@ -70,11 +76,7 @@ class ModuleFolder: ModuleListItem {
                         subfolders[dirName] = ModuleFolder(displayName: dirName, url: itemURL)
                     }
                     else if (itemAttributes.isRegularFile!) {
-                        let fileExt = itemURL.pathExtension.lowercased()
-                        if (fileExt == "bin") {
-                            addModuleFile(fileName: itemURL.lastPathComponent, fileURL: itemURL, fileSize: itemAttributes.fileSize!)
-                        }
-                        else {
+                        if (getModuleForFile(fileURL: itemURL, fileSize: itemAttributes.fileSize!) == nil) {
                             print("ModuleFolder: Ignoring unknown file: \(String(describing: itemURL))")
                         }
                     }
@@ -87,12 +89,15 @@ class ModuleFolder: ModuleListItem {
         catch {
             print("ModuleFolder: Unable to load contents of module directory \(String(describing: url)): \(error.localizedDescription)")
         }
-        
-        children = buildChildren()
     }
     
-    private func buildChildren() -> [ModuleListItem] {
-        var children: [ModuleListItem] = []
+    private func loadModules() {
+        for module in modules.values {
+            module.loadFiles()
+        }
+    }
+    
+    private func buildChildren() {
         let sortedFolders = subfolders.sorted { $0.value.displayName < $1.value.displayName }
         let sortedModules = modules.sorted { $0.value.displayName < $1.value.displayName }
         for folder in sortedFolders {
@@ -101,21 +106,35 @@ class ModuleFolder: ModuleListItem {
         for module in sortedModules {
             children.append(module.value)
         }
-        return children
     }
     
     
-    // fileName must end in ".bin"
-    private func addModuleFile(fileName: String, fileURL: URL, fileSize: Int) {
-        var moduleName = fileName.lowercased()
-        moduleName.removeLast(4) // Remove ".bin"
-        guard let lastChar = moduleName.last else {
-            print("ModuleFolder: Ignoring unknwon file: \(String(describing: fileURL))")
-            return
+    private func getModuleForFile(fileURL: URL, fileSize: Int) -> Module? {
+        let fileExt = fileURL.pathExtension.lowercased()
+        if (fileExt != "bin") {
+            return nil
         }
-
-        if (lastChar == "c" || lastChar == "d" || lastChar == "g") {
-            moduleName.removeLast(1)
+        
+        var fileType: ModuleFileType = .romc
+        var moduleName = fileURL.lastPathComponent.lowercased()
+        moduleName.removeLast(4) // Remove ".bin"
+        
+        if (moduleName.count <= 8) {
+            guard let lastChar = moduleName.last else {
+                return nil
+            }
+            
+            if (lastChar == "c") {
+                moduleName.removeLast()
+            }
+            else if (lastChar == "d") {
+                moduleName.removeLast()
+                fileType = .romd
+            }
+            else if (lastChar == "g") {
+                moduleName.removeLast()
+                fileType = .grom
+            }
         }
         
         var module = modules[moduleName]
@@ -124,117 +143,138 @@ class ModuleFolder: ModuleListItem {
             modules[moduleName] = module
         }
         
-        if (lastChar == "g") {
-            module!.loadGROM(url: fileURL, size: fileSize)
-        }
-        else if (lastChar == "d") {
-            module!.loadROMD(url: fileURL, size: fileSize)
-        }
-        else {
-            module!.loadROMC(url: fileURL, size: fileSize)
-        }
+        module!.addFile(moduleFile: ModuleFile(type: fileType, url: fileURL, size: fileSize))
+        return module
+    }
+}
+
+
+enum ModuleFileType {
+    case grom, romc, romd
+}
+
+struct ModuleFile {
+    var type: ModuleFileType
+    var url: URL
+    var size: Int
+}
+
+class ModuleMemoryPool {
+    var pool: MemoryPool
+    var numBanks: Int
+    var currentBank: Int
+    
+    init(pool: MemoryPool, numBanks: Int, currentBank: Int) {
+        self.pool = pool
+        self.numBanks = numBanks
+        self.currentBank = currentBank
     }
 }
 
 
 class Module: ModuleListItem {
     let bankSize = 8192
-    let moduleAddressOffset: UInt16 = UInt16(0x6000)  // Note: both module GROMs and ROMs are based at >6000
+    let moduleAddressOffset: UInt16 = UInt16(0x6000)  // Both module GROMs and ROMs are based at >6000
     let maxNumGromBanks = 5
     
     private var baseFilename: String
-    private var grom: MemoryPool? = nil
-    private var romc: MemoryPool? = nil
-    private var romd: MemoryPool? = nil
+    private var files: [ModuleFileType:ModuleFile] = [:]
     
-    private var currentRomBank = 0
-
+    private var grom: ModuleMemoryPool? = nil
+    private var rom: ModuleMemoryPool? = nil
+    
     private let fm = FileManager.default
-
+    
+    var description: String {
+        var s = "Module: displayName=\(displayName) baseFilename=\(baseFilename) " +
+                "grom=\(String(describing: grom)) rom=\(String(describing: rom)) fileURLs:"
+        for (key, value) in files {
+            s = s + " \(String(describing: key))=\(String(describing: value))"
+        }
+        return s
+    }
+    
     
     init(baseFilename: String) {
         self.baseFilename = baseFilename
-        super.init(displayName: baseFilename, isFolder: false)
-        self.displayName = determineDisplayName()
+        super.init(displayName: "\(baseFilename)*", isFolder: false)
     }
-
     
-    func loadGROM(url: URL, size: Int) {
-        guard (grom == nil) else {
-            print("Module: Already loaded GROM for module \(baseFilename): extra file \(String(describing: url))")
+    func addFile(moduleFile: ModuleFile) {
+        let type = moduleFile.type
+        guard (files[type] == nil) else {
+            print("Module: Already have assigned file of type \(String(describing: type)) for module \(baseFilename): old: \(String(describing: files[type])), new: \(String(describing: moduleFile.url))")
             return
         }
         
-        let numGROMs: Int = Int((Double(size) / Double(bankSize)).rounded(.up))
-        guard (numGROMs <= maxNumGromBanks) else {
-            print("Module: GROM file too large: \(String(describing: url))")
-            return
+        files[type] = moduleFile
+    }
+    
+    func loadFiles() {
+        if let gromFile = files[.grom] {
+            grom = loadFile(firstFile: gromFile, size: maxNumGromBanks * bankSize)
         }
         
-        grom = MemoryPool(capacity: maxNumGromBanks * bankSize, readOnly: true)
-        guard (grom!.loadFile(url: url, count: size)) else {
-            grom = nil
-            return
+        if let romcFile = files[.romc] {
+            rom = loadFile(firstFile: romcFile, secondFile: files[.romd])
         }
         
         displayName = determineDisplayName()
     }
     
-    func loadROMC(url: URL, size: Int) {
-        guard (romc == nil) else {
-            print("Module: Already loaded ROM C for module \(baseFilename): extra file \(String(describing: url))")
-            return
+    func loadFile(firstFile: ModuleFile, secondFile: ModuleFile? = nil, size: Int? = nil) -> ModuleMemoryPool? {
+        var fileSize = firstFile.size
+        if let sf = secondFile {
+            // If second file is specified, second file must be exactly bankSize in length
+            if (sf.size != bankSize) {
+                print("Module: Incorrect size for file: file=\(String(describing: sf)), expected size \(bankSize)")
+                return nil
+            }
+            fileSize += sf.size
         }
         
-        let numROMs: Int = Int((Double(size) / Double(bankSize)).rounded(.up))
-        romc = MemoryPool(capacity: numROMs * bankSize, readOnly: true)
-        guard (romc!.loadFile(url: url, count: size)) else {
-            romc = nil
-            return
+        var poolSize = fileSize
+        if let size = size {
+            if (fileSize > size) {
+                print("Module: File(s) too large: files=[\(String(describing: firstFile)), \(String(describing: secondFile))], maxSize=\(poolSize)")
+                return nil
+            }
+            poolSize = size
         }
         
-        displayName = determineDisplayName()
-    }
-    
-    func loadROMD(url: URL, size: Int) {
-        guard (romd == nil) else {
-            print("Module: Already loaded ROM D for module \(baseFilename): extra file \(String(describing: url))")
-            return
+        let pool = MemoryPool(capacity: poolSize, readOnly: true)
+        guard (pool.loadFile(url: firstFile.url, count: firstFile.size)) else {
+            return nil
         }
         
-        if (size != bankSize) {
-            print("Module: Incorrect size for ROM D for file \(String(describing: url)): \(size) (\(bankSize) expected)")
+        if let sf = secondFile {
+            guard (pool.loadFile(url: sf.url, start: firstFile.size, count: sf.size)) else {
+                return nil
+            }
         }
         
-        romd = MemoryPool(capacity: size, readOnly: true)
-        guard (romd!.loadFile(url: url, count: size)) else {
-            romd = nil
-            return
-        }
-        
-        displayName = determineDisplayName()
+        let numBanks = Int((Double(fileSize) / Double(bankSize)).rounded(.up))
+        return ModuleMemoryPool(pool: pool, numBanks: numBanks, currentBank: 0)
     }
     
     
     private func determineDisplayName() -> String {
         if let grom = grom {
-            let numGroms = grom.capacity / bankSize
+            let numGroms = grom.numBanks
             for bank in (0..<numGroms) {
-                if let name = checkForModuleName(grom, atOffset: bank * bankSize) {
+                if let name = checkForModuleName(grom.pool, atOffset: bank * bankSize) {
                     return name
                 }
             }
         }
         
-        if let name = checkForModuleName(romd) {
-            return name
+        if let rom = rom {
+            if let name = checkForModuleName(rom.pool) {
+                return name
+            }
         }
         
-        if let name = checkForModuleName(romc) {
-            return name
-        }
-        
-        return "\(baseFilename) (Auto Start)"
+        return "\(baseFilename)*"
     }
     
     private func checkForModuleName(_ pool: MemoryPool?, atOffset: Int = 0) -> String? {
@@ -260,61 +300,63 @@ class Module: ModuleListItem {
     }
     
     
-    func getGromByte(_ address: UInt16) -> UInt8 {
-        if let g = grom {
-            return g.getByte(address - moduleAddressOffset)
+    private func getBankedByte(address: UInt16, pool: ModuleMemoryPool?) -> UInt8 {
+        if let pool = pool {
+            let offset: UInt16 = UInt16(pool.currentBank * bankSize)
+            return pool.pool.getByte(address - moduleAddressOffset + offset)
         }
         return UInt8(0x00)
+    }
+    
+    private func getBankedWord(address: UInt16, pool: ModuleMemoryPool?) -> UInt16 {
+        if let pool = pool {
+            let offset: UInt16 = UInt16(pool.currentBank * bankSize)
+            return pool.pool.getWord(address - moduleAddressOffset + offset)
+        }
+        return UInt16(0x0000)
+    }
+    
+    private func setCurrentBank(address: UInt16, pool: ModuleMemoryPool?) {
+        guard let p = pool else {
+            print("Module: setCurrentBank for non-existant pool")
+            return
+        }
+        
+        guard (p.numBanks > 0) else {
+            print("Module: setCurrentBank: no banks available to switch to: address=\(address.hex()), pool=\(String(describing: pool))")
+            return
+        }
+        
+        p.currentBank = Int((address - moduleAddressOffset) >> 1) % p.numBanks
+        #if DEBUG
+        print("Module: setCurrentBank: address=\(address.hex()) -> bank=\(p.currentBank)")
+        #endif
+    }
+
+    
+    func getGromByte(_ address: UInt16) -> UInt8 {
+        return getBankedByte(address: address, pool: grom)
     }
     
     func getGromWord(_ address: UInt16) -> UInt16 {
-        if let g = grom {
-            return g.getWord(address - moduleAddressOffset)
-        }
-        return UInt16(0x0000)
+        return getBankedWord(address: address, pool: grom)
     }
-    
-    
+
+    func setCurrentGromBank(address: UInt16) {
+        setCurrentBank(address: address, pool: grom)
+    }
+
+
     func getRomByte(_ address: UInt16) -> UInt8 {
-        if (currentRomBank == 0) {
-            if let rd = romd {
-                return rd.getByte(address - moduleAddressOffset)
-            }
-            else if let rc = romc {
-                return rc.getByte(address - moduleAddressOffset)
-            }
-        }
-        else {
-            var bankOffset: UInt16 = UInt16(currentRomBank * bankSize)
-            if (romd != nil) {
-                bankOffset -= UInt16(bankSize)
-            }
-            if let rc = romc {
-                return rc.getByte(address - moduleAddressOffset + bankOffset)
-            }
-        }
-        return UInt8(0x00)
+        return getBankedByte(address: address, pool: rom)
     }
     
     func getRomWord(_ address: UInt16) -> UInt16 {
-        if (currentRomBank == 0) {
-            if let rd = romd {
-                return rd.getWord(address - moduleAddressOffset)
-            }
-            else if let rc = romc {
-                return rc.getWord(address - moduleAddressOffset)
-            }
-        }
-        else {
-            var bankOffset: UInt16 = UInt16(currentRomBank * bankSize)
-            if (romd != nil) {
-                bankOffset -= UInt16(bankSize)
-            }
-            if let rc = romc {
-                return rc.getWord(address - moduleAddressOffset + bankOffset)
-            }
-        }
-        return UInt16(0x0000)
+        return getBankedWord(address: address, pool: rom)
+    }
+    
+    func setCurrentRomBank(address: UInt16) {
+        setCurrentBank(address: address, pool: rom)
     }
 }
 

@@ -72,6 +72,14 @@ class MemoryPool {
 //            print("MemoryPool: Ignoring write to read-only pool: address=\(address.hex()) value=\(value.hex())")
         }
     }
+    
+    func debugBytesToString(address: UInt16, count: UInt16) -> String {
+        var s = ">\(address.hex()):"
+        for addr in address..<(address + count) {
+            s = s + " " + bytes[Int(addr)].hex()
+        }
+        return s
+    }
 }
 
 
@@ -150,6 +158,27 @@ class MainMemoryPool: OverlayedModuleMemoryPool {
         }
         return super.getWord(address)
     }
+    
+    override func setByte(_ address: UInt16, _ value: UInt8) {
+        if ((address >= 0x6000) && (address < 0x8000)) {
+            if let m = module {
+                m.setCurrentRomBank(address: address)
+                return
+            }
+        }
+        super.setByte(address, value)
+    }
+    
+    override func setWord(_ address: UInt16, _ value: UInt16) {
+        if ((address >= 0x6000) && (address < 0x8000)) {
+            if let m = module {
+                m.setCurrentRomBank(address: address)
+                return
+            }
+        }
+        super.setWord(address, value)
+    }
+    
 }
 
 
@@ -223,11 +252,6 @@ class MemoryBus {
             }
             return UInt16(0)
         }
-        //else if (addr >= UInt16(0x6000) && addr < UInt16(0x8000)) {
-        //    // TODO: Cartridge read implementation with bank switching...
-        //    print("MemoryBus: Ignoring read from cartridge space: address=\(address.hex())")
-        //    return UInt16(0)
-        //}
         else if (addr >= UInt16(0x8400) && addr < UInt16(0xa000)) {
             // Mapped memory ports
             let result = UInt16(mappedRead(addr, instruction: instruction))
@@ -293,13 +317,6 @@ class MemoryBus {
             // TODO: DSR write implementation
             if (isDebug) {
                 print("MemoryBus: Ignoring write to DSR space: address=\(address.hex()), value=\(value.hex())")
-            }
-            return
-        }
-        if (addr >= UInt16(0x6000) && addr < UInt16(0x8000)) {
-            // TODO: Cartridge write implementation for bank switching
-            if (isDebug) {
-                print("MemoryBus: Ignoring write to cartridge space: address=\(address.hex()), value=\(value.hex())")
             }
             return
         }
