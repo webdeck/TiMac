@@ -387,7 +387,9 @@ class TMS9918AVDP {
 
         // Second pass: render sprites on each row and check for 5th sprite and coincidence
         var fifthSprite = false
-        var fifthSpriteNum = 0
+        // https://forums.atariage.com/topic/361475-ds994a-v18-released-emulator-for-the-dsdsixlll/?do=findComment&comment=5414550
+        // Set fifth sprite to a random number when there is no fifth sprite detected due to Miner2049er bug...
+        var fifthSpriteNum = Int.random(in: 0..<numSprites)
         var coincidence = false
         for row in 0..<screenHeight {
             let sprites = spritesOnRow[row]
@@ -413,8 +415,8 @@ class TMS9918AVDP {
         }
         if (fifthSprite) {
             statusRegister |= statusFlag5Sprites
-            statusRegister |= (UInt8(fifthSpriteNum) & statusFlag5thSpriteMask)
         }
+        statusRegister |= (UInt8(fifthSpriteNum) & statusFlag5thSpriteMask)
         
         try! screenBitmap.drawBitmap(spriteBitmap)
     }
