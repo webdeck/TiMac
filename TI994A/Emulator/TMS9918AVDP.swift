@@ -137,6 +137,7 @@ class TMS9918AVDP {
             }
             else if (needsScreenRedraw) {
                 renderScreen()
+                try! screenBitmap.drawBitmap(spriteBitmap) // reuse last sprite bitmap
                 needsScreenRedraw = false
                 hasScreenChanged = true
             }
