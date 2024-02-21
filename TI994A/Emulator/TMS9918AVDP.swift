@@ -27,6 +27,15 @@ enum TMS9918AVDPMode: Int {
             return false
         }
     }
+    
+    func isBitmap() -> Bool {
+        switch self {
+        case .graphics2, .bitmaptext, .bitmapmulticolor:
+            return true
+        default:
+            return false
+        }
+    }
 }
 
 
@@ -60,16 +69,18 @@ class TMS9918AVDP {
     private var isAddressChanging: Bool = false
 
     private(set) var mode: TMS9918AVDPMode = .graphics1
-    private(set) var screenBaseAddr: UInt16 =            0x0000
-    private(set) var screenLastAddr: UInt16 =            0x02ff
-    private(set) var colorBaseAddr: UInt16 =             0x0000
-    private(set) var colorLastAddr: UInt16 =             0x001f
-    private(set) var characterPatternBaseAddr: UInt16 =  0x0000
-    private(set) var characterPatternLastAddr: UInt16 =  0x07ff
-    private(set) var spriteAttributeBaseAddr: UInt16 =   0x0000
-    private(set) var spriteAttributeLastAddr: UInt16 =   0x007f
-    private(set) var spritePatternBaseAddr: UInt16 =     0x0000
-    private(set) var spritePatternLastAddr: UInt16 =     0x03ff
+    private(set) var screenBaseAddr: UInt16 =               0x0000
+    private(set) var screenLastAddr: UInt16 =               0x02ff
+    private(set) var colorBaseAddr: UInt16 =                0x0000
+    private(set) var colorLastAddr: UInt16 =                0x001f
+    private(set) var colorBitmapMask: UInt16 =              0xffff
+    private(set) var characterPatternBaseAddr: UInt16 =     0x0000
+    private(set) var characterPatternLastAddr: UInt16 =     0x07ff
+    private(set) var characterPatternBitmapMask: UInt16 =   0xffff
+    private(set) var spriteAttributeBaseAddr: UInt16 =      0x0000
+    private(set) var spriteAttributeLastAddr: UInt16 =      0x007f
+    private(set) var spritePatternBaseAddr: UInt16 =        0x0000
+    private(set) var spritePatternLastAddr: UInt16 =        0x03ff
     private(set) var numActiveSprites = 0
 
     private let renderingLock = NSRecursiveLock()
@@ -244,7 +255,7 @@ class TMS9918AVDP {
                 
                 // Determine new mode
                 if (register <= 1) {
-                    let modeNumber = Int(((registers[0] & UInt8(0x20)) >> 1) | ((registers[1] & UInt8(0x18)) >> 2))
+                    let modeNumber = Int(((registers[0] & UInt8(0x02)) >> 1) | ((registers[1] & UInt8(0x18)) >> 2))
                     if let mode = TMS9918AVDPMode(rawValue: modeNumber) {
                         if (mode != self.mode) {
                             self.mode = mode
@@ -255,18 +266,38 @@ class TMS9918AVDP {
                     }
                 }
     
-                // Compute new base addressed
-                else if (register < 7) {
+                // Compute new base addresses
+                if (register < 7) {
                     screenBaseAddr = UInt16(registers[2]) << 10
                     screenLastAddr = screenBaseAddr + UInt16(0x02ff)
-                    colorBaseAddr = UInt16(registers[3]) << 6
-                    colorLastAddr = colorBaseAddr + UInt16(0x001f)
-                    characterPatternBaseAddr = UInt16(registers[4]) << 11
-                    characterPatternLastAddr = characterPatternBaseAddr + UInt16(0x07ff)
                     spriteAttributeBaseAddr = UInt16(registers[5]) << 7
                     spriteAttributeLastAddr = spriteAttributeBaseAddr + UInt16(0x007f)
                     spritePatternBaseAddr = UInt16(registers[6]) << 11
                     spritePatternLastAddr = spritePatternBaseAddr + UInt16(0x03ff)
+                    
+                    if (mode.isBitmap()) {
+                        // See: https://www.unige.ch/medecine/nouspikel/ti99/tms9918a.htm#address%20mask
+                        let r3: UInt16 = UInt16(registers[3])
+                        colorBaseAddr = (r3 & 0x80) << 6
+                        colorBitmapMask = ((r3 & 0x7f) << 6) | UInt16(0x003f)
+                        colorLastAddr = colorBaseAddr + min(colorBitmapMask, UInt16(0x17ff))
+                        let r4: UInt16 = UInt16(registers[4]) & UInt16(0x07)
+                        characterPatternBaseAddr = (r4 & 0x04) << 11
+                        if (mode == .bitmaptext) {
+                            characterPatternBitmapMask = ((r4 & 0x03) << 11) | UInt16(0x07ff)
+                        } else {
+                            characterPatternBitmapMask = colorBitmapMask
+                        }
+                        characterPatternLastAddr = characterPatternBaseAddr + min(characterPatternBitmapMask, UInt16(0x17ff))
+                    }
+                    else {
+                        colorBaseAddr = UInt16(registers[3]) << 6
+                        colorLastAddr = colorBaseAddr + UInt16(0x001f)
+                        colorBitmapMask = UInt16(0xffff)
+                        characterPatternBaseAddr = UInt16(registers[4]) << 11
+                        characterPatternLastAddr = characterPatternBaseAddr + UInt16(0x07ff)
+                        characterPatternBitmapMask = UInt16(0xffff)
+                    }
                 }
                 
                 needsScreenRedraw = true
@@ -307,6 +338,8 @@ class TMS9918AVDP {
         switch mode {
         case .graphics1:
             renderGraphics1()
+        case .graphics2:
+            renderGraphics2()
         default:
             // TODO: Render other modes
             break
@@ -335,7 +368,31 @@ class TMS9918AVDP {
         }
     }
     
+    private func renderGraphics2() {
+        for row in 0...23 {
+            let thirdOffset: UInt16 = UInt16(row / 8) << 11
+            for col in 0...31 {
+                let screenAddr = screenBaseAddr + UInt16(row * 32 + col)
+                let character: UInt16 = UInt16(memory.getByte(screenAddr))
+                let colorsAddr = colorBaseAddr + ((thirdOffset + (character << 3)) & colorBitmapMask)
+                let patternAddr = characterPatternBaseAddr + ((thirdOffset + (character << 3)) & characterPatternBitmapMask)
+
+                for patternRow in 0...7 {
+                    let colors = memory.getByte(colorsAddr + UInt16(patternRow))
+                    let foregroundColor = bitmapColorPalette[Int(colors >> 4)]
+                    let backgroundColor = bitmapColorPalette[Int(colors & 0x0f)]
+                    var pattern = memory.getByte(patternAddr + UInt16(patternRow))
+                    for patternCol in 0...7 {
+                        let color = ((pattern & 0x80) != 0) ? foregroundColor : backgroundColor
+                        screenBitmap[col*8+patternCol, (23-row)*8+(7-patternRow)] = color
+                        pattern = pattern << 1
+                    }
+                }
+            }
+        }
+    }
     
+
     // MARK: - Render sprites
     
     private func renderSprites() {
