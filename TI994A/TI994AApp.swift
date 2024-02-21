@@ -106,6 +106,7 @@ struct TI994AApp: App {
     func handleWindowOnAppear(_ id: AppWindowId) {
         if (model.isWindowOpen(id)) {
             openWindow(id)
+            model.refreshAllModels()
         }
     }
 }
