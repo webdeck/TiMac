@@ -29,6 +29,9 @@ struct TI994AView: View {
                 }
             }
             
+            Color.black
+                .ignoresSafeArea()
+            
             model.backgroundImage
                 .resizable()
                 .scaledToFill()
