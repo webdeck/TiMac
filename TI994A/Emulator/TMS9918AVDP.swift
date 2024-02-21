@@ -64,7 +64,7 @@ class TMS9918AVDP {
     let statusFlag5thSpriteMask: UInt8 = UInt8(0x1f)
     let statusFlagSpritesMask: UInt8 = UInt8(0x7f)
     
-    var debug: Bool = true
+    var debug: Bool = false
 
     private var isAddressChanging: Bool = false
 
