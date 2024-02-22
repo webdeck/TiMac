@@ -48,6 +48,7 @@ class TMS9918AVDP {
     let screenBorder = 20
     
     private(set) var memory: MemoryPool
+    private(set) var prefetchedByte: UInt8 = 0x00
     
     var address: UInt16 = UInt16(0x0000)
     var registers: [UInt8] = [0,0,0,0,0,0,0,0]
@@ -197,7 +198,9 @@ class TMS9918AVDP {
         }
         else {
             // Read VDP data
-            let result: UInt8 = memory.getByte(address)
+            isAddressChanging = false
+            let result: UInt8 = prefetchedByte
+            prefetchedByte = memory.getByte(address)
             address = address.addingReportingOverflow(UInt16(0x0001)).partialValue & UInt16(0x3fff)
             return result
         }
@@ -215,7 +218,14 @@ class TMS9918AVDP {
                     let regValue: UInt8 = UInt8(address & UInt16(0x00ff))
                     setRegister(register, regValue)
                 }
-                address = address & UInt16(0x3fff)
+                
+                if ((address & 0xc000) != 0) {
+                    // Mask off top two bits, but don't pre-fetch
+                    address = address & UInt16(0x3fff)
+                } else {
+                    prefetchedByte = memory.getByte(address)
+                    address = address.addingReportingOverflow(UInt16(0x0001)).partialValue & UInt16(0x3fff)
+                }
             }
             else {
                 // LSB being written
@@ -236,6 +246,7 @@ class TMS9918AVDP {
                     needsScreenRedraw = true
                 }
             }
+            prefetchedByte = value
 
             address = address.addingReportingOverflow(UInt16(0x0001)).partialValue & UInt16(0x3fff)
         }
