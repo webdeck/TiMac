@@ -47,7 +47,7 @@ enum CRUBitMode {
     case input
     case output
     case inputOutput
-    case inputPlus
+    case interrupt
     case mirrored
     case notConnected
 }
@@ -69,8 +69,8 @@ class TMS9901CRU {
     ]
     private static let cruConsoleBitMode: [UInt16: CRUBitMode] = [
         ConsoleCRUBit.timer.rawValue:               .inputOutput,
-        ConsoleCRUBit.peripheralInterrupt.rawValue: .inputPlus,
-        ConsoleCRUBit.vdpInterrupt.rawValue:        .inputPlus,
+        ConsoleCRUBit.peripheralInterrupt.rawValue: .interrupt,
+        ConsoleCRUBit.vdpInterrupt.rawValue:        .interrupt,
         ConsoleCRUBit.keyboardRow0.rawValue:        .input,
         ConsoleCRUBit.keyboardRow1.rawValue:        .input,
         ConsoleCRUBit.keyboardRow2.rawValue:        .input,
@@ -191,7 +191,7 @@ class TMS9901CRU {
     
     private func readConsoleBit(_ cruAddress: UInt16) -> Bool {
         if let mode = Self.cruConsoleBitMode[cruAddress] {
-            if ((mode != .input) && (mode != .inputOutput) && (mode != .inputPlus)) {
+            if ((mode != .input) && (mode != .inputOutput) && (mode != .interrupt)) {
                 if (isDebug) {
                     print("CRU: Ignoring read of non-input bit \(cruAddress.hex())")
                 }
@@ -208,7 +208,7 @@ class TMS9901CRU {
     
     private func writeConsoleBit(_ cruAddress: UInt16, _ bit: Bool) {
         if let mode = Self.cruConsoleBitMode[cruAddress] {
-            if ((mode != .output) && (mode != .inputOutput) && (mode != .inputPlus)) {
+            if ((mode != .output) && (mode != .inputOutput) && (mode != .interrupt)) {
                 if (isDebug) {
                     print("CRU: Ignoring write of non-output bit \(cruAddress.hex()) value=\(bit)")
                 }
