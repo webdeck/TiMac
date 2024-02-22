@@ -270,7 +270,12 @@ class TMS9918AVDP {
                 // Compute new base addresses
                 if (register < 7) {
                     screenBaseAddr = UInt16(registers[2]) << 10
-                    screenLastAddr = screenBaseAddr + UInt16(0x02ff)
+                    if (mode == .text) {
+                        screenLastAddr = screenBaseAddr + UInt16(0x03bf)
+                    } else {
+                        screenLastAddr = screenBaseAddr + UInt16(0x02ff)
+                    }
+                    
                     spriteAttributeBaseAddr = UInt16(registers[5]) << 7
                     spriteAttributeLastAddr = spriteAttributeBaseAddr + UInt16(0x007f)
                     spritePatternBaseAddr = UInt16(registers[6]) << 11
@@ -341,6 +346,8 @@ class TMS9918AVDP {
             renderGraphics1()
         case .graphics2:
             renderGraphics2()
+        case .text:
+            renderText()
         default:
             // TODO: Render other modes
             break
@@ -393,7 +400,40 @@ class TMS9918AVDP {
         }
     }
     
+    private func renderText() {
+        let foregroundColor = bitmapColorPalette[Int(registers[7] >> 4)]
+        let backgroundColor = bitmapColorPalette[Int(registers[7] & 0x0f)]
 
+        // 8 pixel border on left and right sides
+        for pixelRow in 0...191 {
+            for leftCol in 0...7 {
+                screenBitmap[leftCol, pixelRow] = backgroundColor
+            }
+            for rightCol in 248...255 {
+                screenBitmap[rightCol, pixelRow] = backgroundColor
+            }
+        }
+                                 
+        for row in 0...23 {
+            for col in 0...39 {
+                let screenAddr = screenBaseAddr + UInt16(row * 40 + col)
+                let character: UInt16 = UInt16(memory.getByte(screenAddr))
+                let patternAddr = characterPatternBaseAddr + (character << 3)
+
+                for patternRow in 0...7 {
+                    var pattern = memory.getByte(patternAddr + UInt16(patternRow))
+                    for patternCol in 0...5 {
+                        let color = ((pattern & 0x80) != 0) ? foregroundColor : backgroundColor
+                        screenBitmap[col*6+patternCol+8, (23-row)*8+(7-patternRow)] = color
+                        pattern = pattern << 1
+                    }
+                }
+            }
+        }
+    }
+    
+
+    
     // MARK: - Render sprites
     
     private func renderSprites() {
