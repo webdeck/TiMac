@@ -192,7 +192,7 @@ class TMS9900CPU {
                     instruction.cycles += 22
                     loadInterruptInternal()
                 }
-                else if (interruptPending && st.getInterruptMask() >= 2) {
+                else if (interruptPending && st.getInterruptMask() >= 1) {
                     interruptPending = false
                     instruction.cycles += 22
                     // All CRU interrupts on the TI come in at level 1 - timer, vdp, and peripheral, so mask gets set to zero
