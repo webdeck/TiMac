@@ -18,6 +18,7 @@ class KeyboardMatrix {
     
     var matrix: [[Bool]] = Array(repeating: Array(repeating: false, count: 9),
                                  count: 8)
+    var lastShiftedKey: CGKeyCode? = nil
     
     // Regular Mac keys that map to TI key matrix
     // row corresponds to cru bit (row+3)
@@ -149,10 +150,26 @@ class KeyboardMatrix {
     func setKeyPressed(keyCode: CGKeyCode, isPressed: Bool, modifierFlags: NSEvent.ModifierFlags) -> Bool {
         if (modifierFlags.contains(.shift)) {
             if let locs = Self.keyShiftMatrixMap[keyCode] {
+                if (isPressed) {
+                    // remember so we can un-press this combo
+                    lastShiftedKey = keyCode
+                }
                 for loc in locs {
                     matrix[loc.row][loc.col] = isPressed
                 }
                 return true
+            }
+        }
+        
+        if (!isPressed && keyCode == .kVK_Shift) {
+            if let lsk = lastShiftedKey {
+                // undo the shifted combo
+                lastShiftedKey = nil
+                if let locs = Self.keyShiftMatrixMap[lsk] {
+                    for loc in locs {
+                        matrix[loc.row][loc.col] = isPressed
+                    }
+                }
             }
         }
         
