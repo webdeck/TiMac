@@ -883,9 +883,8 @@ class TMS9900Instruction: CustomStringConvertible, NSCopying {
             opcodeName = "X"
             cycles += 4
             executor = { instr in
-                let op1Address = instr.getEffectiveAddress(operand: instr.operand1!)
                 let op1 = instr.readOperandWordValue(instr.operand1!)
-                let newInstruction = TMS9900Instruction(cpu: instr.cpu, address: op1Address, opcode: op1)
+                let newInstruction = TMS9900Instruction(cpu: instr.cpu, address: instr.address, opcode: op1)
                 newInstruction.execute()
                 instr.cycles += newInstruction.cycles
             }
