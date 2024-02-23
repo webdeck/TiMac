@@ -215,6 +215,10 @@ class TMS9901CRU {
                 return
             }
         }
+        
+        if ((cruAddress == 0) && bit) {
+            print("CRU: TIMER BIT BEING SET TO TRUE")
+        }
 
         setRawBit(cruAddress, bit)
     }
