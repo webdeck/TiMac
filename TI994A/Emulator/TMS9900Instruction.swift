@@ -302,7 +302,8 @@ class TMS9900Instruction: CustomStringConvertible, NSCopying {
             executor = { instr in
                 let op1 = instr.readOperandByteValue(instr.operand1!)
                 let op2 = instr.readOperandByteValue(instr.operand2!)
-                let result = op2.subtractingReportingOverflow(op1)
+                let negop1 = (~op1).addingReportingOverflow(UInt8(0x01))
+                let result = op2.addingReportingOverflow(negop1.partialValue)
                 instr.writeOperandByteResult(instr.operand2!, result.partialValue)
                 instr.stAfter.compareByteToZero(result.partialValue)
                 instr.stAfter.compareByteOddParity(result.partialValue)
@@ -376,7 +377,8 @@ class TMS9900Instruction: CustomStringConvertible, NSCopying {
             executor = { instr in
                 let op1 = instr.readOperandWordValue(instr.operand1!)
                 let op2 = instr.readOperandWordValue(instr.operand2!)
-                let result = op2.subtractingReportingOverflow(op1)
+                let negop1 = (~op1).addingReportingOverflow(UInt16(0x0001))
+                let result = op2.addingReportingOverflow(negop1.partialValue)
                 instr.writeOperandWordResult(instr.operand2!, result.partialValue)
                 instr.stAfter.compareWordToZero(result.partialValue)
                 instr.stAfter.setBit(.C, result.overflow || (op1 == UInt16(0x0000)))
@@ -811,10 +813,10 @@ class TMS9900Instruction: CustomStringConvertible, NSCopying {
                 var overflow: Bool = false
                 for _ in 0..<count {
                     carryBit = value.msb()
-                    if (carryBit != signBit) {
+                    value = value << 1
+                    if (value.msb() != signBit) {
                         overflow = true
                     }
-                    value = value << 1
                 }
                 instr.writeOperandWordResult(instr.operand1!, value)
                 instr.stAfter.compareWordToZero(value)
@@ -991,7 +993,7 @@ class TMS9900Instruction: CustomStringConvertible, NSCopying {
                     instr.cycles += 2
                     let result = (~op1).addingReportingOverflow(UInt16(0x0001))
                     instr.writeOperandWordResult(instr.operand1!, result.partialValue)
-                    instr.stAfter.compareWordToZero(result.partialValue)
+                    instr.stAfter.compareWordToZero(op1)
                     instr.stAfter.setBit(.C, result.overflow)
                     instr.stAfter.setBit(.OV, (op1 == UInt16(0x8000)))
                 }
