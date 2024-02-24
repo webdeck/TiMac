@@ -20,17 +20,16 @@ struct TimingStatsView: View {
             
             HStack(alignment: .top) {
                 VStack(alignment: .leading) {
-                    Text("Instructions/Sec:     \(model.timingStats.instructionCount * 60)") // we update at 60fps
-                    Text("Instruction Time:     \(model.timingStats.averageInstructionTime)ns")
-                    Text("Instruction Delta:    \(model.timingStats.averageInstructionDelta)ns")
-                    Text("Sleep Time:           \(model.timingStats.averageSleepTime)ns")
-                    Text("Sleep Delta:          \(model.cumulativeSleepDeltaAverage)ns")
-                    Text("Slow Instructions:    \(model.timingStats.slowInstructionPercentage)%")
-                    Text("Late Time:            \(model.timingStats.averageLateTime)ns")
-                    Text("Cumulative Late Time: \(model.timingStats.currentCumulativeLateTime)ns")
+                    Text("Instructions/Sec:     \(model.instructionsPerSecondAverage)")
+                    Text("Instruction Time:     \(model.instructionTimeAverage)ns")
+                    Text("Instruction Delta:    \(model.instructionDeltaAverage)ns")
+                    Text("Sleep Time:           \(model.sleepTimeAverage)ns")
+                    Text("Sleep Delta:          \(model.sleepDeltaAverage)ns")
+                    Text("Slow Instructions:    \(model.slowInstructionPercentage)%")
+                    Text("Cumulative Late Time: \(model.cumulativeLateNS)ns")
                     Spacer().frame(height: 20)
-                    Text("Frame Render Time:    \(model.vdpTimingStats.averageFrameTime)ns")
-                    Text("Slow Frame Renders:   \(model.vdpTimingStats.slowFramesPercentage)%")
+                    Text("Frame Render Time:    \(model.frameTimeAverage)ns")
+                    Text("Slow Frame Renders:   \(model.slowFramePercentage)%")
  
                     Spacer()
                 }

@@ -15,11 +15,13 @@ class TI994AViewModel: RefreshableViewModel {
     @Published var screenImage: Image
     @Published var isScreenVisible: Bool
     
+    var frameTimeAverage = RollingAverage(windowSize: 60)
+    var slowFrameAverage = RollingAverage(windowSize: 60)
+    
     private var vdp = TMS9918AVDP.shared
     private var backgroundColorNumber: Int
 
     private let maxFrameTimeNanoseconds = dispatch_time_t(16_666_666)
-    private var timingStats = TMS9918ATimingStats()
 
     
     override init(windowId: AppWindowId) {
@@ -56,21 +58,7 @@ class TI994AViewModel: RefreshableViewModel {
         
         let renderTimeNanoseconds = endTime - startTime
         
-        timingStats.totalFrameTime += Int(renderTimeNanoseconds)
-        timingStats.frameCount += 1
-
-        if (renderTimeNanoseconds > maxFrameTimeNanoseconds) {
-            timingStats.slowFrames += 1
-//            print("Long render: \(renderTimeNanoseconds / NSEC_PER_MSEC)ms")
-        }
-        
-        //objectWillChange.send()
-    }
-    
-    
-    func getAndResetTimingStats() -> TMS9918ATimingStats {
-        let stats = timingStats
-        timingStats = TMS9918ATimingStats()
-        return stats
+        frameTimeAverage.addValue(Int(renderTimeNanoseconds))
+        slowFrameAverage.addValue((renderTimeNanoseconds > maxFrameTimeNanoseconds) ? 1 : 0)
     }
 }

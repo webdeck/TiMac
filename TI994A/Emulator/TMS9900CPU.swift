@@ -25,6 +25,14 @@ class TMS9900CPU {
     var memory: MemoryBus
     var cru: TMS9901CRU
     
+    var instructionTimeAverage = RollingAverage(windowSize: 1_000_000)
+    var instructionsPerSecondAverage = RollingAverage(windowSize: 10)
+    var instructionDeltaAverage = RollingAverage(windowSize: 1_000_000)
+    var sleepTimeAverage = RollingAverage(windowSize: 1_000_000)
+    var slowInstructionAverage = RollingAverage(windowSize: 1_000_000)
+    var sleepDeltaAverage = RollingAverage(windowSize: 1_000_000)
+    var cumulativeLateNS: Int = 0
+
     let lock = NSRecursiveLock()
 
     private var resetPending: Bool = false
@@ -32,14 +40,8 @@ class TMS9900CPU {
     private var interruptPending: Bool = false
     private var stopRunning: Bool = false
     private var lastInstructionDispatchTime: dispatch_time_t = DispatchTime.now().uptimeNanoseconds
-    private var cumulativeLateNS: Int = 0
-    private var cumulativeSleepDeltaNS: Int = 0 // Positive means slept too long, negative means slept too short
-    private var cumulativeSleepDeltaCount: Int = 1
-    private var timingStats = TMS9900TimingStats()
-    
-    var cumulativeSleepDeltaAverage: Int {
-        return cumulativeSleepDeltaNS / cumulativeSleepDeltaCount
-    }
+    private var instructionCount: Int = 0
+    private var instructionCountStartTime: dispatch_time_t = 0
 
     #if DEBUG
     private var lastInstructions = [String](repeating: "", count: 100)
@@ -65,6 +67,7 @@ class TMS9900CPU {
             isRunning = true
             AppModel.shared.startRefreshing()
             cumulativeLateNS = 0
+            instructionCountStartTime = DispatchTime.now().uptimeNanoseconds
             
             let runThread = Thread {
                 Thread.setThreadPriority(1)
@@ -204,38 +207,40 @@ class TMS9900CPU {
             let cycles = instruction.cycles
             let instructionCycleNS = (dispatch_time_t(cycles) * 333) + (dispatch_time_t(cycles) / 3)
 
-            let now = DispatchTime.now()
-            let elapsedInstructionNS = now.uptimeNanoseconds - lastInstructionDispatchTime
-            timingStats.instructionCount += 1
-            timingStats.totalInstructionTime += Int(elapsedInstructionNS)
+            let now = DispatchTime.now().uptimeNanoseconds
+            instructionCount += 1
+            if ((now - instructionCountStartTime) > NSEC_PER_SEC) {
+                // A second has elapsed - update instructions per second
+                instructionsPerSecondAverage.addValue(instructionCount)
+                instructionCount = 0
+                instructionCountStartTime = now
+            }
+            
+            let elapsedInstructionNS = now - lastInstructionDispatchTime
+            instructionTimeAverage.addValue(Int(elapsedInstructionNS))
             if (elapsedInstructionNS > instructionCycleNS) {
                 // We took too long executing this instruction - no sleeping
                 let lateNS = elapsedInstructionNS - instructionCycleNS
                 cumulativeLateNS += Int(lateNS)
-                timingStats.slowInstructions += 1
-                timingStats.totalInstructionDelta += Int(lateNS)
-                timingStats.totalLateTime += Int(lateNS)
-                timingStats.currentCumulativeLateTime = cumulativeLateNS
-                if (debugInstructions) {
-                    print("Instruction took \(lateNS)ns too long: \(instruction.debugDescription)")
-                }
+                slowInstructionAverage.addValue(1)
+                instructionDeltaAverage.addValue(Int(lateNS))
                 return 0
             }
 
+            slowInstructionAverage.addValue(0)
             var sleepTime: Int = Int(instructionCycleNS - elapsedInstructionNS)
+            instructionDeltaAverage.addValue(-sleepTime)
             // If we have prior instructions that were late, then shorten the sleep time
             if (sleepTime > cumulativeLateNS) {
                 // We have caught up
                 sleepTime -= cumulativeLateNS
                 cumulativeLateNS = 0
-            } else {
+           } else {
                 // We are still behind - don't sleep
                 cumulativeLateNS -= sleepTime
                 return 0
             }
             
-            timingStats.totalInstructionDelta -= sleepTime
-            timingStats.totalSleepTime += sleepTime
             return sleepTime
         }
     }
@@ -243,41 +248,26 @@ class TMS9900CPU {
     private func sleepUntilNextInstruction(sleepTime: Int) {
         if (sleepTime > 0) {
             // Sleeping is not precise, so we adjust by the average delta of sleep time asked for vs actual
-            let newSleepTime: Int = Int(sleepTime) - self.cumulativeSleepDeltaAverage
+            let newSleepTime: Int = Int(sleepTime) - Int(sleepDeltaAverage.getAverage())
             
             if (newSleepTime > 0) {
+                self.sleepTimeAverage.addValue(newSleepTime)
                 let beforeSleepTime = DispatchTime.now().uptimeNanoseconds
                 Thread.sleep(forTimeInterval: Double(newSleepTime) / Double(NSEC_PER_SEC))
                 let afterSleepTime = DispatchTime.now().uptimeNanoseconds
                 let sleepDelta: Int = Int(afterSleepTime - beforeSleepTime) - sleepTime // positive means slept too long
-                updateCumulativeSleepDelta(sleepDelta: sleepDelta)
+                sleepDeltaAverage.addValue(sleepDelta)
+            }
+            else {
+                self.sleepTimeAverage.addValue(0)
             }
         }
-
-    }
-    
-    private func updateCumulativeSleepDelta(sleepDelta: Int) {
-        timingStats.totalSleepDelta += sleepDelta
-        cumulativeSleepDeltaNS += sleepDelta
-        cumulativeSleepDeltaCount += 1
-        
-        // Don't go past max int
-        if (cumulativeSleepDeltaCount == Int.max) {
-            cumulativeSleepDeltaNS = cumulativeSleepDeltaAverage
-            cumulativeSleepDeltaCount = 1
+        else {
+            self.sleepTimeAverage.addValue(0)
         }
     }
     
-    
-    func getAndResetTimingStats() -> TMS9900TimingStats {
-        lock.withLock {
-            let stats = self.timingStats
-            timingStats = TMS9900TimingStats(currentCumulativeLateTime: stats.currentCumulativeLateTime)
-            return stats
-        }
-    }
 
-    
     // Updastes current PC if paused and decodes the instruction there without moving PC; returns the current instruction PC
     func setPCifPaused(_ addr: UInt16) -> UInt16 {
         lock.withLock {

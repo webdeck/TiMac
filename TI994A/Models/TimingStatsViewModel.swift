@@ -11,16 +11,29 @@ class TimingStatsViewModel: RefreshableViewModel {
     private var cpu = TMS9900CPU.shared
     private var tiview = TI994AViewModel.shared
     
-    @Published private(set) var timingStats = TMS9900TimingStats()
-    @Published private(set) var cumulativeSleepDeltaAverage: Int = 0
-    @Published private(set) var vdpTimingStats = TMS9918ATimingStats()
-
+    @Published private(set) var instructionTimeAverage: Int = 0
+    @Published private(set) var instructionsPerSecondAverage: Int = 0
+    @Published private(set) var instructionDeltaAverage: Int = 0
+    @Published private(set) var sleepTimeAverage: Int = 0
+    @Published private(set) var slowInstructionPercentage: Double = 0
+    @Published private(set) var sleepDeltaAverage: Int = 0
+    @Published private(set) var cumulativeLateNS: Int = 0
+    @Published private(set) var frameTimeAverage: Int = 0
+    @Published private(set) var slowFramePercentage: Double = 0
+    
     
     override func refresh() {
         cpu.lock.withLock {
-            timingStats = cpu.getAndResetTimingStats()
-            cumulativeSleepDeltaAverage = cpu.cumulativeSleepDeltaAverage
+            instructionTimeAverage = Int(cpu.instructionTimeAverage.getAverage().rounded())
+            instructionsPerSecondAverage = Int(cpu.instructionsPerSecondAverage.getAverage().rounded())
+            instructionDeltaAverage = Int(cpu.instructionDeltaAverage.getAverage().rounded())
+            sleepTimeAverage = Int(cpu.sleepTimeAverage.getAverage().rounded())
+            slowInstructionPercentage = cpu.slowInstructionAverage.getAverage() * 100.0
+            sleepDeltaAverage = Int(cpu.sleepDeltaAverage.getAverage().rounded())
+            cumulativeLateNS = Int(cpu.cumulativeLateNS)
         }
-        vdpTimingStats = tiview.getAndResetTimingStats()
+        
+        frameTimeAverage = Int(tiview.frameTimeAverage.getAverage().rounded())
+        slowFramePercentage = tiview.slowFrameAverage.getAverage() * 100.0
     }
 }
