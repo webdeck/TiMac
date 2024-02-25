@@ -17,11 +17,14 @@ class TI994AViewModel: RefreshableViewModel {
     
     var frameTimeAverage = RollingAverage(windowSize: 60)
     var slowFrameAverage = RollingAverage(windowSize: 60)
+    var fps: Int = 0
     
     private var vdp = TMS9918AVDP.shared
     private var backgroundColorNumber: Int
 
     private let maxFrameTimeNanoseconds = dispatch_time_t(16_666_666)
+    private var frameCount: Int = 0
+    private var nextSecond: dispatch_time_t = 0
 
     
     override init(windowId: AppWindowId) {
@@ -34,6 +37,16 @@ class TI994AViewModel: RefreshableViewModel {
     
     override func refresh() {
         let startTime = DispatchTime.now().uptimeNanoseconds
+        
+        if (startTime > nextSecond) {
+            fps = frameCount
+            frameCount = 0
+            nextSecond = startTime + NSEC_PER_SEC
+        }
+        else if (frameCount >= 60) {
+            // Cap at 60 FPS
+            return
+        }
         
         vdp.refresh()
 
@@ -58,6 +71,7 @@ class TI994AViewModel: RefreshableViewModel {
         
         let renderTimeNanoseconds = endTime - startTime
         
+        frameCount += 1
         frameTimeAverage.addValue(Int(renderTimeNanoseconds))
         slowFrameAverage.addValue((renderTimeNanoseconds > maxFrameTimeNanoseconds) ? 1 : 0)
     }

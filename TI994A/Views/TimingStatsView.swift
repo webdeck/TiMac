@@ -28,6 +28,7 @@ struct TimingStatsView: View {
                     Text("Slow Instructions:    \(model.slowInstructionPercentage)%")
                     Text("Cumulative Late Time: \(model.cumulativeLateNS)ns")
                     Spacer().frame(height: 20)
+                    Text("FPS:                  \(model.fps)")
                     Text("Frame Render Time:    \(model.frameTimeAverage)ns")
                     Text("Slow Frame Renders:   \(model.slowFramePercentage)%")
  

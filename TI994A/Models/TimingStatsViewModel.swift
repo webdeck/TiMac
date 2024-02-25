@@ -18,6 +18,7 @@ class TimingStatsViewModel: RefreshableViewModel {
     @Published private(set) var slowInstructionPercentage: Double = 0
     @Published private(set) var sleepDeltaAverage: Int = 0
     @Published private(set) var cumulativeLateNS: Int = 0
+    @Published private(set) var fps: Int = 0
     @Published private(set) var frameTimeAverage: Int = 0
     @Published private(set) var slowFramePercentage: Double = 0
     
@@ -33,6 +34,7 @@ class TimingStatsViewModel: RefreshableViewModel {
             cumulativeLateNS = Int(cpu.cumulativeLateNS)
         }
         
+        fps = tiview.fps
         frameTimeAverage = Int(tiview.frameTimeAverage.getAverage().rounded())
         slowFramePercentage = tiview.slowFrameAverage.getAverage() * 100.0
     }
