@@ -62,8 +62,8 @@ class TMS9918AVDP {
     let statusFlagInterrupt: UInt8 = UInt8(0x80)
     let statusFlag5Sprites: UInt8 = UInt8(0x40)
     let statusFlagCoincidence: UInt8 = UInt8(0x20)
-    let statusFlag5thSpriteMask: UInt8 = UInt8(0x1f)
-    let statusFlagSpritesMask: UInt8 = UInt8(0x7f)
+    let statusFlagResetOnReadMask: UInt8 = UInt8(0x1f)
+    let statusFlagResetSpriteFlagsMask: UInt8 = UInt8(0x9f)
     
     var debug: Bool = false
 
@@ -127,6 +127,18 @@ class TMS9918AVDP {
     }
     
     
+    // refresh() should be called 60 times per second for NTSC
+    // VDP renders 262 lines every 1/60 second:
+    //      Top Blanking:       13
+    //      Top Border:         27
+    //      Active Display:     192
+    //      Bottom Border:      24
+    //      Bottom Blanking:    3
+    //      VSync:              3 <- interrupt issued at start of VSync
+    //
+    // 1 second = 1_000_000_000ns
+    // 1 frame =     16_666_667ns
+    // 1 line =          63_613ns
     func refresh() {
         renderingLock.withLock() {
             if (needsSpriteRedraw) {
@@ -193,7 +205,7 @@ class TMS9918AVDP {
             // Read VDP Status Register
             let result: UInt8 = statusRegister
             // Clear the F, 5S, and C bits
-            statusRegister = statusRegister & statusFlag5thSpriteMask
+            statusRegister = statusRegister & statusFlagResetOnReadMask
             return result
         }
         else {
@@ -324,7 +336,6 @@ class TMS9918AVDP {
     }
     
     private func checkIfScreenRedrawNeeded(address: UInt16) -> Bool {
-        // TODO: Take mode into account??? multicolor???
         if (address >= screenBaseAddr && address <= screenLastAddr) {
             return true
         }
@@ -449,7 +460,7 @@ class TMS9918AVDP {
     
     private func renderSprites() {
         spriteBitmap = try! Bitmap(width: screenWidth, height: screenHeight)
-        statusRegister &= statusFlagSpritesMask // clear sprite flags
+        statusRegister &= statusFlagResetSpriteFlagsMask // clear sprite flags
 
         guard (mode.hasSprites()) else {
             return
@@ -525,7 +536,7 @@ class TMS9918AVDP {
         if (fifthSprite) {
             statusRegister |= statusFlag5Sprites
         }
-        statusRegister |= (UInt8(fifthSpriteNum) & statusFlag5thSpriteMask)
+        statusRegister |= UInt8(fifthSpriteNum & 0x1f)
         
         try! screenBitmap.drawBitmap(spriteBitmap)
     }
@@ -584,7 +595,7 @@ struct SpriteAttributes {
         row = Int(rowByte)
         col = Int(colByte)
         patternNum = Int(patternByte)
-        earlyClock = ((fourthByte & 0x10) != 0)
+        earlyClock = ((fourthByte & 0x80) != 0)
         colorNum = Int(fourthByte & 0x0f)
     }
     
