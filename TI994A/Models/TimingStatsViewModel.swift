@@ -31,7 +31,6 @@ class TimingStatsViewModel: RefreshableViewModel {
             sleepTimeAverage = Int(cpu.sleepTimeAverage.getAverage().rounded())
             slowInstructionPercentage = cpu.slowInstructionAverage.getAverage() * 100.0
             sleepDeltaAverage = Int(cpu.sleepDeltaAverage.getAverage().rounded())
-            cumulativeLateNS = Int(cpu.cumulativeLateNS)
         }
         
         fps = tiview.fps

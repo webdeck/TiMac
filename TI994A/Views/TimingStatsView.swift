@@ -26,7 +26,6 @@ struct TimingStatsView: View {
                     Text("Sleep Time:           \(model.sleepTimeAverage)ns")
                     Text("Sleep Delta:          \(model.sleepDeltaAverage)ns")
                     Text("Slow Instructions:    \(model.slowInstructionPercentage)%")
-                    Text("Cumulative Late Time: \(model.cumulativeLateNS)ns")
                     Spacer().frame(height: 20)
                     Text("FPS:                  \(model.fps)")
                     Text("Frame Render Time:    \(model.frameTimeAverage)ns")
