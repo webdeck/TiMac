@@ -44,16 +44,31 @@ class MemoryPool {
         return true
     }
     
+    func getByte(_ address: Int) -> UInt8 {
+        return bytes[address]
+    }
+    
     func getByte(_ address: UInt16) -> UInt8 {
         return bytes[Int(address)]
+    }
+    
+    func setByte(_ address: Int, _ value: UInt8) {
+        if (!readOnly) {
+            bytes[address] = value
+        }
     }
     
     func setByte(_ address: UInt16, _ value: UInt8) {
         if (!readOnly) {
             bytes[Int(address)] = value
-//        } else {
-//            print("MemoryPool: Ignoring write to read-only pool: address=\(address.hex()) value=\(value.hex())")
         }
+    }
+    
+    func getWord(_ address: Int) -> UInt16 {
+        let addr = (address >> 1) << 1
+        let lsb = UInt16(bytes[addr + 1])
+        let msb = UInt16(bytes[addr])
+        return (msb << 8) | lsb
     }
     
     func getWord(_ address: UInt16) -> UInt16 {
@@ -63,13 +78,19 @@ class MemoryPool {
         return (msb << 8) | lsb
     }
     
+    func setWord(_ address: Int, _ value: UInt16) {
+        if (!readOnly) {
+            let addr = (address >> 1) << 1
+            bytes[addr + 1] = UInt8(value & UInt16(0x00ff))
+            bytes[addr] = UInt8(value >> 8)
+        }
+    }
+    
     func setWord(_ address: UInt16, _ value: UInt16) {
         if (!readOnly) {
             let addr = Int(address & UInt16(0xfffe))
             bytes[addr + 1] = UInt8(value & UInt16(0x00ff))
             bytes[addr] = UInt8(value >> 8)
-//        } else {
-//            print("MemoryPool: Ignoring write to read-only pool: address=\(address.hex()) value=\(value.hex())")
         }
     }
     

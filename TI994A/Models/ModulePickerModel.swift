@@ -302,16 +302,16 @@ class Module: ModuleListItem {
     
     private func getBankedByte(address: UInt16, pool: ModuleMemoryPool?) -> UInt8 {
         if let pool = pool {
-            let offset: UInt16 = UInt16(pool.currentBank * bankSize)
-            return pool.pool.getByte(address - moduleAddressOffset + offset)
+            let offset = pool.currentBank * bankSize
+            return pool.pool.getByte(Int(address - moduleAddressOffset) + offset)
         }
         return UInt8(0x00)
     }
     
     private func getBankedWord(address: UInt16, pool: ModuleMemoryPool?) -> UInt16 {
         if let pool = pool {
-            let offset: UInt16 = UInt16(pool.currentBank * bankSize)
-            return pool.pool.getWord(address - moduleAddressOffset + offset)
+            let offset = pool.currentBank * bankSize
+            return pool.pool.getWord(Int(address - moduleAddressOffset) + offset)
         }
         return UInt16(0x0000)
     }
