@@ -43,6 +43,9 @@
 		BCE11DED2B7862F800B49539 /* rom3.bin in Resources */ = {isa = PBXBuildFile; fileRef = BCE11DEC2B7862F800B49539 /* rom3.bin */; };
 		BCEABDAA2B72DC810008214F /* TimingStatsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCEABDA92B72DC810008214F /* TimingStatsView.swift */; };
 		BCEABDAC2B72DD220008214F /* TimingStatsViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCEABDAB2B72DD220008214F /* TimingStatsViewModel.swift */; };
+		BCECF1942C13A1FC00610D4F /* AudioKit in Frameworks */ = {isa = PBXBuildFile; productRef = BCECF1932C13A1FC00610D4F /* AudioKit */; };
+		BCECF1962C13A25F00610D4F /* TMS9919Sound.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCECF1952C13A25F00610D4F /* TMS9919Sound.swift */; };
+		BCECF1992C13A36100610D4F /* SoundpipeAudioKit in Frameworks */ = {isa = PBXBuildFile; productRef = BCECF1982C13A36100610D4F /* SoundpipeAudioKit */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -83,6 +86,7 @@
 		BCE11DEC2B7862F800B49539 /* rom3.bin */ = {isa = PBXFileReference; lastKnownFileType = archive.macbinary; path = rom3.bin; sourceTree = "<group>"; };
 		BCEABDA92B72DC810008214F /* TimingStatsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimingStatsView.swift; sourceTree = "<group>"; };
 		BCEABDAB2B72DD220008214F /* TimingStatsViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimingStatsViewModel.swift; sourceTree = "<group>"; };
+		BCECF1952C13A25F00610D4F /* TMS9919Sound.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TMS9919Sound.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -90,7 +94,9 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				BCECF1942C13A1FC00610D4F /* AudioKit in Frameworks */,
 				BC0CC83B2B789103008DE5F2 /* Bitmap in Frameworks */,
+				BCECF1992C13A36100610D4F /* SoundpipeAudioKit in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -115,6 +121,7 @@
 				BC0741FC2B638B9500F1A450 /* TMS9900Instruction.swift */,
 				BCBABF422B6B4B7B0023DA5D /* TMS9901CRU.swift */,
 				BCC44B202B705F96009665E0 /* TMS9918AVDP.swift */,
+				BCECF1952C13A25F00610D4F /* TMS9919Sound.swift */,
 				BCBABF402B6B2CB00023DA5D /* KeyboardMatrix.swift */,
 			);
 			path = Emulator;
@@ -222,6 +229,8 @@
 			name = TI994A;
 			packageProductDependencies = (
 				BC0CC83A2B789103008DE5F2 /* Bitmap */,
+				BCECF1932C13A1FC00610D4F /* AudioKit */,
+				BCECF1982C13A36100610D4F /* SoundpipeAudioKit */,
 			);
 			productName = TI994A;
 			productReference = BC9AD9F32B5E31930087E044 /* TI994A.app */;
@@ -253,6 +262,8 @@
 			mainGroup = BC9AD9EA2B5E31930087E044;
 			packageReferences = (
 				BC0CC8392B789103008DE5F2 /* XCRemoteSwiftPackageReference "Bitmap" */,
+				BCECF1922C13A1FC00610D4F /* XCRemoteSwiftPackageReference "AudioKit" */,
+				BCECF1972C13A36100610D4F /* XCRemoteSwiftPackageReference "SoundpipeAudioKit" */,
 			);
 			productRefGroup = BC9AD9F42B5E31930087E044 /* Products */;
 			projectDirPath = "";
@@ -288,6 +299,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				BCBABF3B2B6AAFB40023DA5D /* TMS9900Status.swift in Sources */,
+				BCECF1962C13A25F00610D4F /* TMS9919Sound.swift in Sources */,
 				BC8943502B816EC300C533F0 /* ModulePickerModel.swift in Sources */,
 				BC92470D2B6DBD7C004627CA /* DisplayLink.swift in Sources */,
 				BC5592822B6F5C7F00EDC0F8 /* TI994AViewModel.swift in Sources */,
@@ -524,6 +536,22 @@
 				minimumVersion = 0.6.2;
 			};
 		};
+		BCECF1922C13A1FC00610D4F /* XCRemoteSwiftPackageReference "AudioKit" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/AudioKit/AudioKit.git";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 5.6.4;
+			};
+		};
+		BCECF1972C13A36100610D4F /* XCRemoteSwiftPackageReference "SoundpipeAudioKit" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/AudioKit/SoundpipeAudioKit.git";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 5.6.1;
+			};
+		};
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
@@ -531,6 +559,16 @@
 			isa = XCSwiftPackageProductDependency;
 			package = BC0CC8392B789103008DE5F2 /* XCRemoteSwiftPackageReference "Bitmap" */;
 			productName = Bitmap;
+		};
+		BCECF1932C13A1FC00610D4F /* AudioKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = BCECF1922C13A1FC00610D4F /* XCRemoteSwiftPackageReference "AudioKit" */;
+			productName = AudioKit;
+		};
+		BCECF1982C13A36100610D4F /* SoundpipeAudioKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = BCECF1972C13A36100610D4F /* XCRemoteSwiftPackageReference "SoundpipeAudioKit" */;
+			productName = SoundpipeAudioKit;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

@@ -214,6 +214,7 @@ class MemoryBus {
     private(set) var module: Module?
     
     private var vdp: TMS9918AVDP = TMS9918AVDP.shared
+    private var sound: TMS9919Sound = TMS9919Sound.shared
     
     var gromAddress: UInt16 = UInt16(0x0000)
     private var gromAddressChanging: Bool = false
@@ -408,10 +409,8 @@ class MemoryBus {
     private func mappedWrite(_ address: UInt16, _ value: UInt8, instruction: TMS9900Instruction? = nil) {
         switch (address & UInt16(0xfc00)) {
         case 0x8400: // Sound Write
-            // TODO: Sound Write
-            if (isDebug) {
-                print("MemoryBus: Sound Write not implemented: address=\(address.hex()) value=\(value.hex())")
-            }
+            sound.writeByte(value)
+            break
         case 0x8800: // VDP Read
             // Ignore
             break
