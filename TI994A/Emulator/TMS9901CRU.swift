@@ -221,10 +221,6 @@ class TMS9901CRU {
         }
 
         setRawBit(cruAddress, bit)
-        
-        if (cruAddress == ConsoleCRUBit.audioGate.rawValue) {
-            TMS9919Sound.shared.setAudioGateOn(!bit)
-        }
     }
     
     private func isKeyboardRow(_ cruAddress: UInt16) -> Bool {
