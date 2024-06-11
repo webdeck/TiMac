@@ -43,12 +43,15 @@ class TMS9919Sound {
     
     private var masterVolume: Float = 0.5
     
+    private let numChannels =               4
+    private let noiseChannel =              3
     private let numSamples =                2048
     private let sampleFrequency =           44100
     private let clockFrequency: Float =     3579545
     private let noiseShiftRegisterReset =   0x00f35
     private let noiseGeneratorWhite =       0x12000
     private let noiseGeneratorPeriodic =    0x08000
+    private let lock = NSRecursiveLock()
 
     private var channelFrequency: [UInt16] = Array(repeating: UInt16(0), count: 4)
     private var channelAttenuation: [Int] = Array(repeating: Int(0x0f), count: 4)
@@ -74,7 +77,7 @@ class TMS9919Sound {
         }
         
         // Set loudest volume to max possible level / 4 (so 4 audio channels won't clip)
-        var volume: Float = 32768.0 / 4.0;
+        var volume: Float = 32768.0 / Float(numChannels);
         for i in 0..<(volumeTable.count - 1) {
             volumeTable[i] = Int(volume)
             volume = volume / 1.258925412 // Reduce volume by 2dB
@@ -131,7 +134,7 @@ class TMS9919Sound {
             setAttenuation(channel: lastChannel, attenuation: attenuation)
         }
         else {
-            if (lastChannel == 3) {
+            if (lastChannel == noiseChannel) {
                 setNoise(isPeriodic: ((byte & UInt8(0x04)) == 0), frequencyType: Int(byte & 0x03))
             }
             else if (!byte.msb()) {
@@ -185,25 +188,25 @@ class TMS9919Sound {
         
         switch (frequencyType & 0x03) {
         case TMS9919NoiseFrequencyType.freq512.rawValue:
-            channelFrequency[3] = 512
+            channelFrequency[noiseChannel] = 512
             break
         case TMS9919NoiseFrequencyType.freq1024.rawValue:
-            channelFrequency[3] = 1024
+            channelFrequency[noiseChannel] = 1024
             break
         case TMS9919NoiseFrequencyType.freq2048.rawValue:
-            channelFrequency[3] = 2048
+            channelFrequency[noiseChannel] = 2048
             break
         case TMS9919NoiseFrequencyType.channel3.rawValue:
-            channelFrequency[3] = channelFrequency[2]
+            channelFrequency[noiseChannel] = channelFrequency[2]
             break
         default:
             fatalError("Not reached")
         }
         
-        let info = channelInfo[3]
-        if (channelFrequency[3] != 0) {
-            let volume = volumeTable[channelAttenuation[3]]
-            info.period = Float(audioSpec.freq) / (clockFrequency / Float(channelFrequency[3])) / 2.0
+        let info = channelInfo[noiseChannel]
+        if (channelFrequency[noiseChannel] != 0) {
+            let volume = volumeTable[channelAttenuation[noiseChannel]]
+            info.period = Float(audioSpec.freq) / (clockFrequency / Float(channelFrequency[noiseChannel])) / 2.0
             info.setting = (info.setting > 0) ? volume : -volume
         }
         else {
@@ -212,7 +215,7 @@ class TMS9919Sound {
     }
     
     private func setAttenuation(channel: Int, attenuation: UInt8) {
-        //print("TMS9919Sound.setAttenuation(channel: \(channel), attenuation: \(attenuation))")
+        print("TMS9919Sound.setAttenuation(channel: \(channel), attenuation: \(attenuation))")
         channelAttenuation[channel] = Int(attenuation & UInt8(0x0f))
         
         let info = channelInfo[channel]
@@ -226,64 +229,60 @@ class TMS9919Sound {
             return
         }
         
-        memset(streamPtr, Int32(audioSpec.silence), Int(length))
+        lock.withLock {
+            memset(streamPtr, Int32(audioSpec.silence), Int(length))
 
-        if (masterVolume == 0.0) {
-            return
-        }
-        
-        memset(&mixBuffer, Int32(audioSpec.silence), Int(length))
-        var mix = false
-        let samples = Int(length) / MemoryLayout<Int16>.stride
-        
-        for i in 0...3 {
-            let info = channelInfo[i]
-            if ((channelAttenuation[i] != 0x0f) && (info.period >= 1.0)) {
-                mix = true
-                var left = samples
-                var j = 0
-                repeat {
-                    var count = min(Int(info.toggle), left)
-                    left -= count
-                    info.toggle -= Float(count)
-                    while (count > 0) {
-                        let oldValue = mixBuffer[j]
-                        mixBuffer[j] += /*Int16(info.setting)*/ Int16(Float(info.setting) * masterVolume)
-                        if (j < 10) {
-                            print("channel=\(i): mixBuffer[\(j)]: \(oldValue) -> \(mixBuffer[j])")
+            if (masterVolume == 0.0) {
+                return
+            }
+            
+            memset(&mixBuffer, Int32(audioSpec.silence), Int(length))
+            var mix = false
+            let numSamples = Int(length) / MemoryLayout<Int16>.stride
+            
+            for channel in 0..<numChannels {
+                let info = channelInfo[channel]
+                if ((channelAttenuation[channel] != 0x0f) && (info.period >= 1.0)) {
+                    mix = true
+                    var remainingSamples = numSamples
+                    var sampleIndex = 0
+                    repeat {
+                        var count = min(Int(info.toggle), remainingSamples)
+                        remainingSamples -= count
+                        info.toggle -= Float(count)
+                        while (count > 0) {
+                            mixBuffer[sampleIndex] += Int16(info.setting)
+                            sampleIndex += 1
+                            count -= 1
                         }
-                        j += 1
-                        count -= 1
-                    }
-                    if (info.toggle < 1.0) {
-                        info.toggle += info.period
-                        if (i < 3) {
-                            // Tone
-                            info.setting = -info.setting
-                        }
-                        else {
-                            // Noise
-                            if ((noiseShiftRegister & 1) != 0) {
-                                noiseShiftRegister ^= noiseGenerator
-                                if (noiseShiftRegister == 0) {
-                                    noiseShiftRegister = noiseShiftRegisterReset
+                        if (info.toggle < 1.0) {
+                            info.toggle += info.period
+                            if (channel == noiseChannel) {
+                                if ((noiseShiftRegister & 1) != 0) {
+                                    noiseShiftRegister ^= noiseGenerator
+                                    if (noiseShiftRegister == 0) {
+                                        noiseShiftRegister = noiseShiftRegisterReset
+                                    }
+                                    info.setting = -info.setting
                                 }
+                                noiseShiftRegister >>= 1
+                            }
+                            else {
                                 info.setting = -info.setting
                             }
-                            noiseShiftRegister >>= 1
                         }
-                    }
-                } while (left > 0)
+                    } while (remainingSamples > 0)
+                }
             }
-        }
-        
-        if (mix) {
-            //Mixing to adjust volume wasn't working for some reason, so just did it above
-            //let volume = Int32(masterVolume * Float(SDL_MIX_MAXVOLUME))
-            //SDL_MixAudioFormat(streamPtr, &mixBuffer, audioSpec.format, UInt32(length), volume)
-            //SDL_MixAudio(streamPtr, &mixBuffer, UInt32(length), Int32(volume))
-            SDL_memcpy(streamPtr, &mixBuffer, Int(length))
-            //print("mixBuffer[0]=\(mixBuffer[0]) stream[0]=\(streamPtr[0])")
+            
+            if (mix) {
+                //Mixing to adjust volume wasn't working for some reason, so just did it above
+                //let volume = Int32(masterVolume * Float(SDL_MIX_MAXVOLUME))
+                //SDL_MixAudioFormat(streamPtr, &mixBuffer, audioSpec.format, UInt32(length), volume)
+                //SDL_MixAudio(streamPtr, &mixBuffer, UInt32(length), Int32(volume))
+                SDL_memcpy(streamPtr, &mixBuffer, Int(length))
+                //print("mixBuffer[0]=\(mixBuffer[0]) stream[0]=\(streamPtr[0])")
+            }
         }
     }
 
