@@ -254,7 +254,9 @@ class TMS9900CPU {
     private func sleepUntilNextInstruction(sleepTime: Int) {
         self.sleepTimeAverage.addValue(sleepTime)
         let beforeSleepTime = DispatchTime.now().uptimeNanoseconds
-        Thread.sleep(forTimeInterval: Double(sleepTime) / Double(NSEC_PER_SEC))
+        //Thread.sleep(forTimeInterval: Double(sleepTime) / Double(NSEC_PER_SEC))
+        var ts = timespec(tv_sec: 0, tv_nsec: sleepTime)
+        nanosleep(&ts, nil)
         let afterSleepTime = DispatchTime.now().uptimeNanoseconds
         let sleepDelta: Int = Int(afterSleepTime - beforeSleepTime) - sleepTime  // positive means slept too long
         sleepDeltaAverage.addValue(sleepDelta)
