@@ -39,6 +39,11 @@ class TMS9900CPU {
     private var interruptPending: Bool = false
     private var stopRunning: Bool = false
     
+    // TMS9900 runs at 3MHz, so 3,000,000 clock cycles per second, or 50,000 per NTSC field every 1/60 second
+    // NTSC has 262 scan lines per field, so that means ~190 clock cycles per scan line
+    private let scanLineClockCycles = 190
+    private var scanLineCycleCount: Int = 0
+
     private let cumulativeSleepTimeThreshold = 50_000
     private let maxCumulativeSleepBehindTime = -10_000_000
     private var cumulativeSleepTime: Int = 0
@@ -152,10 +157,7 @@ class TMS9900CPU {
     }
     
     func vdpInterrupt() {
-        if (cru.readBit(UInt16(0x0002))) {
-            cru.writeBit(UInt16(0x0002), false)
-            interrupt()
-        }
+        interrupt()
     }
     
     private func interrupt() {
@@ -210,6 +212,7 @@ class TMS9900CPU {
             // 333 1/3 ns per clock cycle at 3Mhz
             let cycles = instruction.cycles
             let instructionCycleNS: dispatch_time_t = (dispatch_time_t(cycles) * 333) + (dispatch_time_t(cycles) / 3)
+            scanLineCycleCount += cycles
 
             let now = DispatchTime.now().uptimeNanoseconds
             if (now < instructionCountEndTime) {
@@ -241,7 +244,17 @@ class TMS9900CPU {
                 }
             }
             
-            if (cumulativeSleepTime < cumulativeSleepTimeThreshold) {
+            //if (cumulativeSleepTime < cumulativeSleepTimeThreshold) {
+            //    return 0
+            //}
+            /*
+            if (scanLineCycleCount < scanLineClockCycles) {
+                return 0
+            } else {
+                scanLineCycleCount -= scanLineClockCycles
+            }
+            */
+            if (cumulativeSleepTime <= 0) {
                 return 0
             }
             
@@ -253,14 +266,30 @@ class TMS9900CPU {
     
     private func sleepUntilNextInstruction(sleepTime: Int) {
         self.sleepTimeAverage.addValue(sleepTime)
-        let beforeSleepTime = DispatchTime.now().uptimeNanoseconds
-        //Thread.sleep(forTimeInterval: Double(sleepTime) / Double(NSEC_PER_SEC))
-        var ts = timespec(tv_sec: 0, tv_nsec: sleepTime)
-        nanosleep(&ts, nil)
-        let afterSleepTime = DispatchTime.now().uptimeNanoseconds
-        let sleepDelta: Int = Int(afterSleepTime - beforeSleepTime) - sleepTime  // positive means slept too long
-        sleepDeltaAverage.addValue(sleepDelta)
-        cumulativeSleepTime -= sleepDelta
+        if (sleepTime > 0) {
+            //var adjustedSleepTime = sleepTime - Int(sleepDeltaAverage.getAverage().rounded())
+            //if (adjustedSleepTime > 0) {
+                let beforeSleepTime = DispatchTime.now().uptimeNanoseconds
+                let targetAwakeTime = beforeSleepTime + dispatch_time_t(sleepTime)
+                //let adjustedAwakeTime = beforeSleepTime + dispatch_time_t(adjustedSleepTime)
+                var now = beforeSleepTime
+                //Thread.sleep(forTimeInterval: Double(sleepTime) / Double(NSEC_PER_SEC))
+                /*while (now < adjustedAwakeTime) {
+                    let sleepIncrement = min(adjustedSleepTime / 10, Int(targetAwakeTime - now))
+                    var ts = timespec(tv_sec: 0, tv_nsec: sleepIncrement)
+                    nanosleep(&ts, nil)
+                    now = DispatchTime.now().uptimeNanoseconds
+                }*/
+                
+                // the dreaded spin loop for the last bit
+                while (now < targetAwakeTime) {
+                    now = DispatchTime.now().uptimeNanoseconds
+                }
+                let sleepDelta: Int = Int(now - beforeSleepTime) - sleepTime  // positive means slept too long
+                sleepDeltaAverage.addValue(sleepDelta)
+                cumulativeSleepTime -= sleepDelta
+            //}
+        }
     }
     
 

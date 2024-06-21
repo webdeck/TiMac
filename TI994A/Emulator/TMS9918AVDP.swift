@@ -157,10 +157,16 @@ class TMS9918AVDP {
         }
         
         // Check interrupt-enable bit and status register
-        if (((registers[1] & reg1FlagInterruptsEnabled) != 0) && ((statusRegister & statusFlagInterrupt) == 0)) {
+        if ((registers[1] & reg1FlagInterruptsEnabled) != 0) {
+            // Set both the F bit and the interrupt line
             statusRegister |= statusFlagInterrupt
+            TMS9901CRU.shared.writeBit(UInt16(0x0002), false)
             TMS9900CPU.shared.vdpInterrupt()
         }
+    }
+    
+    func isInterruptPending() -> Bool {
+        return ((statusRegister & statusFlagInterrupt) != 0)
     }
     
     
@@ -206,6 +212,8 @@ class TMS9918AVDP {
             let result: UInt8 = statusRegister
             // Clear the F, 5S, and C bits
             statusRegister = statusRegister & statusFlagResetOnReadMask
+            // When F bit is cleared, the interrupt signal is cleared as well
+            TMS9901CRU.shared.writeBit(UInt16(0x0002), true)
             return result
         }
         else {
