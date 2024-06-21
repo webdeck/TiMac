@@ -145,6 +145,8 @@ class TMS9919Sound {
     private var noiseChannel: TMS9919NoiseChannel = TMS9919NoiseChannel()
     private var mixBuffer: [Int16] = Array()
 
+    private let lock = NSRecursiveLock()
+    
     
     private init() {
         for _ in 0..<noiseChannelNumber {
@@ -200,45 +202,49 @@ class TMS9919Sound {
 
     func setMasterVolume(volume: Float) {
         //print("TMS9919Sound.setMasterVolume(\(volume))")
-        masterVolume = max(0.0, min(1.0, volume))
-        
-        // Set loudest volume to max possible level / 4 (so 4 audio channels won't clip)
-        var volume: Float = (32768.0 / Float(numChannels)) * masterVolume;
-        for i in 0..<(volumeTable.count - 1) {
-            volumeTable[i] = Int16(volume)
-            volume = volume / 1.258925412 // Reduce volume by 2dB
-        }
-        volumeTable[volumeTable.count - 1] = 0
-        
-        for channel in 0..<numChannels {
-            channels[channel].setVolume(volumeTable[channelAttenuation[channel]])
+        lock.withLock {
+            masterVolume = max(0.0, min(1.0, volume))
+            
+            // Set loudest volume to max possible level / 4 (so 4 audio channels won't clip)
+            var volume: Float = (32768.0 / Float(numChannels)) * masterVolume;
+            for i in 0..<(volumeTable.count - 1) {
+                volumeTable[i] = Int16(volume)
+                volume = volume / 1.258925412 // Reduce volume by 2dB
+            }
+            volumeTable[volumeTable.count - 1] = 0
+            
+            for channel in 0..<numChannels {
+                channels[channel].setVolume(volumeTable[channelAttenuation[channel]])
+            }
         }
     }
     
     
     func writeByte(_ byte: UInt8) {
         //print("TMS9919Sound.writeByte(0x\(byte.hex()))")
-        if (byte.msb()) {
-            // New command to latch
-            lastChannel = Int((byte >> 5) & UInt8(0x03))
-            lastCommandIsAttenuation = (byte & UInt8(0x10)) != 0
-            if (!lastCommandIsAttenuation) {
-                lastFrequencyDivisorLowBits = UInt16(byte & UInt8(0x0f))
+        lock.withLock() {
+            if (byte.msb()) {
+                // New command to latch
+                lastChannel = Int((byte >> 5) & UInt8(0x03))
+                lastCommandIsAttenuation = (byte & UInt8(0x10)) != 0
+                if (!lastCommandIsAttenuation) {
+                    lastFrequencyDivisorLowBits = UInt16(byte & UInt8(0x0f))
+                }
             }
-        }
-                
-        if (lastCommandIsAttenuation) {
-            let attenuation = UInt8(byte & 0x0f)
-            setAttenuation(channel: lastChannel, attenuation: attenuation)
-        }
-        else {
-            if (lastChannel == noiseChannelNumber) {
-                setNoise(isPeriodic: ((byte & UInt8(0x04)) == 0), frequencyType: Int(byte & 0x03))
+                    
+            if (lastCommandIsAttenuation) {
+                let attenuation = UInt8(byte & 0x0f)
+                setAttenuation(channel: lastChannel, attenuation: attenuation)
             }
-            else if (!byte.msb()) {
-                let frequency = ((UInt16(byte & UInt8(0x3f)) << 4) | lastFrequencyDivisorLowBits) << 5
-                if (frequency != 0) {
-                    setFrequency(channel: lastChannel, frequency: frequency)
+            else {
+                if (lastChannel == noiseChannelNumber) {
+                    setNoise(isPeriodic: ((byte & UInt8(0x04)) == 0), frequencyType: Int(byte & 0x03))
+                }
+                else if (!byte.msb()) {
+                    let frequency = ((UInt16(byte & UInt8(0x3f)) << 4) | lastFrequencyDivisorLowBits) << 5
+                    if (frequency != 0) {
+                        setFrequency(channel: lastChannel, frequency: frequency)
+                    }
                 }
             }
         }
@@ -299,24 +305,26 @@ class TMS9919Sound {
     
     
     private func audioCallback(userData: UnsafeMutableRawPointer?, stream: UnsafeMutablePointer<Uint8>?, length: Int32) {
-        guard let streamPtr = stream else {
-            return
-        }
-        
-        if (masterVolume == 0.0) {
-            memset(streamPtr, Int32(audioSpec.silence), Int(length))
-            return
-        }
-        
-        let numSamples = Int(length) / MemoryLayout<Int16>.stride
-        for sample in 0..<numSamples {
-            var amplitude: Int16 = 0
-            for channel in 0..<numChannels {
-                amplitude += channels[channel].getNextPCMSample()
+        lock.withLock() {
+            guard let streamPtr = stream else {
+                return
             }
-            mixBuffer[sample] = amplitude
+            
+            if (masterVolume == 0.0) {
+                memset(streamPtr, Int32(audioSpec.silence), Int(length))
+                return
+            }
+            
+            let numSamples = Int(length) / MemoryLayout<Int16>.stride
+            for sample in 0..<numSamples {
+                var amplitude: Int16 = 0
+                for channel in 0..<numChannels {
+                    amplitude += channels[channel].getNextPCMSample()
+                }
+                mixBuffer[sample] = amplitude
+            }
+            SDL_memcpy(streamPtr, &mixBuffer, Int(length))
         }
-        SDL_memcpy(streamPtr, &mixBuffer, Int(length))
     }
 
     
