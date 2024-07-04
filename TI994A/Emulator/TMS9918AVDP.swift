@@ -85,6 +85,7 @@ class TMS9918AVDP {
     private(set) var numActiveSprites = 0
 
     private let renderingLock = NSRecursiveLock()
+    private var frameStartTime: dispatch_time_t = 0
     private var needsScreenRedraw: Bool = true
     private var needsSpriteRedraw: Bool = true
     private var hasScreenChanged: Bool = true
@@ -139,8 +140,15 @@ class TMS9918AVDP {
     // 1 second = 1_000_000_000ns
     // 1 frame =     16_666_667ns
     // 1 line =          63_613ns
+    private let lineRenderTime: dispatch_time_t = 63_613
+    
+    // refresh() starts with the first line of the active display and renders 192 lines, then waits 27 lines until start of vsync, so 219 total of the 262
+    // vdp interrupt is triggered at 219 and then you have 43 more lines before start of active display again
+    private let frameRenderTime: dispatch_time_t = dispatch_time_t(round(16_666_667 * 219 / 262))
+    
     func refresh() {
         renderingLock.withLock() {
+            frameStartTime = DispatchTime.now().uptimeNanoseconds
             if (needsSpriteRedraw) {
                 renderScreen()
                 renderSprites()
@@ -156,6 +164,9 @@ class TMS9918AVDP {
             }
         }
         
+        // Delay until 219 lines have been rendered (active display + bottom border + bottom blanking)
+        delayUntil(frameStartTime + frameRenderTime)
+        
         // Check interrupt-enable bit and status register
         if ((registers[1] & reg1FlagInterruptsEnabled) != 0) {
             // Set both the F bit and the interrupt line
@@ -169,6 +180,13 @@ class TMS9918AVDP {
         return ((statusRegister & statusFlagInterrupt) != 0)
     }
     
+    private func delayUntil(_ targetAwakeTime: dispatch_time_t) {
+        var now = DispatchTime.now().uptimeNanoseconds
+        while (now < targetAwakeTime) {
+            now = DispatchTime.now().uptimeNanoseconds
+        }
+    }
+
     
     // MARK: Screen Bitmap
         
@@ -281,7 +299,7 @@ class TMS9918AVDP {
                 
                 let maskedValue: UInt8 = value & registerMasks[register]
                 if (maskedValue != value) {
-                    print("VDP: Illegal value for register \(register): \(value.hex()) masked to \(maskedValue.hex())")
+                    debugPrint("VDP: Illegal value for register \(register): \(value.hex()) masked to \(maskedValue.hex())")
                     registers[register] = maskedValue
                 }
                 
@@ -385,6 +403,8 @@ class TMS9918AVDP {
             renderGraphics2()
         case .text:
             renderText()
+        case .multicolor:
+            renderMulticolor()
         default:
             // TODO: Render other modes
             break
@@ -463,6 +483,29 @@ class TMS9918AVDP {
                         let color = ((pattern & 0x80) != 0) ? foregroundColor : backgroundColor
                         screenBitmap[col*6+patternCol+8, (23-row)*8+(7-patternRow)] = color
                         pattern = pattern << 1
+                    }
+                }
+            }
+        }
+    }
+    
+    private func renderMulticolor() {
+        for row in 0...23 {
+            for col in 0...31 {
+                let screenAddr = screenBaseAddr + UInt16(row * 32 + col)
+                let character: UInt16 = UInt16(memory.getByte(screenAddr))
+                let patternAddr = characterPatternBaseAddr + (character << 3) + UInt16((row & 0x03) * 2)
+                
+                for boxRow in 0...1 {
+                    var pattern = memory.getByte(patternAddr + UInt16(boxRow))
+                    for boxCol in 0...1 {
+                        let color = bitmapColorPalette[Int((pattern & 0xf0) >> 4)]
+                        for boxRowPixel in 0...3 {
+                            for boxColPixel in 0...3 {
+                                screenBitmap[col*8+boxCol*4+boxColPixel, (23-row)*8+(7-boxRow*4)-boxRowPixel] = color
+                            }
+                        }
+                        pattern = pattern << 4
                     }
                 }
             }
