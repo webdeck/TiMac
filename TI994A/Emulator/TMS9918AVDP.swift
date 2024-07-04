@@ -91,7 +91,7 @@ class TMS9918AVDP {
     private var screenBitmap: Bitmap
     private var spriteBitmap: Bitmap
     private var blankScreenBitmaps = [Bitmap]()
-    
+
     private let bitmapColorPalette: [Bitmap.RGBA] = [
         Bitmap.RGBA(r: 0x00, g: 0x00, b: 0x00, a: 0x00),    // 0: Transparent
         Bitmap.RGBA(r: 0x00, g: 0x00, b: 0x00),             // 1: Black
@@ -336,9 +336,16 @@ class TMS9918AVDP {
                         characterPatternBitmapMask = UInt16(0xffff)
                     }
                 }
-                
+
                 needsScreenRedraw = true
                 needsSpriteRedraw = true
+
+                // If interrupts are re-enabled and an interrupt is pending, issue interrupt immediately
+                if ((register == 1) && ((oldValue & reg1FlagInterruptsEnabled) == 0) && ((value & reg1FlagInterruptsEnabled) != 0) &&
+                    ((statusRegister & statusFlagInterrupt) != 0)) {
+                    TMS9901CRU.shared.writeBit(UInt16(0x0002), false)
+                    TMS9900CPU.shared.vdpInterrupt()
+                }
             }
         }
     }
@@ -530,8 +537,9 @@ class TMS9918AVDP {
                     fifthSpriteNum = sprites[4]
                 }
             }
+            var coincidencePixels: [Bool] = Array(repeating: false, count: screenWidth)
             for spriteIndex in stride(from: (numSpritesOnRow - 1), through: 0, by: -1) {
-                if (renderSpriteRow(attr: spriteAttributes[sprites[spriteIndex]], atScreenRow: row, size: spriteSize, mag: spriteMag)) {
+                if (renderSpriteRow(attr: spriteAttributes[sprites[spriteIndex]], atScreenRow: row, size: spriteSize, mag: spriteMag, coincidencePixels: &coincidencePixels)) {
                     coincidence = true
                 }
             }
@@ -549,7 +557,7 @@ class TMS9918AVDP {
         try! screenBitmap.drawBitmap(spriteBitmap)
     }
     
-    private func renderSpriteRow(attr: SpriteAttributes, atScreenRow: Int, size: Bool, mag: Bool) -> Bool {
+    private func renderSpriteRow(attr: SpriteAttributes, atScreenRow: Int, size: Bool, mag: Bool, coincidencePixels: inout [Bool]) -> Bool {
         let effectiveSpritePixels = ((size) ? 16 : 8) * ((mag) ? 2 : 1)
         let bitmapRow = (screenHeight - 1) - atScreenRow
         let patternRow = (atScreenRow - attr.effectiveRow) / ((mag) ? 2 : 1)
@@ -567,10 +575,11 @@ class TMS9918AVDP {
             let col = spriteCol + patternCol
             if ((col >= 0) && (col < screenWidth) && ((pattern & 0x80) != 0)) {
                 // Sprite pixel is on screen and set
-                if (spriteBitmap[col, bitmapRow] != bitmapColorPalette[0]) {
+                if (coincidencePixels[col]) {
                     // Another sprite has already set this pixel
                     coinc = true
                 }
+                coincidencePixels[col] = true
                 spriteBitmap[col, bitmapRow] = color
             }
             if (!mag || ((patternCol % 2) == 1)) {
