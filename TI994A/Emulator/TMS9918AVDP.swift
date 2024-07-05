@@ -86,7 +86,6 @@ class TMS9918AVDP {
     private(set) var spritePatternLastAddr: UInt16 =        0x03ff
     private(set) var numActiveSprites = 0
 
-    private let renderingLock = NSRecursiveLock()
     private let statusRegisterLock = NSRecursiveLock()
     private var frameStartTime: dispatch_time_t = 0
     private var screenBitmap: Bitmap
@@ -144,11 +143,9 @@ class TMS9918AVDP {
     // refresh() starts with the first line of the active display and renders 192 lines, then triggers the VDP interrupt
     // and you have 70 more lines before start of active display again where we don't do anything
     func refresh() {
-        renderingLock.withLock() {
-            frameStartTime = DispatchTime.now().uptimeNanoseconds
-            renderScreen()
-        }
-                
+        frameStartTime = DispatchTime.now().uptimeNanoseconds
+        renderScreen()
+
         // Issue VDP interrupt if interrupt status bit is enabled
         if ((registers[1] & reg1FlagInterruptsEnabled) != 0) {
             issueInterrupt()
@@ -183,9 +180,7 @@ class TMS9918AVDP {
     // MARK: Screen Bitmap
         
     func getScreenBitmap() -> Bitmap {
-        renderingLock.withLock() {
-            return screenBitmap
-        }
+        return screenBitmap
     }
     
     
@@ -275,78 +270,76 @@ class TMS9918AVDP {
         debugPrint("setRegister(\(register), \(value.hex()))")
         let oldValue = registers[register]
         if (value != oldValue) {
-            renderingLock.withLock() {
-                registers[register] = value
-                
-                let maskedValue: UInt8 = value & registerMasks[register]
-                if (maskedValue != value) {
-                    debugPrint("VDP: Illegal value for register \(register): \(value.hex()) masked to \(maskedValue.hex())")
-                    registers[register] = maskedValue
+            registers[register] = value
+            
+            let maskedValue: UInt8 = value & registerMasks[register]
+            if (maskedValue != value) {
+                debugPrint("VDP: Illegal value for register \(register): \(value.hex()) masked to \(maskedValue.hex())")
+                registers[register] = maskedValue
+            }
+            
+            // Determine new mode
+            if (register <= 1) {
+                let modeNumber = Int(((registers[0] & UInt8(0x02)) >> 1) | ((registers[1] & UInt8(0x18)) >> 2))
+                if let mode = TMS9918AVDPMode(rawValue: modeNumber) {
+                    if (mode != self.mode) {
+                        self.mode = mode
+                        debugPrint("New mode: \(String(describing: mode))")
+                    }
+                } else {
+                    print("VDP: Illegal mode: \(modeNumber)")
                 }
-                
-                // Determine new mode
-                if (register <= 1) {
-                    let modeNumber = Int(((registers[0] & UInt8(0x02)) >> 1) | ((registers[1] & UInt8(0x18)) >> 2))
-                    if let mode = TMS9918AVDPMode(rawValue: modeNumber) {
-                        if (mode != self.mode) {
-                            self.mode = mode
-                            debugPrint("New mode: \(String(describing: mode))")
-                        }
-                    } else {
-                        print("VDP: Illegal mode: \(modeNumber)")
-                    }
-                }
-    
-                // Compute new base addresses
-                if (register < 7) {
-                    screenBaseAddr = UInt16(registers[2]) << 10
-                    if (mode == .text) {
-                        screenLastAddr = screenBaseAddr + UInt16(0x03bf)
-                    } else {
-                        screenLastAddr = screenBaseAddr + UInt16(0x02ff)
-                    }
-                    
-                    spriteAttributeBaseAddr = UInt16(registers[5]) << 7
-                    spriteAttributeLastAddr = spriteAttributeBaseAddr + UInt16(0x007f)
-                    spritePatternBaseAddr = UInt16(registers[6]) << 11
-                    spritePatternLastAddr = spritePatternBaseAddr + UInt16(0x03ff)
-                    
-                    if (mode.isBitmap()) {
-                        // See: https://www.unige.ch/medecine/nouspikel/ti99/tms9918a.htm#address%20mask
-                        let r3: UInt16 = UInt16(registers[3])
-                        colorBaseAddr = (r3 & 0x80) << 6
-                        colorBitmapMask = ((r3 & 0x7f) << 6) | UInt16(0x003f)
-                        colorLastAddr = colorBaseAddr + min(colorBitmapMask, UInt16(0x17ff))
-                        let r4: UInt16 = UInt16(registers[4]) & UInt16(0x07)
-                        characterPatternBaseAddr = (r4 & 0x04) << 11
-                        //if (mode == .bitmaptext) {
-                            characterPatternBitmapMask = ((r4 & 0x03) << 11) | UInt16(0x07ff)
-                        //} else {
-                        //    characterPatternBitmapMask = colorBitmapMask
-                        //}
-                        characterPatternLastAddr = characterPatternBaseAddr + min(characterPatternBitmapMask, UInt16(0x17ff))
-                    }
-                    else {
-                        colorBaseAddr = UInt16(registers[3]) << 6
-                        colorLastAddr = colorBaseAddr + UInt16(0x001f)
-                        colorBitmapMask = UInt16(0xffff)
-                        characterPatternBaseAddr = UInt16(registers[4]) << 11
-                        characterPatternLastAddr = characterPatternBaseAddr + UInt16(0x07ff)
-                        characterPatternBitmapMask = UInt16(0xffff)
-                    }
-                }
+            }
 
-                // If interrupts are re-enabled and an interrupt is pending, issue interrupt immediately
-                if ((register == 1) && ((oldValue & reg1FlagInterruptsEnabled) == 0) && ((value & reg1FlagInterruptsEnabled) != 0)) {
-                    var interrupt = false
-                    statusRegisterLock.withLock() {
-                        if ((statusRegister & statusFlagInterrupt) != 0) {
-                            interrupt = true
-                        }
+            // Compute new base addresses
+            if (register < 7) {
+                screenBaseAddr = UInt16(registers[2]) << 10
+                if (mode == .text) {
+                    screenLastAddr = screenBaseAddr + UInt16(0x03bf)
+                } else {
+                    screenLastAddr = screenBaseAddr + UInt16(0x02ff)
+                }
+                
+                spriteAttributeBaseAddr = UInt16(registers[5]) << 7
+                spriteAttributeLastAddr = spriteAttributeBaseAddr + UInt16(0x007f)
+                spritePatternBaseAddr = UInt16(registers[6]) << 11
+                spritePatternLastAddr = spritePatternBaseAddr + UInt16(0x03ff)
+                
+                if (mode.isBitmap()) {
+                    // See: https://www.unige.ch/medecine/nouspikel/ti99/tms9918a.htm#address%20mask
+                    let r3: UInt16 = UInt16(registers[3])
+                    colorBaseAddr = (r3 & 0x80) << 6
+                    colorBitmapMask = ((r3 & 0x7f) << 6) | UInt16(0x003f)
+                    colorLastAddr = colorBaseAddr + min(colorBitmapMask, UInt16(0x17ff))
+                    let r4: UInt16 = UInt16(registers[4]) & UInt16(0x07)
+                    characterPatternBaseAddr = (r4 & 0x04) << 11
+                    //if (mode == .bitmaptext) {
+                        characterPatternBitmapMask = ((r4 & 0x03) << 11) | UInt16(0x07ff)
+                    //} else {
+                    //    characterPatternBitmapMask = colorBitmapMask
+                    //}
+                    characterPatternLastAddr = characterPatternBaseAddr + min(characterPatternBitmapMask, UInt16(0x17ff))
+                }
+                else {
+                    colorBaseAddr = UInt16(registers[3]) << 6
+                    colorLastAddr = colorBaseAddr + UInt16(0x001f)
+                    colorBitmapMask = UInt16(0xffff)
+                    characterPatternBaseAddr = UInt16(registers[4]) << 11
+                    characterPatternLastAddr = characterPatternBaseAddr + UInt16(0x07ff)
+                    characterPatternBitmapMask = UInt16(0xffff)
+                }
+            }
+
+            // If interrupts are re-enabled and an interrupt is pending, issue interrupt immediately
+            if ((register == 1) && ((oldValue & reg1FlagInterruptsEnabled) == 0) && ((value & reg1FlagInterruptsEnabled) != 0)) {
+                var interrupt = false
+                statusRegisterLock.withLock() {
+                    if ((statusRegister & statusFlagInterrupt) != 0) {
+                        interrupt = true
                     }
-                    if (interrupt) {
-                        issueInterrupt()
-                    }
+                }
+                if (interrupt) {
+                    issueInterrupt()
                 }
             }
         }
