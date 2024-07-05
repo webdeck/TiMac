@@ -62,9 +62,7 @@ class TI994AViewModel: RefreshableViewModel {
         }
 
         if (visible) {
-            if let bitmap = vdp.getScreenBitmapIfChanged() {
-                screenImage = Image(nsImage: bitmap.image!)
-            }
+            screenImage = Image(nsImage: vdp.getScreenBitmap().image!)
         }
 
         let endTime = DispatchTime.now().uptimeNanoseconds

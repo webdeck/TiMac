@@ -10,10 +10,12 @@ import Foundation
 
 class TMS9918AViewModel: MemoryPoolViewModel {
     private var vdp = TMS9918AVDP.shared
+    private var cpu = TMS9900CPU.shared
     
     @Published var vdpAddress: UInt16 = 0 {
         didSet {
-            if (oldValue != vdpAddress) {
+            
+            if (!cpu.isRunning && (oldValue != vdpAddress)) {
                 vdp.address = vdpAddress
             }
         }
@@ -21,7 +23,7 @@ class TMS9918AViewModel: MemoryPoolViewModel {
     
     @Published var reg0: UInt8 = 0 {
         didSet {
-            if (oldValue != reg0) {
+            if (!cpu.isRunning && (oldValue != reg0)) {
                 vdp.setRegister(0, reg0)
             }
         }
@@ -29,7 +31,7 @@ class TMS9918AViewModel: MemoryPoolViewModel {
 
     @Published var reg1: UInt8 = 0 {
         didSet {
-            if (oldValue != reg1) {
+            if (!cpu.isRunning && (oldValue != reg1)) {
                 vdp.setRegister(1, reg1)
             }
         }
@@ -37,7 +39,7 @@ class TMS9918AViewModel: MemoryPoolViewModel {
 
     @Published var reg2: UInt8 = 0 {
         didSet {
-            if (oldValue != reg2) {
+            if (!cpu.isRunning && (oldValue != reg2)) {
                 vdp.setRegister(2, reg2)
             }
         }
@@ -45,7 +47,7 @@ class TMS9918AViewModel: MemoryPoolViewModel {
 
     @Published var reg3: UInt8 = 0 {
         didSet {
-            if (oldValue != reg3) {
+            if (!cpu.isRunning && (oldValue != reg3)) {
                 vdp.setRegister(3, reg3)
             }
         }
@@ -53,7 +55,7 @@ class TMS9918AViewModel: MemoryPoolViewModel {
 
     @Published var reg4: UInt8 = 0 {
         didSet {
-            if (oldValue != reg4) {
+            if (!cpu.isRunning && (oldValue != reg4)) {
                 vdp.setRegister(4, reg4)
             }
         }
@@ -61,7 +63,7 @@ class TMS9918AViewModel: MemoryPoolViewModel {
 
     @Published var reg5: UInt8 = 0 {
         didSet {
-            if (oldValue != reg5) {
+            if (!cpu.isRunning && (oldValue != reg5)) {
                 vdp.setRegister(5, reg5)
             }
         }
@@ -69,7 +71,7 @@ class TMS9918AViewModel: MemoryPoolViewModel {
 
     @Published var reg6: UInt8 = 0 {
         didSet {
-            if (oldValue != reg6) {
+            if (!cpu.isRunning && (oldValue != reg6)) {
                 vdp.setRegister(6, reg6)
             }
         }
@@ -77,7 +79,7 @@ class TMS9918AViewModel: MemoryPoolViewModel {
 
     @Published var reg7: UInt8 = 0 {
         didSet {
-            if (oldValue != reg7) {
+            if (!cpu.isRunning && (oldValue != reg7)) {
                 vdp.setRegister(7, reg7)
             }
         }
@@ -85,7 +87,7 @@ class TMS9918AViewModel: MemoryPoolViewModel {
 
     @Published var statusReg: UInt8 = 0 {
         didSet {
-            if (oldValue != statusReg) {
+            if (!cpu.isRunning && (oldValue != statusReg)) {
                 vdp.statusRegister = statusReg
             }
         }

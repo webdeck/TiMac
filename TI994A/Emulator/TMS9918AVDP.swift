@@ -46,7 +46,8 @@ class TMS9918AVDP {
     let screenWidth = 256
     let screenHeight = 192
     let screenBorder = 20
-    
+    let numSprites = 32
+
     private(set) var memory: MemoryPool
     private(set) var prefetchedByte: UInt8 = 0x00
     
@@ -64,7 +65,8 @@ class TMS9918AVDP {
     let statusFlagCoincidence: UInt8 = UInt8(0x20)
     let statusFlagResetOnReadMask: UInt8 = UInt8(0x1f)
     let statusFlagResetSpriteFlagsMask: UInt8 = UInt8(0x9f)
-    
+    let statusFlagFifthSpriteNumMask: UInt8 = UInt8(0xe0)
+
     var debug: Bool = false
 
     private var isAddressChanging: Bool = false
@@ -85,12 +87,9 @@ class TMS9918AVDP {
     private(set) var numActiveSprites = 0
 
     private let renderingLock = NSRecursiveLock()
+    private let statusRegisterLock = NSRecursiveLock()
     private var frameStartTime: dispatch_time_t = 0
-    private var needsScreenRedraw: Bool = true
-    private var needsSpriteRedraw: Bool = true
-    private var hasScreenChanged: Bool = true
     private var screenBitmap: Bitmap
-    private var spriteBitmap: Bitmap
     private var blankScreenBitmaps = [Bitmap]()
 
     private let bitmapColorPalette: [Bitmap.RGBA] = [
@@ -117,7 +116,6 @@ class TMS9918AVDP {
         self.memory = MemoryPool(capacity: memorySize, readOnly: false)
         
         screenBitmap = try! Bitmap(width: screenWidth, height: screenHeight)
-        spriteBitmap = try! Bitmap(width: screenWidth, height: screenHeight)
 
         for index in 0..<bitmapColorPalette.count {
             let bitmap = try! Bitmap(width: 1, height: 1)
@@ -133,51 +131,45 @@ class TMS9918AVDP {
     //      Top Blanking:       13
     //      Top Border:         27
     //      Active Display:     192
-    //      Bottom Border:      24
+    //      Bottom Border:      24 <- interrupt issued at start of bottom border
     //      Bottom Blanking:    3
-    //      VSync:              3 <- interrupt issued at start of VSync
+    //      VSync:              3
     //
     // 1 second = 1_000_000_000ns
-    // 1 frame =     16_666_667ns
-    // 1 line =          63_613ns
-    private let lineRenderTime: dispatch_time_t = 63_613
+    // 1 frame =    ~16_666_667ns
+    // 1 line =         ~63_613ns
+    private let frameRenderTime: dispatch_time_t = 16_666_667
+    private let numRenderLines = 262
     
-    // refresh() starts with the first line of the active display and renders 192 lines, then waits 27 lines until start of vsync, so 219 total of the 262
-    // vdp interrupt is triggered at 219 and then you have 43 more lines before start of active display again
-    private let frameRenderTime: dispatch_time_t = dispatch_time_t(round(16_666_667 * 219 / 262))
-    
+    // refresh() starts with the first line of the active display and renders 192 lines, then triggers the VDP interrupt
+    // and you have 70 more lines before start of active display again where we don't do anything
     func refresh() {
         renderingLock.withLock() {
             frameStartTime = DispatchTime.now().uptimeNanoseconds
-            if (needsSpriteRedraw) {
-                renderScreen()
-                renderSprites()
-                needsScreenRedraw = false
-                needsSpriteRedraw = false
-                hasScreenChanged = true
-            }
-            else if (needsScreenRedraw) {
-                renderScreen()
-                try! screenBitmap.drawBitmap(spriteBitmap) // reuse last sprite bitmap
-                needsScreenRedraw = false
-                hasScreenChanged = true
-            }
+            renderScreen()
         }
-        
-        // Delay until 219 lines have been rendered (active display + bottom border + bottom blanking)
-        delayUntil(frameStartTime + frameRenderTime)
-        
-        // Check interrupt-enable bit and status register
+                
+        // Issue VDP interrupt if interrupt status bit is enabled
         if ((registers[1] & reg1FlagInterruptsEnabled) != 0) {
-            // Set both the F bit and the interrupt line
-            statusRegister |= statusFlagInterrupt
-            TMS9901CRU.shared.writeBit(UInt16(0x0002), false)
-            TMS9900CPU.shared.vdpInterrupt()
+            issueInterrupt()
         }
     }
     
     func isInterruptPending() -> Bool {
         return ((statusRegister & statusFlagInterrupt) != 0)
+    }
+    
+    private func issueInterrupt() {
+        // Set both the F bit and the interrupt line
+        statusRegisterLock.withLock() {
+            statusRegister |= statusFlagInterrupt
+        }
+        TMS9901CRU.shared.writeBit(ConsoleCRUBit.vdpInterrupt.rawValue, false)
+        TMS9900CPU.shared.vdpInterrupt()
+    }
+    
+    private func delayUntilRenderLine(_ renderLine: Int) {
+        delayUntil(frameStartTime + dispatch_time_t(round(Double(frameRenderTime) * (Double(renderLine) / Double(numRenderLines)))))
     }
     
     private func delayUntil(_ targetAwakeTime: dispatch_time_t) {
@@ -191,16 +183,8 @@ class TMS9918AVDP {
     // MARK: Screen Bitmap
         
     func getScreenBitmap() -> Bitmap {
-        return screenBitmap
-    }
-    
-    func getScreenBitmapIfChanged() -> Bitmap? {
         renderingLock.withLock() {
-            if (hasScreenChanged) {
-                hasScreenChanged = false
-                return screenBitmap
-            }
-            return nil
+            return screenBitmap
         }
     }
     
@@ -227,9 +211,13 @@ class TMS9918AVDP {
         
         if ((portAddress & UInt16(0x0002)) != 0) {
             // Read VDP Status Register
-            let result: UInt8 = statusRegister
-            // Clear the F, 5S, and C bits
-            statusRegister = statusRegister & statusFlagResetOnReadMask
+            var result: UInt8 = 0
+            statusRegisterLock.withLock() {
+                result = statusRegister
+                // Clear the F, 5S, and C bits
+                statusRegister = statusRegister & statusFlagResetOnReadMask
+            }
+
             // When F bit is cleared, the interrupt signal is cleared as well
             TMS9901CRU.shared.writeBit(UInt16(0x0002), true)
             return result
@@ -276,13 +264,6 @@ class TMS9918AVDP {
             isAddressChanging = false
             if (memory.getByte(address) != value) {
                 memory.setByte(address, value)
-                
-                if (!needsSpriteRedraw && checkIfSpriteRedrawNeeded(address: address)) {
-                    needsSpriteRedraw = true
-                }
-                if (!needsScreenRedraw && checkIfScreenRedrawNeeded(address: address)) {
-                    needsScreenRedraw = true
-                }
             }
             prefetchedByte = value
 
@@ -338,11 +319,11 @@ class TMS9918AVDP {
                         colorLastAddr = colorBaseAddr + min(colorBitmapMask, UInt16(0x17ff))
                         let r4: UInt16 = UInt16(registers[4]) & UInt16(0x07)
                         characterPatternBaseAddr = (r4 & 0x04) << 11
-                        if (mode == .bitmaptext) {
+                        //if (mode == .bitmaptext) {
                             characterPatternBitmapMask = ((r4 & 0x03) << 11) | UInt16(0x07ff)
-                        } else {
-                            characterPatternBitmapMask = colorBitmapMask
-                        }
+                        //} else {
+                        //    characterPatternBitmapMask = colorBitmapMask
+                        //}
                         characterPatternLastAddr = characterPatternBaseAddr + min(characterPatternBitmapMask, UInt16(0x17ff))
                     }
                     else {
@@ -355,255 +336,249 @@ class TMS9918AVDP {
                     }
                 }
 
-                needsScreenRedraw = true
-                needsSpriteRedraw = true
-
                 // If interrupts are re-enabled and an interrupt is pending, issue interrupt immediately
-                if ((register == 1) && ((oldValue & reg1FlagInterruptsEnabled) == 0) && ((value & reg1FlagInterruptsEnabled) != 0) &&
-                    ((statusRegister & statusFlagInterrupt) != 0)) {
-                    TMS9901CRU.shared.writeBit(UInt16(0x0002), false)
-                    TMS9900CPU.shared.vdpInterrupt()
+                if ((register == 1) && ((oldValue & reg1FlagInterruptsEnabled) == 0) && ((value & reg1FlagInterruptsEnabled) != 0)) {
+                    var interrupt = false
+                    statusRegisterLock.withLock() {
+                        if ((statusRegister & statusFlagInterrupt) != 0) {
+                            interrupt = true
+                        }
+                    }
+                    if (interrupt) {
+                        issueInterrupt()
+                    }
                 }
             }
         }
     }
     
-    private func checkIfScreenRedrawNeeded(address: UInt16) -> Bool {
-        if (address >= screenBaseAddr && address <= screenLastAddr) {
-            return true
-        }
-        else if (address >= colorBaseAddr && address <= colorLastAddr) {
-            return true
-        }
-        else {
-            return (address >= characterPatternBaseAddr && address <= characterPatternLastAddr)
-        }
-    }
-
-    private func checkIfSpriteRedrawNeeded(address: UInt16) -> Bool {
-        if (!mode.hasSprites()) {
-            return false
-        }
-        else if (address >= spriteAttributeBaseAddr && address <= spriteAttributeLastAddr) {
-            return true
-        }
-        else {
-            return (address >= spritePatternBaseAddr && address <= spritePatternLastAddr)
-        }
-    }
-
     
     // MARK: - Render screen
     
     private func renderScreen() {
-        switch mode {
-        case .graphics1:
-            renderGraphics1()
-        case .graphics2:
-            renderGraphics2()
-        case .text:
-            renderText()
-        case .multicolor:
-            renderMulticolor()
-        default:
-            // TODO: Render other modes
-            break
-        }
-    }
-    
-    private func renderGraphics1() {
-        for row in 0...23 {
-            for col in 0...31 {
-                let screenAddr = screenBaseAddr + UInt16(row * 32 + col)
-                let character: UInt16 = UInt16(memory.getByte(screenAddr))
-                let colors = memory.getByte(colorBaseAddr + (character >> 3))
-                let foregroundColor = bitmapColorPalette[Int(colors >> 4)]
-                let backgroundColor = bitmapColorPalette[Int(colors & 0x0f)]
-                let patternAddr = characterPatternBaseAddr + (character << 3)
+        //statusRegisterLock.withLock() {
+        //    statusRegister &= statusFlagResetSpriteFlagsMask // clear sprite flags
+        //}
 
-                for patternRow in 0...7 {
-                    var pattern = memory.getByte(patternAddr + UInt16(patternRow))
-                    for patternCol in 0...7 {
-                        let color = ((pattern & 0x80) != 0) ? foregroundColor : backgroundColor
-                        screenBitmap[col*8+patternCol, (23-row)*8+(7-patternRow)] = color
-                        pattern = pattern << 1
-                    }
-                }
+        for renderLine in 0..<screenHeight {
+            switch mode {
+            case .graphics1:
+                renderGraphics1Line(renderLine)
+                renderSpritesOnLine(renderLine)
+            case .graphics2:
+                renderGraphics2Line(renderLine)
+                renderSpritesOnLine(renderLine)
+            case .text:
+                renderTextLine(renderLine)
+            case .multicolor:
+                renderMulticolorLine(renderLine)
+                renderSpritesOnLine(renderLine)
+            default:
+                // TODO: Render other modes
+                break
             }
+            
+            delayUntilRenderLine(renderLine + 1)
         }
     }
     
-    private func renderGraphics2() {
-        for row in 0...23 {
-            let thirdOffset: UInt16 = UInt16(row / 8) << 11
-            for col in 0...31 {
-                let screenAddr = screenBaseAddr + UInt16(row * 32 + col)
-                let character: UInt16 = UInt16(memory.getByte(screenAddr))
-                let colorsAddr = colorBaseAddr + ((thirdOffset + (character << 3)) & colorBitmapMask)
-                let patternAddr = characterPatternBaseAddr + ((thirdOffset + (character << 3)) & characterPatternBitmapMask)
+    private func renderGraphics1Line(_ renderLine: Int) {
+        let characterRow = renderLine / 8
+        let patternRow = UInt16(renderLine % 8)
+        let bitmapRow = screenHeight - 1 - renderLine
+        var bitmapCol = 0
+        
+        var screenAddr = screenBaseAddr + UInt16(characterRow * 32)
+        for _ in 0...31 {
+            let character: UInt16 = UInt16(memory.getByte(screenAddr))
+            let colors = memory.getByte(colorBaseAddr + (character >> 3))
+            let foregroundColor = bitmapColorPalette[Int(colors >> 4)]
+            let backgroundColor = bitmapColorPalette[Int(colors & 0x0f)]
+            let patternAddr = characterPatternBaseAddr + (character << 3)
 
-                for patternRow in 0...7 {
-                    let colors = memory.getByte(colorsAddr + UInt16(patternRow))
-                    let foregroundColor = bitmapColorPalette[Int(colors >> 4)]
-                    let backgroundColor = bitmapColorPalette[Int(colors & 0x0f)]
-                    var pattern = memory.getByte(patternAddr + UInt16(patternRow))
-                    for patternCol in 0...7 {
-                        let color = ((pattern & 0x80) != 0) ? foregroundColor : backgroundColor
-                        screenBitmap[col*8+patternCol, (23-row)*8+(7-patternRow)] = color
-                        pattern = pattern << 1
-                    }
-                }
+            var pattern = memory.getByte(patternAddr + patternRow)
+            for _ in 0...7 {
+                let color = ((pattern & 0x80) != 0) ? foregroundColor : backgroundColor
+                screenBitmap[bitmapCol, bitmapRow] = color
+                bitmapCol += 1
+                pattern = pattern << 1
             }
+            
+            screenAddr += 1
         }
     }
     
-    private func renderText() {
+    private func renderGraphics2Line(_ renderLine: Int) {
+        let characterRow = renderLine / 8
+        let patternRow = UInt16(renderLine % 8)
+        let bitmapRow = screenHeight - 1 - renderLine
+        var bitmapCol = 0
+        let thirdOffset: UInt16 = UInt16(characterRow / 8) << 11
+        
+        var screenAddr = screenBaseAddr + UInt16(characterRow * 32)
+        for _ in 0...31 {
+            let character: UInt16 = UInt16(memory.getByte(screenAddr))
+            let colorsAddr = colorBaseAddr + ((thirdOffset + (character << 3)) & colorBitmapMask)
+            let patternAddr = characterPatternBaseAddr + ((thirdOffset + (character << 3)) & characterPatternBitmapMask)
+
+            let colors = memory.getByte(colorsAddr + patternRow)
+            let foregroundColor = bitmapColorPalette[Int(colors >> 4)]
+            let backgroundColor = bitmapColorPalette[Int(colors & 0x0f)]
+            var pattern = memory.getByte(patternAddr + patternRow)
+            for _ in 0...7 {
+                let color = ((pattern & 0x80) != 0) ? foregroundColor : backgroundColor
+                screenBitmap[bitmapCol, bitmapRow] = color
+                bitmapCol += 1
+                pattern = pattern << 1
+            }
+            
+            screenAddr += 1
+        }
+    }
+    
+    private func renderTextLine(_ renderLine: Int) {
+        let row = renderLine / 8
+        let patternRow = UInt16(renderLine % 8)
+        let bitmapRow = screenHeight - 1 - renderLine
+        var bitmapCol = 0
         let foregroundColor = bitmapColorPalette[Int(registers[7] >> 4)]
         let backgroundColor = bitmapColorPalette[Int(registers[7] & 0x0f)]
 
-        // 8 pixel border on left and right sides
-        for pixelRow in 0...191 {
-            for leftCol in 0...7 {
-                screenBitmap[leftCol, pixelRow] = backgroundColor
-            }
-            for rightCol in 248...255 {
-                screenBitmap[rightCol, pixelRow] = backgroundColor
-            }
+        // 8 pixel left border
+        for _ in 0...7 {
+            screenBitmap[bitmapCol, bitmapRow] = backgroundColor
+            bitmapCol += 1
         }
                                  
-        for row in 0...23 {
-            for col in 0...39 {
-                let screenAddr = screenBaseAddr + UInt16(row * 40 + col)
-                let character: UInt16 = UInt16(memory.getByte(screenAddr))
-                let patternAddr = characterPatternBaseAddr + (character << 3)
+        var screenAddr = screenBaseAddr + UInt16(row * 40)
+        for _ in 0...39 {
+            let character: UInt16 = UInt16(memory.getByte(screenAddr))
+            let patternAddr = characterPatternBaseAddr + (character << 3)
 
-                for patternRow in 0...7 {
-                    var pattern = memory.getByte(patternAddr + UInt16(patternRow))
-                    for patternCol in 0...5 {
-                        let color = ((pattern & 0x80) != 0) ? foregroundColor : backgroundColor
-                        screenBitmap[col*6+patternCol+8, (23-row)*8+(7-patternRow)] = color
-                        pattern = pattern << 1
-                    }
-                }
+            var pattern = memory.getByte(patternAddr + patternRow)
+            for _ in 0...5 {
+                let color = ((pattern & 0x80) != 0) ? foregroundColor : backgroundColor
+                screenBitmap[bitmapCol, bitmapRow] = color
+                bitmapCol += 1
+                pattern = pattern << 1
             }
+            
+            screenAddr += 1
+        }
+
+        // 8 pixel right border
+        for _ in 0...7 {
+            screenBitmap[bitmapCol, bitmapRow] = backgroundColor
+            bitmapCol += 1
         }
     }
     
-    private func renderMulticolor() {
-        for row in 0...23 {
-            for col in 0...31 {
-                let screenAddr = screenBaseAddr + UInt16(row * 32 + col)
-                let character: UInt16 = UInt16(memory.getByte(screenAddr))
-                let patternAddr = characterPatternBaseAddr + (character << 3) + UInt16((row & 0x03) * 2)
-                
-                for boxRow in 0...1 {
-                    var pattern = memory.getByte(patternAddr + UInt16(boxRow))
-                    for boxCol in 0...1 {
-                        let color = bitmapColorPalette[Int((pattern & 0xf0) >> 4)]
-                        for boxRowPixel in 0...3 {
-                            for boxColPixel in 0...3 {
-                                screenBitmap[col*8+boxCol*4+boxColPixel, (23-row)*8+(7-boxRow*4)-boxRowPixel] = color
-                            }
-                        }
-                        pattern = pattern << 4
-                    }
+    private func renderMulticolorLine(_ renderLine: Int) {
+        let row = renderLine / 8
+        let bitmapRow = screenHeight - 1 - renderLine
+        var bitmapCol = 0
+        let patternOffset = UInt16((row & 0x03) * 2) + UInt16((renderLine / 4) % 2)
+
+        var screenAddr = screenBaseAddr + UInt16(row * 32)
+        for _ in 0...31 {
+            let character: UInt16 = UInt16(memory.getByte(screenAddr))
+            let patternAddr = characterPatternBaseAddr + (character << 3) + patternOffset
+            
+            var pattern = memory.getByte(patternAddr)
+            for _ in 0...1 {
+                let color = bitmapColorPalette[Int((pattern & 0xf0) >> 4)]
+                for _ in 0...3 {
+                    screenBitmap[bitmapCol, bitmapRow] = color
+                    bitmapCol += 1
                 }
+                pattern = pattern << 4
             }
+            
+            screenAddr += 1
         }
     }
     
 
-    
     // MARK: - Render sprites
     
-    private func renderSprites() {
-        spriteBitmap = try! Bitmap(width: screenWidth, height: screenHeight)
-        statusRegister &= statusFlagResetSpriteFlagsMask // clear sprite flags
-
+    private func renderSpritesOnLine(_ renderLine: Int) {
         guard (mode.hasSprites()) else {
             return
         }
         
         let spriteSize = ((registers[1] & reg1FlagSpriteSize) != 0)
         let spritePixels = (spriteSize) ? 16 : 8
-        let numSprites = 32
         let spriteMag = ((registers[1] & reg1FlagSpriteMag) != 0)
         let effectiveSpritePixels = spritePixels * ((spriteMag) ? 2 : 1)
 
-        // First pass: build out sprite attributes and array of sprites on each row
-        var spritesOnRow: [[Int]] = Array(repeating: Array(), count: screenHeight)
-        let spriteAttributes = Array<SpriteAttributes>(unsafeUninitializedCapacity: numSprites) { buffer, initializedCount in
-            initializedCount = 0
-            var addr = spriteAttributeBaseAddr
+        // First pass: build out sprite attributes and find sprites on this render line
+        var spritesOnRenderLine: [SpriteAttributes] = Array()
+        var addr = spriteAttributeBaseAddr
+        var numSpritesOnRenderLine = 0
+        for spriteNum in 0..<numSprites {
+            let row = memory.getByte(addr)
+            if (row == 0xd0) {
+                numActiveSprites = spriteNum
+                break
+            }
             
-            for spriteNum in 0..<numSprites {
-                let row = memory.getByte(addr)
-                if (row == 0xd0) {
-                    self.numActiveSprites = spriteNum
-                    break
+            let sprite = SpriteAttributes(
+                spriteNum: spriteNum,
+                rowByte: row,
+                colByte: memory.getByte(addr + 1),
+                patternByte: memory.getByte(addr + 2),
+                fourthByte: memory.getByte(addr + 3)
+            )
+            
+            let effectiveRow = sprite.effectiveRow
+            if ((renderLine >= effectiveRow) && (renderLine < (effectiveRow + effectiveSpritePixels))) {
+                spritesOnRenderLine.append(sprite)
+                numSpritesOnRenderLine += 1
+            }
+            
+            addr += 4
+        }
+
+        // Second pass: render up to 4 sprites on render line and check for coincidence
+        var coinc = false
+        if (numSpritesOnRenderLine > 0) {
+            var coincidencePixels: [Bool] = Array(repeating: false, count: screenWidth)
+            for spriteIndex in stride(from: (numSpritesOnRenderLine - 1), through: 0, by: -1) {
+                let attr = spritesOnRenderLine[spriteIndex]
+                if (renderSpriteLine(attr: attr, renderLine: renderLine, size: spriteSize, mag: spriteMag, coincidencePixels: &coincidencePixels)) {
+                    coinc = true
                 }
-                
-                let sprite = SpriteAttributes(
-                    rowByte: row,
-                    colByte: memory.getByte(addr + 1),
-                    patternByte: memory.getByte(addr + 2),
-                    fourthByte: memory.getByte(addr + 3)
-                )
-                buffer[spriteNum] = sprite
-                
-                let effectiveRow = sprite.effectiveRow
-                for r in effectiveRow..<(effectiveRow + effectiveSpritePixels) {
-                    if ((r >= 0) && (r < screenHeight)) {
-                        spritesOnRow[r].append(spriteNum)
-                    }
-                }
-                
-                addr += 4
-                initializedCount += 1
             }
         }
 
-        // Second pass: render sprites on each row and check for 5th sprite and coincidence
-        var fifthSprite = false
         // https://forums.atariage.com/topic/361475-ds994a-v18-released-emulator-for-the-dsdsixlll/?do=findComment&comment=5414550
-        // Set fifth sprite to a random number when there is no fifth sprite detected due to Miner2049er bug...
-        var fifthSpriteNum = Int.random(in: 0..<numSprites)
-        var coincidence = false
-        for row in 0..<screenHeight {
-            let sprites = spritesOnRow[row]
-            var numSpritesOnRow = sprites.count
-            if (numSpritesOnRow > 4) {
+        // If fifth sprite flag is not set, then status register shows the last sprite rendered each line, but once it is set, it latches until read
+        statusRegisterLock.withLock() {
+            if (coinc) {
+                statusRegister |= statusFlagCoincidence
+            }
+            if (numSpritesOnRenderLine > 4) {
                 // fifth sprite on row
-                numSpritesOnRow = 4
-                if (!fifthSprite) {
-                    fifthSprite = true
-                    fifthSpriteNum = sprites[4]
+                numSpritesOnRenderLine = 4
+                if ((statusRegister & statusFlag5Sprites) == 0) {
+                    // latch fifth sprite number
+                    statusRegister = (statusRegister & statusFlagFifthSpriteNumMask) | statusFlag5Sprites | UInt8(spritesOnRenderLine[4].spriteNum & 0x1f)
                 }
             }
-            var coincidencePixels: [Bool] = Array(repeating: false, count: screenWidth)
-            for spriteIndex in stride(from: (numSpritesOnRow - 1), through: 0, by: -1) {
-                if (renderSpriteRow(attr: spriteAttributes[sprites[spriteIndex]], atScreenRow: row, size: spriteSize, mag: spriteMag, coincidencePixels: &coincidencePixels)) {
-                    coincidence = true
-                }
+            else if ((statusRegister & statusFlag5Sprites) == 0) {
+                // no fifth sprite number latched, so set status to highest sprite number on this line
+                //let highestSpriteNum = (numSpritesOnRenderLine > 0) ? spritesOnRenderLine[numSpritesOnRenderLine - 1].spriteNum : 0
+                let highestSpriteNum = numActiveSprites
+                statusRegister = (statusRegister & statusFlagFifthSpriteNumMask) | UInt8(highestSpriteNum & 0x1f)
             }
         }
-        
-        // Set status flags
-        if (coincidence) {
-            statusRegister |= statusFlagCoincidence
-        }
-        if (fifthSprite) {
-            statusRegister |= statusFlag5Sprites
-        }
-        statusRegister |= UInt8(fifthSpriteNum & 0x1f)
-        
-        try! screenBitmap.drawBitmap(spriteBitmap)
     }
     
-    private func renderSpriteRow(attr: SpriteAttributes, atScreenRow: Int, size: Bool, mag: Bool, coincidencePixels: inout [Bool]) -> Bool {
+    private func renderSpriteLine(attr: SpriteAttributes, renderLine: Int, size: Bool, mag: Bool, coincidencePixels: inout [Bool]) -> Bool {
+        debugPrint("renderSpriteLine: renderLine=\(renderLine), spriteNum=\(attr.spriteNum)")
+        let bitmapRow = (screenHeight - 1) - renderLine
         let effectiveSpritePixels = ((size) ? 16 : 8) * ((mag) ? 2 : 1)
-        let bitmapRow = (screenHeight - 1) - atScreenRow
-        let patternRow = (atScreenRow - attr.effectiveRow) / ((mag) ? 2 : 1)
+        let patternRow = (renderLine - attr.effectiveRow) / ((mag) ? 2 : 1)
         let patternAddr = spritePatternBaseAddr + UInt16(attr.patternNum * 8 + patternRow)
         let spriteCol = attr.effectiveCol
         let color = bitmapColorPalette[attr.colorNum]
@@ -623,7 +598,9 @@ class TMS9918AVDP {
                     coinc = true
                 }
                 coincidencePixels[col] = true
-                spriteBitmap[col, bitmapRow] = color
+                if (attr.colorNum > 0) {
+                    screenBitmap[col, bitmapRow] = color
+                }
             }
             if (!mag || ((patternCol % 2) == 1)) {
                 pattern = pattern << 1
@@ -645,13 +622,15 @@ class TMS9918AVDP {
 
 
 struct SpriteAttributes {
+    var spriteNum: Int
     var row: Int
     var col: Int
     var patternNum: Int
     var earlyClock: Bool
     var colorNum: Int
     
-    init(rowByte: UInt8, colByte: UInt8, patternByte: UInt8, fourthByte: UInt8) {
+    init(spriteNum: Int, rowByte: UInt8, colByte: UInt8, patternByte: UInt8, fourthByte: UInt8) {
+        self.spriteNum = spriteNum
         row = Int(rowByte)
         col = Int(colByte)
         patternNum = Int(patternByte)
