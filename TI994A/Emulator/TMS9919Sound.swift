@@ -147,6 +147,8 @@ class TMS9919Sound {
 
     private let lock = NSRecursiveLock()
     
+    var debug: Bool = false
+
     
     private init() {
         for _ in 0..<noiseChannelNumber {
@@ -201,7 +203,10 @@ class TMS9919Sound {
     }
 
     func setMasterVolume(volume: Float) {
-        //print("TMS9919Sound.setMasterVolume(\(volume))")
+        if (debug) {
+            print("TMS9919Sound.setMasterVolume(\(volume))")
+        }
+        
         lock.withLock {
             masterVolume = max(0.0, min(1.0, volume))
             
@@ -221,7 +226,10 @@ class TMS9919Sound {
     
     
     func writeByte(_ byte: UInt8) {
-        //print("TMS9919Sound.writeByte(0x\(byte.hex()))")
+        if (debug) {
+            print("TMS9919Sound.writeByte(0x\(byte.hex()))")
+        }
+        
         lock.withLock() {
             if (byte.msb()) {
                 // New command to latch
@@ -260,7 +268,10 @@ class TMS9919Sound {
             }
         }
         
-        //print("TMS9919Sound.setFrequency(channel: \(channel), frequency: 0x\(frequency.hex())) - freq=\(freq)")
+        if (debug) {
+            print("TMS9919Sound.setFrequency(channel: \(channel), frequency: 0x\(frequency.hex())) - freq=\(freq)")
+        }
+        
         channelFrequency[channel] = frequency
         channels[channel].setFrequency(freq)
         
@@ -270,7 +281,9 @@ class TMS9919Sound {
     }
     
     private func setNoise(isPeriodic: Bool, frequencyType: Int) {
-        //print("TMS9919Sound.setNoise(isPeriodic: \(isPeriodic), frequencyType: \(frequencyType))")
+        if (debug) {
+            print("TMS9919Sound.setNoise(isPeriodic: \(isPeriodic), frequencyType: \(frequencyType))")
+        }
 
         noiseChannel.setIsPeriodic(isPeriodic)
 
@@ -298,7 +311,10 @@ class TMS9919Sound {
     }
     
     private func setAttenuation(channel: Int, attenuation: UInt8) {
-        //print("TMS9919Sound.setAttenuation(channel: \(channel), attenuation: \(attenuation))")
+        if (debug) {
+            print("TMS9919Sound.setAttenuation(channel: \(channel), attenuation: \(attenuation))")
+        }
+        
         channelAttenuation[channel] = Int(attenuation & UInt8(0x0f))
         channels[channel].setVolume(volumeTable[channelAttenuation[channel]])
     }

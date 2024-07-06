@@ -245,9 +245,6 @@ class TMS9901CRU {
             }
         }
         let result = !keyboard.isKeyPressed(row: row, col: col)
-        //if (!result) {
-        //    print("readKeyboardRow: row=\(row) col=\(col) is pressed")
-        //}
         return result
     }
 }

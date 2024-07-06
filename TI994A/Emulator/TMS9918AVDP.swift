@@ -267,14 +267,19 @@ class TMS9918AVDP {
     }
     
     func setRegister(_ register: Int, _ value: UInt8) {
-        debugPrint("setRegister(\(register), \(value.hex()))")
+        if (debug) {
+            print("setRegister(\(register), \(value.hex()))")
+        }
+        
         let oldValue = registers[register]
         if (value != oldValue) {
             registers[register] = value
             
             let maskedValue: UInt8 = value & registerMasks[register]
             if (maskedValue != value) {
-                debugPrint("VDP: Illegal value for register \(register): \(value.hex()) masked to \(maskedValue.hex())")
+                if (debug) {
+                    print("VDP: Illegal value for register \(register): \(value.hex()) masked to \(maskedValue.hex())")
+                }
                 registers[register] = maskedValue
             }
             
@@ -284,7 +289,9 @@ class TMS9918AVDP {
                 if let mode = TMS9918AVDPMode(rawValue: modeNumber) {
                     if (mode != self.mode) {
                         self.mode = mode
-                        debugPrint("New mode: \(String(describing: mode))")
+                        if (debug) {
+                            print("New mode: \(String(describing: mode))")
+                        }
                     }
                 } else {
                     print("VDP: Illegal mode: \(modeNumber)")
@@ -568,7 +575,6 @@ class TMS9918AVDP {
     }
     
     private func renderSpriteLine(attr: SpriteAttributes, renderLine: Int, size: Bool, mag: Bool, coincidencePixels: inout [Bool]) -> Bool {
-        debugPrint("renderSpriteLine: renderLine=\(renderLine), spriteNum=\(attr.spriteNum)")
         let bitmapRow = (screenHeight - 1) - renderLine
         let effectiveSpritePixels = ((size) ? 16 : 8) * ((mag) ? 2 : 1)
         let patternRow = (renderLine - attr.effectiveRow) / ((mag) ? 2 : 1)
@@ -601,15 +607,6 @@ class TMS9918AVDP {
         }
         
         return coinc
-    }
-    
-    
-    // MARK: - Debug
-    
-    private func debugPrint(_ s: String) {
-        if (debug) {
-            print("VDP: " + s)
-        }
     }
 }
 

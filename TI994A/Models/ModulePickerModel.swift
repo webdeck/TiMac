@@ -185,6 +185,9 @@ class Module: ModuleListItem {
     
     private let fm = FileManager.default
     
+    var debug: Bool = false
+
+    
     var description: String {
         var s = "Module: displayName=\(displayName) baseFilename=\(baseFilename) " +
                 "grom=\(String(describing: grom)) rom=\(String(describing: rom)) fileURLs:"
@@ -318,19 +321,23 @@ class Module: ModuleListItem {
     
     private func setCurrentBank(address: UInt16, pool: ModuleMemoryPool?) {
         guard let p = pool else {
-            print("Module: setCurrentBank for non-existant pool")
+            if (debug) {
+                print("Module: setCurrentBank for non-existant pool")
+            }
             return
         }
         
         guard (p.numBanks > 0) else {
-            print("Module: setCurrentBank: no banks available to switch to: address=\(address.hex()), pool=\(String(describing: pool))")
+            if (debug) {
+                print("Module: setCurrentBank: no banks available to switch to: address=\(address.hex()), pool=\(String(describing: pool))")
+            }
             return
         }
         
         p.currentBank = Int((address - moduleAddressOffset) >> 1) % p.numBanks
-        #if DEBUG
-        print("Module: setCurrentBank: address=\(address.hex()) -> bank=\(p.currentBank)")
-        #endif
+        if (debug) {
+            print("Module: setCurrentBank: address=\(address.hex()) -> bank=\(p.currentBank)")
+        }
     }
 
     

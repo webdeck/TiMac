@@ -200,11 +200,6 @@ class TMS9900Instruction: CustomStringConvertible, NSCopying {
         return words.map({"\($0.hex())"}).joined(separator: " ")
     }
     
-    func debugPrint(_ s: String) {
-        if (cpu.debugInstructions) {
-            print(s)
-        }
-    }
     
     func copy(with zone: NSZone? = nil) -> Any {
         return TMS9900Instruction(instruction: self, with: zone)
