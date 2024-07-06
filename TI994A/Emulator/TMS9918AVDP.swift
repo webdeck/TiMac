@@ -567,8 +567,7 @@ class TMS9918AVDP {
             }
             else if ((statusRegister & statusFlag5Sprites) == 0) {
                 // no fifth sprite number latched, so set status to highest sprite number on this line
-                //let highestSpriteNum = (numSpritesOnRenderLine > 0) ? spritesOnRenderLine[numSpritesOnRenderLine - 1].spriteNum : 0
-                let highestSpriteNum = numActiveSprites
+                let highestSpriteNum = (numSpritesOnRenderLine > 0) ? spritesOnRenderLine[numSpritesOnRenderLine - 1].spriteNum : 0
                 statusRegister = (statusRegister & statusFlagFifthSpriteNumMask) | UInt8(highestSpriteNum & 0x1f)
             }
         }
