@@ -50,10 +50,8 @@ class TMS9900CPU {
     private var instructionCount: Int = 0
     private var instructionCountEndTime: dispatch_time_t = 0
 
-    #if DEBUG
     private var lastInstructions = [String](repeating: "", count: 100)
     private var lastInstructionIndex = 0
-    #endif
     
     
     private init(memory: MemoryBus, cru: TMS9901CRU) {
@@ -186,10 +184,10 @@ class TMS9900CPU {
         lock.withLock {
             let lastInstructionDispatchTime = DispatchTime.now().uptimeNanoseconds
             let instruction = decodeInstruction(isStepping: isStepping)
-            #if DEBUG
-            lastInstructions[lastInstructionIndex] = "\(instruction.address.hex()): \(instruction.description)"
-            lastInstructionIndex = (lastInstructionIndex + 1) % lastInstructions.count
-            #endif
+            if (debugInstructions) {
+                lastInstructions[lastInstructionIndex] = "\(instruction.address.hex()): \(instruction.description)"
+                lastInstructionIndex = (lastInstructionIndex + 1) % lastInstructions.count
+            }
             instruction.execute()
             
             if (!isStepping) {
@@ -420,12 +418,10 @@ class TMS9900CPU {
     }
     
     
-    #if DEBUG
     func debugPrintLastInstructions() {
         for index in 0..<lastInstructions.count {
             let i = (index + lastInstructionIndex) % lastInstructions.count
             print(lastInstructions[i])
         }
     }
-    #endif
 }
