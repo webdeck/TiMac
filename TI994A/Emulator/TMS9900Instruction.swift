@@ -117,6 +117,11 @@ class TMS9900Instruction: CustomStringConvertible, NSCopying {
         self.address = cpu.pc
         self.stBefore = TMS9900Status(bits: cpu.st.getRawBits())
         self.stAfter = TMS9900Status(bits: cpu.st.getRawBits())
+        self.executor = { _ in
+            if (self.cpu.debugInstructions) {
+                print("Ignoring invalid instruction at 0x\(self.address.hex()): \(self.description)")
+            }
+        }
         
         self.opcode = fetchAtPC()
         decode()
