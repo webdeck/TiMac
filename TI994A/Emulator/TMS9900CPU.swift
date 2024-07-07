@@ -25,13 +25,6 @@ class TMS9900CPU {
     var memory: MemoryBus
     var cru: TMS9901CRU
     
-    var instructionTimeAverage = RollingAverage(windowSize: 1_000_000)
-    var instructionsPerSecondAverage = RollingAverage(windowSize: 10)
-    var instructionDeltaAverage = RollingAverage(windowSize: 1_000_000)
-    var sleepTimeAverage = RollingAverage(windowSize: 1_000_000)
-    var slowInstructionAverage = RollingAverage(windowSize: 1_000_000)
-    var sleepDeltaAverage = RollingAverage(windowSize: 10_000)
-
     let lock = NSRecursiveLock()
 
     private var resetPending: Bool = false
@@ -39,16 +32,7 @@ class TMS9900CPU {
     private var interruptPending: Bool = false
     private var stopRunning: Bool = false
     
-    // TMS9900 runs at 3MHz, so 3,000,000 clock cycles per second, or 50,000 per NTSC field every 1/60 second
-    // NTSC has 262 scan lines per field, so that means ~190 clock cycles per scan line
-    private let scanLineClockCycles = 190
-    private var scanLineCycleCount: Int = 0
-
-    private let cumulativeSleepTimeThreshold = 50_000
-    private let maxCumulativeSleepBehindTime = -10_000_000
-    private var cumulativeSleepTime: Int = 0
-    private var instructionCount: Int = 0
-    private var instructionCountEndTime: dispatch_time_t = 0
+    private var instructionDispatchTime: dispatch_time_t = 0
 
     private var lastInstructions = [String](repeating: "", count: 100)
     private var lastInstructionIndex = 0
@@ -57,6 +41,7 @@ class TMS9900CPU {
     private init(memory: MemoryBus, cru: TMS9901CRU) {
         self.memory = memory
         self.cru = cru
+        self.instructionDispatchTime = DispatchTime.now().uptimeNanoseconds
     }
     
     
@@ -75,14 +60,10 @@ class TMS9900CPU {
             let runThread = Thread {
                 Thread.setThreadPriority(1)
                 let activity = ProcessInfo().beginActivity(options: ProcessInfo.ActivityOptions.userInitiated, reason: "Emulator Running")
-                self.cumulativeSleepTime = 0
-                self.instructionCountEndTime = DispatchTime.now().uptimeNanoseconds + NSEC_PER_SEC
-
+                
+                self.instructionDispatchTime = DispatchTime.now().uptimeNanoseconds
                 while (!self.stopRunning) {
-                    let sleepTime = self.executeCurrentInstruction()
-                    if (sleepTime > 0) {
-                        self.sleepUntilNextInstruction(sleepTime: sleepTime)
-                    }
+                    self.executeCurrentInstruction()
                 }
             
                 ProcessInfo().endActivity(activity)
@@ -101,7 +82,8 @@ class TMS9900CPU {
     // Note: Does not check for interrupts pending
     func step() {
         if (!isRunning) {
-            _ = executeCurrentInstruction(isStepping: true)
+            instructionDispatchTime = DispatchTime.now().uptimeNanoseconds
+            executeCurrentInstruction(isStepping: true)
             AppModel.shared.refreshAllModels()
         }
     }
@@ -179,10 +161,10 @@ class TMS9900CPU {
         }
     }
     
-    // Returns time to sleep in ns before executing next instruction (0 = don't sleep)
-    private func executeCurrentInstruction(isStepping: Bool = false) -> Int {
+    private func executeCurrentInstruction(isStepping: Bool = false) {
+        Timing.delayUntil(instructionDispatchTime)
+
         lock.withLock {
-            let lastInstructionDispatchTime = DispatchTime.now().uptimeNanoseconds
             let instruction = decodeInstruction(isStepping: isStepping)
             if (debugInstructions) {
                 lastInstructions[lastInstructionIndex] = "\(instruction.address.hex()): \(instruction.description)"
@@ -207,86 +189,16 @@ class TMS9900CPU {
                 }
             }
             
-            // 333 1/3 ns per clock cycle at 3Mhz
-            let cycles = instruction.cycles
-            let instructionCycleNS: dispatch_time_t = (dispatch_time_t(cycles) * 333) + (dispatch_time_t(cycles) / 3)
-            scanLineCycleCount += cycles
+            // 333ns per clock cycle
+            let instructionCycleNS: dispatch_time_t = dispatch_time_t(instruction.cycles) * 333
+            let nextInstructionTime: dispatch_time_t = instructionDispatchTime + instructionCycleNS
 
-            let now = DispatchTime.now().uptimeNanoseconds
-            if (now < instructionCountEndTime) {
-                instructionCount += 1
-            } else {
-                // A second has elapsed - update instructions per second
-                instructionsPerSecondAverage.addValue(instructionCount)
-                instructionCount = 1
-                instructionCountEndTime = now + NSEC_PER_SEC
-            }
+            TimingStats.shared.addInstructionTimingStats(instruction: instruction,
+                                                         instructionCycleNS: instructionCycleNS,
+                                                         instructionDispatchTime: instructionDispatchTime,
+                                                         nextInstructionTime: nextInstructionTime)
             
-            let elapsedInstructionNS = now - lastInstructionDispatchTime
-            instructionTimeAverage.addValue(Int(elapsedInstructionNS))
-
-            if (elapsedInstructionNS <= instructionCycleNS) {
-                let sleepTime: Int = Int(instructionCycleNS - elapsedInstructionNS)
-                instructionDeltaAverage.addValue(-sleepTime)
-                slowInstructionAverage.addValue(0)
-                cumulativeSleepTime += sleepTime
-            }
-            else {
-                let slowTime: Int = Int(elapsedInstructionNS - instructionCycleNS)
-                instructionDeltaAverage.addValue(slowTime)
-                slowInstructionAverage.addValue(1)
-                cumulativeSleepTime -= slowTime
-                if (cumulativeSleepTime < maxCumulativeSleepBehindTime) {
-                    // Prevent wrap-around...
-                    cumulativeSleepTime = 0
-                }
-            }
-            
-            //if (cumulativeSleepTime < cumulativeSleepTimeThreshold) {
-            //    return 0
-            //}
-            /*
-            if (scanLineCycleCount < scanLineClockCycles) {
-                return 0
-            } else {
-                scanLineCycleCount -= scanLineClockCycles
-            }
-            */
-            if (cumulativeSleepTime <= 0) {
-                return 0
-            }
-            
-            let result = cumulativeSleepTime
-            cumulativeSleepTime = 0
-            return result
-        }
-    }
-    
-    private func sleepUntilNextInstruction(sleepTime: Int) {
-        self.sleepTimeAverage.addValue(sleepTime)
-        if (sleepTime > 0) {
-            //var adjustedSleepTime = sleepTime - Int(sleepDeltaAverage.getAverage().rounded())
-            //if (adjustedSleepTime > 0) {
-                let beforeSleepTime = DispatchTime.now().uptimeNanoseconds
-                let targetAwakeTime = beforeSleepTime + dispatch_time_t(sleepTime)
-                //let adjustedAwakeTime = beforeSleepTime + dispatch_time_t(adjustedSleepTime)
-                var now = beforeSleepTime
-                //Thread.sleep(forTimeInterval: Double(sleepTime) / Double(NSEC_PER_SEC))
-                /*while (now < adjustedAwakeTime) {
-                    let sleepIncrement = min(adjustedSleepTime / 10, Int(targetAwakeTime - now))
-                    var ts = timespec(tv_sec: 0, tv_nsec: sleepIncrement)
-                    nanosleep(&ts, nil)
-                    now = DispatchTime.now().uptimeNanoseconds
-                }*/
-                
-                // the dreaded spin loop for the last bit
-                while (now < targetAwakeTime) {
-                    now = DispatchTime.now().uptimeNanoseconds
-                }
-                let sleepDelta: Int = Int(now - beforeSleepTime) - sleepTime  // positive means slept too long
-                sleepDeltaAverage.addValue(sleepDelta)
-                cumulativeSleepTime -= sleepDelta
-            //}
+            instructionDispatchTime = nextInstructionTime
         }
     }
     

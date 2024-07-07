@@ -20,17 +20,17 @@ struct TimingStatsView: View {
             
             HStack(alignment: .top) {
                 VStack(alignment: .leading) {
-                    Text("Instructions/Sec:     \(model.instructionsPerSecondAverage)")
                     Text("Instruction Time:     \(model.instructionTimeAverage)ns")
                     Text("Instruction Delta:    \(model.instructionDeltaAverage)ns")
-                    Text("Sleep Time:           \(model.sleepTimeAverage)ns")
-                    Text("Sleep Delta:          \(model.sleepDeltaAverage)ns")
-                    Text("Slow Instructions:    \(model.slowInstructionPercentage)%")
+                    Text("Slow Instructions:    \(model.slowInstructionPercentage)")
                     Spacer().frame(height: 20)
                     Text("FPS:                  \(model.fps)")
-                    Text("Frame Render Time:    \(model.frameTimeAverage)ns")
-                    Text("Slow Frame Renders:   \(model.slowFramePercentage)%")
- 
+                    Text("Frame Rate Jitter:    \(model.frameJitterAverage)ns")
+                    Text("Frame Render Time:    \(model.frameTimeAverage)ms")
+                    Text("Slow Frame Renders:   \(model.slowFramePercentage)")
+                    Spacer().frame(height: 20)
+                    Text("Sleep Delta:          \(model.sleepDeltaAverage)ns")
+
                     Spacer()
                 }
                 .padding(20.0)

@@ -7,6 +7,10 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		BC069C732C3AFD53006698CE /* Timing.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC069C722C3AFD53006698CE /* Timing.swift */; };
+		BC069C752C3B14FA006698CE /* TimingStats.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC069C742C3B14FA006698CE /* TimingStats.swift */; };
+		BC069C772C3B1C89006698CE /* SlowOpcodeStatsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC069C762C3B1C89006698CE /* SlowOpcodeStatsView.swift */; };
+		BC069C792C3B1CB5006698CE /* SlowOpcodeStatsViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC069C782C3B1CB5006698CE /* SlowOpcodeStatsViewModel.swift */; };
 		BC06B9AB2B88772A00457702 /* UIntExtensions.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC06B9AA2B88772A00457702 /* UIntExtensions.swift */; };
 		BC06B9AD2B88776700457702 /* RollingAverage.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC06B9AC2B88776700457702 /* RollingAverage.swift */; };
 		BC0741FD2B638B9500F1A450 /* TMS9900Instruction.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC0741FC2B638B9500F1A450 /* TMS9900Instruction.swift */; };
@@ -48,6 +52,10 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
+		BC069C722C3AFD53006698CE /* Timing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Timing.swift; sourceTree = "<group>"; };
+		BC069C742C3B14FA006698CE /* TimingStats.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimingStats.swift; sourceTree = "<group>"; };
+		BC069C762C3B1C89006698CE /* SlowOpcodeStatsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SlowOpcodeStatsView.swift; sourceTree = "<group>"; };
+		BC069C782C3B1CB5006698CE /* SlowOpcodeStatsViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SlowOpcodeStatsViewModel.swift; sourceTree = "<group>"; };
 		BC06B9AA2B88772A00457702 /* UIntExtensions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UIntExtensions.swift; sourceTree = "<group>"; };
 		BC06B9AC2B88776700457702 /* RollingAverage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RollingAverage.swift; sourceTree = "<group>"; };
 		BC0741FC2B638B9500F1A450 /* TMS9900Instruction.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TMS9900Instruction.swift; sourceTree = "<group>"; };
@@ -105,6 +113,8 @@
 			isa = PBXGroup;
 			children = (
 				BC06B9AC2B88776700457702 /* RollingAverage.swift */,
+				BC069C722C3AFD53006698CE /* Timing.swift */,
+				BC069C742C3B14FA006698CE /* TimingStats.swift */,
 				BC06B9AA2B88772A00457702 /* UIntExtensions.swift */,
 			);
 			path = Utilities;
@@ -173,6 +183,7 @@
 				BCAF73F92B5F90BF00A50344 /* TMS9900View.swift */,
 				BCB0A0E42B79E24700C1AA7E /* TMS9918AView.swift */,
 				BCEABDA92B72DC810008214F /* TimingStatsView.swift */,
+				BC069C762C3B1C89006698CE /* SlowOpcodeStatsView.swift */,
 				BC9ADA192B5E3D590087E044 /* MemoryPoolView.swift */,
 				BC8943512B81C22800C533F0 /* ModulePickerView.swift */,
 				BC07ABCB2B623A5B00BF8AA9 /* HexTextFieldExtensions.swift */,
@@ -192,6 +203,7 @@
 				BCC44B1E2B703E90009665E0 /* MemoryPoolViewModel.swift */,
 				BC89434F2B816EC300C533F0 /* ModulePickerModel.swift */,
 				BCEABDAB2B72DD220008214F /* TimingStatsViewModel.swift */,
+				BC069C782C3B1CB5006698CE /* SlowOpcodeStatsViewModel.swift */,
 			);
 			path = Models;
 			sourceTree = "<group>";
@@ -303,7 +315,10 @@
 				BC5592842B6F5D7C00EDC0F8 /* RefreshableViewModel.swift in Sources */,
 				BCC44B1F2B703E90009665E0 /* MemoryPoolViewModel.swift in Sources */,
 				BC8943522B81C22800C533F0 /* ModulePickerView.swift in Sources */,
+				BC069C752C3B14FA006698CE /* TimingStats.swift in Sources */,
 				BC07ABCC2B623A5B00BF8AA9 /* HexTextFieldExtensions.swift in Sources */,
+				BC069C772C3B1C89006698CE /* SlowOpcodeStatsView.swift in Sources */,
+				BC069C792C3B1CB5006698CE /* SlowOpcodeStatsViewModel.swift in Sources */,
 				BCBABF432B6B4B7B0023DA5D /* TMS9901CRU.swift in Sources */,
 				BCBABF3F2B6B1BA90023DA5D /* TI994AView.swift in Sources */,
 				BC9ADA0B2B5E33310087E044 /* MemoryBus.swift in Sources */,
@@ -317,6 +332,7 @@
 				BC06B9AD2B88776700457702 /* RollingAverage.swift in Sources */,
 				BCEABDAA2B72DC810008214F /* TimingStatsView.swift in Sources */,
 				BCBABF412B6B2CB00023DA5D /* KeyboardMatrix.swift in Sources */,
+				BC069C732C3AFD53006698CE /* Timing.swift in Sources */,
 				BC9ADA1A2B5E3D590087E044 /* MemoryPoolView.swift in Sources */,
 				BCAF73FA2B5F90BF00A50344 /* TMS9900View.swift in Sources */,
 				BCC44B212B705F96009665E0 /* TMS9918AVDP.swift in Sources */,

@@ -166,14 +166,7 @@ class TMS9918AVDP {
     }
     
     private func delayUntilRenderLine(_ renderLine: Int) {
-        delayUntil(frameStartTime + dispatch_time_t(round(Double(frameRenderTime) * (Double(renderLine) / Double(numRenderLines)))))
-    }
-    
-    private func delayUntil(_ targetAwakeTime: dispatch_time_t) {
-        var now = DispatchTime.now().uptimeNanoseconds
-        while (now < targetAwakeTime) {
-            now = DispatchTime.now().uptimeNanoseconds
-        }
+        Timing.delayUntil(frameStartTime + dispatch_time_t(round(Double(frameRenderTime) * (Double(renderLine) / Double(numRenderLines)))))
     }
 
     

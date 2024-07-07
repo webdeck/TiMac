@@ -82,6 +82,15 @@ struct TI994AApp: App {
         .windowResizability(.contentSize)
         .keyboardShortcut("6")
         
+        Window("Slow Opcode Stats", id: AppWindowId.slowOpcodeStats.rawValue) {
+            SlowOpcodeStatsView()
+                .onAppear {
+                    handleWindowOnAppear(.slowOpcodeStats)
+                }
+        }
+        .windowResizability(.contentSize)
+        .keyboardShortcut("7")
+        
         Window("Module Picker", id: AppWindowId.modulePicker.rawValue) {
             ModulePickerView()
                 .onAppear {

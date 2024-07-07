@@ -17,6 +17,7 @@ class TI994AViewModel: RefreshableViewModel {
     
     var frameTimeAverage = RollingAverage(windowSize: 60)
     var slowFrameAverage = RollingAverage(windowSize: 60)
+    var frameJitterAverage = RollingAverage(windowSize: 60)
     var fps: Int = 0
     
     private var vdp = TMS9918AVDP.shared
@@ -25,6 +26,7 @@ class TI994AViewModel: RefreshableViewModel {
     private let maxFrameTimeNanoseconds = dispatch_time_t(16_666_666)
     private var frameCount: Int = 0
     private var nextSecond: dispatch_time_t = 0
+    private var nextFrameTime: dispatch_time_t = 0
 
     
     override init(windowId: AppWindowId) {
@@ -37,6 +39,14 @@ class TI994AViewModel: RefreshableViewModel {
     
     override func refresh() {
         let startTime = DispatchTime.now().uptimeNanoseconds
+        if (nextFrameTime > 0) {
+            if (nextFrameTime > startTime) {
+                frameJitterAverage.addValue(Int(nextFrameTime - startTime))
+            } else {
+                frameJitterAverage.addValue(-Int(startTime - nextFrameTime))
+            }
+        }
+        nextFrameTime = startTime + 16_666_666
         
         if (startTime > nextSecond) {
             fps = frameCount

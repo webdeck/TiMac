@@ -8,33 +8,28 @@
 import Foundation
 
 class TimingStatsViewModel: RefreshableViewModel {
-    private var cpu = TMS9900CPU.shared
+    private var timingStats = TimingStats.shared
     private var tiview = TI994AViewModel.shared
     
     @Published private(set) var instructionTimeAverage: Int = 0
-    @Published private(set) var instructionsPerSecondAverage: Int = 0
     @Published private(set) var instructionDeltaAverage: Int = 0
-    @Published private(set) var sleepTimeAverage: Int = 0
-    @Published private(set) var slowInstructionPercentage: Double = 0
+    @Published private(set) var slowInstructionPercentage: String = "0.00%"
     @Published private(set) var sleepDeltaAverage: Int = 0
-    @Published private(set) var cumulativeLateNS: Int = 0
     @Published private(set) var fps: Int = 0
-    @Published private(set) var frameTimeAverage: Int = 0
-    @Published private(set) var slowFramePercentage: Double = 0
+    @Published private(set) var frameTimeAverage: String = "0.00"
+    @Published private(set) var frameJitterAverage: Int = 0
+    @Published private(set) var slowFramePercentage: String = "0.00%"
     
     
     override func refresh() {
-        cpu.lock.withLock {
-            instructionTimeAverage = Int(cpu.instructionTimeAverage.getAverage().rounded())
-            instructionsPerSecondAverage = Int(cpu.instructionsPerSecondAverage.getAverage().rounded())
-            instructionDeltaAverage = Int(cpu.instructionDeltaAverage.getAverage().rounded())
-            sleepTimeAverage = Int(cpu.sleepTimeAverage.getAverage().rounded())
-            slowInstructionPercentage = cpu.slowInstructionAverage.getAverage() * 100.0
-            sleepDeltaAverage = Int(cpu.sleepDeltaAverage.getAverage().rounded())
-        }
+        instructionTimeAverage = Int(timingStats.instructionTimeAverage.getAverage().rounded())
+        instructionDeltaAverage = Int(timingStats.instructionDeltaAverage.getAverage().rounded())
+        slowInstructionPercentage = String(format: "%.2f%%", timingStats.slowInstructionAverage.getAverage() * 100.0)
+        sleepDeltaAverage = Int(timingStats.sleepDeltaAverage.getAverage().rounded())
         
         fps = tiview.fps
-        frameTimeAverage = Int(tiview.frameTimeAverage.getAverage().rounded())
-        slowFramePercentage = tiview.slowFrameAverage.getAverage() * 100.0
+        frameTimeAverage = String(format: "%.2f", (tiview.frameTimeAverage.getAverage() / 10000.0).rounded() / 100.0)
+        frameJitterAverage = Int(tiview.frameJitterAverage.getAverage().rounded())
+        slowFramePercentage = String(format: "%.2f%%", tiview.slowFrameAverage.getAverage() * 100.0)
     }
 }

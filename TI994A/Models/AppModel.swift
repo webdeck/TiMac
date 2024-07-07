@@ -14,6 +14,7 @@ enum AppWindowId: String {
     case memoryExplorer = "memoryExplorer"
     case gromExplorer = "gromExplorer"
     case timingStats = "timingStats"
+    case slowOpcodeStats = "slowOpcodeStats"
     case modulePicker = "modulePicker"
 }
 
