@@ -117,11 +117,6 @@ class TMS9900Instruction: CustomStringConvertible, NSCopying {
         self.address = cpu.pc
         self.stBefore = TMS9900Status(bits: cpu.st.getRawBits())
         self.stAfter = TMS9900Status(bits: cpu.st.getRawBits())
-        self.executor = { _ in
-            if (self.cpu.debugInstructions) {
-                print("Ignoring invalid instruction at 0x\(self.address.hex()): \(self.description)")
-            }
-        }
         
         self.opcode = fetchAtPC()
         decode()
@@ -264,6 +259,9 @@ class TMS9900Instruction: CustomStringConvertible, NSCopying {
                 //  0  0  0  0  0  0  1 OP OP OP OP  0  W  W  W  W
                 decodeFormat7or8Instruction()
             }
+            else {
+                invalidInstruction()
+            }
         }
     }
     
@@ -355,7 +353,7 @@ class TMS9900Instruction: CustomStringConvertible, NSCopying {
                 instr.stAfter.compareByteOddParity(result)
             }
         default:
-            fatalError("Not reached")
+            invalidInstruction()
         }
     }
     
@@ -425,7 +423,7 @@ class TMS9900Instruction: CustomStringConvertible, NSCopying {
                 instr.stAfter.compareWordToZero(result)
             }
         default:
-            fatalError("Not reached")
+            invalidInstruction()
         }
     }
     
@@ -576,7 +574,7 @@ class TMS9900Instruction: CustomStringConvertible, NSCopying {
                 instr.stAfter.setBit(.EQ, instr.readCRUBit(instr.decodeFormat2InstructionCRUAddress()))
             }
         default:
-            fatalError("Not reached")
+            invalidInstruction()
         }
     }
     
@@ -758,7 +756,7 @@ class TMS9900Instruction: CustomStringConvertible, NSCopying {
                 }
             }
         default:
-            fatalError("Not reached")
+            invalidInstruction()
         }
     }
     
@@ -841,7 +839,7 @@ class TMS9900Instruction: CustomStringConvertible, NSCopying {
                 instr.stAfter.setBit(.C, carryBit)
             }
         default:
-            fatalError("Not reached")
+            invalidInstruction()
         }
     }
     
@@ -1004,7 +1002,7 @@ class TMS9900Instruction: CustomStringConvertible, NSCopying {
                 }
             }
         default:
-            fatalError("Not reached")
+            invalidInstruction()
         }
     }
     
@@ -1076,7 +1074,7 @@ class TMS9900Instruction: CustomStringConvertible, NSCopying {
                     instr.stAfter.setBit(.A, (Int16(bitPattern: op1) > Int16(bitPattern: op2)))
                 }
             default:
-                fatalError("Not reached")
+                invalidInstruction()
             }
         }
         else if (op <= 0x06) {
@@ -1120,12 +1118,20 @@ class TMS9900Instruction: CustomStringConvertible, NSCopying {
         else if (op == 0x0a) {
             opcodeName = "IDLE"
             cycles += 12
-            print("Illegal instruction: IDLE")
+            executor = { instr in
+                if (instr.cpu.debugInstructions) {
+                    print("Ignoring illegal IDLE instruction at 0x\(instr.address.hex())")
+                }
+            }
         }
         else if (op == 0x0b) {
             opcodeName = "RSET"
             cycles += 12
-            print("Illegal instruction: RSET")
+            executor = { instr in
+                if (instr.cpu.debugInstructions) {
+                    print("Ignoring illegal RSET instruction at 0x\(instr.address.hex())")
+                }
+            }
         }
         else if (op == 0x0c) {
             opcodeName = "RTWP"
@@ -1142,17 +1148,42 @@ class TMS9900Instruction: CustomStringConvertible, NSCopying {
         else if (op == 0x0d) {
             opcodeName = "CKON"
             cycles += 12
-            print("Illegal instruction: CKON")
+            executor = { instr in
+                if (instr.cpu.debugInstructions) {
+                    print("Ignoring illegal CKON instruction at 0x\(instr.address.hex())")
+                }
+            }
         }
         else if (op == 0x0e) {
             opcodeName = "CKOF"
             cycles += 12
-            print("Illegal instruction: CKOF")
+            executor = { instr in
+                if (instr.cpu.debugInstructions) {
+                    print("Ignoring illegal CKOF instruction at 0x\(instr.address.hex())")
+                }
+            }
         }
         else if (op == 0x0f) {
             opcodeName = "LREX"
             cycles += 12
-            print("Illegal instruction: LREX")
+            executor = { instr in
+                if (instr.cpu.debugInstructions) {
+                    print("Ignoring illegal LREX instruction at 0x\(instr.address.hex())")
+                }
+            }
+        }
+        else {
+            invalidInstruction()
+        }
+    }
+    
+    
+    private func invalidInstruction() {
+        cycles += 6
+        executor = { instr in
+            if (instr.cpu.debugInstructions) {
+                print("Ignoring invalid instruction at 0x\(instr.address.hex()): \(instr.description)")
+            }
         }
     }
     
