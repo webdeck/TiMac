@@ -212,7 +212,6 @@ class TMS9918AVDP {
         }
         else {
             // Read VDP data
-            isAddressChanging = false
             let result: UInt8 = prefetchedByte
             prefetchedByte = memory.getByte(address)
             address = address.addingReportingOverflow(UInt16(0x0001)).partialValue & UInt16(0x3fff)
@@ -225,7 +224,7 @@ class TMS9918AVDP {
             // Write VDP address - first byte is LSB, second byte is MSB
             if (isAddressChanging) {
                 // MSB being written
-                address = address & UInt16(0x00ff) | (UInt16(value) << 8)
+                address = (address & UInt16(0x00ff)) | (UInt16(value) << 8)
                 if ((address & UInt16(0x8000)) != 0) {
                     // VDP register write
                     let register: Int = Int(UInt16(address & UInt16(0x0700)) >> 8)
@@ -243,18 +242,15 @@ class TMS9918AVDP {
             }
             else {
                 // LSB being written
-                address = address & UInt16(0xff00) | UInt16(value)
+                address = (address & UInt16(0xff00)) | UInt16(value)
             }
             isAddressChanging = !isAddressChanging
         }
         else {
             // Write VDP data
             isAddressChanging = false
-            if (memory.getByte(address) != value) {
-                memory.setByte(address, value)
-            }
+            memory.setByte(address, value)
             prefetchedByte = value
-
             address = address.addingReportingOverflow(UInt16(0x0001)).partialValue & UInt16(0x3fff)
         }
     }
@@ -293,16 +289,16 @@ class TMS9918AVDP {
 
             // Compute new base addresses
             if (register < 7) {
-                screenBaseAddr = UInt16(registers[2]) << 10
-                if (mode == .text) {
+                screenBaseAddr = (UInt16(registers[2]) & UInt16(0x000f)) << 10
+                if ((mode == .text) || (mode == .bitmaptext)) {
                     screenLastAddr = screenBaseAddr + UInt16(0x03bf)
                 } else {
                     screenLastAddr = screenBaseAddr + UInt16(0x02ff)
                 }
                 
-                spriteAttributeBaseAddr = UInt16(registers[5]) << 7
+                spriteAttributeBaseAddr = (UInt16(registers[5]) & UInt16(0x007f)) << 7
                 spriteAttributeLastAddr = spriteAttributeBaseAddr + UInt16(0x007f)
-                spritePatternBaseAddr = UInt16(registers[6]) << 11
+                spritePatternBaseAddr = (UInt16(registers[6]) & UInt16(0x0007)) << 11
                 spritePatternLastAddr = spritePatternBaseAddr + UInt16(0x03ff)
                 
                 if (mode.isBitmap()) {
@@ -313,18 +309,19 @@ class TMS9918AVDP {
                     colorLastAddr = colorBaseAddr + min(colorBitmapMask, UInt16(0x17ff))
                     let r4: UInt16 = UInt16(registers[4]) & UInt16(0x07)
                     characterPatternBaseAddr = (r4 & 0x04) << 11
-                    //if (mode == .bitmaptext) {
-                        characterPatternBitmapMask = ((r4 & 0x03) << 11) | UInt16(0x07ff)
-                    //} else {
-                    //    characterPatternBitmapMask = colorBitmapMask
-                    //}
+                    characterPatternBitmapMask = (r4 & 0x03) << 11
+                    if (mode == .bitmaptext) {
+                        characterPatternBitmapMask |= UInt16(0x07ff)
+                    } else {
+                        characterPatternBitmapMask |= (colorBitmapMask & UInt16(0x07ff))
+                    }
                     characterPatternLastAddr = characterPatternBaseAddr + min(characterPatternBitmapMask, UInt16(0x17ff))
                 }
                 else {
                     colorBaseAddr = UInt16(registers[3]) << 6
                     colorLastAddr = colorBaseAddr + UInt16(0x001f)
                     colorBitmapMask = UInt16(0xffff)
-                    characterPatternBaseAddr = UInt16(registers[4]) << 11
+                    characterPatternBaseAddr = (UInt16(registers[4]) & UInt16(0x0007)) << 11
                     characterPatternLastAddr = characterPatternBaseAddr + UInt16(0x07ff)
                     characterPatternBitmapMask = UInt16(0xffff)
                 }
