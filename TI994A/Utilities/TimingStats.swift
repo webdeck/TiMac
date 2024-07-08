@@ -70,15 +70,3 @@ class TimingStats {
         return result
     }
 }
-
-
-public extension String {
-    func leftPad(toLength: Int) -> String {
-        if (count < toLength) {
-            return "".padding(toLength: toLength - count, withPad: " ", startingAt: 0) + self
-        } else {
-            return self
-        }
-    }
-}
-
