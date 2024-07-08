@@ -21,6 +21,7 @@
 		BC5592802B6F4EDD00EDC0F8 /* TMS9900ViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC55927F2B6F4EDD00EDC0F8 /* TMS9900ViewModel.swift */; };
 		BC5592822B6F5C7F00EDC0F8 /* TI994AViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC5592812B6F5C7F00EDC0F8 /* TI994AViewModel.swift */; };
 		BC5592842B6F5D7C00EDC0F8 /* RefreshableViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC5592832B6F5D7C00EDC0F8 /* RefreshableViewModel.swift */; };
+		BC6B07512C3C947C0015D90F /* StringExtensions.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC6B07502C3C947C0015D90F /* StringExtensions.swift */; };
 		BC8943502B816EC300C533F0 /* ModulePickerModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC89434F2B816EC300C533F0 /* ModulePickerModel.swift */; };
 		BC8943522B81C22800C533F0 /* ModulePickerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC8943512B81C22800C533F0 /* ModulePickerView.swift */; };
 		BC89470C2B81CE9D00C533F0 /* FinalGROM99.bundle in Resources */ = {isa = PBXBuildFile; fileRef = BC89470B2B81CE9D00C533F0 /* FinalGROM99.bundle */; };
@@ -64,6 +65,7 @@
 		BC55927F2B6F4EDD00EDC0F8 /* TMS9900ViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TMS9900ViewModel.swift; sourceTree = "<group>"; };
 		BC5592812B6F5C7F00EDC0F8 /* TI994AViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TI994AViewModel.swift; sourceTree = "<group>"; };
 		BC5592832B6F5D7C00EDC0F8 /* RefreshableViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RefreshableViewModel.swift; sourceTree = "<group>"; };
+		BC6B07502C3C947C0015D90F /* StringExtensions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StringExtensions.swift; sourceTree = "<group>"; };
 		BC89434F2B816EC300C533F0 /* ModulePickerModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ModulePickerModel.swift; sourceTree = "<group>"; };
 		BC8943512B81C22800C533F0 /* ModulePickerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ModulePickerView.swift; sourceTree = "<group>"; };
 		BC89470B2B81CE9D00C533F0 /* FinalGROM99.bundle */ = {isa = PBXFileReference; lastKnownFileType = "wrapper.plug-in"; path = FinalGROM99.bundle; sourceTree = "<group>"; };
@@ -115,6 +117,7 @@
 				BC06B9AC2B88776700457702 /* RollingAverage.swift */,
 				BC069C722C3AFD53006698CE /* Timing.swift */,
 				BC069C742C3B14FA006698CE /* TimingStats.swift */,
+				BC6B07502C3C947C0015D90F /* StringExtensions.swift */,
 				BC06B9AA2B88772A00457702 /* UIntExtensions.swift */,
 			);
 			path = Utilities;
@@ -330,6 +333,7 @@
 				BCB0A0E52B79E24700C1AA7E /* TMS9918AView.swift in Sources */,
 				BCAF73F82B5F7A3600A50344 /* TMS9900CPU.swift in Sources */,
 				BC06B9AD2B88776700457702 /* RollingAverage.swift in Sources */,
+				BC6B07512C3C947C0015D90F /* StringExtensions.swift in Sources */,
 				BCEABDAA2B72DC810008214F /* TimingStatsView.swift in Sources */,
 				BCBABF412B6B2CB00023DA5D /* KeyboardMatrix.swift in Sources */,
 				BC069C732C3AFD53006698CE /* Timing.swift in Sources */,

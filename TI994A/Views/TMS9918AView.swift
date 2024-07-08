@@ -153,7 +153,7 @@ struct TMS9918AView: View {
                         BitView(label: " Interrupt", reg: $model.statusReg, bitMask: 0x80)
                         BitView(label: " Coincidence", reg: $model.statusReg, bitMask: 0x20)
                         BitView(label: " 5th Sprite", reg: $model.statusReg, bitMask: 0x40)
-                        Text("\(model.statusReg & 0x1f)")
+                        Text("\(model.fifthSpriteNumber)")
                             .disabled((model.statusReg & 0x40) == 0)
                     }
                     

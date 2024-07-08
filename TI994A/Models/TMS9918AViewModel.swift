@@ -107,6 +107,7 @@ class TMS9918AViewModel: MemoryPoolViewModel {
     @Published private(set) var spritePatternLastAddr: UInt16 = 0
     
     @Published private(set) var numActiveSprites = 0
+    @Published private(set) var fifthSpriteNumber: String = "  "
 
 
     init(windowId: AppWindowId) {
@@ -138,5 +139,6 @@ class TMS9918AViewModel: MemoryPoolViewModel {
         spritePatternBaseAddr = vdp.spritePatternBaseAddr
         spritePatternLastAddr = vdp.spritePatternLastAddr
         numActiveSprites = vdp.numActiveSprites
+        fifthSpriteNumber = String(statusReg & 0x1f).leftPad(toLength: 2)
     }
 }
