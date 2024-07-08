@@ -181,7 +181,7 @@ class TMS9900Instruction: CustomStringConvertible, NSCopying {
     }
     
     var debugDescription: String {
-        let cycleTime: dispatch_time_t = dispatch_time_t(cycles) * 333 + dispatch_time_t(cycles) / 3
+        let cycleTime: dispatch_time_t = dispatch_time_t(cycles) * 333
         var s = "TMS9900Instruction[address=\(address.hex()), instruction=\"\(description)\", words=\"\(wordsAsString)\" cycles=\(cycles), " +
             "cycleTime=\(cycleTime), isByte=\(isByte), stBefore=\(stBefore.getRawBits().hex()) stAfter=\(stAfter.getRawBits().hex())"
         if let op1 = operand1 {
@@ -610,15 +610,6 @@ class TMS9900Instruction: CustomStringConvertible, NSCopying {
             let count: UInt16 = (dest > 0) ? dest : UInt16(16)
             operand2 = TMS9900Operand(mode: .cruBitCount, value: count)
             isByte = (count <= 8)
-            if (count < 8) {
-                cycles += 42
-            } else if (count == 8) {
-                cycles += 44
-            } else if (count < 16) {
-                cycles += 58
-            } else {
-                cycles += 60
-            }
         } else {
             // Format 3 or 9
             operand2 = TMS9900Operand(mode: .register, register: UInt(dest))
@@ -658,6 +649,8 @@ class TMS9900Instruction: CustomStringConvertible, NSCopying {
             }
         case 0x04:
             opcodeName = "LDCR"
+            let count = operand2!.value!
+            cycles += 20 + (Int(count) * 2)
             executor = { instr in
                 let count: UInt16 = instr.operand2!.value!
                 let cruBaseAddress: UInt16 = (instr.readRegister(12) >> 1) & UInt16(0x0fff)
@@ -685,6 +678,16 @@ class TMS9900Instruction: CustomStringConvertible, NSCopying {
             }
         case 0x05:
             opcodeName = "STCR"
+            let count = operand2!.value!
+            if (count < 8) {
+                cycles += 42
+            } else if (count == 8) {
+                cycles += 44
+            } else if (count < 16) {
+                cycles += 58
+            } else {
+                cycles += 60
+            }
             executor = { instr in
                 let _ = instr.getEffectiveAddress(operand: instr.operand1!)
                 let count: UInt16 = instr.operand2!.value!
@@ -982,7 +985,7 @@ class TMS9900Instruction: CustomStringConvertible, NSCopying {
             }
         case 0x0d:
             opcodeName = "ABS"
-            cycles += 10 // add 2 more if negative
+            cycles += 12 // add 2 more if negative
             executor = { instr in
                 let op1 = instr.readOperandWordValue(instr.operand1!)
                 if (op1.msb()) {
@@ -1029,6 +1032,7 @@ class TMS9900Instruction: CustomStringConvertible, NSCopying {
             switch op {
             case 0x00:
                 opcodeName = "LI"
+                cycles -= 2 // LI is 12, not 14
                 executor = { instr in
                     let value = instr.operand2!.value!
                     instr.writeOperandWordResult(instr.operand1!, value)

@@ -364,6 +364,9 @@ class MemoryBus {
             // Ignore
             return UInt8(0x00)
         case 0x9000: // Speech Read
+            if let instr = instruction {
+                instr.cycles += 48
+            }
             // TODO: Speech Read
             return UInt8(0x00)
         case 0x9400: // Speech Write
@@ -409,6 +412,9 @@ class MemoryBus {
     private func mappedWrite(_ address: UInt16, _ value: UInt8, instruction: TMS9900Instruction? = nil) {
         switch (address & UInt16(0xfc00)) {
         case 0x8400: // Sound Write
+            if let instr = instruction {
+                instr.cycles += 28
+            }
             sound.writeByte(value)
             break
         case 0x8800: // VDP Read
@@ -420,6 +426,9 @@ class MemoryBus {
             // Ignore
             break
         case 0x9400: // Speech Write
+            if let instr = instruction {
+                instr.cycles += 64
+            }
             // TODO: Speech Write
             if (isDebug) {
                 print("MemoryBus: Speech Write not implemented: address=\(address.hex()) value=\(value.hex())")
