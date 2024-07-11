@@ -6,6 +6,10 @@
 //
 
 import SwiftUI
+import Logging
+import FileLogging
+import Pathman
+
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -20,7 +24,11 @@ struct TI994AApp: App {
     @State private var model = AppModel.shared
 
     init() {
+        let fileFactory = FileLogHandlerFactory(directory: DirectoryPath("/Users/mriccio/Library/Containers/com.webdeck.TI994A/Data/Library/Logs/"))
+        LoggingSystem.bootstrap(fileFactory.makeFileLogHandler)
+
         TMS9900CPU.shared.reset()
+        TMS9918AVDP.shared.reset()
     }
     
     var body: some Scene {

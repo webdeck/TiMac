@@ -7,6 +7,7 @@
 
 import SwiftUI
 import Bitmap
+import Logging
 
 
 enum TMS9918AVDPMode: Int {
@@ -68,6 +69,8 @@ class TMS9918AVDP {
     let statusFlagFifthSpriteNumMask: UInt8 = UInt8(0xe0)
 
     var debug: Bool = false
+    
+    private static let logger = Logger(label: "ti-vdp")
 
     private var isAddressChanging: Bool = false
 
@@ -122,6 +125,18 @@ class TMS9918AVDP {
             try! bitmap.scaleImage(to: CGSize(width: screenWidth + 2*screenBorder, height: screenHeight + 2*screenBorder))
             blankScreenBitmaps.append(bitmap)
         }
+        
+        reset()
+    }
+    
+    func reset() {
+        for i in 0..<registers.count {
+            setRegister(i, UInt8(0x00))
+        }
+        address = UInt16(0x0000)
+        prefetchedByte = UInt8(0x00)
+        statusRegister = UInt8(0x00)
+        isAddressChanging = false
     }
     
     
@@ -196,10 +211,10 @@ class TMS9918AVDP {
     
     func mappedRead(_ portAddress: UInt16, instruction: TMS9900Instruction? = nil) -> UInt8 {
         isAddressChanging = false // Reading resets address setting
+        var result: UInt8 = 0
         
         if ((portAddress & UInt16(0x0002)) != 0) {
             // Read VDP Status Register
-            var result: UInt8 = 0
             statusRegisterLock.withLock() {
                 result = statusRegister
                 // Clear the F, 5S, and C bits
@@ -208,15 +223,15 @@ class TMS9918AVDP {
 
             // When F bit is cleared, the interrupt signal is cleared as well
             TMS9901CRU.shared.writeBit(UInt16(0x0002), true)
-            return result
         }
         else {
             // Read VDP data
-            let result: UInt8 = prefetchedByte
+            result = prefetchedByte
             prefetchedByte = memory.getByte(address)
             address = address.addingReportingOverflow(UInt16(0x0001)).partialValue & UInt16(0x3fff)
-            return result
         }
+        
+        return result
     }
     
     func mappedWrite(_ portAddress: UInt16, _ value: UInt8, instruction: TMS9900Instruction? = nil) {
@@ -239,15 +254,25 @@ class TMS9918AVDP {
                     prefetchedByte = memory.getByte(address)
                     address = address.addingReportingOverflow(UInt16(0x0001)).partialValue & UInt16(0x3fff)
                 }
+
+                if (debug) {
+                    TMS9918AVDP.logger.info("mappedWrite(\(portAddress.hex()), \(value.hex())) -> MSB Address: address=\(address.hex())")
+                }
             }
             else {
                 // LSB being written
                 address = (address & UInt16(0xff00)) | UInt16(value)
+                if (debug) {
+                    TMS9918AVDP.logger.info("mappedWrite(\(portAddress.hex()), \(value.hex())) -> LSB Address: address=\(address.hex())")
+                }
             }
             isAddressChanging = !isAddressChanging
         }
         else {
             // Write VDP data
+            if (debug) {
+                TMS9918AVDP.logger.info("mappedWrite(\(portAddress.hex()), \(value.hex())) -> Write Data:  address=\(address.hex())")
+            }
             isAddressChanging = false
             memory.setByte(address, value)
             prefetchedByte = value
@@ -257,7 +282,7 @@ class TMS9918AVDP {
     
     func setRegister(_ register: Int, _ value: UInt8) {
         if (debug) {
-            print("setRegister(\(register), \(value.hex()))")
+            TMS9918AVDP.logger.info("setRegister(\(register), \(value.hex()))")
         }
         
         let oldValue = registers[register]
@@ -267,7 +292,7 @@ class TMS9918AVDP {
             let maskedValue: UInt8 = value & registerMasks[register]
             if (maskedValue != value) {
                 if (debug) {
-                    print("VDP: Illegal value for register \(register): \(value.hex()) masked to \(maskedValue.hex())")
+                    TMS9918AVDP.logger.warning("VDP: Illegal value for register \(register): \(value.hex()) masked to \(maskedValue.hex())")
                 }
                 registers[register] = maskedValue
             }
@@ -279,11 +304,13 @@ class TMS9918AVDP {
                     if (mode != self.mode) {
                         self.mode = mode
                         if (debug) {
-                            print("New mode: \(String(describing: mode))")
+                            TMS9918AVDP.logger.info("New mode: \(String(describing: mode))")
                         }
                     }
                 } else {
-                    print("VDP: Illegal mode: \(modeNumber)")
+                    if (debug) {
+                        TMS9918AVDP.logger.warning("VDP: Illegal mode: \(modeNumber)")
+                    }
                 }
             }
 

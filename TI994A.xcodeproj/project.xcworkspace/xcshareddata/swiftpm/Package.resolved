@@ -1,5 +1,5 @@
 {
-  "originHash" : "99db86b38668c3cc811d0ae1773b721119ff84b21b7362dab8f14c91b4bfeba9",
+  "originHash" : "37a1759318764e245cf7d5549026430ab825bc98f6be4a0ef832b5b809da3c08",
   "pins" : [
     {
       "identity" : "bitmap",
@@ -8,6 +8,60 @@
       "state" : {
         "revision" : "17e64628106a7c9184f950cf78f7db77d249eddc",
         "version" : "0.6.2"
+      }
+    },
+    {
+      "identity" : "cdirent",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/Ponyboy47/Cdirent",
+      "state" : {
+        "revision" : "8f1738a6a908ddd08a5ab08013c8670baea84922",
+        "version" : "0.1.0"
+      }
+    },
+    {
+      "identity" : "cglob",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/Ponyboy47/Cglob",
+      "state" : {
+        "revision" : "251b96af7a69c59c61c0a82b4e4b9aaa05a3822c",
+        "version" : "0.1.0"
+      }
+    },
+    {
+      "identity" : "errno",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/Ponyboy47/ErrNo",
+      "state" : {
+        "revision" : "178566b112afe6bef3770678f1bbab6e5c626993",
+        "version" : "0.5.2"
+      }
+    },
+    {
+      "identity" : "pathman",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/Ponyboy47/Pathman.git",
+      "state" : {
+        "revision" : "e8d3e299f53a47c93aa6ebfc0d65d2798a4e769d",
+        "version" : "0.20.1"
+      }
+    },
+    {
+      "identity" : "swift-log",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/apple/swift-log",
+      "state" : {
+        "revision" : "9cb486020ebf03bfa5b5df985387a14a98744537",
+        "version" : "1.6.1"
+      }
+    },
+    {
+      "identity" : "swift-log-file",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/Ponyboy47/swift-log-file",
+      "state" : {
+        "revision" : "daa28ae0935d26eb00979c623e4c360fa0f5f1bb",
+        "version" : "0.2.0"
       }
     },
     {
@@ -26,6 +80,15 @@
       "state" : {
         "revision" : "30a2886bd68e43fc19ba29b63ffe230ac0e4db7a",
         "version" : "1.4.1"
+      }
+    },
+    {
+      "identity" : "swiftshell",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/kareman/SwiftShell",
+      "state" : {
+        "revision" : "99680b2efc7c7dbcace1da0b3979d266f02e213c",
+        "version" : "5.1.0"
       }
     }
   ],

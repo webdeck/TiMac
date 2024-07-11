@@ -6,6 +6,87 @@
 //
 
 import Foundation
+import Logging
+
+
+class HeatmapEntry {
+    var readCount: Int = 0
+    var writeCount: Int = 0
+    var annotation: String? = nil
+    
+    func addRead(annotation: String? = nil) {
+        readCount += 1
+        addAnnotation(annotation)
+    }
+    
+    func addWrite(annotation: String? = nil) {
+        writeCount += 1
+        addAnnotation(annotation)
+    }
+    
+    func addAnnotation(_ annotation: String?) {
+        if let a = annotation {
+            self.annotation = a
+        }
+    }
+}
+
+class Heatmap {
+    private(set) var capacity: Int
+    private var map: [HeatmapEntry?]
+    
+    init(capacity: Int) {
+        self.capacity = capacity
+        map = Array(repeating: nil, count: capacity)
+    }
+    
+    func getEntry(_ address: UInt16) -> HeatmapEntry {
+        let i = Int(address)
+        if let entry = map[i] {
+            return entry
+        }
+        
+        let entry = HeatmapEntry()
+        map[i] = entry
+        return entry
+    }
+    
+    func getEntryIfExists(_ address: UInt16) -> HeatmapEntry? {
+        return map[Int(address)]
+    }
+    
+    func addRead(address: UInt16, annotation: String?) {
+        getEntry(address).addRead(annotation: annotation)
+    }
+    
+    func addWrite(address: UInt16, annotation: String?) {
+        getEntry(address).addWrite(annotation: annotation)
+    }
+
+    // TODO: clean up the withBanking hack...
+    func logAnnotations(to: Logger, withBanking: Bool = false) {
+        for i in 0..<capacity {
+            if let entry = map[i] {
+                if let annotation = entry.annotation {
+                    var address = ""
+                    if (withBanking) {
+                        let bank = i / Module.bankSize
+                        let addr = UInt16((i % Module.bankSize) + 0x6000).hex()
+                        address = "\(addr)@bank\(bank)"
+                    } else {
+                        address = UInt16(i).hex()
+                    }
+
+                    let readCount = String(entry.readCount).leftPad(toLength: 10)
+                    let writeCount = String(entry.writeCount).leftPad(toLength: 10)
+
+                    to.info(">\(address) \(readCount) \(writeCount) \(annotation)")
+                }
+            }
+        }
+    }
+}
+
 
 class MemoryPool {
     private(set) var bytes: UnsafeMutableBufferPointer<UInt8>
@@ -13,13 +94,15 @@ class MemoryPool {
     private(set) var readOnly: Bool
     
     private var buffer: UnsafeMutablePointer<UInt8>
-    
+    private(set) var heatmap: Heatmap
+
     init(capacity: Int, readOnly: Bool, initialValue: UInt8 = UInt8(0x00)) {
         self.capacity = capacity
         self.readOnly = readOnly
         buffer = UnsafeMutablePointer<UInt8>.allocate(capacity: capacity)
         bytes = UnsafeMutableBufferPointer<UInt8>(start: buffer, count: capacity)
         bytes.initialize(repeating: initialValue)
+        heatmap = Heatmap(capacity: capacity)
     }
     
     func loadBIOSFile(name: String, start: Int = 0, count: Int) -> Bool {
@@ -94,6 +177,10 @@ class MemoryPool {
         }
     }
     
+    func getHeatmapEntry(_ address: UInt16) -> HeatmapEntry {
+        return heatmap.getEntry(address)
+    }
+    
     func debugBytesToString(address: UInt16, count: UInt16) -> String {
         var s = ">\(address.hex()):"
         for addr in address..<(address + count) {
@@ -145,6 +232,17 @@ class GromMemoryPool: OverlayedModuleMemoryPool {
             }
         }
         return super.getWord(address)
+    }
+    
+    override func getHeatmapEntry(_ address: UInt16) -> HeatmapEntry {
+        if (address >= 0x6000) {
+            if let m = module {
+                if let entry = m.getGromHeatmapEntry(address) {
+                    return entry
+                }
+            }
+        }
+        return super.getHeatmapEntry(address)
     }
 }
 
@@ -200,6 +298,24 @@ class MainMemoryPool: OverlayedModuleMemoryPool {
         super.setWord(address, value)
     }
     
+    override func getHeatmapEntry(_ address: UInt16) -> HeatmapEntry {
+        if ((address >= 0x6000) && (address < 0x8000)) {
+            if let m = module {
+                if let entry = m.getRomHeatmapEntry(address) {
+                    return entry
+                }
+            }
+        }
+        return super.getHeatmapEntry(address)
+    }
+    
+    // TODO: fix ugliness
+    func logAnnotations(to: Logger) {
+        heatmap.logAnnotations(to: to)
+        if let m = module {
+            m.logRomAnnotations(to: to)
+        }
+    }
 }
 
 
@@ -220,8 +336,9 @@ class MemoryBus {
     private var gromAddressChanging: Bool = false
     private var gromCurrentByte: UInt8 = UInt8(0x00)
     
-    var isDebug = false
-        
+    var isDebug = true
+    private static let logger = Logger(label: "ti-memorybus")
+
     
     private init(has32kExpansion: Bool) {
         self.has32kExpansion = has32kExpansion
@@ -257,7 +374,7 @@ class MemoryBus {
             if ((addr & UInt16(0xff00)) != UInt16(0x8300)) {
                 let newAddr = UInt16(0x8300) | (addr & UInt16(0x00ff))
                 if (isDebug) {
-                    print("MemoryBus: Mapping read from scratchpad RAM: address=\(address.hex()) to \(newAddr.hex())")
+                    MemoryBus.logger.info("MemoryBus: Mapping read from scratchpad RAM: address=\(address.hex()) to \(newAddr.hex()) \(instructionToString(instruction))")
                 }
                 addr = newAddr
             }
@@ -270,7 +387,7 @@ class MemoryBus {
         if (addr >= UInt16(0x4000) && addr < UInt16(0x6000)) {
             // TODO: DSR read implementation
             if (isDebug) {
-                print("MemoryBus: Ignoring read from DSR space: address=\(address.hex())")
+                MemoryBus.logger.warning("MemoryBus: Ignoring read from DSR space: address=\(address.hex()) \(instructionToString(instruction))")
             }
             return UInt16(0)
         }
@@ -288,7 +405,13 @@ class MemoryBus {
     
     public func writeByte(_ address: UInt16, _ value: UInt8, instruction: TMS9900Instruction? = nil) {
         // Implement read-before-write semantics
-        var word = readWord(address, instruction: instruction)
+//        var word = readWord(address, instruction: instruction)
+        var word: UInt16 = UInt16(0x0000)
+        if (address < UInt16(0x8400) || address >= UInt16(0xa000)) {
+            // Not a mapped memory address, so read before write
+            word = readWord(address)
+        }
+        
         if (address & UInt16(0x0001) != 0) {
             // Low byte
             word = (word & UInt16(0xff00)) | UInt16(value)
@@ -296,16 +419,18 @@ class MemoryBus {
             // High byte
             word = (word & UInt16(0x00ff)) | (UInt16(value) << 8)
         }
-        writeWordInternal(address, word, instruction: instruction)
+        //writeWordInternal(address, word, instruction: instruction)
+        writeWord(address, word, instruction: instruction)
     }
     
+//    public func writeWord(_ address: UInt16, _ value: UInt16, instruction: TMS9900Instruction? = nil) {
+//        // Implement read-before-write semantics
+//        let _ = readWord(address, instruction: instruction)
+//        writeWordInternal(address, value, instruction: instruction)
+//    }
+    
+//    private func writeWordInternal(_ address: UInt16, _ value: UInt16, instruction: TMS9900Instruction? = nil) {
     public func writeWord(_ address: UInt16, _ value: UInt16, instruction: TMS9900Instruction? = nil) {
-        // Implement read-before-write semantics
-        let _ = readWord(address, instruction: instruction)
-        writeWordInternal(address, value, instruction: instruction)
-    }
-    
-    private func writeWordInternal(_ address: UInt16, _ value: UInt16, instruction: TMS9900Instruction? = nil) {
         var addr = UInt16(address & UInt16(0xfffe))
         
         if (addr >= UInt16(0x8000) && addr < UInt16(0x8400)) {
@@ -313,14 +438,14 @@ class MemoryBus {
             if ((addr & UInt16(0xff00)) != UInt16(0x8300)) {
                 let newAddr = UInt16(0x8300) | (addr & UInt16(0x00ff))
                 if (isDebug) {
-                    print("MemoryBus: Mapping write to scratchpad RAM: address=\(address.hex()) to \(newAddr.hex()), value=\(value.hex())")
+                    MemoryBus.logger.info("MemoryBus: Mapping write to scratchpad RAM: address=\(address.hex()) to \(newAddr.hex()), value=\(value.hex()) \(instructionToString(instruction))")
                 }
                 addr = newAddr
             }
         }
         else if (addr < UInt16(0x2000)) {
             if (isDebug) {
-                print("MemoryBus: Ignoring write to ROM: address=\(address.hex()), value=\(value.hex())")
+                MemoryBus.logger.warning("MemoryBus: Ignoring write to ROM: address=\(address.hex()), value=\(value.hex()) \(instructionToString(instruction))")
             }
             return
         }
@@ -331,16 +456,19 @@ class MemoryBus {
         
         if (!self.has32kExpansion && ((addr >= UInt16(0x2000) && addr < UInt16(0x4000)) || addr >= UInt16(0xa000))) {
             if (isDebug) {
-                print("MemoryBus: Ignoring write to missing 32k expansion: address=\(address.hex()), value=\(value.hex())")
+                MemoryBus.logger.warning("MemoryBus: Ignoring write to missing 32k expansion: address=\(address.hex()), value=\(value.hex()) \(instructionToString(instruction))")
             }
             return
         }
         if (addr >= UInt16(0x4000) && addr < UInt16(0x6000)) {
             // TODO: DSR write implementation
             if (isDebug) {
-                print("MemoryBus: Ignoring write to DSR space: address=\(address.hex()), value=\(value.hex())")
+                MemoryBus.logger.warning("MemoryBus: Ignoring write to DSR space: address=\(address.hex()), value=\(value.hex()) \(instructionToString(instruction))")
             }
             return
+        }
+        if (isDebug && addr >= UInt16(0x6000) && addr < UInt16(0x8000)) {
+            MemoryBus.logger.info("MemoryBus: Writing to module ROM: address=\(address.hex()), value=\(value.hex()) \(instructionToString(instruction))")
         }
         if (addr >= UInt16(0x8400) && addr < UInt16(0xa000)) {
             // Mapped memory ports
@@ -366,6 +494,9 @@ class MemoryBus {
         case 0x9000: // Speech Read
             if let instr = instruction {
                 instr.cycles += 48
+            }
+            if (isDebug) {
+                MemoryBus.logger.warning("MemoryBus: Speech read not implemented: address=\(address.hex()) \(instructionToString(instruction))")
             }
             // TODO: Speech Read
             return UInt8(0x00)
@@ -431,7 +562,7 @@ class MemoryBus {
             }
             // TODO: Speech Write
             if (isDebug) {
-                print("MemoryBus: Speech Write not implemented: address=\(address.hex()) value=\(value.hex())")
+                MemoryBus.logger.warning("MemoryBus: Speech Write not implemented: address=\(address.hex()) value=\(value.hex()) \(instructionToString(instruction))")
             }
         case 0x9800: // GROM Read
             // Ignore
@@ -467,9 +598,17 @@ class MemoryBus {
                 instr.cycles += 22
             }
             if (isDebug) {
-                print("MemoryBus: GROM Write Data not implemented: address=\(address.hex()) gromAddress=\(gromAddress.hex()) value=\(value.hex())")
+                MemoryBus.logger.warning("MemoryBus: GROM Write Data not implemented: address=\(address.hex()) gromAddress=\(gromAddress.hex()) value=\(value.hex()) \(instructionToString(instruction))")
             }
             gromAddress = gromAddress.addingReportingOverflow(UInt16(0x0001)).partialValue
+        }
+    }
+    
+    private func instructionToString(_ instruction: TMS9900Instruction?) -> String {
+        if let instr = instruction {
+            return instr.debugDescription
+        } else {
+            return ""
         }
     }
 }

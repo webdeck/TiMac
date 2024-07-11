@@ -6,6 +6,7 @@
 //
 
 import Foundation
+import Logging
 
 
 class ModulePickerModel: ObservableObject {
@@ -173,7 +174,8 @@ class ModuleMemoryPool {
 
 
 class Module: ModuleListItem {
-    let bankSize = 8192
+    static let bankSize = 8192
+    
     let moduleAddressOffset: UInt16 = UInt16(0x6000)  // Both module GROMs and ROMs are based at >6000
     let maxNumGromBanks = 5
     
@@ -185,7 +187,9 @@ class Module: ModuleListItem {
     
     private let fm = FileManager.default
     
-    var debug: Bool = false
+    var debug: Bool = true
+    private static let logger = Logger(label: "ti-module")
+
 
     
     var description: String {
@@ -215,7 +219,7 @@ class Module: ModuleListItem {
     
     func loadFiles() {
         if let gromFile = files[.grom] {
-            grom = loadFile(firstFile: gromFile, size: maxNumGromBanks * bankSize)
+            grom = loadFile(firstFile: gromFile, size: maxNumGromBanks * Module.bankSize)
         }
         
         if let romcFile = files[.romc] {
@@ -229,8 +233,8 @@ class Module: ModuleListItem {
         var fileSize = firstFile.size
         if let sf = secondFile {
             // If second file is specified, second file must be exactly bankSize in length
-            if (sf.size != bankSize) {
-                print("Module: Incorrect size for file: file=\(String(describing: sf)), expected size \(bankSize)")
+            if (sf.size != Module.bankSize) {
+                print("Module: Incorrect size for file: file=\(String(describing: sf)), expected size \(Module.bankSize)")
                 return nil
             }
             fileSize += sf.size
@@ -256,7 +260,7 @@ class Module: ModuleListItem {
             }
         }
         
-        let numBanks = Int((Double(fileSize) / Double(bankSize)).rounded(.up))
+        let numBanks = Int((Double(fileSize) / Double(Module.bankSize)).rounded(.up))
         return ModuleMemoryPool(pool: pool, numBanks: numBanks, currentBank: 0)
     }
     
@@ -265,7 +269,7 @@ class Module: ModuleListItem {
         if let grom = grom {
             let numGroms = grom.numBanks
             for bank in (0..<numGroms) {
-                if let name = checkForModuleName(grom.pool, atOffset: bank * bankSize) {
+                if let name = checkForModuleName(grom.pool, atOffset: bank * Module.bankSize) {
                     return name
                 }
             }
@@ -305,7 +309,7 @@ class Module: ModuleListItem {
     
     private func getBankedByte(address: UInt16, pool: ModuleMemoryPool?) -> UInt8 {
         if let pool = pool {
-            let offset = pool.currentBank * bankSize
+            let offset = pool.currentBank * Module.bankSize
             return pool.pool.getByte(Int(address - moduleAddressOffset) + offset)
         }
         return UInt8(0x00)
@@ -313,7 +317,7 @@ class Module: ModuleListItem {
     
     private func getBankedWord(address: UInt16, pool: ModuleMemoryPool?) -> UInt16 {
         if let pool = pool {
-            let offset = pool.currentBank * bankSize
+            let offset = pool.currentBank * Module.bankSize
             return pool.pool.getWord(Int(address - moduleAddressOffset) + offset)
         }
         return UInt16(0x0000)
@@ -322,21 +326,21 @@ class Module: ModuleListItem {
     private func setCurrentBank(address: UInt16, pool: ModuleMemoryPool?) {
         guard let p = pool else {
             if (debug) {
-                print("Module: setCurrentBank for non-existant pool")
+                Module.logger.warning("Module: setCurrentBank for non-existant pool")
             }
             return
         }
         
         guard (p.numBanks > 0) else {
             if (debug) {
-                print("Module: setCurrentBank: no banks available to switch to: address=\(address.hex()), pool=\(String(describing: pool))")
+                Module.logger.warning("Module: setCurrentBank: no banks available to switch to: address=\(address.hex()), pool=\(String(describing: pool))")
             }
             return
         }
         
         p.currentBank = Int((address - moduleAddressOffset) >> 1) % p.numBanks
         if (debug) {
-            print("Module: setCurrentBank: address=\(address.hex()) -> bank=\(p.currentBank)")
+            Module.logger.info("Module: setCurrentBank: address=\(address.hex()) -> bank=\(p.currentBank)")
         }
     }
 
@@ -365,6 +369,26 @@ class Module: ModuleListItem {
     func setCurrentRomBank(address: UInt16) {
         setCurrentBank(address: address, pool: rom)
     }
+    
+    
+    func getRomHeatmapEntry(_ address: UInt16) -> HeatmapEntry? {
+        return getHeatmapEntry(address, pool: rom)
+    }
+    
+    func getGromHeatmapEntry(_ address: UInt16) -> HeatmapEntry? {
+        return getHeatmapEntry(address, pool: grom)
+    }
+    
+    private func getHeatmapEntry(_ address: UInt16, pool: ModuleMemoryPool?) -> HeatmapEntry? {
+        if let p = pool {
+            return p.pool.getHeatmapEntry(address - 0x6000)
+        }
+        return nil
+    }
+    
+    func logRomAnnotations(to: Logger) {
+        if let pool = rom {
+            pool.pool.heatmap.logAnnotations(to: to, withBanking: true)
+        }
+    }
 }
-
-

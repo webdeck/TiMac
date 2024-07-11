@@ -65,6 +65,11 @@ struct TMS9918AView: View {
                             .disabled(!model.mode.hasSprites())
                         Text("\(model.numActiveSprites)")
                             .disabled(!model.mode.hasSprites())
+                        Spacer()
+                        Toggle(isOn: $model.debug) {
+                            Text("Debug Output")
+                        }
+                        .toggleStyle(.checkbox)
                     }
                     
                     Spacer().frame(height:20)

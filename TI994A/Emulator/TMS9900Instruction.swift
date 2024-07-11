@@ -6,6 +6,8 @@
 //
 
 import Foundation
+import Logging
+
 
 enum TMS9900AddressingMode {
     case register
@@ -70,7 +72,7 @@ class TMS9900Operand: CustomStringConvertible, NSCopying {
     }
     
     var debugDescription: String {
-        var s = "[TMS9900Operand operand=\(description) mode=\(String(describing: mode))"
+        var s = "[\(description), mode=\(String(describing: mode))"
         if let addr = effectiveAddress {
             s = s + ", effectiveAddress=\(addr.hex())"
         }
@@ -104,11 +106,14 @@ class TMS9900Instruction: CustomStringConvertible, NSCopying {
     var operand1: TMS9900Operand?
     var operand2: TMS9900Operand?
     var result: UInt16?
+    var debugNotes: String = ""
     var stBefore: TMS9900Status
     var stAfter: TMS9900Status
     var decodeTime: dispatch_time_t = 0
     var executionTime: dispatch_time_t = 0
     var executor: (TMS9900Instruction) -> Void = { _  in fatalError("TMS9900Instruction: Undefined instruction executor") }
+    
+    private static let logger = Logger(label: "ti-instructions")
     
     
     init(cpu: TMS9900CPU) {
@@ -182,8 +187,7 @@ class TMS9900Instruction: CustomStringConvertible, NSCopying {
     
     var debugDescription: String {
         let cycleTime: dispatch_time_t = dispatch_time_t(cycles) * 333
-        var s = "TMS9900Instruction[address=\(address.hex()), instruction=\"\(description)\", words=\"\(wordsAsString)\" cycles=\(cycles), " +
-            "cycleTime=\(cycleTime), isByte=\(isByte), stBefore=\(stBefore.getRawBits().hex()) stAfter=\(stAfter.getRawBits().hex())"
+        var s = ">\(address.hex())  \(wordsAsString.padding(toLength: 14, withPad: " ", startingAt: 0))  \(description.padding(toLength: 30, withPad: " ", startingAt: 0)) cycles=\(cycles), stBefore=\(stBefore.getRawBits().hex()), stAfter=\(stAfter.getRawBits().hex())"
         if let op1 = operand1 {
             s = s + ", op1=\(op1.debugDescription)"
         }
@@ -193,7 +197,10 @@ class TMS9900Instruction: CustomStringConvertible, NSCopying {
         if let r = result {
             s = s + ", result=\(r.hex())"
         }
-        return s + ", decodeTime=\(decodeTime), executionTime=\(executionTime)]"
+        if (debugNotes.count > 0) {
+            s = s + ", \(debugNotes)"
+        }
+        return s + ", cycleTime=\(cycleTime), decodeTime=\(decodeTime), executionTime=\(executionTime)"
     }
     
     var wordsAsString: String {
@@ -207,17 +214,14 @@ class TMS9900Instruction: CustomStringConvertible, NSCopying {
     
     
     func execute() {
-        if (cpu.debugInstructions) {
-            print(">\(address.hex())   \(String(describing: self))")
-        }
-
         let startExecute = DispatchTime.now().uptimeNanoseconds
         executor(self)
         cpu.setST(stAfter.getRawBits())
         executionTime = DispatchTime.now().uptimeNanoseconds - startExecute
 
         if (cpu.debugInstructions) {
-            print(debugDescription)
+            // print(debugDescription)
+            TMS9900Instruction.logger.info("\(self.debugDescription)")
         }
     }
     
@@ -729,22 +733,25 @@ class TMS9900Instruction: CustomStringConvertible, NSCopying {
             cycles += (52 - 14)
             executor = { instr in
                 let op1 = UInt32(instr.readOperandWordValue(instr.operand1!))
-                let register: UInt = instr.operand2!.register!
-                let op2 = UInt32(instr.readRegister(register))
+                let op2 = UInt32(instr.readOperandWordValue(instr.operand2!))
                 let result: UInt32 = UInt32(op1 * op2)
                 let resultHighWord: UInt16 = UInt16((result >> 16) & UInt32(0xffff))
                 let resultLowWord: UInt16 = UInt16(result & UInt32(0xffff))
+                let register: UInt = instr.operand2!.register!
                 instr.writeRegister(register, resultHighWord)
                 instr.writeRegister(register + 1, resultLowWord)
+                if (instr.cpu.debugInstructions) {
+                    instr.debugNotes = "MPY: op1=\(op1) op2=\(op2) resultHighWord=\(resultHighWord.hex()) resultLowWord=\(resultLowWord.hex())"
+                }
             }
         case 0x07:
             opcodeName = "DIV"
             executor = { instr in
                 let op1 = UInt32(instr.readOperandWordValue(instr.operand1!))
-                let register: UInt = instr.operand2!.register!
-                let op2HighWord = instr.readRegister(register)
+                let op2HighWord = instr.readOperandWordValue(instr.operand2!)
                 if (op1 > op2HighWord) {
                     instr.cycles += (92 - 14) // TODO: This actually varies between 92 to 124 based on the division...
+                    let register: UInt = instr.operand2!.register!
                     let op2LowWord = instr.readRegister(register + 1)
                     let op2: UInt32 = (UInt32(op2HighWord) << 16) | UInt32(op2LowWord)
                     let quotient: UInt16 = UInt16(op2 / op1)
@@ -752,6 +759,9 @@ class TMS9900Instruction: CustomStringConvertible, NSCopying {
                     instr.writeRegister(register, quotient)
                     instr.writeRegister(register + 1, remainder)
                     instr.stAfter.setBit(.OV, false)
+                    if (instr.cpu.debugInstructions) {
+                        instr.debugNotes = "DIV: op1=\(op1) op2=\(op2) op2HighWord=\(op2HighWord.hex()) op2LowWord=\(op2LowWord.hex()) quotient=\(quotient.hex()) remainder=\(remainder.hex())"
+                    }
                 }
                 else { // Overflow
                     instr.cycles += (16 - 14)
@@ -888,6 +898,10 @@ class TMS9900Instruction: CustomStringConvertible, NSCopying {
                 let newInstruction = TMS9900Instruction(cpu: instr.cpu, address: instr.address, opcode: op1)
                 newInstruction.execute()
                 instr.cycles += newInstruction.cycles
+                instr.stAfter = newInstruction.stAfter
+                if (instr.cpu.debugInstructions) {
+                    instr.debugNotes = "X: newInstruction=[\(newInstruction.debugDescription)]"
+                }
             }
         case 0x03:
             opcodeName = "CLR"
@@ -1124,7 +1138,7 @@ class TMS9900Instruction: CustomStringConvertible, NSCopying {
             cycles += 12
             executor = { instr in
                 if (instr.cpu.debugInstructions) {
-                    print("Ignoring illegal IDLE instruction at 0x\(instr.address.hex())")
+                    TMS9900Instruction.logger.warning("Ignoring illegal IDLE instruction at 0x\(instr.address.hex())")
                 }
             }
         }
@@ -1133,7 +1147,7 @@ class TMS9900Instruction: CustomStringConvertible, NSCopying {
             cycles += 12
             executor = { instr in
                 if (instr.cpu.debugInstructions) {
-                    print("Ignoring illegal RSET instruction at 0x\(instr.address.hex())")
+                    TMS9900Instruction.logger.warning("Ignoring illegal RSET instruction at 0x\(instr.address.hex())")
                 }
             }
         }
@@ -1154,7 +1168,7 @@ class TMS9900Instruction: CustomStringConvertible, NSCopying {
             cycles += 12
             executor = { instr in
                 if (instr.cpu.debugInstructions) {
-                    print("Ignoring illegal CKON instruction at 0x\(instr.address.hex())")
+                    TMS9900Instruction.logger.warning("Ignoring illegal CKON instruction at 0x\(instr.address.hex())")
                 }
             }
         }
@@ -1163,7 +1177,7 @@ class TMS9900Instruction: CustomStringConvertible, NSCopying {
             cycles += 12
             executor = { instr in
                 if (instr.cpu.debugInstructions) {
-                    print("Ignoring illegal CKOF instruction at 0x\(instr.address.hex())")
+                    TMS9900Instruction.logger.warning("Ignoring illegal CKOF instruction at 0x\(instr.address.hex())")
                 }
             }
         }
@@ -1172,7 +1186,7 @@ class TMS9900Instruction: CustomStringConvertible, NSCopying {
             cycles += 12
             executor = { instr in
                 if (instr.cpu.debugInstructions) {
-                    print("Ignoring illegal LREX instruction at 0x\(instr.address.hex())")
+                    TMS9900Instruction.logger.warning("Ignoring illegal LREX instruction at 0x\(instr.address.hex())")
                 }
             }
         }
@@ -1186,7 +1200,7 @@ class TMS9900Instruction: CustomStringConvertible, NSCopying {
         cycles += 6
         executor = { instr in
             if (instr.cpu.debugInstructions) {
-                print("Ignoring invalid instruction at 0x\(instr.address.hex()): \(instr.description)")
+                TMS9900Instruction.logger.warning("Ignoring invalid instruction at 0x\(instr.address.hex()): \(instr.description)")
             }
         }
     }

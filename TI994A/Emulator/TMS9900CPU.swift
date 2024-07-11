@@ -6,6 +6,7 @@
 //
 
 import Foundation
+import Logging
 
 
 class TMS9900CPU {
@@ -20,7 +21,14 @@ class TMS9900CPU {
     var instrPC: UInt16 = 0  // same as currentInstruction.address, but enables easy TextField binding...
     var currentInstruction: TMS9900Instruction?
     var previousInstruction: TMS9900Instruction?
-    var debugInstructions: Bool = false
+    
+    var debugInstructions: Bool = false {
+        didSet {
+            if (oldValue && !debugInstructions) {
+                memory.mainMemory.logAnnotations(to: TMS9900CPU.logger)
+            }
+        }
+    }
     
     var memory: MemoryBus
     var cru: TMS9901CRU
@@ -37,6 +45,8 @@ class TMS9900CPU {
     private var lastInstructions = [String](repeating: "", count: 100)
     private var lastInstructionIndex = 0
     
+    private static let logger = Logger(label: "ti-cpu")
+
     
     private init(memory: MemoryBus, cru: TMS9901CRU) {
         self.memory = memory
@@ -154,7 +164,14 @@ class TMS9900CPU {
             let instruction = TMS9900Instruction(cpu: self)
             previousInstruction = currentInstruction
             currentInstruction = instruction
-            if (!isRunning && !isStepping) {
+            if (isRunning || isStepping) {
+                // TODO: clean up ugliness
+                if (debugInstructions) {
+                    memory.mainMemory.getHeatmapEntry(instrPC).addRead(annotation: instruction.description)
+                }
+            }
+            else {
+                // Don't change the PC if we are not going to execute the instruction
                 setPC(instrPC)
             }
             return instruction
@@ -291,7 +308,7 @@ class TMS9900CPU {
     
 
     func readRegister(_ reg: UInt, instruction: TMS9900Instruction? = nil) -> UInt16 {
-        let r = UInt16(reg & UInt(0x000f))
+        let r = UInt16(reg)
         return readWord(wp.addingReportingOverflow(r * 2).partialValue, instruction: instruction)
     }
     

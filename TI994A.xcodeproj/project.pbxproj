@@ -16,6 +16,8 @@
 		BC0741FD2B638B9500F1A450 /* TMS9900Instruction.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC0741FC2B638B9500F1A450 /* TMS9900Instruction.swift */; };
 		BC07ABCC2B623A5B00BF8AA9 /* HexTextFieldExtensions.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC07ABCB2B623A5B00BF8AA9 /* HexTextFieldExtensions.swift */; };
 		BC0CC83B2B789103008DE5F2 /* Bitmap in Frameworks */ = {isa = PBXBuildFile; productRef = BC0CC83A2B789103008DE5F2 /* Bitmap */; };
+		BC2E9D542C3E54E20029B6B7 /* Logging in Frameworks */ = {isa = PBXBuildFile; productRef = BC2E9D532C3E54E20029B6B7 /* Logging */; };
+		BC2E9D572C3E550D0029B6B7 /* FileLogging in Frameworks */ = {isa = PBXBuildFile; productRef = BC2E9D562C3E550D0029B6B7 /* FileLogging */; };
 		BC2EC9612C14FC61000ED5E6 /* SDL in Frameworks */ = {isa = PBXBuildFile; productRef = BC2EC9602C14FC61000ED5E6 /* SDL */; };
 		BC5541042B6D5F9D001CF9C9 /* AppModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC5541032B6D5F9D001CF9C9 /* AppModel.swift */; };
 		BC5592802B6F4EDD00EDC0F8 /* TMS9900ViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC55927F2B6F4EDD00EDC0F8 /* TMS9900ViewModel.swift */; };
@@ -103,7 +105,9 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				BC2E9D542C3E54E20029B6B7 /* Logging in Frameworks */,
 				BC0CC83B2B789103008DE5F2 /* Bitmap in Frameworks */,
+				BC2E9D572C3E550D0029B6B7 /* FileLogging in Frameworks */,
 				BC2EC9612C14FC61000ED5E6 /* SDL in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -243,6 +247,8 @@
 			packageProductDependencies = (
 				BC0CC83A2B789103008DE5F2 /* Bitmap */,
 				BC2EC9602C14FC61000ED5E6 /* SDL */,
+				BC2E9D532C3E54E20029B6B7 /* Logging */,
+				BC2E9D562C3E550D0029B6B7 /* FileLogging */,
 			);
 			productName = TI994A;
 			productReference = BC9AD9F32B5E31930087E044 /* TI994A.app */;
@@ -275,6 +281,8 @@
 			packageReferences = (
 				BC0CC8392B789103008DE5F2 /* XCRemoteSwiftPackageReference "Bitmap" */,
 				BC2EC95F2C14FC61000ED5E6 /* XCRemoteSwiftPackageReference "SwiftSDL2" */,
+				BC2E9D522C3E54E20029B6B7 /* XCRemoteSwiftPackageReference "swift-log" */,
+				BC2E9D552C3E550D0029B6B7 /* XCRemoteSwiftPackageReference "swift-log-file" */,
 			);
 			productRefGroup = BC9AD9F42B5E31930087E044 /* Products */;
 			projectDirPath = "";
@@ -556,6 +564,22 @@
 				minimumVersion = 0.6.2;
 			};
 		};
+		BC2E9D522C3E54E20029B6B7 /* XCRemoteSwiftPackageReference "swift-log" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/apple/swift-log";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 1.6.1;
+			};
+		};
+		BC2E9D552C3E550D0029B6B7 /* XCRemoteSwiftPackageReference "swift-log-file" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/Ponyboy47/swift-log-file";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 0.2.0;
+			};
+		};
 		BC2EC95F2C14FC61000ED5E6 /* XCRemoteSwiftPackageReference "SwiftSDL2" */ = {
 			isa = XCRemoteSwiftPackageReference;
 			repositoryURL = "https://github.com/ctreffs/SwiftSDL2";
@@ -571,6 +595,16 @@
 			isa = XCSwiftPackageProductDependency;
 			package = BC0CC8392B789103008DE5F2 /* XCRemoteSwiftPackageReference "Bitmap" */;
 			productName = Bitmap;
+		};
+		BC2E9D532C3E54E20029B6B7 /* Logging */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = BC2E9D522C3E54E20029B6B7 /* XCRemoteSwiftPackageReference "swift-log" */;
+			productName = Logging;
+		};
+		BC2E9D562C3E550D0029B6B7 /* FileLogging */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = BC2E9D552C3E550D0029B6B7 /* XCRemoteSwiftPackageReference "swift-log-file" */;
+			productName = FileLogging;
 		};
 		BC2EC9602C14FC61000ED5E6 /* SDL */ = {
 			isa = XCSwiftPackageProductDependency;

@@ -14,7 +14,6 @@ class TMS9918AViewModel: MemoryPoolViewModel {
     
     @Published var vdpAddress: UInt16 = 0 {
         didSet {
-            
             if (!cpu.isRunning && (oldValue != vdpAddress)) {
                 vdp.address = vdpAddress
             }
@@ -92,6 +91,12 @@ class TMS9918AViewModel: MemoryPoolViewModel {
             }
         }
     }
+    
+    @Published var debug: Bool = false {
+        didSet {
+            vdp.debug = debug
+        }
+    }
 
     @Published private(set) var mode: TMS9918AVDPMode = .graphics1
     
@@ -108,7 +113,7 @@ class TMS9918AViewModel: MemoryPoolViewModel {
     
     @Published private(set) var numActiveSprites = 0
     @Published private(set) var fifthSpriteNumber: String = "  "
-
+    
 
     init(windowId: AppWindowId) {
         super.init(pool: TMS9918AVDP.shared.memory, size: UInt16(0x0100), windowId: windowId)
@@ -140,5 +145,6 @@ class TMS9918AViewModel: MemoryPoolViewModel {
         spritePatternLastAddr = vdp.spritePatternLastAddr
         numActiveSprites = vdp.numActiveSprites
         fifthSpriteNumber = String(statusReg & 0x1f).leftPad(toLength: 2)
+        debug = vdp.debug
     }
 }
