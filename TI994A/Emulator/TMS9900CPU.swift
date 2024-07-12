@@ -38,6 +38,7 @@ class TMS9900CPU {
     private var resetPending: Bool = false
     private var loadInterruptPending: Bool = false
     private var interruptPending: Bool = false
+    private var skipInterruptCheck: Bool = false
     private var stopRunning: Bool = false
     
     private var instructionDispatchTime: dispatch_time_t = 0
@@ -190,7 +191,10 @@ class TMS9900CPU {
             instruction.execute()
             
             if (!isStepping) {
-                if (resetPending) {
+                if (skipInterruptCheck) {
+                    skipInterruptCheck = false
+                }
+                else if (resetPending) {
                     instruction.cycles += 26
                     resetInternal()
                 }
@@ -344,6 +348,9 @@ class TMS9900CPU {
             st.setInterruptMask(interruptMask)
         }
         setPC(readWord(addr.addingReportingOverflow(2).partialValue, instruction: instruction), instruction: instruction)
+        
+        // BLWP, XOP, Interrupts - always skip check for interrupts after these instructions
+        skipInterruptCheck = true
     }
     
     
