@@ -693,7 +693,7 @@ class TMS9900Instruction: CustomStringConvertible, NSCopying {
                 cycles += 60
             }
             executor = { instr in
-                let _ = instr.getEffectiveAddress(operand: instr.operand1!)
+                let _ = instr.readOperandWordValue(instr.operand1!) // operand value is fetched and not used
                 let count: UInt16 = instr.operand2!.value!
                 let cruBaseAddress: UInt16 = (instr.readRegister(12) >> 1) & UInt16(0x0fff)
                 if (instr.isByte) {
@@ -888,6 +888,7 @@ class TMS9900Instruction: CustomStringConvertible, NSCopying {
             opcodeName = "B"
             cycles += 8
             executor = { instr in
+                let _ = instr.readOperandWordValue(instr.operand1!) // operand value is fetched and not used
                 instr.setPC(instr.getEffectiveAddress(operand: instr.operand1!))
             }
         case 0x02:
@@ -978,6 +979,7 @@ class TMS9900Instruction: CustomStringConvertible, NSCopying {
             opcodeName = "BL"
             cycles += 12
             executor = { instr in
+                let _ = instr.readOperandWordValue(instr.operand1!) // operand value is fetched and not used
                 let op1Address = instr.getEffectiveAddress(operand: instr.operand1!)
                 instr.writeRegister(11, instr.getPC())
                 instr.setPC(op1Address)
