@@ -91,6 +91,8 @@ class TMS9918AVDP {
 
     private let statusRegisterLock = NSRecursiveLock()
     private var frameStartTime: dispatch_time_t = 0
+    private var isRendering: Bool = false
+    private var frameSkipCounter: Int = 0
     private var screenBitmap: Bitmap
     private var blankScreenBitmaps = [Bitmap]()
 
@@ -157,14 +159,26 @@ class TMS9918AVDP {
     
     // refresh() starts with the first line of the active display and renders 192 lines, then triggers the VDP interrupt
     // and you have 70 more lines before start of active display again where we don't do anything
-    func refresh() {
+    // returns false if frame was dropped
+    func refresh() -> Bool {
         frameStartTime = DispatchTime.now().uptimeNanoseconds
-        renderScreen()
+        #if DEBUG
+        // Debug builds are so slowwwwww... render 1/3 of the frames
+        var result = (frameSkipCounter % 3) == 0
+        frameSkipCounter += 1
+        if (result) {
+            result = renderScreen()
+        }
+        #else
+        let result = renderScreen()
+        #endif
 
         // Issue VDP interrupt if interrupt status bit is enabled
         if ((registers[1] & reg1FlagInterruptsEnabled) != 0) {
             issueInterrupt()
         }
+        
+        return result
     }
     
     func isInterruptPending() -> Bool {
@@ -372,7 +386,14 @@ class TMS9918AVDP {
     
     // MARK: - Render screen
     
-    private func renderScreen() {
+    private func renderScreen() -> Bool {
+        if (isRendering) {
+            // Bail and drop the frame
+            return false
+        }
+        
+        isRendering = true
+        
         //statusRegisterLock.withLock() {
         //    statusRegister &= statusFlagResetSpriteFlagsMask // clear sprite flags
         //}
@@ -391,17 +412,21 @@ class TMS9918AVDP {
                 renderMulticolorLine(renderLine)
                 renderSpritesOnLine(renderLine)
             default:
-                // TODO: Render other modes
+                // TODO: Render other quasi-modes
                 break
             }
             
             delayUntilRenderLine(renderLine + 1)
         }
+        
+        isRendering = false
+        return true
     }
     
     private func renderGraphics1Line(_ renderLine: Int) {
         let characterRow = renderLine / 8
         let patternRow = UInt16(renderLine % 8)
+        let patternBase = characterPatternBaseAddr + patternRow
         let bitmapRow = screenHeight - 1 - renderLine
         var bitmapCol = 0
         
@@ -411,9 +436,8 @@ class TMS9918AVDP {
             let colors = memory.getByte(colorBaseAddr + (character >> 3))
             let foregroundColor = bitmapColorPalette[Int(colors >> 4)]
             let backgroundColor = bitmapColorPalette[Int(colors & 0x0f)]
-            let patternAddr = characterPatternBaseAddr + (character << 3)
 
-            var pattern = memory.getByte(patternAddr + patternRow)
+            var pattern = memory.getByte(patternBase + (character << 3))
             for _ in 0...7 {
                 let color = ((pattern & 0x80) != 0) ? foregroundColor : backgroundColor
                 screenBitmap[bitmapCol, bitmapRow] = color
@@ -428,20 +452,22 @@ class TMS9918AVDP {
     private func renderGraphics2Line(_ renderLine: Int) {
         let characterRow = renderLine / 8
         let patternRow = UInt16(renderLine % 8)
+        let patternBase = characterPatternBaseAddr + patternRow
+        let colorBase = colorBaseAddr + patternRow
+        let thirdOffset: UInt16 = UInt16(characterRow / 8) << 11
         let bitmapRow = screenHeight - 1 - renderLine
         var bitmapCol = 0
-        let thirdOffset: UInt16 = UInt16(characterRow / 8) << 11
         
         var screenAddr = screenBaseAddr + UInt16(characterRow * 32)
         for _ in 0...31 {
             let character: UInt16 = UInt16(memory.getByte(screenAddr))
-            let colorsAddr = colorBaseAddr + ((thirdOffset + (character << 3)) & colorBitmapMask)
-            let patternAddr = characterPatternBaseAddr + ((thirdOffset + (character << 3)) & characterPatternBitmapMask)
+            let colorsAddr = colorBase + ((thirdOffset + (character << 3)) & colorBitmapMask)
+            let patternAddr = patternBase + ((thirdOffset + (character << 3)) & characterPatternBitmapMask)
 
-            let colors = memory.getByte(colorsAddr + patternRow)
+            let colors = memory.getByte(colorsAddr)
             let foregroundColor = bitmapColorPalette[Int(colors >> 4)]
             let backgroundColor = bitmapColorPalette[Int(colors & 0x0f)]
-            var pattern = memory.getByte(patternAddr + patternRow)
+            var pattern = memory.getByte(patternAddr)
             for _ in 0...7 {
                 let color = ((pattern & 0x80) != 0) ? foregroundColor : backgroundColor
                 screenBitmap[bitmapCol, bitmapRow] = color
@@ -456,6 +482,7 @@ class TMS9918AVDP {
     private func renderTextLine(_ renderLine: Int) {
         let row = renderLine / 8
         let patternRow = UInt16(renderLine % 8)
+        let patternBase = characterPatternBaseAddr + patternRow
         let bitmapRow = screenHeight - 1 - renderLine
         var bitmapCol = 0
         let foregroundColor = bitmapColorPalette[Int(registers[7] >> 4)]
@@ -470,9 +497,7 @@ class TMS9918AVDP {
         var screenAddr = screenBaseAddr + UInt16(row * 40)
         for _ in 0...39 {
             let character: UInt16 = UInt16(memory.getByte(screenAddr))
-            let patternAddr = characterPatternBaseAddr + (character << 3)
-
-            var pattern = memory.getByte(patternAddr + patternRow)
+            var pattern = memory.getByte(patternBase + (character << 3))
             for _ in 0...5 {
                 let color = ((pattern & 0x80) != 0) ? foregroundColor : backgroundColor
                 screenBitmap[bitmapCol, bitmapRow] = color
@@ -495,13 +520,12 @@ class TMS9918AVDP {
         let bitmapRow = screenHeight - 1 - renderLine
         var bitmapCol = 0
         let patternOffset = UInt16((row & 0x03) * 2) + UInt16((renderLine / 4) % 2)
+        let patternBase = characterPatternBaseAddr + patternOffset
 
         var screenAddr = screenBaseAddr + UInt16(row * 32)
         for _ in 0...31 {
             let character: UInt16 = UInt16(memory.getByte(screenAddr))
-            let patternAddr = characterPatternBaseAddr + (character << 3) + patternOffset
-            
-            var pattern = memory.getByte(patternAddr)
+            var pattern = memory.getByte(patternBase + (character << 3))
             for _ in 0...1 {
                 let color = bitmapColorPalette[Int((pattern & 0xf0) >> 4)]
                 for _ in 0...3 {

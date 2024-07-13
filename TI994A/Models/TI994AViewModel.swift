@@ -39,48 +39,48 @@ class TI994AViewModel: RefreshableViewModel {
     
     override func refresh() {
         let startTime = DispatchTime.now().uptimeNanoseconds
-        if (nextFrameTime > 0) {
-            if (nextFrameTime > startTime) {
-                frameJitterAverage.addValue(Int(nextFrameTime - startTime))
-            } else {
-                frameJitterAverage.addValue(-Int(startTime - nextFrameTime))
-            }
+        if (nextFrameTime == 0) {
+            nextFrameTime = startTime
         }
-        nextFrameTime = startTime + 16_666_666
-        
+
         if (startTime > nextSecond) {
             fps = frameCount
             frameCount = 0
             nextSecond = startTime + NSEC_PER_SEC
         }
-        else if (frameCount >= 60) {
-            // Cap at 60 FPS
-            return
-        }
         
-        vdp.refresh()
+        let rendered = vdp.refresh()
 
-        let backgroundColor = vdp.getBackgroundColorNumber()
-        if (backgroundColor != backgroundColorNumber) {
-            backgroundColorNumber = backgroundColor
-            backgroundImage = Image(nsImage: vdp.getBlankScreenBitmap().image!)
+        if (rendered) {
+            let backgroundColor = vdp.getBackgroundColorNumber()
+            if (backgroundColor != backgroundColorNumber) {
+                backgroundColorNumber = backgroundColor
+                backgroundImage = Image(nsImage: vdp.getBlankScreenBitmap().image!)
+            }
+
+            let visible = !vdp.isScreenBlanked()
+            if (visible != isScreenVisible) {
+                isScreenVisible = visible
+            }
+
+            if (visible) {
+                screenImage = Image(nsImage: vdp.getScreenBitmap().image!)
+            }
+
+            // Update stats
+            frameCount += 1
+
+            if (nextFrameTime > startTime) {
+                frameJitterAverage.addValue(Int(nextFrameTime - startTime))
+            } else {
+                frameJitterAverage.addValue(-Int(startTime - nextFrameTime))
+            }
+            nextFrameTime = startTime + 16_666_666
+
+            let endTime = DispatchTime.now().uptimeNanoseconds
+            let renderTimeNanoseconds = endTime - startTime
+            frameTimeAverage.addValue(Int(renderTimeNanoseconds))
+            slowFrameAverage.addValue((renderTimeNanoseconds > maxFrameTimeNanoseconds) ? 1 : 0)
         }
-
-        let visible = !vdp.isScreenBlanked()
-        if (visible != isScreenVisible) {
-            isScreenVisible = visible
-        }
-
-        if (visible) {
-            screenImage = Image(nsImage: vdp.getScreenBitmap().image!)
-        }
-
-        let endTime = DispatchTime.now().uptimeNanoseconds
-        
-        let renderTimeNanoseconds = endTime - startTime
-        
-        frameCount += 1
-        frameTimeAverage.addValue(Int(renderTimeNanoseconds))
-        slowFrameAverage.addValue((renderTimeNanoseconds > maxFrameTimeNanoseconds) ? 1 : 0)
     }
 }
