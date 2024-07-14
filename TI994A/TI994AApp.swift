@@ -24,7 +24,9 @@ struct TI994AApp: App {
     @State private var model = AppModel.shared
 
     init() {
-        let fileFactory = FileLogHandlerFactory(directory: DirectoryPath("/Users/mriccio/Library/Containers/com.webdeck.TI994A/Data/Library/Logs/"))
+        let logsUrl = FileManager.default.urls(for: .libraryDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("Logs", isDirectory: true)
+        let fileFactory = FileLogHandlerFactory(directory: DirectoryPath(logsUrl.path))
         LoggingSystem.bootstrap(fileFactory.makeFileLogHandler)
 
         TMS9900CPU.shared.reset()
