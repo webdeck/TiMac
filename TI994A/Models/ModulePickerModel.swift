@@ -293,15 +293,25 @@ class Module: ModuleListItem {
             return nil
         }
         
-        let nameAddr = (Int(pool.bytes[atOffset + 6]) << 8) | Int(pool.bytes[atOffset + 7])
+        var nameAddr = 0
+        var offset = 0
+        var nextEntryAddr = (Int(pool.bytes[atOffset + 6]) << 8) | Int(pool.bytes[atOffset + 7])
+        while (nextEntryAddr > 0) {
+            nameAddr = nextEntryAddr
+            offset = nextEntryAddr - Int(moduleAddressOffset)
+            nextEntryAddr = (Int(pool.bytes[offset]) << 8) | Int(pool.bytes[offset + 1])
+        }
         if (nameAddr > 0) {
-            let offset = nameAddr + 4 - Int(moduleAddressOffset)
+            offset += 4
             let nameLen = Int(pool.bytes[offset])
             var name = ""
             for index in 1...nameLen {
-                name.append(String(UnicodeScalar(pool.bytes[offset + index])))
+                let s = String(UnicodeScalar(pool.bytes[offset + index]))
+                if (s != "\"") {
+                    name.append(s)
+                }
             }
-            return name
+            return name.trimmingCharacters(in: .whitespaces)
         }
         return nil
     }
