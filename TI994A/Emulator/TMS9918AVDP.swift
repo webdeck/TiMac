@@ -394,10 +394,6 @@ class TMS9918AVDP {
         
         isRendering = true
         
-        //statusRegisterLock.withLock() {
-        //    statusRegister &= statusFlagResetSpriteFlagsMask // clear sprite flags
-        //}
-
         for renderLine in 0..<screenHeight {
             switch mode {
             case .graphics1:
