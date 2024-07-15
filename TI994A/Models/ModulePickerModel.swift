@@ -14,21 +14,54 @@ class ModulePickerModel: ObservableObject {
 
     @Published private(set) var modules: ModuleFolder
     @Published private(set) var loadedModuleName: String?
+    
+    private var loadedModule: Module? = nil
 
 
     private init() {
         let url = URL(string: "FinalGROM99.bundle", relativeTo: Bundle.main.resourceURL)!
         modules = ModuleFolder(displayName: "Modules", url: url)
+
+        var loadedModuleURL: URL? = nil
+        if let loadedModule = UserDefaults.standard.string(forKey: "loadedModule") {
+            loadedModuleURL = URL(string: loadedModule)
+        }
+        loadModuleWithURL(fileURL: loadedModuleURL)
     }
     
     func loadModule(module: Module?) {
+        var loadedModuleURL: URL? = nil
         if let module = module {
             loadedModuleName = module.displayName
+            loadedModuleURL = module.getURL()
         } else {
             loadedModuleName = nil
         }
         
+        var loadedModuleURLString: String? = nil
+        if let url = loadedModuleURL {
+            loadedModuleURLString = url.absoluteString
+        }
+        UserDefaults.standard.set(loadedModuleURLString, forKey: "loadedModule")
+        
+        loadedModule = module
         MemoryBus.shared.loadModule(module: module)
+    }
+    
+    func getLoadedModuleURL() -> URL? {
+        if let module = loadedModule {
+            return module.getURL()
+        } else {
+            return nil
+        }
+    }
+    
+    func loadModuleWithURL(fileURL: URL?) {
+        if let url = fileURL {
+            loadModule(module: modules.findModuleWithFile(fileURL: url))
+        } else {
+            loadModule(module: nil)
+        }
     }
 }
 
@@ -110,7 +143,26 @@ class ModuleFolder: ModuleListItem {
     }
     
     
-    private func getModuleForFile(fileURL: URL, fileSize: Int) -> Module? {
+    func findModuleWithFile(fileURL: URL) -> Module? {
+        guard let moduleFile = getModuleFileFromURL(fileURL: fileURL) else {
+            return nil
+        }
+        
+        if let module = modules[moduleFile.moduleName] {
+            return module
+        }
+        
+        for folder in subfolders {
+            if let module = folder.value.findModuleWithFile(fileURL: fileURL) {
+                return module
+            }
+        }
+        
+        return nil
+    }
+    
+    
+    private func getModuleFileFromURL(fileURL: URL, fileSize: Int = 0) -> ModuleFile? {
         let fileExt = fileURL.pathExtension.lowercased()
         if (fileExt != "bin") {
             return nil
@@ -137,15 +189,24 @@ class ModuleFolder: ModuleListItem {
                 fileType = .grom
             }
         }
-        
-        var module = modules[moduleName]
-        if (module == nil) {
-            module = Module(baseFilename: moduleName)
-            modules[moduleName] = module
+
+        return ModuleFile(type: fileType, moduleName: moduleName, url: fileURL, size: fileSize)
+    }
+    
+    private func getModuleForFile(fileURL: URL, fileSize: Int) -> Module? {
+        if let moduleFile = getModuleFileFromURL(fileURL: fileURL, fileSize: fileSize) {
+            var module = modules[moduleFile.moduleName]
+            if (module == nil) {
+                module = Module(baseFilename: moduleFile.moduleName)
+                modules[moduleFile.moduleName] = module
+            }
+            
+            module!.addFile(moduleFile: moduleFile)
+            return module
         }
-        
-        module!.addFile(moduleFile: ModuleFile(type: fileType, url: fileURL, size: fileSize))
-        return module
+        else {
+            return nil
+        }
     }
 }
 
@@ -156,6 +217,7 @@ enum ModuleFileType {
 
 struct ModuleFile {
     var type: ModuleFileType
+    var moduleName: String
     var url: URL
     var size: Int
 }
@@ -262,6 +324,14 @@ class Module: ModuleListItem {
         
         let numBanks = Int((Double(fileSize) / Double(Module.bankSize)).rounded(.up))
         return ModuleMemoryPool(pool: pool, numBanks: numBanks, currentBank: 0)
+    }
+    
+    func getURL() -> URL? {
+        if let firstFile = files.first {
+            return firstFile.value.url
+        } else {
+            return nil
+        }
     }
     
     
