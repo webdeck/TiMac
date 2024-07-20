@@ -190,8 +190,8 @@ class TMS9918AVDP {
         statusRegisterLock.withLock() {
             statusRegister |= statusFlagInterrupt
         }
-        TMS9901CRU.shared.writeBit(ConsoleCRUBit.vdpInterrupt.rawValue, false)
-        TMS9900CPU.shared.vdpInterrupt()
+        
+        TMS9901CRU.shared.triggerInterrupt(level: ConsoleCRUBit.vdpInterrupt.rawValue)
     }
     
     private func delayUntilRenderLine(_ renderLine: Int) {

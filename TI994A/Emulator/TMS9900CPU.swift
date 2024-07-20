@@ -136,10 +136,6 @@ class TMS9900CPU {
     }
     
     
-    func peripheralInterrupt() {
-        interrupt()
-    }
-    
     func cruTimerInterrupt() {
         if (cru.readBit(UInt16(0x0001))) {
             cru.writeBit(UInt16(0x0001), false)
@@ -147,11 +143,7 @@ class TMS9900CPU {
         }
     }
     
-    func vdpInterrupt() {
-        interrupt()
-    }
-    
-    private func interrupt() {
+    func interrupt() {
         if (isRunning) {
             interruptPending = true
         }

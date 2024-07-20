@@ -1,5 +1,5 @@
 {
-  "originHash" : "37a1759318764e245cf7d5549026430ab825bc98f6be4a0ef832b5b809da3c08",
+  "originHash" : "773e49f4c656ae3d3a6116b0f6288457faed4c19c7f01c896097861f4ca977b5",
   "pins" : [
     {
       "identity" : "bitmap",
@@ -35,6 +35,15 @@
       "state" : {
         "revision" : "178566b112afe6bef3770678f1bbab6e5c626993",
         "version" : "0.5.2"
+      }
+    },
+    {
+      "identity" : "nwwebsocket",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/pusher/NWWebSocket",
+      "state" : {
+        "revision" : "1e545fcb53966272fc042aa17ae932f11239e00f",
+        "version" : "0.5.4"
       }
     },
     {

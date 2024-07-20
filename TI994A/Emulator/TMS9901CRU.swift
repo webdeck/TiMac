@@ -103,28 +103,40 @@ class TMS9901CRU {
     ]
 
     private(set) var cruBits: MemoryPool
+    private(set) var interruptMask: [Bool] = Array(repeating: false, count: 16)
+    private(set) var isTimerMode = false
 
     var keyboard: KeyboardMatrix
     
-    var isDebug = false
+    var isDebug = true
+    
+    private var memoryBus = MemoryBus.shared
     
 
     private init(keyboard: KeyboardMatrix) {
         self.keyboard = keyboard
         self.cruBits = MemoryPool(capacity: Self.cruBitsSize, readOnly: false, initialValue: UInt8(0x01))
-        
+        reset()
+    }
+    
+    func reset() {
+        cruBits.reset(toValue: UInt8(0x01))
         for bit in Self.cruBitsToInitializeToZero {
             cruBits.setByte(bit, UInt8(0x00))
         }
     }
     
     
+    // MARK: Bit I/O
+    
     func readBit(_ cruAddress: UInt16) -> Bool {
         let cruAddr = getEffectiveAddress(cruAddress)
         if (isConsoleBit(cruAddr)) {
             return readConsoleBit(cruAddr)
         } else {
-            // TODO: Handle non-console bits...
+            if let result = memoryBus.readDeviceCRUBit(cruAddress: cruAddr) {
+                return result
+            }
             return getRawBit(cruAddr)
         }
     }
@@ -133,21 +145,39 @@ class TMS9901CRU {
         let cruAddr = getEffectiveAddress(cruAddress)
         if (isConsoleBit(cruAddr)) {
             writeConsoleBit(cruAddr, bit)
-        } else {
-            // TODO: Handle non-console bits...
-            setRawBit(cruAddr, bit)
+        } else if ((cruAddr & 0x007f) == UInt16(0x0000)) {
+            memoryBus.updateActiveDSR(cruAddress: cruAddr, cruBit: bit)
+        }
+        
+        setRawBit(cruAddr, bit)
+        memoryBus.writeDeviceCRUBit(cruAddress: cruAddr, cruBit: bit)
+    }
+    
+    
+    // MARK: Interrupts
+    
+    func triggerInterrupt(level: UInt16) {
+        guard ((level >= 1) && (level <= 15)) else {
+            fatalError("CRU: triggerInterrupt: invalid level \(level)")
+        }
+        
+        if (interruptMask[Int(level)]) {
+            setRawBit(level, false)
+            TMS9900CPU.shared.interrupt()
         }
     }
     
-        
+    
+    // MARK: Address mapping
+    
     private func getEffectiveAddress(_ cruAddress: UInt16) -> UInt16 {
         let addr: UInt16 = UInt16(cruAddress & UInt16(0x0fff))
         if (isDebug && addr != cruAddress) {
             print("CRU: invalid address mapped into address space: \(cruAddress.hex()) -> \(addr.hex())")
         }
-        // Fitst 32 bits repeat throughout the first >800 bits
-        if (addr < UInt16(0x0800)) {
-            let consoleAddr = UInt16(addr & UInt16(0x003f))
+        // Fitst 32 bits repeat throughout the first >400 bits
+        if (addr < UInt16(0x0400)) {
+            let consoleAddr = UInt16(addr & UInt16(0x001f))
             if (isDebug && consoleAddr != addr) {
                 print("CRU: remapped console cru bit to first 32 bits: \(addr.hex()) -> \(consoleAddr.hex())")
             }
@@ -160,72 +190,105 @@ class TMS9901CRU {
             }
             return consoleAddr
         }
-        else if (isDebug) {
-            print("CRU: address outside console range: \(addr.hex())")
-        }
+
         return addr
     }
     
 
+    //
     // IMPORTANT NOTE: Every function below here takes an effective address, not the raw address
+    //
     
-    private func getRawBit(_ cruAddress: UInt16, logging: Bool = false) -> Bool {
-        let result: Bool = (cruBits.getByte(cruAddress) != UInt8(0x00))
+    // MARK: Underlying Raw Bit I/O
+    
+    private func getRawBit(_ effectiveCruAddress: UInt16, logging: Bool = false) -> Bool {
+        let result: Bool = (cruBits.getByte(effectiveCruAddress) != UInt8(0x00))
         if (logging) {
-            print("CRU: getRawBit(\(cruAddress.hex()) (\(cruAddress)) -> \(result)")
+            print("CRU: getRawBit(\(effectiveCruAddress.hex()) (\(effectiveCruAddress)) -> \(result)")
         }
         return (result)
     }
     
-    private func setRawBit(_ cruAddress: UInt16, _ bit: Bool, logging: Bool = false) {
+    private func setRawBit(_ effectiveCruAddress: UInt16, _ bit: Bool, logging: Bool = false) {
         if (logging) {
-            print("CRU: setRawBit(\(cruAddress.hex()) (\(cruAddress)), \(bit))")
+            print("CRU: setRawBit(\(effectiveCruAddress.hex()) (\(effectiveCruAddress)), \(bit))")
         }
-        cruBits.setByte(cruAddress, bit ? UInt8(0x01) : UInt8(0x00))
+        cruBits.setByte(effectiveCruAddress, bit ? UInt8(0x01) : UInt8(0x00))
     }
     
     
-    private func isConsoleBit(_ cruAddress: UInt16) -> Bool {
-        return (cruAddress < ConsoleCRUBit.count.rawValue)
+    // MARK: Console Bit I/O
+    
+    private func isConsoleBit(_ effectiveCruAddress: UInt16) -> Bool {
+        return (effectiveCruAddress < ConsoleCRUBit.count.rawValue)
     }
     
-    private func readConsoleBit(_ cruAddress: UInt16) -> Bool {
-        if let mode = Self.cruConsoleBitMode[cruAddress] {
+    private func readConsoleBit(_ effectiveCruAddress: UInt16) -> Bool {
+        if let mode = Self.cruConsoleBitMode[effectiveCruAddress] {
             if ((mode != .input) && (mode != .inputOutput) && (mode != .interrupt)) {
                 if (isDebug) {
-                    print("CRU: Ignoring read of non-input bit \(cruAddress.hex())")
+                    print("CRU: Ignoring read of non-input bit \(effectiveCruAddress.hex())")
                 }
                 return false
             }
         }
         
-        if (isKeyboardRow(cruAddress)) {
-            return readKeyboardRow(Int(cruAddress - ConsoleCRUBit.keyboardRow0.rawValue))
+        if (isKeyboardRow(effectiveCruAddress)) {
+            return readKeyboardRow(Int(effectiveCruAddress - ConsoleCRUBit.keyboardRow0.rawValue))
         }
         
-        return getRawBit(cruAddress)
+        return getRawBit(effectiveCruAddress)
     }
     
-    private func writeConsoleBit(_ cruAddress: UInt16, _ bit: Bool) {
-        if let mode = Self.cruConsoleBitMode[cruAddress] {
+    private func writeConsoleBit(_ effectiveCruAddress: UInt16, _ bit: Bool) {
+        if (effectiveCruAddress == ConsoleCRUBit.timer.rawValue) {
+            // TODO: Implement CRU Timer
+            isTimerMode = bit
+            print("CRU: TIMER BIT SET TO \(bit)")
+        }
+        else if (effectiveCruAddress <= 15) {
+            if (isTimerMode) {
+                writeTimerBit(effectiveCruAddress, bit)
+                return
+            }
+            else {
+                interruptMask[Int(effectiveCruAddress)] = bit
+            }
+        }
+        
+        if let mode = Self.cruConsoleBitMode[effectiveCruAddress] {
             if ((mode != .output) && (mode != .inputOutput) && (mode != .interrupt)) {
                 if (isDebug) {
-                    print("CRU: Ignoring write of non-output bit \(cruAddress.hex()) value=\(bit)")
+                    print("CRU: Ignoring write of non-output bit \(effectiveCruAddress.hex()) value=\(bit)")
                 }
                 return
             }
         }
         
-        if ((cruAddress == 0) && bit) {
-            print("CRU: TIMER BIT BEING SET TO TRUE")
-        }
-
-        setRawBit(cruAddress, bit)
+        setRawBit(effectiveCruAddress, bit)
     }
     
-    private func isKeyboardRow(_ cruAddress: UInt16) -> Bool {
-        return (cruAddress >= ConsoleCRUBit.keyboardRow0.rawValue &&
-                cruAddress <= ConsoleCRUBit.keyboardRow7.rawValue)
+    
+    // MARK: Timer Mode
+    
+    private func writeTimerBit(_ effectiveCruAddress: UInt16, _ bit: Bool) {
+        if ((effectiveCruAddress == 15) && !bit) {
+            if (isDebug) {
+                print("CRU: Soft Reset")
+            }
+            reset()
+        }
+        else {
+            // TODO: Implement CRU Timer
+        }
+    }
+
+    
+    // MARK: Keyboard Emulation
+    
+    private func isKeyboardRow(_ effectiveCruAddress: UInt16) -> Bool {
+        return (effectiveCruAddress >= ConsoleCRUBit.keyboardRow0.rawValue &&
+                effectiveCruAddress <= ConsoleCRUBit.keyboardRow7.rawValue)
     }
     
     private func readKeyboardRow(_ row: Int) -> Bool {
@@ -248,4 +311,3 @@ class TMS9901CRU {
         return result
     }
 }
-

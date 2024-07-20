@@ -9,6 +9,8 @@ import Foundation
 import Logging
 
 
+// MARK: Heat Map Tracking
+
 class HeatmapEntry {
     var readCount: Int = 0
     var writeCount: Int = 0
@@ -88,6 +90,8 @@ class Heatmap {
 }
 
 
+// MARK: MemoryPool
+
 class MemoryPool {
     private(set) var bytes: UnsafeMutableBufferPointer<UInt8>
     private(set) var capacity: Int
@@ -103,6 +107,10 @@ class MemoryPool {
         bytes = UnsafeMutableBufferPointer<UInt8>(start: buffer, count: capacity)
         bytes.initialize(repeating: initialValue)
         heatmap = Heatmap(capacity: capacity)
+    }
+    
+    func reset(toValue: UInt8 = UInt8(0x00)) {
+        bytes.initialize(repeating: toValue)
     }
     
     func loadBIOSFile(name: String, start: Int = 0, count: Int) -> Bool {
@@ -190,6 +198,31 @@ class MemoryPool {
     }
 }
 
+
+// MARK: Device and DSR support
+
+class DSRMemoryPool : MemoryPool {
+    static let dsrMemorySize: Int = 0x2000
+    static let dsrMemoryOffset: UInt16 = 0x4000
+    
+    var cruAddress: UInt16
+    
+    init(cruAddress: UInt16) {
+        self.cruAddress = cruAddress
+        super.init(capacity: Self.dsrMemorySize, readOnly: true)
+    }
+    
+    func readCRUBit(_ cruAddress: UInt16) -> Bool? {
+        return nil
+    }
+    
+    func writeCRUBit(_ cruAddress: UInt16, _ bit: Bool) {
+        // no-op
+    }
+}
+
+
+// MARK: Module Support
 
 class OverlayedModuleMemoryPool: MemoryPool {
     var module: Module? = nil
@@ -320,12 +353,16 @@ class MainMemoryPool: OverlayedModuleMemoryPool {
 
 
 
+// MARK: MemoryBus
+
 class MemoryBus {
     static let shared = MemoryBus(has32kExpansion: true)
 
     private(set) var has32kExpansion: Bool
     private(set) var mainMemory: MainMemoryPool
     private(set) var gromMemory: GromMemoryPool
+    private(set) var dsrMemory: [UInt16:DSRMemoryPool] = [:]
+    private(set) var activeDSRMemory: DSRMemoryPool? = nil
     
     private(set) var module: Module?
     
@@ -336,6 +373,8 @@ class MemoryBus {
     private var gromAddressChanging: Bool = false
     private var gromCurrentByte: UInt8 = UInt8(0x00)
     
+    var isTipiEnabled = true
+    
     var isDebug = true
     private static let logger = Logger(label: "ti-memorybus")
 
@@ -344,6 +383,14 @@ class MemoryBus {
         self.has32kExpansion = has32kExpansion
         self.mainMemory = MainMemoryPool()
         self.gromMemory = GromMemoryPool()
+        
+        loadDSRs()
+    }
+    
+    private func loadDSRs() {
+        if (isTipiEnabled) {
+            dsrMemory[TIPIDSR.cruAddress] = TIPIDSR()
+        }
     }
     
     
@@ -385,8 +432,10 @@ class MemoryBus {
         }
         
         if (addr >= UInt16(0x4000) && addr < UInt16(0x6000)) {
-            // TODO: DSR read implementation
-            if (isDebug) {
+            if let dsrMemory = activeDSRMemory {
+                return dsrMemory.getWord(addr - DSRMemoryPool.dsrMemoryOffset)
+            }
+            else if (isDebug) {
                 MemoryBus.logger.warning("MemoryBus: Ignoring read from DSR space: address=\(address.hex()) \(instructionToString(instruction))")
             }
             return UInt16(0)
@@ -405,7 +454,6 @@ class MemoryBus {
     
     public func writeByte(_ address: UInt16, _ value: UInt8, instruction: TMS9900Instruction? = nil) {
         // Implement read-before-write semantics
-//        var word = readWord(address, instruction: instruction)
         var word: UInt16 = UInt16(0x0000)
         if (address < UInt16(0x8400) || address >= UInt16(0xa000)) {
             // Not a mapped memory address, so read before write
@@ -419,17 +467,9 @@ class MemoryBus {
             // High byte
             word = (word & UInt16(0x00ff)) | (UInt16(value) << 8)
         }
-        //writeWordInternal(address, word, instruction: instruction)
         writeWord(address, word, instruction: instruction)
     }
     
-//    public func writeWord(_ address: UInt16, _ value: UInt16, instruction: TMS9900Instruction? = nil) {
-//        // Implement read-before-write semantics
-//        let _ = readWord(address, instruction: instruction)
-//        writeWordInternal(address, value, instruction: instruction)
-//    }
-    
-//    private func writeWordInternal(_ address: UInt16, _ value: UInt16, instruction: TMS9900Instruction? = nil) {
     public func writeWord(_ address: UInt16, _ value: UInt16, instruction: TMS9900Instruction? = nil) {
         var addr = UInt16(address & UInt16(0xfffe))
         
@@ -461,7 +501,9 @@ class MemoryBus {
             return
         }
         if (addr >= UInt16(0x4000) && addr < UInt16(0x6000)) {
-            // TODO: DSR write implementation
+            if let dsrMemory = activeDSRMemory {
+                return dsrMemory.setWord(addr - DSRMemoryPool.dsrMemoryOffset, value)
+            }
             if (isDebug) {
                 MemoryBus.logger.warning("MemoryBus: Ignoring write to DSR space: address=\(address.hex()), value=\(value.hex()) \(instructionToString(instruction))")
             }
@@ -478,6 +520,59 @@ class MemoryBus {
         
         mainMemory.setByte(addr + 1, UInt8(value & UInt16(0x00ff)))
         mainMemory.setByte(addr, UInt8(value >> 8))
+    }
+    
+    
+    public func updateActiveDSR(cruAddress: UInt16, cruBit: Bool) {
+        if (isDebug) {
+            MemoryBus.logger.info("MemoryBus.updateActiveDSR(\(cruAddress.hex()), \(cruBit))")
+        }
+        
+        if let activeDSR = self.activeDSRMemory {
+            if (activeDSR.cruAddress == cruAddress) {
+                if (cruBit) {
+                    // This DSR is already active, so skip
+                    return
+                } else {
+                    activeDSRMemory = nil
+                }
+            }
+            else {
+                if (cruBit) {
+                    if (isDebug) {
+                        MemoryBus.logger.warning("MemoryBus: Trying to activate DSR at \(cruAddress.hex()) when DSR at \(activeDSR.cruAddress.hex()) is already active")
+                    }
+                } else {
+                    // Turning off a DSR that isn't active, so skip
+                    return
+                }
+            }
+        }
+        
+        if (cruBit) {
+            if let newDSR = dsrMemory[cruAddress] {
+                activeDSRMemory = newDSR
+            } else if (isDebug) {
+                MemoryBus.logger.info("MemoryBus: No DSR to load for address \(cruAddress.hex())")
+            }
+        }
+    }
+    
+    func readDeviceCRUBit(cruAddress: UInt16) -> Bool? {
+        if let dsrMemory = activeDSRMemory {
+            if (dsrMemory.cruAddress == (cruAddress & 0x0f00)) {
+                return dsrMemory.readCRUBit(cruAddress & 0x00ff)
+            }
+        }
+        return nil
+    }
+    
+    func writeDeviceCRUBit(cruAddress: UInt16, cruBit: Bool) {
+        if let dsrMemory = activeDSRMemory {
+            if (dsrMemory.cruAddress == (cruAddress & 0x0f00)) {
+                dsrMemory.writeCRUBit(cruAddress & 0x00ff, cruBit)
+            }
+        }
     }
     
     
@@ -603,6 +698,7 @@ class MemoryBus {
             gromAddress = gromAddress.addingReportingOverflow(UInt16(0x0001)).partialValue
         }
     }
+    
     
     private func instructionToString(_ instruction: TMS9900Instruction?) -> String {
         if let instr = instruction {
