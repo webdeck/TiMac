@@ -90,6 +90,7 @@ import Network
 class TIPIDSR : DSRMemoryPool, WebSocketConnectionDelegate {
     static let cruAddress: UInt16 = 0x0800
     static let dsrFilename: String = "tipidsr_2023"
+    static let tipiAddress: String = "ws://tipiemu.webdeck.com:9901/tipi" // TODO: make this configurable
     
     var debug: Bool = false
     
@@ -103,9 +104,15 @@ class TIPIDSR : DSRMemoryPool, WebSocketConnectionDelegate {
     private var messageLength = 0
     private var messageBuffer: [UInt8]? = nil
     private var readBuffer: [UInt8] = Array()
-    private var socket: NWWebSocket? = nil
+    
+    private let connectionLock = NSRecursiveLock()
+    private var connection: TIPIWebSocketConnection? = nil
     private var connecting = false
     private var connected = false
+    private var connectionViable = false
+    private var connectionAborted = false
+    private var connectionAttempts = 0
+    private let maxConnectionAttempts = 5
     
     private static let portAddressMask: UInt16 =        0x1ff8
     private static let piCommandSignalAddr: UInt16 =    0x1ff9  // RCIN - input from Pi
@@ -148,13 +155,17 @@ class TIPIDSR : DSRMemoryPool, WebSocketConnectionDelegate {
         let addr = address & 0x1fff
         if ((addr & Self.portAddressMask) == Self.portAddressMask) {
             if ((addr & 0x0005) == 0x0001) {
-                if ((addr & 0x0002) != 0) {
-                    //print("TIPIDSR: readData: \(readData.hex())")
-                    return readData
-                } else {
-                    //print("TIPIDSR: readCommand: \(readCommand.hex())")
-                    return readCommand
+                var result: UInt8 = 0x00
+                connectionLock.withLock {
+                    if ((addr & 0x0002) != 0) {
+                        //print("TIPIDSR: readData: \(readData.hex())")
+                        result = readData
+                    } else {
+                        //print("TIPIDSR: readCommand: \(readCommand.hex())")
+                        result = readCommand
+                    }
                 }
+                return result
             }
         }
 
@@ -177,16 +188,20 @@ class TIPIDSR : DSRMemoryPool, WebSocketConnectionDelegate {
         let addr = address & 0x1fff
         if ((addr & Self.portAddressMask) == Self.portAddressMask) {
             if ((addr & 0x0001) != 0) {
-                if ((addr & 0x0002) != 0) {
-                    writeData = value
-                    return
-                } else {
-                    if (writeCommand != value) {
-                        writeCommand = value
-                        previousWriteCommand = 0
-                        processMessage()
+                var message: TIPIMessage? = nil
+                connectionLock.withLock {
+                    if ((addr & 0x0002) != 0) {
+                        writeData = value
+                    } else {
+                        if (writeCommand != value) {
+                            writeCommand = value
+                            previousWriteCommand = 0
+                            message = processMessage()
+                        }
                     }
-                    return
+                }
+                if let m = message {
+                    m.send()
                 }
             }
         }
@@ -203,22 +218,73 @@ class TIPIDSR : DSRMemoryPool, WebSocketConnectionDelegate {
     }
     
 
-    // MARK: Messaging Protocol
+    // MARK: Managing Connection to TIPI
     
     private func connectToTIPI() {
-        if (!connected && !connecting) {
+        connectionLock.withLock {
+            if (connected || connecting || connectionViable || connectionAborted) {
+                return
+            }
+            
+            connected = false
             connecting = true
-            let tipiURL = URL(string: "ws://localhost:9901/tipi")! // TODO: make this configurable
-            print("TIPIDSR: connecting to \(tipiURL)")
-            socket = NWWebSocket(url: tipiURL, connectAutomatically: true)
-            socket!.delegate = self
+            connectionViable = false
+            connectionAborted = false
+        }
+        
+        let tipiURL = URL(string: Self.tipiAddress)!
+        print("TIPIDSR: connecting to \(tipiURL)")
+        let c = TIPIWebSocketConnection(url: tipiURL, connectAutomatically: true)
+        connection = c
+        c.delegate = self
+    }
+    
+    private func reconnectToTIPI() {
+        let oldConnection = connection
+        
+        connectionLock.withLock {
+            if (connectionAborted || connected || connecting) {
+                return
+            }
+            if (connectionAttempts > maxConnectionAttempts) {
+                connectionAborted = true
+                print("TIPIDSR: Too many connection failures - aborting")
+                return
+            }
+            
+            connected = false
+            connecting = false
+            connectionViable = false
+            connectionAttempts += 1
+            connection = nil
+        }
+        
+        if let c = oldConnection {
+            print("TIPIDSR: Closing connection")
+            c.disconnect(closeCode: .protocolCode(.goingAway))
+        }
+    
+        DispatchQueue.main.asyncAfter(deadline: .now() + DispatchTimeInterval.seconds(connectionAttempts)) {
+            self.connectToTIPI()
         }
     }
     
+    private func isActiveConnection(_ connection: WebSocketConnection) -> Bool {
+        if let c = self.connection {
+            if let c2 = connection as? TIPIWebSocketConnection {
+                return (c == c2)
+            }
+        }
+        return false
+    }
+        
+    
+    // MARK: Sending Messages to TIPI
+    
     private func sendMessage(string: String) {
         //print("TIPIDSR: sendMessage \(string)")
-        if (connected) {
-            if let s = socket {
+        if let s = connection {
+            if (connectionViable) {
                 s.send(string: string)
             }
         }
@@ -226,8 +292,8 @@ class TIPIDSR : DSRMemoryPool, WebSocketConnectionDelegate {
     
     private func sendMessage(data: Data) {
         //print("TIPIDSR: sendMessage \(data)")
-        if (connected) {
-            if let s = socket {
+        if let s = connection {
+            if (connectionViable) {
                 s.send(data: data)
             }
         }
@@ -267,56 +333,62 @@ class TIPIDSR : DSRMemoryPool, WebSocketConnectionDelegate {
            Write (06 | (i & 1)) to TC
            Read byte from TD
     **/
-    private func processMessage() {
-        if (writeCommand == Self.commandReset) {
-            //print("processMessage: RESET")
-            readCommand = writeCommand
-            previousWriteCommand = 0
-            messageIndex = -2
-            if (syncMode) {
-                sendMessage(string: "SYNC")
-            }
-        }
-        else {
-            if (previousWriteCommand != writeCommand) {
-                let command = writeCommand & 0xfe
-                if (command == Self.commandWriteByte) {
-                    if (messageIndex == -2) {
-                        messageLength = Int(writeData) << 8
-                    }
-                    else if (messageIndex == -1) {
-                        messageLength |= Int(writeData)
-                        messageBuffer = Array(repeating: UInt8(0x00), count: messageLength)
-                    }
-                    else {
-                        if (messageBuffer != nil) {
-                            messageBuffer![messageIndex] = writeData
-                        }
-                    }
-                    
-                    messageIndex += 1
-                    
-                    if (messageIndex == messageLength) {
-                        if (messageBuffer != nil) {
-                            sendMessage(data: Data(messageBuffer!))
-                            messageBuffer = nil
-                        }
-                    }
-                    else {
-                        previousWriteCommand = writeCommand
-                    }
-                    
-                    readCommand = writeCommand
+    private func processMessage() -> TIPIMessage? {
+        var result: TIPIMessage? = nil
+        
+        connectionLock.withLock {
+            if (writeCommand == Self.commandReset) {
+                //print("processMessage: RESET")
+                readCommand = writeCommand
+                previousWriteCommand = 0
+                messageIndex = -2
+                if (syncMode) {
+                    result = TIPIMessage(connection: connection, stringMessage: "SYNC")
                 }
-                else if (command == Self.commandReadByte) {
-                    if (readBuffer.count > 0) {
+            }
+            else {
+                if (previousWriteCommand != writeCommand) {
+                    let command = writeCommand & 0xfe
+                    if (command == Self.commandWriteByte) {
+                        if (messageIndex == -2) {
+                            messageLength = Int(writeData) << 8
+                        }
+                        else if (messageIndex == -1) {
+                            messageLength |= Int(writeData)
+                            messageBuffer = Array(repeating: UInt8(0x00), count: messageLength)
+                        }
+                        else {
+                            if (messageBuffer != nil) {
+                                messageBuffer![messageIndex] = writeData
+                            }
+                        }
+                        
+                        messageIndex += 1
+                        
+                        if (messageIndex == messageLength) {
+                            if  let mb = messageBuffer {
+                                result = TIPIMessage(connection: connection, dataMessage: Data(mb))
+                                messageBuffer = nil
+                            }
+                        }
+                        else {
+                            previousWriteCommand = writeCommand
+                        }
+                        
                         readCommand = writeCommand
-                        previousWriteCommand = writeCommand
-                        readData = readBuffer.removeFirst()
+                    }
+                    else if (command == Self.commandReadByte) {
+                        if (readBuffer.count > 0) {
+                            readCommand = writeCommand
+                            previousWriteCommand = writeCommand
+                            readData = readBuffer.removeFirst()
+                        }
                     }
                 }
             }
         }
+        
+        return result
     }
     
     
@@ -324,27 +396,41 @@ class TIPIDSR : DSRMemoryPool, WebSocketConnectionDelegate {
     
     func webSocketDidConnect(connection: WebSocketConnection) {
         // Respond to a WebSocket connection event
-        print("TIPIDSR: webSocketDidConnect")
-        connected = true
-        connecting = false
+        if (isActiveConnection(connection)) {
+            print("TIPIDSR: webSocketDidConnect")
+            connectionLock.withLock {
+                connected = true
+                connecting = false
+                connectionAttempts = 0
+            }
+        }
     }
 
     func webSocketDidDisconnect(connection: WebSocketConnection,
                                 closeCode: NWProtocolWebSocket.CloseCode, reason: Data?) {
         // Respond to a WebSocket disconnection event
-        print("TIPIDSR: webSocketDidDisconnect")
-        connected = false
-        connecting = false
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
-            self.connectToTIPI()
+        if (isActiveConnection(connection)) {
+            print("TIPIDSR: webSocketDidDisconnect")
+            connectionLock.withLock {
+                connected = false
+                connecting = false
+                connectionViable = false
+            }
+            reconnectToTIPI()
         }
     }
 
     func webSocketViabilityDidChange(connection: WebSocketConnection, isViable: Bool) {
         // Respond to a WebSocket connection viability change event
-        print("TIPIDSR: webSocketViabilityDidChange: isViable=\(isViable)")
-        connected = isViable
-        connecting = false
+        if (isActiveConnection(connection)) {
+            print("TIPIDSR: webSocketViabilityDidChange: isViable=\(isViable)")
+            connectionLock.withLock {
+                connectionViable = isViable
+            }
+            if (!isViable) {
+                reconnectToTIPI()
+            }
+        }
     }
 
     func webSocketDidAttemptBetterPathMigration(result: Result<WebSocketConnection, NWError>) {
@@ -355,11 +441,14 @@ class TIPIDSR : DSRMemoryPool, WebSocketConnectionDelegate {
 
     func webSocketDidReceiveError(connection: WebSocketConnection, error: NWError) {
         // Respond to a WebSocket error event
-        print("TIPIDSR: webSocketDidReceiveError: \(error)")
-        connected = false
-        connecting = false
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
-            self.connectToTIPI()
+        if (isActiveConnection(connection)) {
+            print("TIPIDSR: webSocketDidReceiveError: \(error)")
+            connectionLock.withLock {
+                connected = false
+                connecting = false
+                connectionViable = false
+            }
+            reconnectToTIPI()
         }
     }
 
@@ -370,31 +459,76 @@ class TIPIDSR : DSRMemoryPool, WebSocketConnectionDelegate {
 
     func webSocketDidReceiveMessage(connection: WebSocketConnection, string: String) {
         // Respond to a WebSocket connection receiving a `String` message
-        //print("TIPIDSR: webSocketDidReceiveMessage: \(string)")
-        if (string.starts(with: "RD=")) {
-            if let value = Int(string.dropFirst(3)) {
-                readBuffer.append(UInt8(value & 0xff))
+        if (isActiveConnection(connection)) {
+            //print("TIPIDSR: webSocketDidReceiveMessage: \(string)")
+            connectionLock.withLock {
+                if (string.starts(with: "RD=")) {
+                    if let value = Int(string.dropFirst(3)) {
+                        readBuffer.append(UInt8(value & 0xff))
+                    }
+                }
+                else if (string.starts(with: "RC=")) {
+                    if let value = Int(string.dropFirst(3)) {
+                        readCommand = UInt8(value & 0xff)
+                    }
+                }
+                else if (string.starts(with: "ASYNC")) {
+                    syncMode = false
+                }
             }
-        }
-        else if (string.starts(with: "RC=")) {
-            if let value = Int(string.dropFirst(3)) {
-                readCommand = UInt8(value & 0xff)
-            }
-        }
-        else if (string.starts(with: "ASYNC")) {
-            syncMode = false
         }
     }
 
     func webSocketDidReceiveMessage(connection: WebSocketConnection, data: Data) {
         // Respond to a WebSocket connection receiving a binary `Data` message
-        //print("TIPIDSR: webSocketDidReceiveMessage: \(data)")
-        readBuffer.append(UInt8((data.count >> 8) & 0xff))
-        readBuffer.append(UInt8(data.count & 0xff))
-        for i in 0..<data.count {
-            readBuffer.append(data[i])
+        if (isActiveConnection(connection)) {
+            //print("TIPIDSR: webSocketDidReceiveMessage: \(data)")
+            var message: TIPIMessage? = nil
+            connectionLock.withLock {
+                readBuffer.append(UInt8((data.count >> 8) & 0xff))
+                readBuffer.append(UInt8(data.count & 0xff))
+                for i in 0..<data.count {
+                    readBuffer.append(UInt8(data[i]))
+                }
+                message = processMessage()
+            }
+            
+            if let m = message {
+                m.send()
+            }
         }
+    }
+}
 
-        processMessage()
+
+class TIPIWebSocketConnection: NWWebSocket, Equatable {
+    let uuid = UUID()
+
+    static func == (lhs: TIPIWebSocketConnection, rhs: TIPIWebSocketConnection) -> Bool {
+        return (lhs.uuid == rhs.uuid)
+    }
+}
+
+
+class TIPIMessage {
+    var connection: TIPIWebSocketConnection? = nil
+    var stringMessage: String? = nil
+    var dataMessage: Data? = nil
+    
+    init(connection: TIPIWebSocketConnection? = nil, stringMessage: String? = nil, dataMessage: Data? = nil) {
+        self.connection = connection
+        self.stringMessage = stringMessage
+        self.dataMessage = dataMessage
+    }
+    
+    func send() {
+        if let c = connection {
+            if let sm = stringMessage {
+                c.send(string: sm)
+            }
+            if let dm = dataMessage {
+                c.send(data: dm)
+            }
+        }
     }
 }
