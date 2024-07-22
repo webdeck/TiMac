@@ -179,7 +179,9 @@ class TMS9900Instruction: CustomStringConvertible, NSCopying {
             s = s + op2.description
         }
         if (opcodeName == nil) {
-            s = s + ">" + words[0].hex()
+            if (words.count > 0) {
+                s = s + ">" + words[0].hex()
+            }
         }
         
         return s
