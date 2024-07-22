@@ -108,7 +108,7 @@ class TMS9901CRU {
 
     var keyboard: KeyboardMatrix
     
-    var isDebug = true
+    var isDebug = false
     
     private var memoryBus = MemoryBus.shared
     
