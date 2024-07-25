@@ -47,7 +47,7 @@ class TMS9900ViewModel: RefreshableViewModel {
     @Published private(set) var currentInstruction: TMS9900Instruction?
     @Published private(set) var previousInstruction: TMS9900Instruction?
 
-    @Published var debugInstructions: Bool = false {
+    @Published var debugInstructions: Bool = SettingsModel.getDebugInstructions() {
         didSet { cpu.debugInstructions = debugInstructions }
     }
     

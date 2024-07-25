@@ -207,6 +207,20 @@ class DSRMemoryPool : MemoryPool {
     
     var cruAddress: UInt16
     
+    var isEnabled: Bool = true
+    {
+        didSet {
+            if (oldValue != isEnabled) {
+                if (isEnabled) {
+                    enable()
+                } else {
+                    disable()
+                }
+            }
+        }
+    }
+    
+    
     init(cruAddress: UInt16) {
         self.cruAddress = cruAddress
         super.init(capacity: Self.dsrMemorySize, readOnly: true)
@@ -217,6 +231,14 @@ class DSRMemoryPool : MemoryPool {
     }
     
     func writeCRUBit(_ cruAddress: UInt16, _ bit: Bool) {
+        // no-op
+    }
+    
+    func enable() {
+        // no-op
+    }
+    
+    func disable() {
         // no-op
     }
 }
@@ -372,10 +394,8 @@ class MemoryBus {
     var gromAddress: UInt16 = UInt16(0x0000)
     private var gromAddressChanging: Bool = false
     private var gromCurrentByte: UInt8 = UInt8(0x00)
-    
-    var isTipiEnabled = true
-    
-    var isDebug = true
+        
+    var isDebug = SettingsModel.getDebugMemoryBus()
     private static let logger = Logger(label: "ti-memorybus")
 
     
@@ -388,9 +408,7 @@ class MemoryBus {
     }
     
     private func loadDSRs() {
-        if (isTipiEnabled) {
-            dsrMemory[TIPIDSR.cruAddress] = TIPIDSR()
-        }
+        dsrMemory[TIPIDSR.cruAddress] = TIPIDSR()
     }
     
     
@@ -523,6 +541,22 @@ class MemoryBus {
     }
     
     
+    
+    public func getDSRfor(cruAddress: UInt16) -> DSRMemoryPool? {
+        if let dsr = dsrMemory[cruAddress] {
+            if (dsr.isEnabled) {
+                return dsr
+            }
+        }
+        return nil
+    }
+    
+    public func setDSREnabled(cruAddress: UInt16, isEnabled: Bool) {
+        if let dsr = dsrMemory[cruAddress] {
+            dsr.isEnabled = isEnabled
+        }
+    }
+    
     public func updateActiveDSR(cruAddress: UInt16, cruBit: Bool) {
         if (isDebug) {
             MemoryBus.logger.info("MemoryBus.updateActiveDSR(\(cruAddress.hex()), \(cruBit))")
@@ -550,7 +584,7 @@ class MemoryBus {
         }
         
         if (cruBit) {
-            if let newDSR = dsrMemory[cruAddress] {
+            if let newDSR = getDSRfor(cruAddress: cruAddress) {
                 activeDSRMemory = newDSR
             } else if (isDebug) {
                 MemoryBus.logger.info("MemoryBus: No DSR to load for address \(cruAddress.hex())")

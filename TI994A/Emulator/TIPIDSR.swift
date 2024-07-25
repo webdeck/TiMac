@@ -90,9 +90,9 @@ import Network
 class TIPIDSR : DSRMemoryPool, WebSocketConnectionDelegate {
     static let cruAddress: UInt16 = 0x0800
     static let dsrFilename: String = "tipidsr_2023"
-    static let tipiAddress: String = "ws://tipiemu.webdeck.com:9901/tipi" // TODO: make this configurable
+    static var tipiAddress: String = SettingsModel.getTIPIAddress()
     
-    var debug: Bool = false
+    static var debug: Bool = SettingsModel.getDebugTIPI()
     
     private var readCommand: UInt8 = 0x00
     private var readData: UInt8 = 0x00
@@ -110,7 +110,6 @@ class TIPIDSR : DSRMemoryPool, WebSocketConnectionDelegate {
     private var connecting = false
     private var connected = false
     private var connectionViable = false
-    private var connectionAborted = false
     private var connectionAttempts = 0
     private let maxConnectionAttempts = 5
     
@@ -130,9 +129,36 @@ class TIPIDSR : DSRMemoryPool, WebSocketConnectionDelegate {
         if (!loadBIOSFile(name: Self.dsrFilename, count: DSRMemoryPool.dsrMemorySize)) {
             fatalError("Missing TIPI DSR ROM: \(Self.dsrFilename)")
         }
-        connectToTIPI()
+        
+        isEnabled = SettingsModel.getTIPIEnabled()
+        if (isEnabled) {
+            connectToTIPI()
+        }
     }
     
+    override func enable() {
+        reconnectToTIPI()
+        super.enable()
+    }
+    
+    override func disable() {
+        disconnectTIPI()
+        super.disable()
+    }
+    
+    static func setTIPIAddress(_ address: String) {
+        if (address != tipiAddress) {
+            tipiAddress = address
+            if let dsr = MemoryBus.shared.getDSRfor(cruAddress: Self.cruAddress) {
+                if (dsr.isEnabled) {
+                    // Force a reconnect
+                    dsr.isEnabled = false
+                    dsr.isEnabled = true
+                }
+            }
+        }
+    }
+        
     
     // MARK: CRU Operations
     
@@ -158,10 +184,14 @@ class TIPIDSR : DSRMemoryPool, WebSocketConnectionDelegate {
                 var result: UInt8 = 0x00
                 connectionLock.withLock {
                     if ((addr & 0x0002) != 0) {
-                        //print("TIPIDSR: readData: \(readData.hex())")
+                        if (Self.debug) {
+                            print("TIPIDSR: readData: \(readData.hex())")
+                        }
                         result = readData
                     } else {
-                        //print("TIPIDSR: readCommand: \(readCommand.hex())")
+                        if (Self.debug) {
+                            print("TIPIDSR: readCommand: \(readCommand.hex())")
+                        }
                         result = readCommand
                     }
                 }
@@ -222,32 +252,51 @@ class TIPIDSR : DSRMemoryPool, WebSocketConnectionDelegate {
     
     private func connectToTIPI() {
         connectionLock.withLock {
-            if (connected || connecting || connectionViable || connectionAborted) {
+            if (connected || connecting || connectionViable) {
                 return
             }
             
             connected = false
             connecting = true
             connectionViable = false
-            connectionAborted = false
         }
         
-        let tipiURL = URL(string: Self.tipiAddress)!
-        print("TIPIDSR: connecting to \(tipiURL)")
-        let c = TIPIWebSocketConnection(url: tipiURL, connectAutomatically: true)
-        connection = c
-        c.delegate = self
+        if let tipiURL = URL(string: Self.tipiAddress) {
+            print("TIPIDSR: connecting to \(tipiURL)")
+            let c = TIPIWebSocketConnection(url: tipiURL, connectAutomatically: true)
+            connection = c
+            c.delegate = self
+        }
+        else {
+            print("TIPIDSR: Invalid connection address: \(Self.tipiAddress)")
+            isEnabled = false
+        }
+    }
+    
+    private func disconnectTIPI() {
+        let oldConnection = connection
+        
+        connectionLock.withLock {
+            connection = nil
+        }
+        
+        if let c = oldConnection {
+            DispatchQueue.main.async() {
+                print("TIPIDSR: Closing connection")
+                c.disconnect(closeCode: .protocolCode(.goingAway))
+            }
+        }
     }
     
     private func reconnectToTIPI() {
         let oldConnection = connection
         
         connectionLock.withLock {
-            if (connectionAborted || connected || connecting) {
+            if (connected || connecting) {
                 return
             }
             if (connectionAttempts > maxConnectionAttempts) {
-                connectionAborted = true
+                isEnabled = false
                 print("TIPIDSR: Too many connection failures - aborting")
                 return
             }
@@ -282,7 +331,9 @@ class TIPIDSR : DSRMemoryPool, WebSocketConnectionDelegate {
     // MARK: Sending Messages to TIPI
     
     private func sendMessage(string: String) {
-        //print("TIPIDSR: sendMessage \(string)")
+        if (Self.debug) {
+            print("TIPIDSR: sendMessage \(string)")
+        }
         if let s = connection {
             if (connectionViable) {
                 s.send(string: string)
@@ -291,7 +342,9 @@ class TIPIDSR : DSRMemoryPool, WebSocketConnectionDelegate {
     }
     
     private func sendMessage(data: Data) {
-        //print("TIPIDSR: sendMessage \(data)")
+        if (Self.debug) {
+            print("TIPIDSR: sendMessage \(data)")
+        }
         if let s = connection {
             if (connectionViable) {
                 s.send(data: data)
@@ -338,7 +391,9 @@ class TIPIDSR : DSRMemoryPool, WebSocketConnectionDelegate {
         
         connectionLock.withLock {
             if (writeCommand == Self.commandReset) {
-                //print("processMessage: RESET")
+                if (Self.debug) {
+                    print("processMessage: RESET")
+                }
                 readCommand = writeCommand
                 previousWriteCommand = 0
                 messageIndex = -2
@@ -460,7 +515,9 @@ class TIPIDSR : DSRMemoryPool, WebSocketConnectionDelegate {
     func webSocketDidReceiveMessage(connection: WebSocketConnection, string: String) {
         // Respond to a WebSocket connection receiving a `String` message
         if (isActiveConnection(connection)) {
-            //print("TIPIDSR: webSocketDidReceiveMessage: \(string)")
+            if (Self.debug) {
+                print("TIPIDSR: webSocketDidReceiveMessage: \(string)")
+            }
             connectionLock.withLock {
                 if (string.starts(with: "RD=")) {
                     if let value = Int(string.dropFirst(3)) {
@@ -482,7 +539,9 @@ class TIPIDSR : DSRMemoryPool, WebSocketConnectionDelegate {
     func webSocketDidReceiveMessage(connection: WebSocketConnection, data: Data) {
         // Respond to a WebSocket connection receiving a binary `Data` message
         if (isActiveConnection(connection)) {
-            //print("TIPIDSR: webSocketDidReceiveMessage: \(data)")
+            if (Self.debug) {
+                print("TIPIDSR: webSocketDidReceiveMessage: \(data)")
+            }
             var message: TIPIMessage? = nil
             connectionLock.withLock {
                 readBuffer.append(UInt8((data.count >> 8) & 0xff))

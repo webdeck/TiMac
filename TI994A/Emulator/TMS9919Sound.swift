@@ -147,7 +147,7 @@ class TMS9919Sound {
 
     private let lock = NSRecursiveLock()
     
-    var debug: Bool = false
+    var debug: Bool = SettingsModel.getDebugSound()
 
     
     private init() {

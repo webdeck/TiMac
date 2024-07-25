@@ -92,7 +92,7 @@ class TMS9918AViewModel: MemoryPoolViewModel {
         }
     }
     
-    @Published var debug: Bool = false {
+    @Published var debug: Bool = SettingsModel.getDebugVDP() {
         didSet {
             vdp.debug = debug
         }

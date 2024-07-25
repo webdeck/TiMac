@@ -68,7 +68,7 @@ class TMS9918AVDP {
     let statusFlagResetSpriteFlagsMask: UInt8 = UInt8(0x9f)
     let statusFlagFifthSpriteNumMask: UInt8 = UInt8(0xe0)
 
-    var debug: Bool = false
+    var debug: Bool = SettingsModel.getDebugVDP()
     
     private static let logger = Logger(label: "ti-vdp")
 

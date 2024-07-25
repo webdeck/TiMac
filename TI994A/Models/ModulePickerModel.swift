@@ -237,7 +237,8 @@ class ModuleMemoryPool {
 
 class Module: ModuleListItem {
     static let bankSize = 8192
-    
+    static var debug: Bool = SettingsModel.getDebugModules()
+
     let moduleAddressOffset: UInt16 = UInt16(0x6000)  // Both module GROMs and ROMs are based at >6000
     let maxNumGromBanks = 5
     
@@ -249,7 +250,6 @@ class Module: ModuleListItem {
     
     private let fm = FileManager.default
     
-    var debug: Bool = true
     private static let logger = Logger(label: "ti-module")
 
 
@@ -405,21 +405,21 @@ class Module: ModuleListItem {
     
     private func setCurrentBank(address: UInt16, pool: ModuleMemoryPool?) {
         guard let p = pool else {
-            if (debug) {
+            if (Self.debug) {
                 Module.logger.warning("Module: setCurrentBank for non-existant pool")
             }
             return
         }
         
         guard (p.numBanks > 0) else {
-            if (debug) {
+            if (Self.debug) {
                 Module.logger.warning("Module: setCurrentBank: no banks available to switch to: address=\(address.hex()), pool=\(String(describing: pool))")
             }
             return
         }
         
         p.currentBank = Int((address - moduleAddressOffset) >> 1) % p.numBanks
-        if (debug) {
+        if (Self.debug) {
             Module.logger.info("Module: setCurrentBank: address=\(address.hex()) -> bank=\(p.currentBank)")
         }
     }

@@ -48,6 +48,8 @@
 		BCBABF3F2B6B1BA90023DA5D /* TI994AView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCBABF3E2B6B1BA90023DA5D /* TI994AView.swift */; };
 		BCBABF412B6B2CB00023DA5D /* KeyboardMatrix.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCBABF402B6B2CB00023DA5D /* KeyboardMatrix.swift */; };
 		BCBABF432B6B4B7B0023DA5D /* TMS9901CRU.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCBABF422B6B4B7B0023DA5D /* TMS9901CRU.swift */; };
+		BCC2644D2C51F56B0045A334 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCC2644C2C51F56B0045A334 /* SettingsView.swift */; };
+		BCC2644F2C51FD1C0045A334 /* SettingsModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCC2644E2C51FD1C0045A334 /* SettingsModel.swift */; };
 		BCC44B1F2B703E90009665E0 /* MemoryPoolViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCC44B1E2B703E90009665E0 /* MemoryPoolViewModel.swift */; };
 		BCC44B212B705F96009665E0 /* TMS9918AVDP.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCC44B202B705F96009665E0 /* TMS9918AVDP.swift */; };
 		BCEABDAA2B72DC810008214F /* TimingStatsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCEABDA92B72DC810008214F /* TimingStatsView.swift */; };
@@ -94,6 +96,8 @@
 		BCBABF3E2B6B1BA90023DA5D /* TI994AView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TI994AView.swift; sourceTree = "<group>"; };
 		BCBABF402B6B2CB00023DA5D /* KeyboardMatrix.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardMatrix.swift; sourceTree = "<group>"; };
 		BCBABF422B6B4B7B0023DA5D /* TMS9901CRU.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TMS9901CRU.swift; sourceTree = "<group>"; };
+		BCC2644C2C51F56B0045A334 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
+		BCC2644E2C51FD1C0045A334 /* SettingsModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsModel.swift; sourceTree = "<group>"; };
 		BCC44B1E2B703E90009665E0 /* MemoryPoolViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MemoryPoolViewModel.swift; sourceTree = "<group>"; };
 		BCC44B202B705F96009665E0 /* TMS9918AVDP.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TMS9918AVDP.swift; sourceTree = "<group>"; };
 		BCEABDA92B72DC810008214F /* TimingStatsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimingStatsView.swift; sourceTree = "<group>"; };
@@ -196,6 +200,7 @@
 				BC069C762C3B1C89006698CE /* SlowOpcodeStatsView.swift */,
 				BC9ADA192B5E3D590087E044 /* MemoryPoolView.swift */,
 				BC8943512B81C22800C533F0 /* ModulePickerView.swift */,
+				BCC2644C2C51F56B0045A334 /* SettingsView.swift */,
 				BC07ABCB2B623A5B00BF8AA9 /* HexTextFieldExtensions.swift */,
 				BC92470C2B6DBD7C004627CA /* DisplayLink.swift */,
 			);
@@ -214,6 +219,7 @@
 				BC89434F2B816EC300C533F0 /* ModulePickerModel.swift */,
 				BCEABDAB2B72DD220008214F /* TimingStatsViewModel.swift */,
 				BC069C782C3B1CB5006698CE /* SlowOpcodeStatsViewModel.swift */,
+				BCC2644E2C51FD1C0045A334 /* SettingsModel.swift */,
 			);
 			path = Models;
 			sourceTree = "<group>";
@@ -325,6 +331,7 @@
 				BC8943502B816EC300C533F0 /* ModulePickerModel.swift in Sources */,
 				BC92470D2B6DBD7C004627CA /* DisplayLink.swift in Sources */,
 				BC5592822B6F5C7F00EDC0F8 /* TI994AViewModel.swift in Sources */,
+				BCC2644D2C51F56B0045A334 /* SettingsView.swift in Sources */,
 				BC9AD9F72B5E31930087E044 /* TI994AApp.swift in Sources */,
 				BC5592842B6F5D7C00EDC0F8 /* RefreshableViewModel.swift in Sources */,
 				BCC44B1F2B703E90009665E0 /* MemoryPoolViewModel.swift in Sources */,
@@ -345,6 +352,7 @@
 				BCB0A0E52B79E24700C1AA7E /* TMS9918AView.swift in Sources */,
 				BCAF73F82B5F7A3600A50344 /* TMS9900CPU.swift in Sources */,
 				BC06B9AD2B88776700457702 /* RollingAverage.swift in Sources */,
+				BCC2644F2C51FD1C0045A334 /* SettingsModel.swift in Sources */,
 				BC6B07512C3C947C0015D90F /* StringExtensions.swift in Sources */,
 				BCEABDAA2B72DC810008214F /* TimingStatsView.swift in Sources */,
 				BCBABF412B6B2CB00023DA5D /* KeyboardMatrix.swift in Sources */,

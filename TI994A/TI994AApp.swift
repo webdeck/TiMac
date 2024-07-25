@@ -109,6 +109,10 @@ struct TI994AApp: App {
         }
         .windowResizability(.contentSize)
         .keyboardShortcut("o")
+        
+        Settings {
+            SettingsView()
+        }
     }
     
     

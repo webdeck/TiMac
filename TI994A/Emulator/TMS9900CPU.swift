@@ -22,7 +22,7 @@ class TMS9900CPU {
     var currentInstruction: TMS9900Instruction?
     var previousInstruction: TMS9900Instruction?
     
-    var debugInstructions: Bool = false {
+    var debugInstructions: Bool = SettingsModel.getDebugInstructions() {
         didSet {
             if (oldValue && !debugInstructions) {
                 memory.mainMemory.logAnnotations(to: TMS9900CPU.logger)
