@@ -8,7 +8,7 @@
 import SwiftUI
 
 struct TMS9900View: View {
-    @ObservedObject private var model = TMS9900ViewModel(windowId: .cpuExplorer)
+    @ObservedObject private var model = TMS9900ViewModel.shared
     @State private var showingResetAlert = false
     @State private var showingLoadInterruptAlert = false
 

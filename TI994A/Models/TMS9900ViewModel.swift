@@ -8,6 +8,8 @@
 import Foundation
 
 class TMS9900ViewModel: RefreshableViewModel {
+    static let shared = TMS9900ViewModel(windowId: .cpuExplorer)
+    
     private var cpu = TMS9900CPU.shared
     
     @Published private(set) var isRunning: Bool = false

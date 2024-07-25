@@ -19,6 +19,7 @@
 		BC0741FD2B638B9500F1A450 /* TMS9900Instruction.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC0741FC2B638B9500F1A450 /* TMS9900Instruction.swift */; };
 		BC07ABCC2B623A5B00BF8AA9 /* HexTextFieldExtensions.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC07ABCB2B623A5B00BF8AA9 /* HexTextFieldExtensions.swift */; };
 		BC0CC83B2B789103008DE5F2 /* Bitmap in Frameworks */ = {isa = PBXBuildFile; productRef = BC0CC83A2B789103008DE5F2 /* Bitmap */; };
+		BC1386BA2C5305E40070BF73 /* EmulatorCommands.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC1386B92C5305E40070BF73 /* EmulatorCommands.swift */; };
 		BC2E9D542C3E54E20029B6B7 /* Logging in Frameworks */ = {isa = PBXBuildFile; productRef = BC2E9D532C3E54E20029B6B7 /* Logging */; };
 		BC2E9D572C3E550D0029B6B7 /* FileLogging in Frameworks */ = {isa = PBXBuildFile; productRef = BC2E9D562C3E550D0029B6B7 /* FileLogging */; };
 		BC2EC9612C14FC61000ED5E6 /* SDL in Frameworks */ = {isa = PBXBuildFile; productRef = BC2EC9602C14FC61000ED5E6 /* SDL */; };
@@ -68,6 +69,7 @@
 		BC06B9AC2B88776700457702 /* RollingAverage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RollingAverage.swift; sourceTree = "<group>"; };
 		BC0741FC2B638B9500F1A450 /* TMS9900Instruction.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TMS9900Instruction.swift; sourceTree = "<group>"; };
 		BC07ABCB2B623A5B00BF8AA9 /* HexTextFieldExtensions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HexTextFieldExtensions.swift; sourceTree = "<group>"; };
+		BC1386B92C5305E40070BF73 /* EmulatorCommands.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EmulatorCommands.swift; sourceTree = "<group>"; };
 		BC5541032B6D5F9D001CF9C9 /* AppModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppModel.swift; sourceTree = "<group>"; };
 		BC55927F2B6F4EDD00EDC0F8 /* TMS9900ViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TMS9900ViewModel.swift; sourceTree = "<group>"; };
 		BC5592812B6F5C7F00EDC0F8 /* TI994AViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TI994AViewModel.swift; sourceTree = "<group>"; };
@@ -201,6 +203,7 @@
 				BC9ADA192B5E3D590087E044 /* MemoryPoolView.swift */,
 				BC8943512B81C22800C533F0 /* ModulePickerView.swift */,
 				BCC2644C2C51F56B0045A334 /* SettingsView.swift */,
+				BC1386B92C5305E40070BF73 /* EmulatorCommands.swift */,
 				BC07ABCB2B623A5B00BF8AA9 /* HexTextFieldExtensions.swift */,
 				BC92470C2B6DBD7C004627CA /* DisplayLink.swift */,
 			);
@@ -350,6 +353,7 @@
 				BC5541042B6D5F9D001CF9C9 /* AppModel.swift in Sources */,
 				BCEABDAC2B72DD220008214F /* TimingStatsViewModel.swift in Sources */,
 				BCB0A0E52B79E24700C1AA7E /* TMS9918AView.swift in Sources */,
+				BC1386BA2C5305E40070BF73 /* EmulatorCommands.swift in Sources */,
 				BCAF73F82B5F7A3600A50344 /* TMS9900CPU.swift in Sources */,
 				BC06B9AD2B88776700457702 /* RollingAverage.swift in Sources */,
 				BCC2644F2C51FD1C0045A334 /* SettingsModel.swift in Sources */,

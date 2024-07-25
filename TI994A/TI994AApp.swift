@@ -46,6 +46,9 @@ struct TI994AApp: App {
         }
         .windowResizability(.contentSize)
         .keyboardShortcut("1")
+        .commands {
+            EmulatorCommands()
+        }
 
         Window("CPU Explorer", id: AppWindowId.cpuExplorer.rawValue) {
             TMS9900View()
