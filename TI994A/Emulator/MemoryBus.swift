@@ -378,9 +378,10 @@ class MainMemoryPool: OverlayedModuleMemoryPool {
 // MARK: MemoryBus
 
 class MemoryBus {
-    static let shared = MemoryBus(has32kExpansion: true)
+    static let shared = MemoryBus()
 
-    private(set) var has32kExpansion: Bool
+    var has32kExpansion: Bool
+    
     private(set) var mainMemory: MainMemoryPool
     private(set) var gromMemory: GromMemoryPool
     private(set) var dsrMemory: [UInt16:DSRMemoryPool] = [:]
@@ -399,8 +400,8 @@ class MemoryBus {
     private static let logger = Logger(label: "ti-memorybus")
 
     
-    private init(has32kExpansion: Bool) {
-        self.has32kExpansion = has32kExpansion
+    private init() {
+        self.has32kExpansion = SettingsModel.getMemory32kEnabled()
         self.mainMemory = MainMemoryPool()
         self.gromMemory = GromMemoryPool()
         

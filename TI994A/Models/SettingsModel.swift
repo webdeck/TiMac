@@ -9,6 +9,8 @@ import Foundation
 
 
 class SettingsModel {
+    static let memory32kEnabled = "Memory32kEnabled"
+    
     static let tipiEnabled = "TIPIEnabled"
     static let tipiAddress = "TIPIAddress"
     
@@ -20,6 +22,13 @@ class SettingsModel {
     static let debugModules = "DebugModules"
     static let debugTIPI = "DebugTIPI"
     
+    
+    static func getMemory32kEnabled() -> Bool {
+        return UserDefaults.standard.bool(forKey: Self.memory32kEnabled)
+    }
+    static func setMemory32kEnabled(_ newValue: Bool) {
+        MemoryBus.shared.has32kExpansion = newValue
+    }
     
     static func getTIPIEnabled() -> Bool {
         return UserDefaults.standard.bool(forKey: Self.tipiEnabled)
