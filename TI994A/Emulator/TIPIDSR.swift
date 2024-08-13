@@ -94,11 +94,11 @@ class TIPIDSR : DSRMemoryPool, WebSocketConnectionDelegate {
     
     static var debug: Bool = SettingsModel.getDebugTIPI()
     
-    private var readCommand: UInt8 = 0x00
+    private var readControl: UInt8 = 0x00
     private var readData: UInt8 = 0x00
-    private var writeCommand: UInt8 = 0x00
+    private var writeControl: UInt8 = 0x00
     private var writeData: UInt8 = 0x00
-    private var previousWriteCommand: UInt8 = 0x00
+    private var previousWriteControl: UInt8 = 0x00
     private var syncMode = true
     private var messageIndex = 0
     private var messageLength = 0
@@ -114,14 +114,14 @@ class TIPIDSR : DSRMemoryPool, WebSocketConnectionDelegate {
     private let maxConnectionAttempts = 5
     
     private static let portAddressMask: UInt16 =        0x1ff8
-    private static let piCommandSignalAddr: UInt16 =    0x1ff9  // RCIN - input from Pi
+    private static let piControlSignalAddr: UInt16 =    0x1ff9  // RCIN - input from Pi
     private static let piDataAddr: UInt16 =             0x1ffb  // RDIN - input from Pi
-    private static let tiCommandSignalAddr: UInt16 =    0x1ffd  // TCOUT - output to Pi
+    private static let tiControlSignalAddr: UInt16 =    0x1ffd  // TCOUT - output to Pi
     private static let tiDataAddr: UInt16 =             0x1fff  // TDOUT - output to Pi
     
-    private static let commandWriteByte: UInt8 =    0x02
-    private static let commandReadByte: UInt8 =     0x06
-    private static let commandReset: UInt8 =        0xf1
+    private static let controlWriteByte: UInt8 =    0x02
+    private static let controlReadByte: UInt8 =     0x06
+    private static let controlReset: UInt8 =        0xf1
 
     
     init() {
@@ -169,7 +169,7 @@ class TIPIDSR : DSRMemoryPool, WebSocketConnectionDelegate {
     
     override func writeCRUBit(_ cruAddress: UInt16, _ bit: Bool) {
         // Only bit is bit 1 which sends reset
-        if (cruAddress == UInt16(0x0001)) {
+        if (cruAddress == UInt16(0x0001) && bit) {
             sendMessage(string: "RESET")
         }
     }
@@ -190,9 +190,9 @@ class TIPIDSR : DSRMemoryPool, WebSocketConnectionDelegate {
                         result = readData
                     } else {
                         if (Self.debug) {
-                            print("TIPIDSR: readCommand: \(readCommand.hex())")
+                            print("TIPIDSR: readControl: \(readControl.hex())")
                         }
-                        result = readCommand
+                        result = readControl
                     }
                 }
                 return result
@@ -223,9 +223,9 @@ class TIPIDSR : DSRMemoryPool, WebSocketConnectionDelegate {
                     if ((addr & 0x0002) != 0) {
                         writeData = value
                     } else {
-                        if (writeCommand != value) {
-                            writeCommand = value
-                            previousWriteCommand = 0
+                        if (writeControl != value) {
+                            writeControl = value
+                            previousWriteControl = 0
                             message = processMessage()
                         }
                     }
@@ -390,21 +390,21 @@ class TIPIDSR : DSRMemoryPool, WebSocketConnectionDelegate {
         var result: TIPIMessage? = nil
         
         connectionLock.withLock {
-            if (writeCommand == Self.commandReset) {
+            if (writeControl == Self.controlReset) {
                 if (Self.debug) {
                     print("processMessage: RESET")
                 }
-                readCommand = writeCommand
-                previousWriteCommand = 0
+                readControl = writeControl
+                previousWriteControl = 0
                 messageIndex = -2
                 if (syncMode) {
                     result = TIPIMessage(connection: connection, stringMessage: "SYNC")
                 }
             }
             else {
-                if (previousWriteCommand != writeCommand) {
-                    let command = writeCommand & 0xfe
-                    if (command == Self.commandWriteByte) {
+                if (previousWriteControl != writeControl) {
+                    let control = writeControl & 0xfe
+                    if (control == Self.controlWriteByte) {
                         if (messageIndex == -2) {
                             messageLength = Int(writeData) << 8
                         }
@@ -421,21 +421,21 @@ class TIPIDSR : DSRMemoryPool, WebSocketConnectionDelegate {
                         messageIndex += 1
                         
                         if (messageIndex == messageLength) {
-                            if  let mb = messageBuffer {
+                            if let mb = messageBuffer {
                                 result = TIPIMessage(connection: connection, dataMessage: Data(mb))
                                 messageBuffer = nil
                             }
                         }
                         else {
-                            previousWriteCommand = writeCommand
+                            previousWriteControl = writeControl
                         }
                         
-                        readCommand = writeCommand
+                        readControl = writeControl
                     }
-                    else if (command == Self.commandReadByte) {
+                    else if (control == Self.controlReadByte) {
                         if (readBuffer.count > 0) {
-                            readCommand = writeCommand
-                            previousWriteCommand = writeCommand
+                            readControl = writeControl
+                            previousWriteControl = writeControl
                             readData = readBuffer.removeFirst()
                         }
                     }
@@ -526,7 +526,7 @@ class TIPIDSR : DSRMemoryPool, WebSocketConnectionDelegate {
                 }
                 else if (string.starts(with: "RC=")) {
                     if let value = Int(string.dropFirst(3)) {
-                        readCommand = UInt8(value & 0xff)
+                        readControl = UInt8(value & 0xff)
                     }
                 }
                 else if (string.starts(with: "ASYNC")) {

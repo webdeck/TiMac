@@ -56,6 +56,7 @@ struct TIPISettingsView: View {
     @AppStorage(SettingsModel.tipiEnabled) var tipiEnabled = false
     @AppStorage(SettingsModel.tipiAddress) var tipiAddress = "tipi"
     @FocusState private var tipiAddressIsFocused
+    @Environment(\.openURL) private var openURL
 
     var body: some View {
         HStack(alignment: .top) {
@@ -83,6 +84,15 @@ struct TIPISettingsView: View {
                     .disabled(!tipiEnabled)
                     .disableAutocorrection(true)
                     .border(.secondary)
+                }
+                
+                HStack(alignment: .center) {
+                    Button("Open TIPI Web Page") {
+                        if let url = URL(string: "http://\(tipiAddress):9900/") {
+                            openURL(url)
+                        }
+                    }
+                    .disabled(!tipiEnabled)
                 }
                 
                 Spacer()
