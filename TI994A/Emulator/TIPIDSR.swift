@@ -89,7 +89,7 @@ import Network
 
 class TIPIDSR : DSRMemoryPool, WebSocketConnectionDelegate {
     static let cruAddress: UInt16 = 0x0800
-    static let dsrFilename: String = "tipidsr_2023"
+    static let dsrFilename: String = "tipi"
     static var tipiAddress: String = SettingsModel.getTIPIAddress()
     
     static var debug: Bool = SettingsModel.getDebugTIPI()
