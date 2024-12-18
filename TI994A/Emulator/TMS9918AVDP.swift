@@ -614,7 +614,12 @@ class TMS9918AVDP {
         let bitmapRow = (screenHeight - 1) - renderLine
         let effectiveSpritePixels = ((size) ? 16 : 8) * ((mag) ? 2 : 1)
         let patternRow = (renderLine - attr.effectiveRow) / ((mag) ? 2 : 1)
-        let patternAddr = spritePatternBaseAddr + UInt16(attr.patternNum * 8 + patternRow)
+        var patternNum = attr.patternNum
+        if (size) {
+            // Double size sprites must start with a pattern that is a multiple of four
+            patternNum &= 0xfc
+        }
+        let patternAddr = spritePatternBaseAddr + UInt16(patternNum * 8 + patternRow)
         let spriteCol = attr.effectiveCol
         let color = bitmapColorPalette[attr.colorNum]
         var pattern = memory.getByte(patternAddr)
