@@ -580,7 +580,7 @@ class TMS9918AVDP {
         var coinc = false
         if (numSpritesOnRenderLine > 0) {
             var coincidencePixels: [Bool] = Array(repeating: false, count: screenWidth)
-            for spriteIndex in stride(from: (numSpritesOnRenderLine - 1), through: 0, by: -1) {
+            for spriteIndex in stride(from: min(3, (numSpritesOnRenderLine - 1)), through: 0, by: -1) {
                 let attr = spritesOnRenderLine[spriteIndex]
                 if (renderSpriteLine(attr: attr, renderLine: renderLine, size: spriteSize, mag: spriteMag, coincidencePixels: &coincidencePixels)) {
                     coinc = true
