@@ -104,6 +104,7 @@ class TMS9901CRU {
 
     private(set) var cruBits: MemoryPool
     private(set) var interruptMask: [Bool] = Array(repeating: false, count: 16)
+    private(set) var interruptPending: [Bool] = Array(repeating: false, count: 16)
     private(set) var isTimerMode = false
 
     var keyboard: KeyboardMatrix
@@ -163,7 +164,11 @@ class TMS9901CRU {
         
         if (interruptMask[Int(level)]) {
             setRawBit(level, false)
+            interruptPending[Int(level)] = false
             TMS9900CPU.shared.interrupt()
+        }
+        else {
+            interruptPending[Int(level)] = true
         }
     }
     
@@ -253,6 +258,9 @@ class TMS9901CRU {
             }
             else {
                 interruptMask[Int(effectiveCruAddress)] = bit
+                if (bit && interruptPending[Int(effectiveCruAddress)]) {
+                    triggerInterrupt(level: effectiveCruAddress)
+                }
             }
         }
         
