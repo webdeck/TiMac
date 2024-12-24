@@ -250,9 +250,7 @@ class TMS9919Sound {
                 }
                 else if (!byte.msb()) {
                     let frequency = ((UInt16(byte & UInt8(0x3f)) << 4) | lastFrequencyDivisorLowBits) << 5
-                    if (frequency != 0) {
-                        setFrequency(channel: lastChannel, frequency: frequency)
-                    }
+                    setFrequency(channel: lastChannel, frequency: frequency)
                 }
             }
         }
@@ -266,6 +264,9 @@ class TMS9919Sound {
             if (Int32(freq) > (audioSpec.freq / 2)) {
                 freq = 0
             }
+        }
+        else {
+            freq = 1024
         }
         
         if (debug) {
