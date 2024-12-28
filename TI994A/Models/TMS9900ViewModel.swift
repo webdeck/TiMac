@@ -96,7 +96,7 @@ class TMS9900ViewModel: RefreshableViewModel {
     
     
     func readRegister(_ register: UInt) -> UInt16 {
-        return cpu.readRegister(register)
+        return cpu.readRegister(register, instruction: nil, ignoreSideEffects: true)
     }
     
         
@@ -124,7 +124,7 @@ class TMS9900ViewModel: RefreshableViewModel {
             debugInstructions = cpu.debugInstructions
 
             for register in 0..<16 {
-                registers[register] = cpu.readRegister(UInt(register))
+                registers[register] = cpu.readRegister(UInt(register), instruction: nil, ignoreSideEffects: true)
             }
             
             vdpAddress = TMS9918AVDP.shared.address

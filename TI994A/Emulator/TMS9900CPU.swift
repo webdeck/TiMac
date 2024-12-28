@@ -286,12 +286,12 @@ class TMS9900CPU {
     }
     
 
-    func readByte(_ addr: UInt16, instruction: TMS9900Instruction? = nil) -> UInt8 {
-        return memory.readByte(addr, instruction: instruction)
+    func readByte(_ addr: UInt16, instruction: TMS9900Instruction? = nil, ignoreSideEffects: Bool = false) -> UInt8 {
+        return memory.readByte(addr, instruction: instruction, ignoreSideEffects: ignoreSideEffects)
     }
 
-    func readWord(_ addr: UInt16, instruction: TMS9900Instruction? = nil) -> UInt16 {
-        return memory.readWord(addr, instruction: instruction)
+    func readWord(_ addr: UInt16, instruction: TMS9900Instruction? = nil, ignoreSideEffects: Bool = false) -> UInt16 {
+        return memory.readWord(addr, instruction: instruction, ignoreSideEffects: ignoreSideEffects)
     }
     
     func writeByte(_ addr: UInt16, _ value: UInt8, instruction: TMS9900Instruction? = nil) {
@@ -303,9 +303,9 @@ class TMS9900CPU {
     }
     
 
-    func readRegister(_ reg: UInt, instruction: TMS9900Instruction? = nil) -> UInt16 {
+    func readRegister(_ reg: UInt, instruction: TMS9900Instruction? = nil, ignoreSideEffects: Bool = false) -> UInt16 {
         let r = UInt16(reg)
-        return readWord(wp.addingReportingOverflow(r * 2).partialValue, instruction: instruction)
+        return readWord(wp.addingReportingOverflow(r * 2).partialValue, instruction: instruction, ignoreSideEffects: ignoreSideEffects)
     }
     
     func writeRegister(_ reg: UInt, _ value: UInt16, instruction: TMS9900Instruction? = nil) {

@@ -421,8 +421,8 @@ class MemoryBus {
     }
     
     
-    public func readByte(_ address: UInt16, instruction: TMS9900Instruction? = nil) -> UInt8 {
-        let word = readWord(address, instruction: instruction)
+    public func readByte(_ address: UInt16, instruction: TMS9900Instruction? = nil, ignoreSideEffects: Bool = false) -> UInt8 {
+        let word = readWord(address, instruction: instruction, ignoreSideEffects: ignoreSideEffects)
         if (address & UInt16(0x0001) != 0) {
             // Low byte
             return UInt8(word & UInt16(0x00ff))
@@ -432,7 +432,7 @@ class MemoryBus {
         }
     }
     
-    public func readWord(_ address: UInt16, instruction: TMS9900Instruction? = nil) -> UInt16 {
+    public func readWord(_ address: UInt16, instruction: TMS9900Instruction? = nil, ignoreSideEffects: Bool = false) -> UInt16 {
         var addr = UInt16(address & UInt16(0xfffe))
         
         if (addr >= UInt16(0x8000) && addr < UInt16(0x8400)) {
@@ -459,7 +459,7 @@ class MemoryBus {
             }
             return UInt16(0)
         }
-        else if (addr >= UInt16(0x8400) && addr < UInt16(0xa000)) {
+        else if (addr >= UInt16(0x8400) && addr < UInt16(0xa000) && !ignoreSideEffects) {
             // Mapped memory ports
             let result = UInt16(mappedRead(addr, instruction: instruction))
             return result << 8
@@ -524,7 +524,7 @@ class MemoryBus {
                 return dsrMemory.setWord(addr - DSRMemoryPool.dsrMemoryOffset, value)
             }
             if (isDebug) {
-                MemoryBus.logger.warning("MemoryBus: Ignoring write to DSR space: address=\(address.hex()), value=\(value.hex()) \(instructionToString(instruction))")
+                MemoryBus.logger.warning("MemoryBus: Ignoring write to unmapped DSR space: address=\(address.hex()), value=\(value.hex()) \(instructionToString(instruction))")
             }
             return
         }
@@ -534,7 +534,7 @@ class MemoryBus {
         if (addr >= UInt16(0x8400) && addr < UInt16(0xa000)) {
             // Mapped memory ports
             mappedWrite(addr, UInt8(value >> 8), instruction: instruction)
-            return
+            // Fall through so write is logged to mainMemory for debugging
         }
         
         mainMemory.setByte(addr + 1, UInt8(value & UInt16(0x00ff)))
