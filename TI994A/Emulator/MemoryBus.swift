@@ -661,7 +661,8 @@ class MemoryBus {
             let result: UInt8 = gromCurrentByte
             // Pre-fetch next byte - GROM address is always one byte ahead of what's been read
             gromCurrentByte = gromMemory.getByte(gromAddress)
-            gromAddress = gromAddress.addingReportingOverflow(UInt16(0x0001)).partialValue
+            let gromBank = gromAddress & UInt16(0xe000)
+            gromAddress = gromBank | (gromAddress.addingReportingOverflow(UInt16(0x0001)).partialValue & UInt16(0x1fff))
             if let instr = instruction {
                 instr.cycles += 19
             }
