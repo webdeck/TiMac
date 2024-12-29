@@ -113,7 +113,7 @@ class TMS9900Instruction: CustomStringConvertible, NSCopying {
     var executionTime: dispatch_time_t = 0
     var executor: (TMS9900Instruction) -> Void = { _  in fatalError("TMS9900Instruction: Undefined instruction executor") }
     
-    private static let logger = Logger(label: "ti-instructions")
+    static let logger = Logger(label: "ti-instructions")
     
     
     init(cpu: TMS9900CPU) {
@@ -1142,8 +1142,9 @@ class TMS9900Instruction: CustomStringConvertible, NSCopying {
             cycles += 12
             executor = { instr in
                 if (instr.cpu.debugInstructions) {
-                    TMS9900Instruction.logger.warning("Ignoring illegal IDLE instruction at 0x\(instr.address.hex())")
+                    TMS9900Instruction.logger.warning("IDLE instruction at 0x\(instr.address.hex())")
                 }
+                instr.cpu.setIsIdling(true)
             }
         }
         else if (op == 0x0b) {

@@ -13,7 +13,8 @@ class TMS9900CPU {
     static let shared = TMS9900CPU(memory: MemoryBus.shared, cru: TMS9901CRU.shared)
     
     var isRunning: Bool = false
-    
+    var isIdling: Bool = false
+
     var pc: UInt16 = 0
     var wp: UInt16 = 0
     var st: TMS9900Status = TMS9900Status()
@@ -40,6 +41,7 @@ class TMS9900CPU {
     private var interruptPending: Bool = false
     private var skipInterruptCheck: Bool = false
     private var stopRunning: Bool = false
+    private let idlingCondition = NSCondition()
     
     private var instructionDispatchTime: dispatch_time_t = 0
 
@@ -59,6 +61,7 @@ class TMS9900CPU {
     func pause() {
         if (isRunning) {
             stopRunning = true
+            setIsIdling(false)
         }
     }
     
@@ -74,6 +77,10 @@ class TMS9900CPU {
                 
                 self.instructionDispatchTime = DispatchTime.now().uptimeNanoseconds
                 while (!self.stopRunning) {
+                    while (self.isIdling) {
+                        // Wait for idle lock to be released
+                        self.idlingCondition.wait()
+                    }
                     self.executeCurrentInstruction()
                 }
             
@@ -113,6 +120,7 @@ class TMS9900CPU {
     
     private func resetInternal() {
         resetPending = false
+        setIsIdling(false)
         performBLWP(UInt16(0x0000))
         st.setRawBits(st.getRawBits() & UInt16(0xfff0))
     }
@@ -131,6 +139,7 @@ class TMS9900CPU {
     
     private func loadInterruptInternal() {
         loadInterruptPending = false
+        setIsIdling(false)
         performBLWP(UInt16(0xfffc))
         st.setRawBits(st.getRawBits() & UInt16(0xfff0))
     }
@@ -146,6 +155,16 @@ class TMS9900CPU {
     func interrupt() {
         if (isRunning) {
             interruptPending = true
+            setIsIdling(false)
+        }
+    }
+    
+    func setIsIdling(_ isIdling: Bool) {
+        if (self.isIdling != isIdling) {
+            self.isIdling = isIdling
+            if (!isIdling) {
+                idlingCondition.signal()
+            }
         }
     }
     
@@ -196,6 +215,7 @@ class TMS9900CPU {
                 }
                 else if (interruptPending && st.getInterruptMask() >= 1) {
                     interruptPending = false
+                    setIsIdling(false)
                     instruction.cycles += 22
                     // All CRU interrupts on the TI come in at level 1 - timer, vdp, and peripheral, so mask gets set to zero
                     performBLWP(UInt16(0x0004), interruptMask: UInt16(0x0000))

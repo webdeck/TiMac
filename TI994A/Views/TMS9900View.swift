@@ -56,6 +56,12 @@ struct TMS9900View: View {
                         
                         Spacer()
 
+                        HStack(spacing: 0.0) {
+                            Text("Idle").bold()
+                            Image(systemName: model.isIdling ? "circle.fill": "circle")
+                                .foregroundColor(model.isIdling ? .green : .black)
+                        }
+                                                
                         Button("Reset") {
                             showingResetAlert = true
                         }

@@ -13,7 +13,8 @@ class TMS9900ViewModel: RefreshableViewModel {
     private var cpu = TMS9900CPU.shared
     
     @Published private(set) var isRunning: Bool = false
-    
+    @Published private(set) var isIdling: Bool = false
+
     @Published var pc: UInt16 = 0 {
         didSet {
             if (oldValue != pc) {
@@ -103,6 +104,7 @@ class TMS9900ViewModel: RefreshableViewModel {
     override func refresh() {
         cpu.lock.withLock {
             isRunning = cpu.isRunning
+            isIdling = cpu.isIdling
             
             pc = cpu.pc
             wp = cpu.wp
