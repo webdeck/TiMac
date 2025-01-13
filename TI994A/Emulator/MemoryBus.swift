@@ -313,6 +313,14 @@ class MainMemoryPool: OverlayedModuleMemoryPool {
         if (!loadBIOSFile(name: "rom0", count: Self.mainMemoryBankSize)) {
             fatalError("Missing console ROM")
         }
+        
+        // Initialize extended memory to 0xff00 (thanks @wavemotion)
+        for addr in stride(from: UInt16(0x2000), to: UInt16(0x3fff), by: 2) {
+            setByte(addr, 0xff)
+        }
+        for addr in stride(from: UInt16(0xa000), to: UInt16(0xffff), by: 2) {
+            setByte(addr, 0xff)
+        }
     }
     
     override func getByte(_ address: UInt16) -> UInt8 {
