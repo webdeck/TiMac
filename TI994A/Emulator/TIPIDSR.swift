@@ -9,6 +9,7 @@ import Foundation
 import Logging
 import NWWebSocket
 import Network
+import DequeModule
 
 // Derived from: https://github.com/mamedev/mame/blob/master/src/devices/bus/ti99/peb/tipi.cpp
 // license:LGPL-2.1+
@@ -31,15 +32,65 @@ import Network
     The general concept is that there is a set of memory-mapped ports between
     the TI and the Raspberry Pi.
 
-    0x5ff9 (RCIN):   PI Control Signal (input from RPi)
-    0x5ffb (RDIN):   PI Data (input)
-    0x5ffd (TCOUT):  TI Control Signal (output to RPi)
-    0x5fff (TDOUT):  TI Data (output)
+    0x5ff9 (RC):  PI Control Signal (input from RPi)
+    0x5ffb (RD):  PI Data (input)
+    0x5ffd (TC):  TI Control Signal (output to RPi)
+    0x5fff (TD):  TI Data (output)
 
     CRU map
     -------
     1x00: Activate the card and its ROM  (x=0...f)
     1x02: Send RESET to Raspberry Pi
+
+    TI-TIPI protocol [2]
+    --------------------
+
+       Byte layer protocol
+       ----------------
+       Reset-sync:
+          TI: rs -> TC            rs = f1
+          PI: (TC==rs) rs -> RC
+          PIemu: (TC==rs) rs -> RC; (mode==sync) send("SYNC")
+
+       Write-byte(byte):
+          TI: byte -> TD
+              wb   -> TC          wb = 02 / 03 (alternating)
+          PI: (TC==wb) send (TD); (TC) -> RC
+          PIemu: (TC==wb) q.append(TD); (TC) -> RC
+
+
+       byte=Read-byte:
+          TI: rb -> TC            rb = 06 / 07 (alternating)
+              (RC==rb) return (RD)
+          PI: (TC==rb) byte -> RD; (TC) -> RC
+          PIemu: (TC==rb) (q.length > 0) q.pop -> RD; (TC) -> RC
+
+       Message layer protocol
+       ----------------------
+       Send-message(c1,c2,...,cn), n = (n1<<8)+n2:
+          Write-byte(n1)
+          Write-byte(n2)
+          for i=1..n: Write-byte(c[i])
+
+       (c1,...cn) = Receive-message:
+          n1=Read-byte
+          n2=Read-byte
+          for i=1..(n1<<8)+n2: c[i] = Read-byte
+
+       Communication layer protocol
+       ----------------------------
+       Communication:
+          Reset-sync
+          Send-message(ms)
+          rm = Receive-message
+
+       Emulation adaptation
+       --------------------
+       Send-messageEmu(c1,c2,...,cn), n = (n1<<8)+n2:
+          Write-byte(n1)
+          Write-byte(n2)
+          for i=1..n: Write-byte(c[i])
+          send(q.content)
 
 
     Raspberry connection
@@ -74,7 +125,8 @@ import Network
     Logging
     -------
     Since we use a background thread for the websocket client, and logging
-    is not thread-safe, log output may look broken at some times.
+    is not thread-safe, log output may look broken at some times (in particular
+    when setting the LOG_PORTS flag).
 
 
     Michael Zapf
@@ -83,6 +135,7 @@ import Network
     References
 
     [1] TIPI description on Github: https://github.com/jedimatt42/tipi
+    [2] TIPI Protocol: https://github.com/jedimatt42/tipi/wiki/TIPI-Protocol
 
 *****************************************************************************/
     
@@ -98,12 +151,12 @@ class TIPIDSR : DSRMemoryPool, WebSocketConnectionDelegate {
     private var readData: UInt8 = 0x00
     private var writeControl: UInt8 = 0x00
     private var writeData: UInt8 = 0x00
-    private var previousWriteControl: UInt8 = 0x00
+    private var pendingRead = false
     private var syncMode = true
     private var messageIndex = 0
     private var messageLength = 0
     private var messageBuffer: [UInt8]? = nil
-    private var readBuffer: [UInt8] = Array()
+    private var readBuffer: Deque<UInt8> = []
     
     private let connectionLock = NSRecursiveLock()
     private var connection: TIPIWebSocketConnection? = nil
@@ -114,14 +167,16 @@ class TIPIDSR : DSRMemoryPool, WebSocketConnectionDelegate {
     private let maxConnectionAttempts = 5
     
     private static let portAddressMask: UInt16 =        0x1ff8
-    private static let piControlSignalAddr: UInt16 =    0x1ff9  // RCIN - input from Pi
-    private static let piDataAddr: UInt16 =             0x1ffb  // RDIN - input from Pi
-    private static let tiControlSignalAddr: UInt16 =    0x1ffd  // TCOUT - output to Pi
-    private static let tiDataAddr: UInt16 =             0x1fff  // TDOUT - output to Pi
+    private static let piControlSignalAddr: UInt16 =    0x1ff9  // RCIN -  RPi control signal input from Pi
+    private static let piDataAddr: UInt16 =             0x1ffb  // RDIN -  RPi data input from Pi
+    private static let tiControlSignalAddr: UInt16 =    0x1ffd  // TCOUT - TI control signal output to Pi
+    private static let tiDataAddr: UInt16 =             0x1fff  // TDOUT - TI data output to Pi
     
-    private static let controlWriteByte: UInt8 =    0x02
-    private static let controlReadByte: UInt8 =     0x06
-    private static let controlReset: UInt8 =        0xf1
+    private static let controlWriteByteA: UInt8 =    0x02
+    private static let controlWriteByteB: UInt8 =    0x03
+    private static let controlReadByteA: UInt8 =     0x06
+    private static let controlReadByteB: UInt8 =     0x07
+    private static let controlReset: UInt8 =         0xf1
 
     
     init() {
@@ -218,20 +273,12 @@ class TIPIDSR : DSRMemoryPool, WebSocketConnectionDelegate {
         let addr = address & 0x1fff
         if ((addr & Self.portAddressMask) == Self.portAddressMask) {
             if ((addr & 0x0001) != 0) {
-                var message: TIPIMessage? = nil
                 connectionLock.withLock {
                     if ((addr & 0x0002) != 0) {
                         writeData = value
                     } else {
-                        if (writeControl != value) {
-                            writeControl = value
-                            previousWriteControl = 0
-                            message = processMessage()
-                        }
+                        setWriteControl(value)
                     }
-                }
-                if let m = message {
-                    m.send()
                 }
             }
         }
@@ -353,97 +400,73 @@ class TIPIDSR : DSRMemoryPool, WebSocketConnectionDelegate {
     }
 
     
-    /**
-        Messages from server:
-        "RD=xxx"
-        "RC=xxx"
+    /*
+        Process the command submitted to the TC register.
+        The TSRSET only sends a sync to the Pi in sync mode; the current TIPI
+        implementation normally uses the async mode.
 
-        processMessage occurs for each incoming message
-        and each time that TC has been changed
+        Apart from that, TSRSET resets the pointers in preparation of getting a
+        received message or composing a message to be sent.
 
-        Write a message to RPi:
-
-        for i=-2..(n-1)
-           Write byte to TD
-           Write (02 | (i & 1)) to TC
-
-        Byte sequence: len1 len2 m0 m1 m2 m3 ... m(n-1), where n = len1<<8 | len2;
-
-        Message will be written to RPi when complete
-
-
-        Read a message from RPi:
-
-        n = message.length
-        n = n1<<8 | n2
-
-        Write 06 to TC
-        n1 = Read byte from TD
-        Write 07 to TC
-        n2 = Read byte from TD
-
-        for i=0..(n-1)
-           Write (06 | (i & 1)) to TC
-           Read byte from TD
-    **/
-    private func processMessage() -> TIPIMessage? {
-        var result: TIPIMessage? = nil
-        
+        TSWB: Write a byte. Instead of sending single bytes, the message is composed
+              in an array and sent when it is complete.
+        TSRB: Read a byte. This requires a message to be available in the input
+              queue. If the queue is empty, the read operation is not acknowledged.
+              This is done in webSocketDidReceiveMessage.
+    */
+    private func setWriteControl(_ data: UInt8) {
         connectionLock.withLock {
+            if (writeControl == data) {
+                return;
+            }
+            writeControl = data
+            
             if (writeControl == Self.controlReset) {
                 if (Self.debug) {
                     print("processMessage: RESET")
                 }
                 readControl = writeControl
-                previousWriteControl = 0
+                writeControl = 0
                 messageIndex = -2
                 if (syncMode) {
-                    result = TIPIMessage(connection: connection, stringMessage: "SYNC")
+                    sendMessage(string: "SYNC")
                 }
             }
-            else {
-                if (previousWriteControl != writeControl) {
-                    let control = writeControl & 0xfe
-                    if (control == Self.controlWriteByte) {
-                        if (messageIndex == -2) {
-                            messageLength = Int(writeData) << 8
-                        }
-                        else if (messageIndex == -1) {
-                            messageLength |= Int(writeData)
-                            messageBuffer = Array(repeating: UInt8(0x00), count: messageLength)
-                        }
-                        else {
-                            if (messageBuffer != nil) {
-                                messageBuffer![messageIndex] = writeData
-                            }
-                        }
-                        
-                        messageIndex += 1
-                        
-                        if (messageIndex == messageLength) {
-                            if let mb = messageBuffer {
-                                result = TIPIMessage(connection: connection, dataMessage: Data(mb))
-                                messageBuffer = nil
-                            }
-                        }
-                        else {
-                            previousWriteControl = writeControl
-                        }
-                        
-                        readControl = writeControl
+            else if (writeControl == Self.controlWriteByteA || writeControl == Self.controlWriteByteB) {
+                if (messageIndex == -2) {
+                    messageLength = Int(writeData) << 8
+                }
+                else if (messageIndex == -1) {
+                    messageLength |= Int(writeData)
+                    messageBuffer = Array(repeating: UInt8(0x00), count: messageLength)
+                }
+                else {
+                    if (messageBuffer != nil) {
+                        messageBuffer![messageIndex] = writeData
                     }
-                    else if (control == Self.controlReadByte) {
-                        if (readBuffer.count > 0) {
-                            readControl = writeControl
-                            previousWriteControl = writeControl
-                            readData = readBuffer.removeFirst()
-                        }
+                }
+                
+                messageIndex += 1
+                
+                if (messageIndex == messageLength) {
+                    if let mb = messageBuffer {
+                        sendMessage(data: Data(mb))
+                        messageBuffer = nil
                     }
+                }
+                
+                readControl = writeControl
+            }
+            else if (writeControl == Self.controlReadByteA || writeControl == Self.controlReadByteB) {
+                if let data = readBuffer.popFirst() {
+                    readControl = writeControl
+                    readData = data
+                }
+                else {
+                    pendingRead = true
                 }
             }
         }
-        
-        return result
     }
     
     
@@ -542,18 +565,20 @@ class TIPIDSR : DSRMemoryPool, WebSocketConnectionDelegate {
             if (Self.debug) {
                 print("TIPIDSR: webSocketDidReceiveMessage: \(data)")
             }
-            var message: TIPIMessage? = nil
             connectionLock.withLock {
                 readBuffer.append(UInt8((data.count >> 8) & 0xff))
                 readBuffer.append(UInt8(data.count & 0xff))
                 for i in 0..<data.count {
                     readBuffer.append(UInt8(data[i]))
                 }
-                message = processMessage()
-            }
             
-            if let m = message {
-                m.send()
+                if (pendingRead) {
+                    if let d = readBuffer.popFirst() {
+                        readControl = writeControl
+                        readData = d
+                        pendingRead = false
+                    }
+                }
             }
         }
     }
@@ -565,29 +590,5 @@ class TIPIWebSocketConnection: NWWebSocket, Equatable {
 
     static func == (lhs: TIPIWebSocketConnection, rhs: TIPIWebSocketConnection) -> Bool {
         return (lhs.uuid == rhs.uuid)
-    }
-}
-
-
-class TIPIMessage {
-    var connection: TIPIWebSocketConnection? = nil
-    var stringMessage: String? = nil
-    var dataMessage: Data? = nil
-    
-    init(connection: TIPIWebSocketConnection? = nil, stringMessage: String? = nil, dataMessage: Data? = nil) {
-        self.connection = connection
-        self.stringMessage = stringMessage
-        self.dataMessage = dataMessage
-    }
-    
-    func send() {
-        if let c = connection {
-            if let sm = stringMessage {
-                c.send(string: sm)
-            }
-            if let dm = dataMessage {
-                c.send(data: dm)
-            }
-        }
     }
 }
