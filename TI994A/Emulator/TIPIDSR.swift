@@ -423,7 +423,7 @@ class TIPIDSR : DSRMemoryPool, WebSocketConnectionDelegate {
             
             if (writeControl == Self.controlReset) {
                 if (Self.debug) {
-                    print("processMessage: RESET")
+                    print("TIPIDSR: RESET")
                 }
                 readControl = writeControl
                 writeControl = 0
@@ -443,6 +443,8 @@ class TIPIDSR : DSRMemoryPool, WebSocketConnectionDelegate {
                 else {
                     if (messageBuffer != nil) {
                         messageBuffer![messageIndex] = writeData
+                    } else {
+                        print("TIPIDSR: writeByte(\(writeData.hex())): messageBuffer is nil - messageIndex = \(messageIndex)")
                     }
                 }
                 
@@ -452,6 +454,8 @@ class TIPIDSR : DSRMemoryPool, WebSocketConnectionDelegate {
                     if let mb = messageBuffer {
                         sendMessage(data: Data(mb))
                         messageBuffer = nil
+                    } else {
+                        print("TIPIDSR: writeByte(\(writeData.hex())): messageBuffer is nil - messageIndex == messageLength \(messageIndex)")
                     }
                 }
                 
@@ -464,6 +468,18 @@ class TIPIDSR : DSRMemoryPool, WebSocketConnectionDelegate {
                 }
                 else {
                     pendingRead = true
+                }
+            }
+        }
+    }
+    
+    private func checkForPendingRead() {
+        connectionLock.withLock {
+            if (pendingRead) {
+                if let d = readBuffer.popFirst() {
+                    readControl = writeControl
+                    readData = d
+                    pendingRead = false
                 }
             }
         }
@@ -545,6 +561,7 @@ class TIPIDSR : DSRMemoryPool, WebSocketConnectionDelegate {
                 if (string.starts(with: "RD=")) {
                     if let value = Int(string.dropFirst(3)) {
                         readBuffer.append(UInt8(value & 0xff))
+                        checkForPendingRead()
                     }
                 }
                 else if (string.starts(with: "RC=")) {
@@ -572,13 +589,7 @@ class TIPIDSR : DSRMemoryPool, WebSocketConnectionDelegate {
                     readBuffer.append(UInt8(data[i]))
                 }
             
-                if (pendingRead) {
-                    if let d = readBuffer.popFirst() {
-                        readControl = writeControl
-                        readData = d
-                        pendingRead = false
-                    }
-                }
+                checkForPendingRead()
             }
         }
     }
