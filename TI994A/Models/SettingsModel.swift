@@ -10,6 +10,7 @@ import Foundation
 
 class SettingsModel {
     static let memory32kEnabled = "Memory32kEnabled"
+    static let cpuTurboMode = "CPUTurboMode"
     
     static let tipiEnabled = "TIPIEnabled"
     static let tipiAddress = "TIPIAddress"
@@ -28,6 +29,13 @@ class SettingsModel {
     }
     static func setMemory32kEnabled(_ newValue: Bool) {
         MemoryBus.shared.has32kExpansion = newValue
+    }
+    
+    static func getCPUTurboMode() -> Bool {
+        return UserDefaults.standard.bool(forKey: Self.cpuTurboMode)
+    }
+    static func setCPUTurboMode(_ newValue: Bool) {
+        TMS9900CPU.shared.turboMode = newValue
     }
     
     static func getTIPIEnabled() -> Bool {

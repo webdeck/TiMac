@@ -34,7 +34,8 @@ struct SettingsView: View {
 
 struct EmulatorSettingsView: View {
     @AppStorage(SettingsModel.memory32kEnabled) var memory32kEnabled = true
-    
+    @AppStorage(SettingsModel.cpuTurboMode) var cpuTurboMode = false
+
     var body: some View {
         HStack(alignment: .top) {
             VStack(alignment: .leading, content: {
@@ -42,7 +43,11 @@ struct EmulatorSettingsView: View {
                     .onChange(of: memory32kEnabled) { oldValue, newValue in
                         SettingsModel.setMemory32kEnabled(newValue)
                     }
-                
+                Toggle("Enable CPU Turbo Mode", isOn: $cpuTurboMode)
+                    .onChange(of: cpuTurboMode) { oldValue, newValue in
+                        SettingsModel.setCPUTurboMode(newValue)
+                    }
+
                 Spacer()
             })
             

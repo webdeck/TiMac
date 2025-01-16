@@ -14,6 +14,7 @@ class TMS9900CPU {
     
     var isRunning: Bool = false
     var isIdling: Bool = false
+    var turboMode: Bool = SettingsModel.getCPUTurboMode()
 
     var pc: UInt16 = 0
     var wp: UInt16 = 0
@@ -191,7 +192,11 @@ class TMS9900CPU {
     }
     
     private func executeCurrentInstruction(isStepping: Bool = false) {
-        Timing.delayUntil(instructionDispatchTime)
+        if (turboMode) {
+            instructionDispatchTime = DispatchTime.now().uptimeNanoseconds
+        } else {
+            Timing.delayUntil(instructionDispatchTime)
+        }
 
         lock.withLock {
             let instruction = decodeInstruction(isStepping: isStepping)
