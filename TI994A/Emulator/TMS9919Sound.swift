@@ -36,7 +36,7 @@ class TMS9919SoundChannel {
     var period: Float = 0
     var toggle: Float = 0
     var amplitude: Int16  = 0
-    var sampleFrequency: Float = 44100
+    var sampleFrequency: Float = 3579545.0 / 2.0
     
     
     func setSampleFrequency(_ sampleFrequency: Int32) {
@@ -126,9 +126,9 @@ class TMS9919Sound {
     
     private let numChannels =               4
     private let noiseChannelNumber =        3
-    private let sampleFrequency =           44100
-    private let numSamples =                44100 / 60
-    private let clockFrequency: Float =     3579545
+    private let sampleFrequency: Float =    3579545.0 / 2.0
+    private let numSamples =                16
+    private let clockFrequency: Float =     3579545.0
 
     private var channelFrequency: [UInt16] = Array(repeating: UInt16(0), count: 4)
     private var channelAttenuation: [Int] = Array(repeating: Int(0x0f), count: 4)
@@ -180,6 +180,10 @@ class TMS9919Sound {
         }
         guard (audioSpec.format & 0x00ff) == 0x0010 else {
             fatalError("TMS9919Sound: audioSpec.format=\(audioSpec.format)")
+        }
+
+        if (debug) {
+            print("TMS9919Sound.init(): audioSpec=\(audioSpec))")
         }
 
         for channel in channels {
