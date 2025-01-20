@@ -43,3 +43,17 @@ public extension UInt16 {
         return UInt8(self & UInt16(0x00ff))
     }
 }
+
+public extension UInt32 {
+    func hex() -> String {
+        return String(format:"%08X", self)
+    }
+    
+    func msb() -> Bool {
+        return (self & UInt32(0x80000000)) != 0
+    }
+    
+    func lsb() -> Bool {
+        return (self & UInt32(0x00000001)) != 0
+    }
+}
