@@ -4,145 +4,45 @@
 //
 //  Created by Mike Riccio on 6/7/24.
 //
-// Derived from ti99-sim code Copyright (c) 2000-2004 Marc Rousseau, All Rights Reserved.
-// This program is free software; you can redistribute it and/or modify
-// it under the terms of the GNU General Public License as published by
-// the Free Software Foundation; either version 2 of the License, or
-// (at your option) any later version.
-//
-// This program is distributed in the hope that it will be useful,
-// but WITHOUT ANY WARRANTY; without even the implied warranty of
-// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-// GNU General Public License for more details.
-//
-// You should have received a copy of the GNU General Public License
-// along with this program; if not, write to the Free Software
-// Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307, USA.
+// Derived from MAME:
+//     sh76496.cpp
+//     license:BSD-3-Clause
+//     copyright-holders:Nicola Salmoria
 //
 
 import Foundation
 import SDL2
 
 
-enum TMS9919NoiseFrequencyType: Int {
-    case freq512 = 0
-    case freq1024 = 1
-    case freq2048 = 2
-    case channel3 = 3
-}
-    
-
-class TMS9919SoundChannel {
-    var period: Float = 0
-    var toggle: Float = 0
-    var amplitude: Int16  = 0
-    var sampleFrequency: Float = 3579545.0 / 2.0
-    
-    
-    func setSampleFrequency(_ sampleFrequency: Int32) {
-        self.sampleFrequency = Float(sampleFrequency)
-    }
-    
-    func setFrequency(_ frequency: Float) {
-        let newPeriod = (frequency != 0) ? (sampleFrequency / frequency) / 2.0 : 0
-        if (period != newPeriod) {
-            period = newPeriod
-            toggle = newPeriod
-        }
-    }
-    
-    func setVolume(_ volume: Int16) {
-        amplitude = (amplitude >= 0) ? volume : -volume
-    }
-    
-    
-    func getNextPCMSample() -> Int16 {
-        if (period == 0) {
-            return 0
-        }
-        
-        let result = amplitude
-        toggle -= 1.0
-        if (toggle < 0.5) {
-            toggle += period
-            handleNewPeriod()
-        }
-        return result
-    }
-    
-    func handleNewPeriod() {
-        amplitude = -amplitude
-    }
-    
-    var description: String {
-        return "TMS9919SoundChannel(period=\(period), toggle=\(toggle), amplitude=\(amplitude))"
-    }
-}
-
-
-class TMS9919NoiseChannel : TMS9919SoundChannel {
-    let shiftRegisterReset =   0x00f35
-    let generatorWhite =       0x12000
-    let generatorPeriodic =    0x08000
-
-    var shiftRegister = 0
-    var generator = 0
-    var isPeriodic: Bool = false
-
-    
-    override init() {
-        shiftRegister = shiftRegisterReset
-        generator = generatorWhite
-        super.init()
-    }
-    
-    func setIsPeriodic(_ isPeriodic: Bool) {
-        if (self.isPeriodic != isPeriodic) {
-            shiftRegister = shiftRegisterReset
-        }
-        
-        self.isPeriodic = isPeriodic
-        generator = (isPeriodic) ? generatorPeriodic : generatorWhite
-    }
-    
-    
-    override func handleNewPeriod() {
-        if ((shiftRegister & 1) != 0) {
-            shiftRegister ^= generator
-            if (shiftRegister == 0) {
-                shiftRegister = shiftRegisterReset
-            }
-            amplitude = -amplitude
-        }
-        shiftRegister >>= 1
-    }
-}
-
-
 class TMS9919Sound {
     static let shared = TMS9919Sound()
     
-    private var masterVolume: Float = 0.25
+    private var masterVolume: Float = 1.0
     
     private let numChannels =               4
     private let noiseChannelNumber =        3
-    private let sampleFrequency: Float =    3579545.0 / 2.0
+    private let noiseChannelRegister =      6
+    private let sampleFrequency: Float =    3_579_545.0 / 2.0
     private let numSamples =                16
-    private let clockFrequency: Float =     3579545.0
+    private let clockFrequency: Float =     3_579_545.0 / 16.0
+    private let noiseShifterMask: UInt32 =  0x4000
 
-    private var channelFrequency: [UInt16] = Array(repeating: UInt16(0), count: 4)
+    private var registers: [UInt16] = Array(repeating: Uint16(0), count: 8)
+    private var lastRegister = 0
     private var channelAttenuation: [Int] = Array(repeating: Int(0x0f), count: 4)
-    private var noiseIsPeriodic = false
-    private var noiseFrequencyType = TMS9919NoiseFrequencyType.freq512.rawValue
-    private var lastChannel = 0
-    private var lastCommandIsAttenuation = false
-    private var lastFrequencyDivisorLowBits: UInt16 = UInt16(0)
+    private var channelVolume: [UInt16] = Array(repeating: 0, count: 4)
+    private var channelPeriod: [UInt16] = Array(repeating: 0, count: 4)
+    private var channelCount: [Uint16] = Array(repeating: 0, count: 4)
+    private var channelBit: [Bool] = Array(repeating: false, count: 4)
+    private var clockCounter: UInt32 = 0
+    private var clockCounterReset: UInt32 = 1
+    private var minChannelPeriod: UInt16 = 0
+    private var noiseShifter: UInt32 = 0
+    private var isWhiteNoise: Bool = false
 
-    private var volumeTable: [Int16] = Array(repeating: Int16(0), count: 16)
+    private var volumeTable: [UInt16] = Array(repeating: 0, count: 16)
     private var audioSpec: SDL_AudioSpec = SDL_AudioSpec()
     private var audioDeviceId: SDL_AudioDeviceID = 0
-    private var channels: [TMS9919SoundChannel] = Array()
-    private var noiseChannel: TMS9919NoiseChannel = TMS9919NoiseChannel()
     private var mixBuffer: [Int16] = Array()
 
     private let lock = NSRecursiveLock()
@@ -151,17 +51,10 @@ class TMS9919Sound {
 
     
     private init() {
-        for _ in 0..<noiseChannelNumber {
-            channels.append(TMS9919SoundChannel())
-        }
-        channels.append(noiseChannel)
-
         guard SDL_InitSubSystem(SDL_INIT_AUDIO) == 0 else {
             fatalError(getSDLError())
         }
         
-        setMasterVolume(volume: masterVolume)
-
         var audioSpecDesired = SDL_AudioSpec(
             freq: Int32(sampleFrequency),
             format: UInt16(AUDIO_S16SYS),
@@ -186,10 +79,11 @@ class TMS9919Sound {
             print("TMS9919Sound.init(): audioSpec=\(audioSpec))")
         }
 
-        for channel in channels {
-            channel.setSampleFrequency(audioSpec.freq)
-        }
         mixBuffer = Array(repeating: Int16(audioSpec.silence), count: Int(audioSpec.samples))
+        clockCounterReset = UInt32(sampleFrequency / clockFrequency) - 1
+        minChannelPeriod = UInt16(clockFrequency / 40_000.0)
+
+        reset()
 
         SDL_PauseAudioDevice(audioDeviceId, 0)
     }
@@ -201,7 +95,30 @@ class TMS9919Sound {
         }
     }
     
+    func reset() {
+        if (debug) {
+            print("TMS9919Sound.reset()")
+        }
+        
+        lock.withLock {
+            for channel in 0..<numChannels {
+                registers[channel*2] = 1
+                registers[channel*2+1] = 0x0f        // Muted
+                channelAttenuation[channel] = 0x0f   // Muted
+                channelVolume[channel] = 0
+                channelPeriod[channel] = 1
+                channelCount[channel] = 0
+                channelBit[channel] = false
+            }
+            lastRegister = 0
+            noiseShifter = noiseShifterMask
+            channelBit[noiseChannelNumber] = ((noiseShifter & 0x0001) != 0)
+
+            setMasterVolume(volume: masterVolume)
+        }
+    }
     
+
     func getMasterVolume() -> Float {
         return masterVolume
     }
@@ -215,113 +132,94 @@ class TMS9919Sound {
             masterVolume = max(0.0, min(1.0, volume))
             
             // Set loudest volume to max possible level / 4 (so 4 audio channels won't clip)
-            var volume: Float = (32768.0 / Float(numChannels)) * masterVolume;
+            var volume: Float = (32767.0 / Float(numChannels)) * masterVolume;
             for i in 0..<(volumeTable.count - 1) {
-                volumeTable[i] = Int16(volume)
+                volumeTable[i] = UInt16(volume)
                 volume = volume / 1.258925412 // Reduce volume by 2dB
             }
             volumeTable[volumeTable.count - 1] = 0
             
             for channel in 0..<numChannels {
-                channels[channel].setVolume(volumeTable[channelAttenuation[channel]])
+                channelVolume[channel] = volumeTable[channelAttenuation[channel]]
             }
         }
     }
     
     
-    func writeByte(_ byte: UInt8) {
-        if (debug) {
-            print("TMS9919Sound.writeByte(0x\(byte.hex()))")
-        }
-        
-        lock.withLock() {
-            if (byte.msb()) {
-                // New command to latch
-                lastChannel = Int((byte >> 5) & UInt8(0x03))
-                lastCommandIsAttenuation = (byte & UInt8(0x10)) != 0
-                if (!lastCommandIsAttenuation) {
-                    lastFrequencyDivisorLowBits = UInt16(byte & UInt8(0x0f))
-                }
-            }
-                    
-            if (lastCommandIsAttenuation) {
-                let attenuation = UInt8(byte & 0x0f)
-                setAttenuation(channel: lastChannel, attenuation: attenuation)
-            }
-            else {
-                if (lastChannel == noiseChannelNumber) {
-                    setNoise(isPeriodic: ((byte & UInt8(0x04)) == 0), frequencyType: Int(byte & 0x03))
-                }
-                else if (!byte.msb()) {
-                    let frequency = ((UInt16(byte & UInt8(0x3f)) << 4) | lastFrequencyDivisorLowBits) << 5
-                    setFrequency(channel: lastChannel, frequency: frequency)
-                }
-            }
-        }
+    func getRegister(_ register: Int) -> UInt16 {
+        return registers[register]
     }
     
-    
-    private func setFrequency(channel: Int, frequency: UInt16) {
-        var freq: Float = 0
-        if (frequency > 0) {
-            freq = clockFrequency / Float(frequency)
-            if (Int32(freq) > (audioSpec.freq / 2)) {
-                freq = 0
+    private func setRegister(_ register: Int, _ value: UInt16) {
+        let channel = register / 2
+        if ((register & 0x01) == 1) {
+            // Attenuator - 4-bit
+            let v = value & UInt16(0x000f)
+            registers[register] = v
+            channelVolume[channel] = volumeTable[Int(v)]
+        }
+        else if (register < noiseChannelRegister) {
+            // Tone frequency divider - 10 bits
+            var v = value & UInt16(0x03ff)
+            registers[register] = v
+            if (v == 0) {
+                v = UInt16(0x0400)
+            }
+            channelPeriod[channel] = v
+            
+            // Update noise generator if using tone 2 as frequency
+            if (channel == 2 && ((registers[6] & UInt16(0x0003)) == 0x0003)) {
+                channelPeriod[3] = channelPeriod[2] << 1
             }
         }
         else {
-            freq = 1024
-        }
-        
-        if (debug) {
-            print("TMS9919Sound.setFrequency(channel: \(channel), frequency: 0x\(frequency.hex())) - freq=\(freq)")
-        }
-        
-        channelFrequency[channel] = frequency
-        channels[channel].setFrequency(freq)
-        
-        if ((channel == 2) && (noiseFrequencyType == TMS9919NoiseFrequencyType.channel3.rawValue)) {
-            setFrequency(channel: noiseChannelNumber, frequency: channelFrequency[2])
-        }
-    }
-    
-    private func setNoise(isPeriodic: Bool, frequencyType: Int) {
-        if (debug) {
-            print("TMS9919Sound.setNoise(isPeriodic: \(isPeriodic), frequencyType: \(frequencyType))")
+            // Noise frequency divider - 3 bits
+            let v = value & UInt16(0x0007)
+            registers[register] = v
+            isWhiteNoise = ((v & UInt16(0x0004)) != 0)
+            if ((v & UInt16(0x0003)) == 0x0003) {
+                channelPeriod[3] = channelPeriod[2] << 1
+            } else {
+                channelPeriod[3] = 1 << (5 + (v & 0x0003))
+            }
+            noiseShifter = noiseShifterMask
         }
 
-        noiseChannel.setIsPeriodic(isPeriodic)
-
-        var frequency: UInt16 = 0
-        noiseFrequencyType = frequencyType & 0x03
-        
-        switch (frequencyType & 0x03) {
-        case TMS9919NoiseFrequencyType.freq512.rawValue:
-            frequency = UInt16(512)
-            break
-        case TMS9919NoiseFrequencyType.freq1024.rawValue:
-            frequency = UInt16(1024)
-            break
-        case TMS9919NoiseFrequencyType.freq2048.rawValue:
-            frequency = UInt16(2048)
-            break
-        case TMS9919NoiseFrequencyType.channel3.rawValue:
-            frequency = channelFrequency[2]
-            break
-        default:
-            fatalError("Not reached")
-        }
-        
-        setFrequency(channel: noiseChannelNumber, frequency: frequency)
-    }
-    
-    private func setAttenuation(channel: Int, attenuation: UInt8) {
         if (debug) {
-            print("TMS9919Sound.setAttenuation(channel: \(channel), attenuation: \(attenuation))")
+            print("TMS9919Sound.setRegister(\(register), \(value.hex())) -> value=\(registers[register].hex()), channel=\(channel) channelVolume=\(channelVolume[channel]), channelPeriod=\(channelPeriod[channel]), isWhiteNoise=\(isWhiteNoise), noiseShifter=\(noiseShifter.hex())")
         }
-        
-        channelAttenuation[channel] = Int(attenuation & UInt8(0x0f))
-        channels[channel].setVolume(volumeTable[channelAttenuation[channel]])
+    }
+
+
+    func writeByte(_ byte: UInt8) {
+        lock.withLock() {
+            if (byte.msb()) {
+                // Latch register
+                lastRegister = Int((byte & 0x70) >> 4)
+                if (debug) {
+                    print("TMS9919Sound.writeByte(0x\(byte.hex())): Latched register=\(lastRegister), prev=\(registers[lastRegister].hex()), lowBits=\((byte & 0x0f).hex())")
+                }
+                setRegister(lastRegister, (registers[lastRegister] & UInt16(0x03f0)) | UInt16(byte & 0x0f))
+            }
+            else if ((lastRegister & 0x01) == 1) {
+                // Attenuation
+                if (debug) {
+                    print("TMS9919Sound.writeByte(0x\(byte.hex())): register=\(lastRegister), prev=\(registers[lastRegister].hex()), attenuation=\((byte & 0x0f).hex())")
+                }
+                setRegister(lastRegister, UInt16(byte & 0x0f))
+            } else if (lastRegister == noiseChannelRegister) {
+                if (debug) {
+                    print("TMS9919Sound.writeByte(): Warning: Writing to latched noise register, prev=\(registers[lastRegister].hex()), lowFrequencyBits=\((byte & 0x0f).hex())")
+                }
+                setRegister(lastRegister, (registers[lastRegister] & UInt16(0x03f0)) | UInt16(byte & 0x0f))
+            } else {
+                // Frequency
+                if (debug) {
+                    print("TMS9919Sound.writeByte(0x\(byte.hex())): register=\(lastRegister), prev=\(registers[lastRegister].hex()), highFrequencyBits=\((UInt16(byte & 0x3f) << 4).hex())")
+                }
+                setRegister(lastRegister, (registers[lastRegister] & UInt16(0x000f)) | (UInt16(byte & 0x3f) << 4))
+            }
+        }
     }
     
     
@@ -338,12 +236,57 @@ class TMS9919Sound {
             
             let numSamples = Int(length) / MemoryLayout<Int16>.stride
             for sample in 0..<numSamples {
+                if (clockCounter > 0) {
+                    clockCounter -= 1
+                }
+                else {
+                    clockCounter = clockCounterReset
+                    
+                    // Tone channels
+                    for channel in 0..<noiseChannelNumber {
+                        if (channelCount[channel] > 0) {
+                            channelCount[channel] -= 1
+                            if ((channelCount[channel] == 0) && (channelPeriod[channel] > minChannelPeriod)) {
+                                channelBit[channel] = !channelBit[channel]
+                                channelCount[channel] = channelPeriod[channel]
+                            }
+                        }
+                        else {
+                            channelBit[channel] = false
+                            channelCount[channel] = channelPeriod[channel]
+                        }
+                    }
+                    
+                    // Noise channel
+                    if (channelCount[noiseChannelNumber] > 0) {
+                        channelCount[noiseChannelNumber] -= 1
+                        if (channelCount[noiseChannelNumber] == 0) {
+                            if (noiseShifter.lsb() != (((noiseShifter & Uint32(0x02)) != UInt32(0)) && isWhiteNoise)) {
+                                noiseShifter >>= 1
+                                noiseShifter |= noiseShifterMask
+                            }
+                            else {
+                                noiseShifter >>= 1
+                            }
+                            channelBit[noiseChannelNumber] = noiseShifter.lsb()
+                            channelCount[noiseChannelNumber] = channelPeriod[noiseChannelNumber]
+                        }
+                    }
+                    else {
+                        channelBit[noiseChannelNumber] = false
+                        channelCount[noiseChannelNumber] = channelPeriod[noiseChannelNumber]
+                    }
+                }
+ 
                 var amplitude: Int16 = 0
                 for channel in 0..<numChannels {
-                    amplitude += channels[channel].getNextPCMSample()
+                    if (channelBit[channel]) {
+                        amplitude += Int16(channelVolume[channel])
+                    }
                 }
                 mixBuffer[sample] = amplitude
             }
+            
             SDL_memcpy(streamPtr, &mixBuffer, Int(length))
         }
     }
