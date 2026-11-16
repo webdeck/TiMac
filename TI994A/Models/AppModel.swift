@@ -6,6 +6,7 @@
 //
 
 import SwiftUI
+import Observation // Import Observation framework
 
 enum AppWindowId: String {
     case emulator = "main"
@@ -120,12 +121,19 @@ class AppModel: NSObject {
     }
     
     
-    func startRefreshing() {
+    // Refactored: startRefreshing is now synchronous.
+    // It internally launches an async Task to start the DisplayLink.
+    func startRefreshing() { // Removed 'async' keyword
         if (displayLink == nil) {
-            displayLink = DisplayLink(onQueue: DispatchQueue.global(qos: .userInteractive))!
-            displayLink!.callback = Self.refreshAllModels
-            displayLink!.start()
-
+            // Launch a Task to perform the async DisplayLink setup
+            Task { @MainActor in // Ensure DisplayLink creation and callback assignment happens on MainActor (or a consistent actor)
+                let newDisplayLink = DisplayLink(onQueue: DispatchQueue.global(qos: .userInteractive))!
+                newDisplayLink.callback = {
+                    AppModel.refreshAllModels()
+                }
+                self.displayLink = newDisplayLink
+                self.displayLink!.start()
+            }
         }
     }
     
@@ -142,18 +150,28 @@ class AppModel: NSObject {
         refreshableModels[windowId] = models
     }
     
+    // Refactored: refreshAllModels is now synchronous.
+    // It internally launches async Tasks for each model's refresh.
     func refreshAllModels() {
-        DispatchQueue.main.async {            
-            for (windowId, models) in self.refreshableModels {
-                if (self.isWindowOpen(windowId)) {
-                    for (_, model) in models {
-                        model.refresh()
+        // Run on MainActor to ensure UI updates are coordinated,
+        // and to keep 'withObservationTracking' context on the main thread.
+        // We ensure this is run on MainActor explicitly.
+        Task { @MainActor in
+            withObservationTracking {
+                for (windowId, models) in self.refreshableModels {
+                    if (self.isWindowOpen(windowId)) {
+                        for (_, model) in models {
+                            // Launch a new Task for each model's refresh.
+                            // This allows each model's refresh to run concurrently and asynchronously.
+                            Task(priority: .userInitiated) { await model.refresh() }
+                        }
                     }
                 }
-            }
+            } onChange: {} // Empty onChange, as the system itself will react to changes made within the refresh() calls.
         }
     }
     
+    // Static version also calls the new synchronous refreshAllModels.
     static func refreshAllModels() {
         shared.refreshAllModels()
     }

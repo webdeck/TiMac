@@ -6,9 +6,11 @@
 //
 
 import SwiftUI
+import Observation // Import Observation framework
 
 struct ModulePickerView: View {
-    @ObservedObject private var model = ModulePickerModel.shared
+    // Changed @ObservedObject to @State for @Observable ViewModel
+    @State private var model = ModulePickerModel.shared
     
     var body: some View {
         ZStack {
@@ -34,6 +36,7 @@ struct ModulePickerView: View {
                 Text("Choose a new module to load:")
                     .font(.title)
                 
+                // Pass with @Bindable for child views that need two-way binding or direct observation
                 ModuleListView(model: model, moduleFolder: model.modules)
             }
             .padding(20.0)
@@ -43,7 +46,8 @@ struct ModulePickerView: View {
 
 
 struct ModuleListView: View {
-    var model: ModulePickerModel
+    // Changed to @Bindable for an Observable object passed from a parent view
+    @Bindable var model: ModulePickerModel
     var moduleFolder: ModuleListItem
     
     var body: some View {
@@ -52,12 +56,14 @@ struct ModuleListView: View {
                 List(moduleFolder.children) { child in
                     if (child.isFolder) {
                         NavigationLink {
+                            // Pass @Bindable model to nested views
                             ModuleListView(model: model, moduleFolder: child)
                         } label: {
                             ModuleFolderRow(item: child)
                         }
                     }
                     else {
+                        // Pass @Bindable model to nested views
                         ModuleRow(model: model, item: child)
                     }
                 }
@@ -82,7 +88,8 @@ struct ModuleFolderRow: View {
 
 
 struct ModuleRow: View {
-    var model: ModulePickerModel
+    // Changed to @Bindable for an Observable object passed from a parent view
+    @Bindable var model: ModulePickerModel
     var item: ModuleListItem
     @State private var showingAlert = false
     @Environment(\.dismissWindow) private var dismissWindow
@@ -112,7 +119,6 @@ struct ModuleRow: View {
         }
     }
 }
-
 
 
 #Preview {

@@ -6,9 +6,11 @@
 //
 
 import SwiftUI
+import Observation // Import Observation framework
 
 struct SlowOpcodeStatsView: View {
-    @ObservedObject private var model = SlowOpcodeStatsViewModel(windowId: .slowOpcodeStats)
+    // Changed @ObservedObject to @State for @Observable ViewModel
+    @State private var model = SlowOpcodeStatsViewModel(windowId: .slowOpcodeStats)
 
     var body: some View {
         ZStack {

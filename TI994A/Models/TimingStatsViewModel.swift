@@ -21,15 +21,33 @@ class TimingStatsViewModel: RefreshableViewModel {
     @Published private(set) var slowFramePercentage: String = "0.00%"
     
     
-    override func refresh() {
-        instructionTimeAverage = Int(timingStats.instructionTimeAverage.getAverage().rounded())
-        instructionDeltaAverage = Int(timingStats.instructionDeltaAverage.getAverage().rounded())
-        slowInstructionPercentage = String(format: "%.2f%%", timingStats.slowInstructionAverage.getAverage() * 100.0)
-        sleepDeltaAverage = Int(timingStats.sleepDeltaAverage.getAverage().rounded())
-        
-        fps = tiview.fps
-        frameTimeAverage = String(format: "%.2f", (tiview.frameTimeAverage.getAverage() / 10000.0).rounded() / 100.0)
-        frameJitterAverage = Int(tiview.frameJitterAverage.getAverage().rounded())
-        slowFramePercentage = String(format: "%.2f%%", tiview.slowFrameAverage.getAverage() * 100.0)
+    override func refresh() async { // Make refresh async
+        let (newInstructionTimeAverage, newInstructionDeltaAverage, newSlowInstructionPercentage, newSleepDeltaAverage, newFps, newFrameTimeAverage, newFrameJitterAverage, newSlowFramePercentage) = await Task.detached(priority: .userInitiated) { () -> (Int, Int, String, Int, Int, String, Int, String) in
+            
+            let tempInstructionTimeAverage = Int(self.timingStats.instructionTimeAverage.getAverage().rounded())
+            let tempInstructionDeltaAverage = Int(self.timingStats.instructionDeltaAverage.getAverage().rounded())
+            let tempSlowInstructionPercentage = String(format: "%.2f%%", self.timingStats.slowInstructionAverage.getAverage() * 100.0)
+            let tempSleepDeltaAverage = Int(self.timingStats.sleepDeltaAverage.getAverage().rounded())
+            
+            // Access properties of tiview.
+            let tempFps = self.tiview.fps
+            let tempFrameTimeAverage = String(format: "%.2f", (self.tiview.frameTimeAverage.getAverage() / 10000.0).rounded() / 100.0)
+            let tempFrameJitterAverage = Int(self.tiview.frameJitterAverage.getAverage().rounded())
+            let tempSlowFramePercentage = String(format: "%.2f%%", self.tiview.slowFrameAverage.getAverage() * 100.0)
+            
+            return (tempInstructionTimeAverage, tempInstructionDeltaAverage, tempSlowInstructionPercentage, tempSleepDeltaAverage, tempFps, tempFrameTimeAverage, tempFrameJitterAverage, tempSlowFramePercentage)
+        }.value
+
+        await MainActor.run {
+            self.instructionTimeAverage = newInstructionTimeAverage
+            self.instructionDeltaAverage = newInstructionDeltaAverage
+            self.slowInstructionPercentage = newSlowInstructionPercentage
+            self.sleepDeltaAverage = newSleepDeltaAverage
+            
+            self.fps = newFps
+            self.frameTimeAverage = newFrameTimeAverage
+            self.frameJitterAverage = newFrameJitterAverage
+            self.slowFramePercentage = newSlowFramePercentage
+        }
     }
 }

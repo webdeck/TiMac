@@ -6,9 +6,9 @@
 //
 
 import Foundation
+import Observation // Import Observation framework
 
-
-class RefreshableViewModel: ObservableObject, Equatable {
+class RefreshableViewModel: Equatable {
     let uuid = UUID()
     
     static func == (lhs: RefreshableViewModel, rhs: RefreshableViewModel) -> Bool {
@@ -19,6 +19,8 @@ class RefreshableViewModel: ObservableObject, Equatable {
         AppModel.shared.addRefreshableViewModel(windowId: windowId, model: self)
     }
     
-    func refresh() {
+    // Make refresh async
+    func refresh() async {
+        // Default implementation does nothing, subclasses will override
     }
 }

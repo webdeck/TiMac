@@ -90,7 +90,8 @@ class TMS9918AVDP {
     private(set) var numActiveSprites = 0
 
     private let statusRegisterLock = NSRecursiveLock()
-    private var frameStartTime: dispatch_time_t = 0
+    internal var frameStartTime: dispatch_time_t = 0
+    internal var frameUpdateCounter: Int = 0 
     private var isRendering: Bool = false
     private var frameSkipCounter: Int = 0
     private var screenBitmap: Bitmap
@@ -139,6 +140,7 @@ class TMS9918AVDP {
         prefetchedByte = UInt8(0x00)
         statusRegister = UInt8(0x00)
         isAddressChanging = false
+        frameUpdateCounter = 0
     }
     
     
@@ -154,33 +156,41 @@ class TMS9918AVDP {
     // 1 second = 1_000_000_000ns
     // 1 frame =    ~16_666_667ns
     // 1 line =         ~63_613ns
-    private let frameRenderTime: dispatch_time_t = 16_666_667
+    internal let frameRenderTime: dispatch_time_t = 16_666_667
     private let numRenderLines = 262
     
     // refresh() starts with the first line of the active display and renders 192 lines, then triggers the VDP interrupt
     // and you have 70 more lines before start of active display again where we don't do anything
-    // returns false if frame was dropped
-    func refresh() -> Bool {
+    func refresh() {
         frameStartTime = DispatchTime.now().uptimeNanoseconds
+        
+        var didRenderThisFrame = false // Track if renderScreen was actually called
+        
         #if DEBUG
         // Debug builds are so slowwwwww... render 1/3 of the frames
-        var result = (frameSkipCounter % 3) == 0
-        frameSkipCounter += 1
-        if (result) {
-            result = renderScreen()
+        let shouldRender = (frameSkipCounter % 3) == 0
+        frameSkipCounter += 1 // Increment regardless of whether we render
+        if (shouldRender) {
+            renderScreen()
+            didRenderThisFrame = true
         }
         #else
-        let result = renderScreen()
+            // In release builds, always render
+            renderScreen()
+            didRenderThisFrame = true
         #endif
 
+        // Increment frameUpdateCounter only if a frame was actually rendered this cycle.
+        if (didRenderThisFrame) {
+             frameUpdateCounter += 1
+        }
+       
         // Issue VDP interrupt if interrupt status bit is enabled
         if ((registers[1] & reg1FlagInterruptsEnabled) != 0) {
             issueInterrupt()
         }
-        
-        return result
     }
-    
+
     func isInterruptPending() -> Bool {
         return ((statusRegister & statusFlagInterrupt) != 0)
     }
@@ -386,10 +396,11 @@ class TMS9918AVDP {
     
     // MARK: - Render screen
     
-    private func renderScreen() -> Bool {
+    // Changed: Removed '-> Bool' return type.
+    private func renderScreen() { 
         if (isRendering) {
-            // Bail and drop the frame
-            return false
+            // Bail and drop the frame if already rendering
+            return // No longer returns false, just exits
         }
         
         isRendering = true
@@ -416,7 +427,7 @@ class TMS9918AVDP {
         }
         
         isRendering = false
-        return true
+        // No longer returns true
     }
     
     private func renderGraphics1Line(_ renderLine: Int) {

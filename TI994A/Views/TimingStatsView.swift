@@ -6,9 +6,11 @@
 //
 
 import SwiftUI
+import Observation // Import Observation framework
 
 struct TimingStatsView: View {
-    @ObservedObject private var model = TimingStatsViewModel(windowId: .timingStats)
+    // Changed @ObservedObject to @State for @Observable ViewModel
+    @State private var model = TimingStatsViewModel(windowId: .timingStats)
 
     var body: some View {
         ZStack {

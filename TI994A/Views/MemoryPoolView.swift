@@ -6,15 +6,18 @@
 //
 
 import SwiftUI
+import Observation // Import Observation framework
 
 struct MemoryPoolView: View {
-    @ObservedObject private var model: MemoryPoolViewModel
+    // Changed @ObservedObject to @State for @Observable ViewModel
+    @State private var model: MemoryPoolViewModel // Use @State for internally created observable objects
     private var id: AppWindowId
     private var title: String
     private var wordOriented: Bool
     
     public init(pool: MemoryPool, id: AppWindowId, title: String? = nil, wordOriented: Bool = true, address: UInt16 = 0) {
-        self.model = MemoryPoolViewModel(pool: pool, size: UInt16(0x0100), windowId: id)
+        // Initialize the @State property wrapper by creating the ViewModel instance
+        self._model = State(initialValue: MemoryPoolViewModel(pool: pool, size: UInt16(0x0100), windowId: id))
         self.id = id
         if let t = title {
             self.title = t + " "
@@ -44,6 +47,9 @@ struct MemoryPoolView: View {
                 
                 Text("")
                 
+                // ForEach iterating over a range and using model.getByte/getWord
+                // will automatically re-evaluate when `model` changes,
+                // as `model` is now an @Observable object.
                 ForEach((0...15), id: \.self) { row in
                     HStack {
                         let rowOffset = UInt16(row * 16)

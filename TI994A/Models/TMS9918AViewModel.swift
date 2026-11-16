@@ -119,32 +119,66 @@ class TMS9918AViewModel: MemoryPoolViewModel {
         super.init(pool: TMS9918AVDP.shared.memory, size: UInt16(0x0100), windowId: windowId)
     }
     
-    override func refresh() {
-        super.refresh()
+    override func refresh() async { // Make refresh async
+        await super.refresh() // Await super's async refresh to update inherited properties first
         
-        vdpAddress = vdp.address
-        reg0 = vdp.registers[0]
-        reg1 = vdp.registers[1]
-        reg2 = vdp.registers[2]
-        reg3 = vdp.registers[3]
-        reg4 = vdp.registers[4]
-        reg5 = vdp.registers[5]
-        reg6 = vdp.registers[6]
-        reg7 = vdp.registers[7]
-        statusReg = vdp.statusRegister
-        mode = vdp.mode
-        screenBaseAddr = vdp.screenBaseAddr
-        screenLastAddr = vdp.screenLastAddr
-        colorBaseAddr = vdp.colorBaseAddr
-        colorLastAddr = vdp.colorLastAddr
-        characterPatternBaseAddr = vdp.characterPatternBaseAddr
-        characterPatternLastAddr = vdp.characterPatternLastAddr
-        spriteAttributeBaseAddr = vdp.spriteAttributeBaseAddr
-        spriteAttributeLastAddr = vdp.spriteAttributeLastAddr
-        spritePatternBaseAddr = vdp.spritePatternBaseAddr
-        spritePatternLastAddr = vdp.spritePatternLastAddr
-        numActiveSprites = vdp.numActiveSprites
-        fifthSpriteNumber = String(statusReg & 0x1f).leftPad(toLength: 2)
-        debug = vdp.debug
+        let (newVdpAddress, newReg0, newReg1, newReg2, newReg3, newReg4, newReg5, newReg6, newReg7, newStatusReg, newMode, newScreenBaseAddr, newScreenLastAddr, newColorBaseAddr, newColorLastAddr, newCharacterPatternBaseAddr, newCharacterPatternLastAddr, newSpriteAttributeBaseAddr, newSpriteAttributeLastAddr, newSpritePatternBaseAddr, newSpritePatternLastAddr, newNumActiveSprites, newFifthSpriteNumber, newDebug) = await Task.detached(priority: .userInitiated) { () -> (UInt16, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, TMS9918AVDPMode, UInt16, UInt16, UInt16, UInt16, UInt16, UInt16, UInt16, UInt16, UInt16, UInt16, Int, String, Bool) in
+            
+            // Read all VDP state from the background thread.
+            let tempVdpAddress = self.vdp.address
+            let tempReg0 = self.vdp.registers[0]
+            let tempReg1 = self.vdp.registers[1]
+            let tempReg2 = self.vdp.registers[2]
+            let tempReg3 = self.vdp.registers[3]
+            let tempReg4 = self.vdp.registers[4]
+            let tempReg5 = self.vdp.registers[5]
+            let tempReg6 = self.vdp.registers[6]
+            let tempReg7 = self.vdp.registers[7]
+            let tempStatusReg = self.vdp.statusRegister
+            let tempMode = self.vdp.mode
+            let tempScreenBaseAddr = self.vdp.screenBaseAddr
+            let tempScreenLastAddr = self.vdp.screenLastAddr
+            let tempColorBaseAddr = self.vdp.colorBaseAddr
+            let tempColorLastAddr = self.vdp.colorLastAddr
+            let tempCharacterPatternBaseAddr = self.vdp.characterPatternBaseAddr
+            let tempCharacterPatternLastAddr = self.vdp.characterPatternLastAddr
+            let tempSpriteAttributeBaseAddr = self.vdp.spriteAttributeBaseAddr
+            let tempSpriteAttributeLastAddr = self.vdp.spriteAttributeLastAddr
+            let tempSpritePatternBaseAddr = self.vdp.spritePatternBaseAddr
+            let tempSpritePatternLastAddr = self.vdp.spritePatternLastAddr
+            let tempNumActiveSprites = self.vdp.numActiveSprites
+            let tempFifthSpriteNumber = String(tempStatusReg & 0x1f).leftPad(toLength: 2)
+            let tempDebug = self.vdp.debug
+            
+            return (tempVdpAddress, tempReg0, tempReg1, tempReg2, tempReg3, tempReg4, tempReg5, tempReg6, tempReg7, tempStatusReg, tempMode, tempScreenBaseAddr, tempScreenLastAddr, tempColorBaseAddr, tempColorLastAddr, tempCharacterPatternBaseAddr, tempCharacterPatternLastAddr, tempSpriteAttributeBaseAddr, tempSpriteAttributeLastAddr, tempSpritePatternBaseAddr, tempSpritePatternLastAddr, tempNumActiveSprites, tempFifthSpriteNumber, tempDebug)
+        }.value
+
+        // Update on the MainActor.
+        await MainActor.run {
+            self.vdpAddress = newVdpAddress
+            self.reg0 = newReg0
+            self.reg1 = newReg1
+            self.reg2 = newReg2
+            self.reg3 = newReg3
+            self.reg4 = newReg4
+            self.reg5 = newReg5
+            self.reg6 = newReg6
+            self.reg7 = newReg7
+            self.statusReg = newStatusReg
+            self.mode = newMode
+            self.screenBaseAddr = newScreenBaseAddr
+            self.screenLastAddr = newScreenLastAddr
+            self.colorBaseAddr = newColorBaseAddr
+            self.colorLastAddr = newColorLastAddr
+            self.characterPatternBaseAddr = newCharacterPatternBaseAddr
+            self.characterPatternLastAddr = newCharacterPatternLastAddr
+            self.spriteAttributeBaseAddr = newSpriteAttributeBaseAddr
+            self.spriteAttributeLastAddr = newSpriteAttributeLastAddr
+            self.spritePatternBaseAddr = newSpritePatternBaseAddr
+            self.spritePatternLastAddr = newSpritePatternLastAddr
+            self.numActiveSprites = newNumActiveSprites
+            self.fifthSpriteNumber = newFifthSpriteNumber
+            self.debug = newDebug
+        }
     }
 }

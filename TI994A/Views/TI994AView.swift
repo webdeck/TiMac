@@ -6,11 +6,13 @@
 //
 
 import SwiftUI
+import Observation // Import Observation framework
 
 struct TI994AView: View {
     private var keyboard: KeyboardMatrix
     
-    @ObservedObject private var model = TI994AViewModel.shared
+    // Changed @ObservedObject to @State for @Observable ViewModel
+    @State private var model = TI994AViewModel.shared
     
     @State private var windowNumber: Int = 0
 

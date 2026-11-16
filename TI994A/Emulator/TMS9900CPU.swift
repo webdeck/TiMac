@@ -9,7 +9,8 @@ import Foundation
 import Logging
 
 
-class TMS9900CPU {
+// Add @unchecked Sendable to explicitly declare this class as thread-safe by manual management.
+final class TMS9900CPU: @unchecked Sendable {
     static let shared = TMS9900CPU(memory: MemoryBus.shared, cru: TMS9901CRU.shared)
     
     var isRunning: Bool = false
@@ -35,7 +36,8 @@ class TMS9900CPU {
     var memory: MemoryBus
     var cru: TMS9901CRU
     
-    let lock = NSRecursiveLock()
+    // NSRecursiveLock and NSCondition are not Sendable, so the class must be @unchecked Sendable.
+    let lock = NSRecursiveLock() 
 
     private var resetPending: Bool = false
     private var loadInterruptPending: Bool = false
@@ -45,6 +47,8 @@ class TMS9900CPU {
     private let idlingCondition = NSCondition()
     
     private var instructionDispatchTime: dispatch_time_t = 0
+    private var nextVdpFrameTime: dispatch_time_t = 0
+
 
     private var lastInstructions = [String](repeating: "", count: 100)
     private var lastInstructionIndex = 0
@@ -56,6 +60,7 @@ class TMS9900CPU {
         self.memory = memory
         self.cru = cru
         self.instructionDispatchTime = DispatchTime.now().uptimeNanoseconds
+        self.nextVdpFrameTime = DispatchTime.now().uptimeNanoseconds
     }
     
     
@@ -70,39 +75,51 @@ class TMS9900CPU {
         if (!isRunning && currentInstruction != nil) {
             stopRunning = false
             isRunning = true
-            AppModel.shared.startRefreshing()
+            Task { @MainActor in AppModel.shared.startRefreshing() }
             
-            let runThread = Thread {
+            let runThread = Thread { [weak self] in
+                guard let self = self else { return }
+                
                 Thread.setThreadPriority(1)
                 let activity = ProcessInfo().beginActivity(options: ProcessInfo.ActivityOptions.userInitiated, reason: "Emulator Running")
                 
                 self.instructionDispatchTime = DispatchTime.now().uptimeNanoseconds
+                self.nextVdpFrameTime = DispatchTime.now().uptimeNanoseconds 
+
                 while (!self.stopRunning) {
                     while (self.isIdling) {
-                        // Wait for idle lock to be released
                         self.idlingCondition.wait()
                     }
                     self.executeCurrentInstruction()
+                    
+                    let currentTime = DispatchTime.now().uptimeNanoseconds
+                    if (currentTime >= self.nextVdpFrameTime) {
+                        TMS9918AVDP.shared.refresh() // Removed '_ ='
+                        self.nextVdpFrameTime += TMS9918AVDP.shared.frameRenderTime
+                        if (self.nextVdpFrameTime < currentTime) {
+                            self.nextVdpFrameTime = currentTime + TMS9918AVDP.shared.frameRenderTime
+                        }
+                    }
                 }
             
                 ProcessInfo().endActivity(activity)
 
-                DispatchQueue.main.async {
+                DispatchQueue.main.async { @MainActor in
                     self.isRunning = false
                     AppModel.shared.stopRefreshing()
                     AppModel.shared.refreshAllModels()
                 }
             }
-            runThread.qualityOfService = .userInteractive
+            runThread.qualityOfService = QualityOfService.userInteractive
             runThread.start()
         }
     }
     
-    // Note: Does not check for interrupts pending
     func step() {
         if (!isRunning) {
             instructionDispatchTime = DispatchTime.now().uptimeNanoseconds
             executeCurrentInstruction(isStepping: true)
+            TMS9918AVDP.shared.refresh() // Removed '_ ='
             AppModel.shared.refreshAllModels()
         }
     }
@@ -113,6 +130,7 @@ class TMS9900CPU {
         } else {
             lock.withLock {
                 resetInternal()
+                TMS9918AVDP.shared.reset()
                 _ = decodeInstruction()
             }
             AppModel.shared.refreshAllModels()
@@ -184,7 +202,6 @@ class TMS9900CPU {
                 }
             }
             else {
-                // Don't change the PC if we are not going to execute the instruction
                 setPC(instrPC)
             }
             return instruction
@@ -222,7 +239,6 @@ class TMS9900CPU {
                     interruptPending = false
                     setIsIdling(false)
                     instruction.cycles += 22
-                    // All CRU interrupts on the TI come in at level 1 - timer, vdp, and peripheral, so mask gets set to zero
                     performBLWP(UInt16(0x0004), interruptMask: UInt16(0x0000))
                 }
             }

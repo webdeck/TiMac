@@ -13,7 +13,13 @@ class SlowOpcodeStatsViewModel: RefreshableViewModel {
     
     @Published private(set) var slowOpcodeStats: String = ""
     
-    override func refresh() {
-        slowOpcodeStats = timingStats.getSlowOpcodeAveragesAsString()
+    override func refresh() async { // Make refresh async
+        let newSlowOpcodeStats = await Task.detached(priority: .userInitiated) { () -> String in
+            return self.timingStats.getSlowOpcodeAveragesAsString()
+        }.value
+        
+        await MainActor.run {
+            self.slowOpcodeStats = newSlowOpcodeStats
+        }
     }
 }

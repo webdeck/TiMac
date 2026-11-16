@@ -7,13 +7,16 @@
 
 import Foundation
 import Logging
+import Observation // Import Observation framework
 
 
-class ModulePickerModel: ObservableObject {
+@Observable // Apply the @Observable macro
+class ModulePickerModel { // No longer needs ObservableObject conformance
     static let shared = ModulePickerModel()
 
-    @Published private(set) var modules: ModuleFolder
-    @Published private(set) var loadedModuleName: String?
+    // Remove @Published
+    private(set) var modules: ModuleFolder
+    private(set) var loadedModuleName: String?
     
     private var loadedModule: Module? = nil
 
@@ -44,7 +47,7 @@ class ModulePickerModel: ObservableObject {
         }
         UserDefaults.standard.set(loadedModuleURLString, forKey: "loadedModule")
         
-        loadedModule = module
+        self.loadedModule = module
         MemoryBus.shared.loadModule(module: module)
     }
     

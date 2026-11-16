@@ -6,10 +6,16 @@
 //
 
 import Foundation
+import Observation // Import Observation framework
 
+@Observable
 class MemoryPoolViewModel: RefreshableViewModel {
-    @Published var startAddress: UInt16 = 0 {
-        didSet { refresh() }
+    var startAddress: UInt16 = 0 {
+        didSet {
+            // Because refresh is now async, calling it directly from didSet
+            // requires launching an async Task.
+            Task { await refresh() }
+        }
     }
 
     private var pool: MemoryPool
@@ -22,7 +28,8 @@ class MemoryPoolViewModel: RefreshableViewModel {
         self.size = size
         self.bytes = [UInt8](repeating: UInt8(0), count: Int(size))
         super.init(windowId: windowId)
-        refresh()
+        // Call refresh as an async task from init
+        Task { await refresh() }
     }
     
     
@@ -36,18 +43,28 @@ class MemoryPoolViewModel: RefreshableViewModel {
     }
     
     func getWord(_ offset: UInt16) -> UInt16 {
-        let addr = Int(offset & UInt16(0xfffe))
-        let lsb = UInt16(bytes[addr + 1])
-        let msb = UInt16(bytes[addr])
-        return (msb << 8) | lsb
+        return bytes.withUnsafeBufferPointer { buffer in
+            let addr = Int(offset & UInt16(0xfffe))
+            let lsb = UInt16(buffer[addr + 1])
+            let msb = UInt16(buffer[addr])
+            return (msb << 8) | lsb
+        }
     }
     
     
-    override func refresh() {
-        let capacity = pool.capacity
-        for offset: UInt16 in 0..<size {
-            bytes[Int(offset)] = pool.getByte(UInt16(Int(startAddress + offset) % capacity))
+    override func refresh() async { // Make refresh async
+        let newBytes = await Task.detached(priority: .userInitiated) { () -> [UInt8] in
+            let capacity = self.pool.capacity
+            var tempBytes = [UInt8](repeating: UInt8(0), count: Int(self.size))
+            
+            for offset: UInt16 in 0..<self.size {
+                tempBytes[Int(offset)] = self.pool.getByte(UInt16(Int(self.startAddress + offset) % capacity))
+            }
+            return tempBytes
+        }.value
+        
+        await MainActor.run {
+            self.bytes = newBytes
         }
-        objectWillChange.send()
     }
 }

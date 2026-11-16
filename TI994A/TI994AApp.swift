@@ -119,6 +119,7 @@ struct TI994AApp: App {
     }
     
     
+    // This helper method is called when a window is opened via Environment values.
     func openWindow(_ id: AppWindowId) {
         openWindow(id: id.rawValue)
         model.setWindowOpen(id, true)
@@ -131,7 +132,8 @@ struct TI994AApp: App {
     
     func handleWindowOnAppear(_ id: AppWindowId) {
         if (model.isWindowOpen(id)) {
-            openWindow(id)
+            openWindow(id) // Use the SwiftUI Environment value to open the window
+            // AppModel.refreshAllModels() is now synchronous, no Task wrapper needed.
             model.refreshAllModels()
         }
     }

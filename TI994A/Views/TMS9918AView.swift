@@ -6,10 +6,14 @@
 //
 
 import SwiftUI
+import Observation // Import Observation framework
 
 struct TMS9918AView: View {
-    @ObservedObject private var model = TMS9918AViewModel(windowId: .vdpExplorer)
+    // Changed @ObservedObject to @State for @Observable ViewModel
+    @State private var model = TMS9918AViewModel(windowId: .vdpExplorer)
     
+    // The MemoryPoolView internally initializes its own MemoryPoolViewModel
+    // which is now @Observable. So no change needed here directly.
     private let memoryPoolView = MemoryPoolView(pool: TMS9918AVDP.shared.memory, id: .vdpExplorer, wordOriented: false)
 
     private let modeNames = [
@@ -59,6 +63,8 @@ struct TMS9918AView: View {
                             .hexWordSize()
                         Spacer()
                         Text("Mode:").bold()
+                        // Since model.mode is a simple enum and not directly @Published,
+                        // reading it directly will cause the view to observe `model` as a whole.
                         Text("\(modeNames[model.mode.rawValue])")
                         Spacer()
                         Text("Active Sprites:").bold()
@@ -181,7 +187,7 @@ struct TMS9918AView: View {
 
 struct BitView: View {
     var label: String
-    @Binding var reg: UInt8
+    @Binding var reg: UInt8 // @Binding works directly with @Observable properties
     var bitMask: UInt8
     
     var body: some View {

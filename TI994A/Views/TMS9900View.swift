@@ -6,9 +6,11 @@
 //
 
 import SwiftUI
+import Observation // Import Observation framework
 
 struct TMS9900View: View {
-    @ObservedObject private var model = TMS9900ViewModel.shared
+    // Changed @ObservedObject to @State for @Observable ViewModel
+    @State private var model = TMS9900ViewModel.shared
     @State private var showingResetAlert = false
     @State private var showingLoadInterruptAlert = false
 
@@ -27,6 +29,8 @@ struct TMS9900View: View {
                         TextField("", value: $model.st, formatter: HexWordFormatter())
                             .hexWordSize()
                         Spacer().frame(width: 10)
+                        // Pass the model directly, SwiftUI will handle observation with @State
+                        // or @Bindable for child views
                         TMS9900StatusView(model)
                     }
 
@@ -168,7 +172,9 @@ struct TMS9900View: View {
 
 
 struct TMS9900StatusView: View {
-    @ObservedObject private var model: TMS9900ViewModel
+    // Changed @ObservedObject to @Bindable for @Observable ViewModel in child view
+    // Using @Bindable allows two-way binding with properties of an observable object
+    @Bindable private var model: TMS9900ViewModel
     
     public init(_ model: TMS9900ViewModel) {
         self.model = model
@@ -176,6 +182,7 @@ struct TMS9900StatusView: View {
     
     var body: some View {
         HStack {
+            // Pass the model directly, will be picked up by @Bindable in sub-child view
             TMS9900StatusBitView(model, label: "L>", bit: .L)
             TMS9900StatusBitView(model, label: "A>", bit: .A)
             TMS9900StatusBitView(model, label: "=", bit: .EQ)
@@ -192,7 +199,8 @@ struct TMS9900StatusView: View {
 
 
 struct TMS9900StatusBitView: View {
-    @ObservedObject private var model: TMS9900ViewModel
+    // Changed @ObservedObject to @Bindable for @Observable ViewModel in child view
+    @Bindable private var model: TMS9900ViewModel
     private var label: String
     private var bit: TMS9900StatusBit
     
