@@ -40,6 +40,9 @@ final class TMS9900CPU: @unchecked Sendable {
     let lock = NSRecursiveLock() 
 
     private var resetPending: Bool = false
+    // Set with resetPending for a full system reset; both are guarded by lock
+    private var systemResetPending: Bool = false
+    private var systemResetPreparation: (() -> Void)? = nil
     private var loadInterruptPending: Bool = false
     private var isInterruptRequested: Bool = false  // INTREQ* from the TMS9901, held until the device clears it
     private var skipInterruptCheck: Bool = false
@@ -97,6 +100,14 @@ final class TMS9900CPU: @unchecked Sendable {
 
                 DispatchQueue.main.async { @MainActor in
                     self.isRunning = false
+                    // A reset requested after the loop exited, but before isRunning cleared,
+                    // would otherwise wait for the next resume
+                    self.lock.withLock {
+                        if (self.resetPending) {
+                            self.resetInternal()
+                            _ = self.decodeInstruction()
+                        }
+                    }
                     AppModel.shared.stopRefreshing()
                     AppModel.shared.refreshAllModels(force: true)
                 }
@@ -125,21 +136,50 @@ final class TMS9900CPU: @unchecked Sendable {
         }
     }
     
+    /// The Reset button: a full system reset, the same as inserting a module.
     func reset() {
-        if (isRunning) {
-            resetPending = true
-        } else {
-            lock.withLock {
+        resetSystem()
+    }
+    
+    /// System RESET, as when a cartridge is inserted: the cartridge port's RESET line resets
+    /// the CPU, the 9901, the VDP and the sound chip together (MAME resets the whole machine).
+    /// `prepare` (for example, swapping the module) runs just before the reset, under the CPU
+    /// lock. While running, both happen on the CPU thread at the next instruction boundary, so
+    /// the CPU never executes the new cartridge from the old program's state.
+    func resetSystem(prepare: (() -> Void)? = nil) {
+        lock.withLock {
+            // Keep any preparation still pending (a module swap followed by a quick Reset)
+            if let prepare = prepare {
+                let earlier = systemResetPreparation
+                systemResetPreparation = {
+                    earlier?()
+                    prepare()
+                }
+            }
+            systemResetPending = true
+            if (isRunning) {
+                resetPending = true
+            } else {
                 resetInternal()
-                TMS9918AVDP.shared.reset()
                 _ = decodeInstruction()
             }
+        }
+        if (!isRunning) {
             refreshUI()
         }
     }
     
     private func resetInternal() {
         resetPending = false
+        if (systemResetPending) {
+            systemResetPending = false
+            let prepare = systemResetPreparation
+            systemResetPreparation = nil
+            prepare?()
+            cru.reset()
+            TMS9918AVDP.shared.reset()
+            TMS9919Sound.shared.reset()
+        }
         TMS5220Speech.shared.reset()
         memory.sams.reset()
         setIsIdling(false)

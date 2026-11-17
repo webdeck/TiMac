@@ -5,6 +5,7 @@
 //  Created by Mike Riccio on 2/17/24.
 //
 
+import AppKit
 import Foundation
 import Logging
 import Observation // Import Observation framework
@@ -19,17 +20,79 @@ class ModulePickerModel { // No longer needs ObservableObject conformance
     private(set) var loadedModuleName: String?
     
     private var loadedModule: Module? = nil
+    
+    private static let loadedModuleKey = "loadedModule"
+    // Security-scoped bookmark for a module file chosen with the file picker (outside the bundle)
+    private static let loadedModuleBookmarkKey = "loadedModuleBookmark"
 
 
     private init() {
         let url = URL(string: "FinalGROM99.bundle", relativeTo: Bundle.main.resourceURL)!
         modules = ModuleFolder(displayName: "Modules", url: url)
 
+        // Keep battery-backed cartridge RAM (Mini Memory, SuperSpace, MBX) across launches
+        NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification,
+                                               object: nil, queue: nil) { [weak self] _ in
+            self?.loadedModule?.saveRAM()
+        }
+
+        if let bookmark = UserDefaults.standard.data(forKey: Self.loadedModuleBookmarkKey) {
+            restoreModuleFile(bookmark: bookmark)
+            return
+        }
+
         var loadedModuleURL: URL? = nil
-        if let loadedModule = UserDefaults.standard.string(forKey: "loadedModule") {
+        if let loadedModule = UserDefaults.standard.string(forKey: Self.loadedModuleKey) {
             loadedModuleURL = URL(string: loadedModule)
         }
         loadModuleWithURL(fileURL: loadedModuleURL)
+    }
+    
+    /// Loads an .rpk cartridge chosen by the user and remembers it for the next launch.
+    func loadModuleFile(url: URL) throws {
+        insertModuleFile(try readModuleFile(url: url), url: url)
+    }
+    
+    /// Reads an .rpk cartridge without inserting it, so its name and any errors can be shown first.
+    func readModuleFile(url: URL) throws -> Module {
+        let accessing = url.startAccessingSecurityScopedResource()
+        defer {
+            if (accessing) {
+                url.stopAccessingSecurityScopedResource()
+            }
+        }
+        return try RPKModule.load(url: url)
+    }
+    
+    /// Inserts a cartridge read by `readModuleFile` (resetting the console) and remembers it for the next launch.
+    func insertModuleFile(_ module: Module, url: URL) {
+        let accessing = url.startAccessingSecurityScopedResource()
+        defer {
+            if (accessing) {
+                url.stopAccessingSecurityScopedResource()
+            }
+        }
+        
+        let bookmark = try? url.bookmarkData(options: [.withSecurityScope, .securityScopeAllowOnlyReadAccess],
+                                             includingResourceValuesForKeys: nil, relativeTo: nil)
+        if (bookmark == nil) {
+            print("ModulePickerModel: Unable to create bookmark for \(url.path); it won't be restored at launch")
+        }
+        loadModule(module: module)
+        UserDefaults.standard.set(bookmark, forKey: Self.loadedModuleBookmarkKey)
+    }
+    
+    private func restoreModuleFile(bookmark: Data) {
+        do {
+            var isStale = false
+            let url = try URL(resolvingBookmarkData: bookmark, options: [.withSecurityScope],
+                              relativeTo: nil, bookmarkDataIsStale: &isStale)
+            // Saves a fresh bookmark, which also replaces a stale one
+            try loadModuleFile(url: url)
+        } catch {
+            print("ModulePickerModel: Unable to restore module file: \(error.localizedDescription)")
+            loadModule(module: nil)
+        }
     }
     
     func loadModule(module: Module?) {
@@ -45,8 +108,10 @@ class ModulePickerModel { // No longer needs ObservableObject conformance
         if let url = loadedModuleURL {
             loadedModuleURLString = url.absoluteString
         }
-        UserDefaults.standard.set(loadedModuleURLString, forKey: "loadedModule")
+        UserDefaults.standard.set(loadedModuleURLString, forKey: Self.loadedModuleKey)
+        UserDefaults.standard.removeObject(forKey: Self.loadedModuleBookmarkKey)
         
+        loadedModule?.saveRAM()
         self.loadedModule = module
         MemoryBus.shared.loadModule(module: module)
     }
@@ -229,11 +294,14 @@ class ModuleMemoryPool {
     var pool: MemoryPool
     var numBanks: Int
     var currentBank: Int
+    // 379i-style boards select banks in reverse: the write at >6000 selects the last bank
+    var invertedBanks: Bool
     
-    init(pool: MemoryPool, numBanks: Int, currentBank: Int) {
+    init(pool: MemoryPool, numBanks: Int, currentBank: Int, invertedBanks: Bool = false) {
         self.pool = pool
         self.numBanks = numBanks
         self.currentBank = currentBank
+        self.invertedBanks = invertedBanks
     }
 }
 
@@ -250,6 +318,12 @@ class Module: ModuleListItem {
     
     private var grom: ModuleMemoryPool? = nil
     private var rom: ModuleMemoryPool? = nil
+    
+    // Set for modules loaded from a single file outside the bundle, such as an .rpk
+    private var sourceURL: URL? = nil
+    
+    // Boards with RAM, data- or CRU-latched paging, or split ROM windows decode ROM space themselves
+    private var board: CartridgeBoard? = nil
     
     private let fm = FileManager.default
     
@@ -270,6 +344,34 @@ class Module: ModuleListItem {
     init(baseFilename: String) {
         self.baseFilename = baseFilename
         super.init(displayName: "\(baseFilename)*", isFolder: false)
+    }
+    
+    /// Creates a module from images already in memory, such as the contents of an .rpk file.
+    /// Without a board, the ROM image is banked in 8K pages selected by the write address;
+    /// its size should be a whole number of banks. With a board, the board owns ROM space.
+    init(baseFilename: String, sourceURL: URL, gromImage: Data?, romImage: Data?, invertedRomBanks: Bool = false,
+         board: CartridgeBoard? = nil) {
+        self.baseFilename = baseFilename
+        self.sourceURL = sourceURL
+        self.board = board
+        super.init(displayName: "\(baseFilename)*", isFolder: false)
+        
+        if let gromImage = gromImage {
+            grom = Self.makePool(image: gromImage, capacity: maxNumGromBanks * Module.bankSize)
+        }
+        if (board == nil), let romImage = romImage {
+            rom = Self.makePool(image: romImage)
+            rom?.invertedBanks = invertedRomBanks
+        }
+        displayName = determineDisplayName()
+    }
+    
+    private static func makePool(image: Data, capacity: Int? = nil) -> ModuleMemoryPool {
+        let numBanks = max(1, (image.count + Module.bankSize - 1) / Module.bankSize)
+        let pool = MemoryPool(capacity: max(capacity ?? 0, numBanks * Module.bankSize), readOnly: true)
+        let count = min(image.count, pool.capacity)
+        image.copyBytes(to: UnsafeMutableBufferPointer(rebasing: pool.bytes[0..<count]), count: count)
+        return ModuleMemoryPool(pool: pool, numBanks: numBanks, currentBank: 0)
     }
     
     func addFile(moduleFile: ModuleFile) {
@@ -330,6 +432,9 @@ class Module: ModuleListItem {
     }
     
     func getURL() -> URL? {
+        if let sourceURL = sourceURL {
+            return sourceURL
+        }
         if let firstFile = files.first {
             return firstFile.value.url
         } else {
@@ -348,8 +453,8 @@ class Module: ModuleListItem {
             }
         }
         
-        if let rom = rom {
-            if let name = checkForModuleName(rom.pool) {
+        if let romPool = rom?.pool ?? board?.rom {
+            if let name = checkForModuleName(romPool) {
                 return name
             }
         }
@@ -362,21 +467,30 @@ class Module: ModuleListItem {
             return nil
         }
         
-        if (pool.bytes[atOffset] != UInt8(0xaa)) {
+        guard (atOffset + 8 <= pool.capacity), (pool.bytes[atOffset] == UInt8(0xaa)) else {
             return nil
         }
         
         var nameAddr = 0
         var offset = 0
         var nextEntryAddr = (Int(pool.bytes[atOffset + 6]) << 8) | Int(pool.bytes[atOffset + 7])
+        var entriesVisited = 0
         while (nextEntryAddr > 0) {
-            nameAddr = nextEntryAddr
             offset = nextEntryAddr - Int(moduleAddressOffset)
+            // Stop on pointers outside the image, and on lists that loop
+            guard (offset >= 0 && offset + 5 <= pool.capacity), (entriesVisited < 256) else {
+                return nil
+            }
+            entriesVisited += 1
+            nameAddr = nextEntryAddr
             nextEntryAddr = (Int(pool.bytes[offset]) << 8) | Int(pool.bytes[offset + 1])
         }
         if (nameAddr > 0) {
             offset += 4
             let nameLen = Int(pool.bytes[offset])
+            guard (nameLen > 0 && offset + nameLen < pool.capacity) else {
+                return nil
+            }
             var name = ""
             for index in 1...nameLen {
                 let s = String(UnicodeScalar(pool.bytes[offset + index]))
@@ -421,7 +535,8 @@ class Module: ModuleListItem {
             return
         }
         
-        p.currentBank = Int((address - moduleAddressOffset) >> 1) % p.numBanks
+        let bank = Int((address - moduleAddressOffset) >> 1) % p.numBanks
+        p.currentBank = p.invertedBanks ? (p.numBanks - 1 - bank) : bank
         if (Self.debug) {
             Module.logger.info("Module: setCurrentBank: address=\(address.hex()) -> bank=\(p.currentBank)")
         }
@@ -442,15 +557,41 @@ class Module: ModuleListItem {
 
 
     func getRomByte(_ address: UInt16) -> UInt8 {
+        if let board = board {
+            return board.readByte(Int(address - moduleAddressOffset))
+        }
         return getBankedByte(address: address, pool: rom)
     }
     
     func getRomWord(_ address: UInt16) -> UInt16 {
+        if let board = board {
+            let offset = Int((address - moduleAddressOffset) & 0xfffe)
+            return (UInt16(board.readByte(offset)) << 8) | UInt16(board.readByte(offset + 1))
+        }
         return getBankedWord(address: address, pool: rom)
     }
     
-    func setCurrentRomBank(address: UInt16) {
+    /// A write to ROM space: cartridge RAM or a bank switch, depending on the board.
+    func writeRomByte(_ address: UInt16, _ value: UInt8) {
+        if let board = board {
+            board.writeByte(Int(address - moduleAddressOffset), value)
+            return
+        }
         setCurrentBank(address: address, pool: rom)
+    }
+    
+    /// `cruAddress` is a CRU bit number (R12 / 2). Returns nil when the cartridge doesn't decode it.
+    func readCRUBit(_ cruAddress: UInt16) -> Bool? {
+        return board?.readCRUBit(cruAddress)
+    }
+    
+    func writeCRUBit(_ cruAddress: UInt16, _ bit: Bool) {
+        board?.writeCRUBit(cruAddress, bit)
+    }
+    
+    /// Saves battery-backed cartridge RAM, if the module has any.
+    func saveRAM() {
+        board?.saveRAM()
     }
     
     

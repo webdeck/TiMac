@@ -1,0 +1,259 @@
+//
+//  CartridgeBoards.swift
+//  TI994A
+//
+//  Cartridge boards whose >6000->7FFF decode is more than address-latched ROM paging:
+//  cartridge RAM, banks latched from the written data or through the CRU, and split ROM windows.
+//  Each follows the matching board in MAME's ti99 gromport cartridges.cpp.
+//
+
+import Foundation
+
+
+/// Cartridge RAM from an .rpk <ram> resource. Persistent (battery-backed) RAM is saved to `saveURL`.
+struct CartridgeRAM {
+    static let maxSize = 0x8000
+
+    let length: Int
+    let saveURL: URL?
+}
+
+
+class CartridgeBoard {
+    // CRU bit numbers (R12 / 2) of the cartridge's CRU space, R12 = >0800
+    static let cruBase: UInt16 = 0x0400
+
+    let rom: MemoryPool?
+    let ram: MemoryPool?
+    private let ramInfo: CartridgeRAM?
+
+    private let romMask: Int
+    private(set) var romPage = 0
+    var ramPage = 0
+
+    /// `rom` should already be a power of two in size (at least 8K), as MAME rounds it.
+    init(rom: Data?, ram: CartridgeRAM?, bankSize: Int, maxBanks: Int) {
+        if let rom = rom {
+            let pool = MemoryPool(capacity: max(rom.count, Module.bankSize), readOnly: true)
+            rom.copyBytes(to: UnsafeMutableBufferPointer(rebasing: pool.bytes[0..<rom.count]), count: rom.count)
+            self.rom = pool
+            romMask = ((pool.capacity / bankSize) - 1) & (maxBanks - 1)
+        } else {
+            self.rom = nil
+            romMask = 0
+        }
+
+        ramInfo = ram
+        if let ram = ram {
+            // Like MAME, always allocate the 32K maximum, so paging can't index past the end
+            let pool = MemoryPool(capacity: CartridgeRAM.maxSize, readOnly: false)
+            if let url = ram.saveURL, let saved = try? Data(contentsOf: url) {
+                let count = min(saved.count, ram.length)
+                saved.copyBytes(to: UnsafeMutableBufferPointer(rebasing: pool.bytes[0..<count]), count: count)
+            }
+            self.ram = pool
+        } else {
+            self.ram = nil
+        }
+    }
+
+    func setRomPage(_ page: Int) {
+        romPage = page & romMask
+    }
+
+    /// Reads ROM space; `offset` is the address minus >6000 (0->1FFF).
+    func readByte(_ offset: Int) -> UInt8 {
+        return 0
+    }
+
+    /// Writes ROM space; `offset` is the address minus >6000 (0->1FFF).
+    func writeByte(_ offset: Int, _ value: UInt8) {
+    }
+
+    /// `bit` is a CRU bit number (R12 / 2). Returns nil when the board doesn't decode it.
+    func readCRUBit(_ bit: UInt16) -> Bool? {
+        return nil
+    }
+
+    func writeCRUBit(_ bit: UInt16, _ value: Bool) {
+    }
+
+    /// Writes battery-backed RAM to its file. Does nothing for volatile RAM.
+    func saveRAM() {
+        guard let ram = ram, let info = ramInfo, let url = info.saveURL else {
+            return
+        }
+        do {
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try Data(UnsafeBufferPointer(rebasing: ram.bytes[0..<info.length])).write(to: url, options: .atomic)
+        } catch {
+            print("CartridgeBoard: Unable to save cartridge RAM to \(url.path): \(error.localizedDescription)")
+        }
+    }
+
+    fileprivate func romByte(_ index: Int) -> UInt8 {
+        guard let rom = rom else {
+            return 0
+        }
+        return rom.getByte(index)
+    }
+}
+
+
+/// paged12k: a 4K ROM at >6000 and an 8K ROM paged as two 4K banks at >7000.
+/// Writing to >6000 + 4n selects bank 0; >6002 + 4n selects bank 1.
+/// The ROM image is 16K: ROM1 at 0000, ROM2 at 2000.
+final class Paged12kBoard: CartridgeBoard {
+    init(rom: Data?) {
+        super.init(rom: rom, ram: nil, bankSize: 0x2000, maxBanks: 2)
+    }
+
+    override func readByte(_ offset: Int) -> UInt8 {
+        if ((offset & 0x1000) == 0) {
+            return romByte(offset & 0x0fff)
+        }
+        return romByte((offset & 0x0fff) | 0x2000 | (romPage << 12))
+    }
+
+    override func writeByte(_ offset: Int, _ value: UInt8) {
+        setRomPage(offset >> 1)
+    }
+}
+
+
+/// minimem (Mini Memory): a 4K ROM at >6000 and 4K of battery-backed RAM at >7000.
+final class MiniMemoryBoard: CartridgeBoard {
+    init(rom: Data?, ram: CartridgeRAM?) {
+        super.init(rom: rom, ram: ram, bankSize: 0x2000, maxBanks: 1)
+    }
+
+    override func readByte(_ offset: Int) -> UInt8 {
+        if ((offset & 0x1000) == 0) {
+            return romByte(offset & 0x0fff)
+        }
+        return ram?.getByte(offset & 0x0fff) ?? 0
+    }
+
+    override func writeByte(_ offset: Int, _ value: UInt8) {
+        if ((offset & 0x1000) != 0) {
+            ram?.setByte(offset & 0x0fff, value)
+        }
+    }
+}
+
+
+/// super (SuperSpace II): up to 32K of RAM in four 8K banks at >6000, no ROM.
+/// Setting CRU bit 1, 3, 5 or 7 at R12 = >0800 selects bank 0, 1, 2 or 3.
+final class SuperSpaceBoard: CartridgeBoard {
+    init(ram: CartridgeRAM?) {
+        super.init(rom: nil, ram: ram, bankSize: 0x2000, maxBanks: 1)
+    }
+
+    override func readByte(_ offset: Int) -> UInt8 {
+        return ram?.getByte((ramPage << 13) | (offset & 0x1fff)) ?? 0
+    }
+
+    override func writeByte(_ offset: Int, _ value: UInt8) {
+        ram?.setByte((ramPage << 13) | (offset & 0x1fff), value)
+    }
+
+    override func readCRUBit(_ bit: UInt16) -> Bool? {
+        guard ((bit & 0xfff8) == Self.cruBase) else {
+            return nil
+        }
+        // Reads back the bank's select pattern: >02, >08, >20 or >80
+        let pattern = 0x02 << (ramPage << 1)
+        return ((pattern >> Int(bit & 0x0007)) & 1) != 0
+    }
+
+    override func writeCRUBit(_ bit: UInt16, _ value: Bool) {
+        let index = Int(bit & 0x0007)
+        if ((bit & 0xfff8) == Self.cruBase && value && index > 0) {
+            ramPage = (index - 1) >> 1
+        }
+    }
+}
+
+
+/// mbx: up to 16K of ROM in 4K banks. >6000->6FFF always shows bank 0 and >7000->7FFF the
+/// selected bank, chosen by writing its number to >6FFE (also decoded at >6FFF).
+/// Optional 1K RAM at >6C00->6FFF overrides the ROM there, and also holds the bank number.
+final class MBXBoard: CartridgeBoard {
+    init(rom: Data?, ram: CartridgeRAM?) {
+        super.init(rom: rom, ram: ram, bankSize: 0x1000, maxBanks: 4)
+    }
+
+    override func readByte(_ offset: Int) -> UInt8 {
+        if let ram = ram, ((offset & 0x1c00) == 0x0c00) {
+            return ram.getByte(offset & 0x03ff)
+        }
+        if ((offset & 0x1000) == 0) {
+            return romByte(offset)
+        }
+        return romByte((offset & 0x0fff) | (romPage << 12))
+    }
+
+    override func writeByte(_ offset: Int, _ value: UInt8) {
+        guard ((offset & 0x1c00) == 0x0c00) else {
+            return
+        }
+        if ((offset & 0x0ffe) == 0x0ffe) {
+            setRomPage(Int(value))
+        }
+        ram?.setByte(offset & 0x03ff, value)
+    }
+}
+
+
+/// paged7: like mbx without RAM; writing to >7000, >7002, >7004 or >7006 selects the 4K bank at >7000.
+final class Paged7Board: CartridgeBoard {
+    init(rom: Data?) {
+        super.init(rom: rom, ram: nil, bankSize: 0x1000, maxBanks: 4)
+    }
+
+    override func readByte(_ offset: Int) -> UInt8 {
+        if ((offset & 0x1000) == 0) {
+            return romByte(offset)
+        }
+        return romByte((offset & 0x0fff) | (romPage << 12))
+    }
+
+    override func writeByte(_ offset: Int, _ value: UInt8) {
+        if ((offset & 0x1ff9) == 0x1000) {
+            setRomPage(offset >> 1)
+        }
+    }
+}
+
+
+/// pagedcru: a 16K, 32K or 64K ROM in 8K banks at >6000, selected through the CRU:
+/// setting bit 1, 3, 5, ... 15 at R12 = >0800 selects bank 0, 1, 2, ... 7. Memory writes do nothing.
+final class PagedCRUBoard: CartridgeBoard {
+    init(rom: Data?) {
+        super.init(rom: rom, ram: nil, bankSize: 0x2000, maxBanks: 8)
+    }
+
+    override func readByte(_ offset: Int) -> UInt8 {
+        return romByte((romPage << 13) | (offset & 0x1fff))
+    }
+
+    // The board decodes R12 = >0800->0FFF, repeating every 16 bits
+    private func isBoardBit(_ bit: UInt16) -> Bool {
+        return (bit & 0xfc00) == Self.cruBase
+    }
+
+    override func readCRUBit(_ bit: UInt16) -> Bool? {
+        guard isBoardBit(bit) else {
+            return nil
+        }
+        // The selected bank's bit reads back as set
+        return Int(bit & 0x000f) == (romPage << 1) + 1
+    }
+
+    override func writeCRUBit(_ bit: UInt16, _ value: Bool) {
+        let index = Int(bit & 0x000f)
+        if (isBoardBit(bit) && value && index > 0) {
+            setRomPage((index - 1) >> 1)
+        }
+    }
+}

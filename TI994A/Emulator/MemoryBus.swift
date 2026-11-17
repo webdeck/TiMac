@@ -357,7 +357,7 @@ class MainMemoryPool: OverlayedModuleMemoryPool {
     override func setByte(_ address: UInt16, _ value: UInt8) {
         if ((address >= 0x6000) && (address < 0x8000)) {
             if let m = module {
-                m.setCurrentRomBank(address: address)
+                m.writeRomByte(address, value)
                 return
             }
         }
@@ -371,7 +371,10 @@ class MainMemoryPool: OverlayedModuleMemoryPool {
     override func setWord(_ address: UInt16, _ value: UInt16) {
         if ((address >= 0x6000) && (address < 0x8000)) {
             if let m = module {
-                m.setCurrentRomBank(address: address)
+                // LSB first, as the console's 8-bit multiplexer writes it
+                let addr = address & 0xfffe
+                m.writeRomByte(addr + 1, UInt8(value & 0x00ff))
+                m.writeRomByte(addr, UInt8(value >> 8))
                 return
             }
         }
@@ -446,10 +449,13 @@ class MemoryBus {
     
     
     public func loadModule(module: Module?) {
-        self.module = module
-        gromMemory.module = module
-        mainMemory.module = module
-        TMS9900CPU.shared.reset()
+        // Inserting a cartridge resets the whole console. The swap happens inside the reset,
+        // at an instruction boundary, so a running game can't execute code from the new module.
+        TMS9900CPU.shared.resetSystem { [self] in
+            self.module = module
+            gromMemory.module = module
+            mainMemory.module = module
+        }
     }
     
     
@@ -652,6 +658,9 @@ class MemoryBus {
     }
     
     func readDeviceCRUBit(cruAddress: UInt16) -> Bool? {
+        if let result = module?.readCRUBit(cruAddress) {
+            return result
+        }
         if let dsrMemory = activeDSRMemory {
             if (dsrMemory.cruAddress == (cruAddress & 0x0f00)) {
                 return dsrMemory.readCRUBit(cruAddress & 0x00ff)
@@ -661,6 +670,7 @@ class MemoryBus {
     }
     
     func writeDeviceCRUBit(cruAddress: UInt16, cruBit: Bool) {
+        module?.writeCRUBit(cruAddress, cruBit)
         if (sams.isEnabled && (cruAddress & SAMSMemory.cruAddressMask) == SAMSMemory.cruAddress) {
             if (isDebug) {
                 MemoryBus.logger.info("MemoryBus: SAMS CRU bit \((cruAddress & 0x007f).hex()) = \(cruBit)")

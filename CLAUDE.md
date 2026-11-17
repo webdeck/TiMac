@@ -19,6 +19,10 @@ A TI-99/4A home computer emulator for macOS, written in Swift and SwiftUI.
 
 - **ROMs:** `TI994A/BIOS/` holds the console ROMs (`rom0`, `grom0`–`grom2`), `tipi.bin`, and the 32 KB speech ROM `spchrom.bin`.
 - **Modules:** cartridges come from `FinalGROM99.bundle` and are chosen in the Module Picker. The last module loaded is restored at launch.
+  - The picker's **Open .rpk File…** button loads MAME `.rpk` cartridges (`RPKModule.swift`, with the minimal ZIP reader in `ZipArchive.swift`). A file chosen this way is restored at launch through a security-scoped bookmark (`loadedModuleBookmark`).
+  - All of MAME's RPK PCB types load. `standard`, `paged`, `paged378`, `paged377`, `paged379i` (inverted banks) and `gromemu` use `Module`'s address-latched banking.
+  - `paged12k`, `minimem`, `super`, `mbx`, `paged7` and `pagedcru` decode >6000->7FFF themselves in `CartridgeBoards.swift`. `MainMemoryPool` passes ROM-space writes with their values, and `MemoryBus` passes CRU bits to the module (`super` and `pagedcru` use R12 >0800, bits >400 and up).
+  - Cartridge RAM is only accepted on `minimem`, `super` and `mbx`. Persistent RAM is saved to `Application Support/NVRAM/<rpk name>/<file>` when the module changes and when the app quits.
 - **Reference:** MAME is the behavior reference. Before treating odd game behavior as an emulator bug, compare against MAME. For example, in Parsec FCTN-= does nothing until the ship crashes; MAME does the same.
 
 ## Build and run
@@ -68,7 +72,9 @@ These match MAME (`tms9901.cpp`, `ti99_4x.cpp`, `tms9928a.cpp`).
   - Pausing keeps the idle state. `step()` leaves it.
 - **Known differences from MAME.**
   - A 9901 reset keeps the latched line states.
-  - Reset while running resets only the CPU and speech, not the VDP or 9901. The console's start-up code reprograms the VDP anyway.
+- **Reset.** The Reset button and loading a module both do a full system reset (`TMS9900CPU.resetSystem(prepare:)`), as the RESET line does on hardware and as MAME does: CPU, 9901, VDP, sound, speech and SAMS.
+  - While running, the reset is applied on the CPU thread at the next instruction boundary. A module swap is passed as `prepare` and runs inside that same reset, so the CPU never executes the new cartridge from the old program's state.
+  - Pending preparations are chained, so a quick Reset after loading a module doesn't drop the swap.
 
 ## Joysticks
 
@@ -161,4 +167,3 @@ Parsec start sequence through the matrix: space (row 1, col 0), then "2" (row 4,
 
 - Lower the VDP Explorer refresh rate to 10 Hz.
 - Add a separate speech volume control.
-- Have Reset while running also reset the VDP and 9901, as hardware and MAME do.
