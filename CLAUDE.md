@@ -16,13 +16,24 @@ A TI-99/4A home computer emulator for macOS, written in Swift and SwiftUI.
 | TIPI DSR | `TIPIDSR.swift` | Talks to a TIPI over WebSocket |
 | 1 MB SuperAMS | `SAMSMemory.swift` | Follows MAME `samsmem.cpp`; CRU >1E00, bit 0 = mapper registers at >4000, bit 1 = mapping mode |
 | Memory map | `MemoryBus.swift` | Console ROM/GROM, 32K expansion, modules, and memory-mapped I/O at >8400–>9FFF |
+| FinalGROM 99 cartridge | `FinalGROM99Board.swift` | Ports the cartridge's CPLD (`vhdl/src/basic.vhdl`) and microcontroller (`avr/loader.c`) from github.com/endlos99/finalgrom99 |
 
 - **ROMs:** `TI994A/BIOS/` holds the console ROMs (`rom0`, `grom0`–`grom2`), `tipi.bin`, and the 32 KB speech ROM `spchrom.bin`.
-- **Modules:** cartridges come from `FinalGROM99.bundle` and are chosen in the Module Picker. The last module loaded is restored at launch.
-  - The picker's **Open .rpk File…** button loads MAME `.rpk` cartridges (`RPKModule.swift`, with the minimal ZIP reader in `ZipArchive.swift`). A file chosen this way is restored at launch through a security-scoped bookmark (`loadedModuleBookmark`).
+- **Cartridges:** every cartridge is an `.rpk` file, inserted with **Emulator > Open Cartridge…** (⌘O) and restored at launch through a security-scoped bookmark (`loadedModuleBookmark`). On first launch no cartridge is inserted.
+  - `CartridgeModel` owns the inserted `Module` (`Module.swift`). `RPKModule.swift` reads the file, using the minimal ZIP reader in `ZipArchive.swift`.
+  - The **Emulator** menu also has Pause/Resume (⌘P), Step, Reset Console (⌘R) and Reset FinalGROM99 (⌥⌘R).
   - All of MAME's RPK PCB types load. `standard`, `paged`, `paged378`, `paged377`, `paged379i` (inverted banks) and `gromemu` use `Module`'s address-latched banking.
   - `paged12k`, `minimem`, `super`, `mbx`, `paged7` and `pagedcru` decode >6000->7FFF themselves in `CartridgeBoards.swift`. `MainMemoryPool` passes ROM-space writes with their values, and `MemoryBus` passes CRU bits to the module (`super` and `pagedcru` use R12 >0800, bits >400 and up).
   - Cartridge RAM is only accepted on `minimem`, `super` and `mbx`. Persistent RAM is saved to `Application Support/NVRAM/<rpk name>/<file>` when the module changes and when the app quits.
+- **FinalGROM 99:** `FinalGROM99.rpk` (repo root) uses the non-MAME PCB type `finalgrom99`. Its sockets hold the cartridge's own TI programs: `rom_socket` is the image browser, `grom_socket` the GROM 3 wrapper, and `help_socket` the help viewer. They're GPL v3, assembled from the FinalGROM's `ti/` sources by `tools/make-finalgrom99-rpk.sh`.
+  - The modules folder chosen in Settings plays the SD card. The repo's `FinalGROM99/` folder (formerly the app's `FinalGROM99.bundle`) is the usual one.
+  - The real TI-side code runs unchanged. In menu mode the board builds the browser at >6000 and its 32-byte entries at >6A00, following `genMenu`.
+  - The TI sends a selection as 12 bytes: a ROM write that moves into >7000 clocks one byte, `(offset >> 1) & >FF`. The board then loads the image (or changes folder, or loads the help viewer) inside that write. The time this takes is returned through `takeWaitCycles()` and added to the instruction's cycles, so the CPU's absolute schedule doesn't race.
+  - The SRAM is 1 MB. GROM n lives at >F0000 + n × >2000. Banks switch on any ROM write: `(A7–A1) & mask`. RAM mode puts RAM at >7000 with its own bank, switched at >68xx; GRAM mode makes the loaded GROMs writable (`MemoryBus` passes GROM data writes to the module, at the address register less one).
+  - Running programs can reload or dump images: `>99 OKFG99 >99`, then 12 bytes. Dump overwrites the files without changing their length, which is why the app's entitlement is user-selected **read-write**.
+  - The card's file names are FAT 8.3 short names: names that fit become upper case, and longer ones become `PREFIX~N` (as reload programs expect). The `C`/`D`/`G` suffix rules apply to the short name.
+  - Folder and autostart entries show the Mac's name, upper-cased for the browser's >20–>5F font.
+  - Reset Console keeps the loaded image, as on hardware: the TI menu then shows that image's own entries. Reset FinalGROM99 runs `resetCartridge()` inside a full system reset, back to the browser.
 - **Reference:** MAME is the behavior reference. Before treating odd game behavior as an emulator bug, compare against MAME. For example, in Parsec FCTN-= does nothing until the ship crashes; MAME does the same.
 
 ## Build and run
@@ -72,7 +83,7 @@ These match MAME (`tms9901.cpp`, `ti99_4x.cpp`, `tms9928a.cpp`).
   - Pausing keeps the idle state. `step()` leaves it.
 - **Known differences from MAME.**
   - A 9901 reset keeps the latched line states.
-- **Reset.** The Reset button and loading a module both do a full system reset (`TMS9900CPU.resetSystem(prepare:)`), as the RESET line does on hardware and as MAME does: CPU, 9901, VDP, sound, speech and SAMS.
+- **Reset.** The Reset button, Reset Console (⌘R) and inserting a cartridge all do a full system reset (`TMS9900CPU.resetSystem(prepare:)`), as the RESET line does on hardware and as MAME does: CPU, 9901, VDP, sound, speech and SAMS.
   - While running, the reset is applied on the CPU thread at the next instruction boundary. A module swap is passed as `prepare` and runs inside that same reset, so the CPU never executes the new cartridge from the old program's state.
   - Pending preparations are chained, so a quick Reset after loading a module doesn't drop the swap.
 
@@ -126,6 +137,7 @@ These match MAME (`tms9901.cpp`, `ti99_4x.cpp`, `tms9928a.cpp`).
 - CPU turbo mode;
 - master volume, with a 1397 Hz preview beep (the TI startup beep) mixed into the sound chip output;
 - Enable Speech Synthesizer, on by default;
+- FinalGROM99: the modules folder, stored as a security-scoped read-write bookmark (`FinalGROM99FolderBookmark`). Choosing a folder resets the FinalGROM 99 and the console;
 - TIPI;
 - per-subsystem debug logging. Logs go to `~/Library/Logs`.
 
@@ -163,6 +175,7 @@ Parsec start sequence through the matrix: space (row 1, col 0), then "2" (row 4,
 | `abeffe7` | Key state from key events (quick taps, right-hand modifiers, synthetic events); keys released on focus loss |
 | `12bdd80` | 1 MB SuperAMS with a Settings toggle; Memory Bus debug toggle fixed; 32K expansion defaults to on |
 | `8dde87c` | .rpk cartridges via a file picker, all MAME PCB types (incl. cartridge RAM and CRU paging); full system reset on Reset and module load |
+| (finalgrom99 branch) | FinalGROM 99 emulation via `FinalGROM99.rpk`; Module Picker replaced by Open Cartridge…; Reset Console / Reset FinalGROM99 menu commands; bundle moved to `FinalGROM99/` |
 
 ### Possible follow-ups (not requested)
 

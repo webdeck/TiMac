@@ -29,10 +29,9 @@ struct TI994AApp: App {
         let fileFactory = FileLogHandlerFactory(directory: DirectoryPath(logsUrl.path))
         LoggingSystem.bootstrap(fileFactory.makeFileLogHandler)
 
-        // Insert the previously selected module now, before the console starts.
-        // Creating the picker model is what loads it; doing that lazily (the first
-        // time the Module Picker window opened) reset a running console.
-        _ = ModulePickerModel.shared
+        // Insert the previously selected cartridge now, before the console starts.
+        // Creating the cartridge model is what loads it.
+        _ = CartridgeModel.shared
 
         TMS9900CPU.shared.reset()
         TMS9918AVDP.shared.reset()
@@ -119,15 +118,6 @@ struct TI994AApp: App {
         .windowResizability(.contentSize)
         .keyboardShortcut("7")
         
-        Window("Module Picker", id: AppWindowId.modulePicker.rawValue) {
-            ModulePickerView()
-                .onAppear {
-                    handleWindowOnAppear(.modulePicker)
-                }
-        }
-        .windowResizability(.contentSize)
-        .keyboardShortcut("o")
-        
         Settings {
             SettingsView()
         }
@@ -151,3 +141,4 @@ struct TI994AApp: App {
         }
     }
 }
+

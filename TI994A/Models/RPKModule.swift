@@ -42,6 +42,8 @@ enum RPKModule {
         case addressPaged(invertedBanks: Bool)
         // Boards with their own decode, in CartridgeBoards.swift
         case paged12k, minimem, superSpace, mbx, paged7, pagedCRU
+        // The FinalGROM 99: its sockets hold the TI-side programs, and the images come from a folder
+        case finalGROM99
     }
 
     private struct PCB {
@@ -64,6 +66,7 @@ enum RPKModule {
         "mbx":       PCB(kind: .mbx, maxRomSize: 0x4000, hasRAM: true),
         "paged7":    PCB(kind: .paged7, maxRomSize: 0x4000),
         "pagedcru":  PCB(kind: .pagedCRU, maxRomSize: 0x10000),
+        "finalgrom99": PCB(kind: .finalGROM99, maxRomSize: 0x2000),  // Not a MAME type
     ]
 
     private static let maxGromSize = 5 * Module.bankSize   // GROMs 3-7 at >6000->FFFF
@@ -144,6 +147,17 @@ enum RPKModule {
             images[socketId] = try archive.contents(of: entry)
         }
 
+        if case .finalGROM99 = pcb.kind {
+            guard let menu = images["rom_socket"], let wrapper = images["grom_socket"],
+                  let help = images["help_socket"] else {
+                throw RPKError.invalidLayout("a finalgrom99 board needs rom_socket, grom_socket and help_socket")
+            }
+            let board = FinalGROM99Board(menuProgram: menu, gromWrapper: wrapper, helpViewer: help,
+                                         folderURL: SettingsModel.getFinalGROM99FolderURL())
+            return Module(baseFilename: baseFilename, sourceURL: url, gromImage: nil, romImage: nil,
+                          board: board, displayName: "FinalGROM 99")
+        }
+
         let gromImage = images["grom_socket"]
         if let grom = gromImage, (grom.count > maxGromSize) {
             throw RPKError.imageTooLarge("GROM", maxGromSize)
@@ -192,6 +206,8 @@ enum RPKModule {
             board = Paged7Board(rom: romImage)
         case .pagedCRU:
             board = PagedCRUBoard(rom: romImage)
+        case .finalGROM99:
+            board = nil  // Returned above
         }
 
         return Module(baseFilename: baseFilename,

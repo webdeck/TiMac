@@ -15,6 +15,8 @@ class SettingsModel {
     static let speechEnabled = "SpeechEnabled"
     static let masterVolume = "MasterVolume"
     
+    static let finalGROM99FolderBookmark = "FinalGROM99FolderBookmark"
+    
     static let tipiEnabled = "TIPIEnabled"
     static let tipiAddress = "TIPIAddress"
     
@@ -67,6 +69,46 @@ class SettingsModel {
     }
     static func setSpeechEnabled(_ newValue: Bool) {
         TMS5220Speech.shared.isEnabled = newValue
+    }
+    
+    // Resolved once, with security-scoped access kept open for the rest of the session
+    private static var finalGROM99FolderURL: URL? = nil
+    private static var isFinalGROM99FolderResolved = false
+    
+    /// The folder the FinalGROM 99 reads images from (its SD card), or nil if none has been chosen.
+    static func getFinalGROM99FolderURL() -> URL? {
+        if (!isFinalGROM99FolderResolved) {
+            isFinalGROM99FolderResolved = true
+            if let bookmark = UserDefaults.standard.data(forKey: Self.finalGROM99FolderBookmark) {
+                do {
+                    var isStale = false
+                    let url = try URL(resolvingBookmarkData: bookmark, options: [.withSecurityScope],
+                                      relativeTo: nil, bookmarkDataIsStale: &isStale)
+                    _ = url.startAccessingSecurityScopedResource()
+                    if (isStale), let fresh = try? url.bookmarkData(options: [.withSecurityScope],
+                                                                    includingResourceValuesForKeys: nil, relativeTo: nil) {
+                        UserDefaults.standard.set(fresh, forKey: Self.finalGROM99FolderBookmark)
+                    }
+                    finalGROM99FolderURL = url
+                } catch {
+                    print("SettingsModel: Unable to resolve the FinalGROM 99 folder: \(error.localizedDescription)")
+                }
+            }
+        }
+        return finalGROM99FolderURL
+    }
+    
+    /// Remembers the folder (read-write, so images can dump back to it) and resets the FinalGROM 99, as
+    /// swapping its SD card and pressing its reset button would.
+    @MainActor
+    static func setFinalGROM99Folder(_ url: URL) throws {
+        _ = url.startAccessingSecurityScopedResource()
+        let bookmark = try url.bookmarkData(options: [.withSecurityScope], includingResourceValuesForKeys: nil, relativeTo: nil)
+        UserDefaults.standard.set(bookmark, forKey: Self.finalGROM99FolderBookmark)
+        finalGROM99FolderURL?.stopAccessingSecurityScopedResource()
+        finalGROM99FolderURL = url
+        isFinalGROM99FolderResolved = true
+        CartridgeModel.shared.resetFinalGROM99(folderURL: url)
     }
     
     static func getTIPIEnabled() -> Bool {

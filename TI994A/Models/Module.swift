@@ -1,0 +1,282 @@
+//
+//  Module.swift
+//  TI994A
+//
+//  Created by Mike Riccio on 2/17/24.
+//
+
+import Foundation
+import Logging
+
+
+class ModuleMemoryPool {
+    var pool: MemoryPool
+    var numBanks: Int
+    var currentBank: Int
+    // 379i-style boards select banks in reverse: the write at >6000 selects the last bank
+    var invertedBanks: Bool
+    
+    init(pool: MemoryPool, numBanks: Int, currentBank: Int, invertedBanks: Bool = false) {
+        self.pool = pool
+        self.numBanks = numBanks
+        self.currentBank = currentBank
+        self.invertedBanks = invertedBanks
+    }
+}
+
+
+/// A cartridge plugged into the cartridge port, usually read from an .rpk file.
+class Module {
+    static let bankSize = 8192
+    static var debug: Bool = SettingsModel.getDebugModules()
+
+    let moduleAddressOffset: UInt16 = UInt16(0x6000)  // Both module GROMs and ROMs are based at >6000
+    let maxNumGromBanks = 5
+    
+    private(set) var displayName: String
+    private var baseFilename: String
+    
+    private var grom: ModuleMemoryPool? = nil
+    private var rom: ModuleMemoryPool? = nil
+    
+    // The file the module was read from, such as an .rpk
+    private var sourceURL: URL? = nil
+    
+    // Boards with RAM, data- or CRU-latched paging, or split ROM windows decode ROM space themselves
+    private(set) var board: CartridgeBoard? = nil
+    
+    private static let logger = Logger(label: "ti-module")
+
+
+    
+    var description: String {
+        return "Module: displayName=\(displayName) baseFilename=\(baseFilename) " +
+               "grom=\(String(describing: grom)) rom=\(String(describing: rom)) board=\(String(describing: board))"
+    }
+    
+    
+    /// Creates a module from images already in memory, such as the contents of an .rpk file.
+    /// Without a board, the ROM image is banked in 8K pages selected by the write address;
+    /// its size should be a whole number of banks. With a board, the board owns ROM space,
+    /// and GROM space too if it decodes it.
+    init(baseFilename: String, sourceURL: URL, gromImage: Data?, romImage: Data?, invertedRomBanks: Bool = false,
+         board: CartridgeBoard? = nil, displayName: String? = nil) {
+        self.baseFilename = baseFilename
+        self.sourceURL = sourceURL
+        self.board = board
+        self.displayName = "\(baseFilename)*"
+        
+        if let gromImage = gromImage {
+            grom = Self.makePool(image: gromImage, capacity: maxNumGromBanks * Module.bankSize)
+        }
+        if (board == nil), let romImage = romImage {
+            rom = Self.makePool(image: romImage)
+            rom?.invertedBanks = invertedRomBanks
+        }
+        self.displayName = displayName ?? determineDisplayName()
+    }
+    
+    private static func makePool(image: Data, capacity: Int? = nil) -> ModuleMemoryPool {
+        let numBanks = max(1, (image.count + Module.bankSize - 1) / Module.bankSize)
+        let pool = MemoryPool(capacity: max(capacity ?? 0, numBanks * Module.bankSize), readOnly: true)
+        let count = min(image.count, pool.capacity)
+        image.copyBytes(to: UnsafeMutableBufferPointer(rebasing: pool.bytes[0..<count]), count: count)
+        return ModuleMemoryPool(pool: pool, numBanks: numBanks, currentBank: 0)
+    }
+    
+    func getURL() -> URL? {
+        return sourceURL
+    }
+    
+    
+    private func determineDisplayName() -> String {
+        if let grom = grom {
+            let numGroms = grom.numBanks
+            for bank in (0..<numGroms) {
+                if let name = checkForModuleName(grom.pool, atOffset: bank * Module.bankSize) {
+                    return name
+                }
+            }
+        }
+        
+        if let romPool = rom?.pool ?? board?.rom {
+            if let name = checkForModuleName(romPool) {
+                return name
+            }
+        }
+        
+        return "\(baseFilename)*"
+    }
+    
+    private func checkForModuleName(_ pool: MemoryPool?, atOffset: Int = 0) -> String? {
+        guard let pool = pool else {
+            return nil
+        }
+        
+        guard (atOffset + 8 <= pool.capacity), (pool.bytes[atOffset] == UInt8(0xaa)) else {
+            return nil
+        }
+        
+        var nameAddr = 0
+        var offset = 0
+        var nextEntryAddr = (Int(pool.bytes[atOffset + 6]) << 8) | Int(pool.bytes[atOffset + 7])
+        var entriesVisited = 0
+        while (nextEntryAddr > 0) {
+            offset = nextEntryAddr - Int(moduleAddressOffset)
+            // Stop on pointers outside the image, and on lists that loop
+            guard (offset >= 0 && offset + 5 <= pool.capacity), (entriesVisited < 256) else {
+                return nil
+            }
+            entriesVisited += 1
+            nameAddr = nextEntryAddr
+            nextEntryAddr = (Int(pool.bytes[offset]) << 8) | Int(pool.bytes[offset + 1])
+        }
+        if (nameAddr > 0) {
+            offset += 4
+            let nameLen = Int(pool.bytes[offset])
+            guard (nameLen > 0 && offset + nameLen < pool.capacity) else {
+                return nil
+            }
+            var name = ""
+            for index in 1...nameLen {
+                let s = String(UnicodeScalar(pool.bytes[offset + index]))
+                if (s != "\"") {
+                    name.append(s)
+                }
+            }
+            return name.trimmingCharacters(in: .whitespaces)
+        }
+        return nil
+    }
+    
+    
+    private func getBankedByte(address: UInt16, pool: ModuleMemoryPool?) -> UInt8 {
+        if let pool = pool {
+            let offset = pool.currentBank * Module.bankSize
+            return pool.pool.getByte(Int(address - moduleAddressOffset) + offset)
+        }
+        return UInt8(0x00)
+    }
+    
+    private func getBankedWord(address: UInt16, pool: ModuleMemoryPool?) -> UInt16 {
+        if let pool = pool {
+            let offset = pool.currentBank * Module.bankSize
+            return pool.pool.getWord(Int(address - moduleAddressOffset) + offset)
+        }
+        return UInt16(0x0000)
+    }
+    
+    private func setCurrentBank(address: UInt16, pool: ModuleMemoryPool?) {
+        guard let p = pool else {
+            if (Self.debug) {
+                Module.logger.warning("Module: setCurrentBank for non-existant pool")
+            }
+            return
+        }
+        
+        guard (p.numBanks > 0) else {
+            if (Self.debug) {
+                Module.logger.warning("Module: setCurrentBank: no banks available to switch to: address=\(address.hex()), pool=\(String(describing: pool))")
+            }
+            return
+        }
+        
+        let bank = Int((address - moduleAddressOffset) >> 1) % p.numBanks
+        p.currentBank = p.invertedBanks ? (p.numBanks - 1 - bank) : bank
+        if (Self.debug) {
+            Module.logger.info("Module: setCurrentBank: address=\(address.hex()) -> bank=\(p.currentBank)")
+        }
+    }
+
+    
+    func getGromByte(_ address: UInt16) -> UInt8 {
+        if let board = board, let value = board.readGromByte(address) {
+            return value
+        }
+        return getBankedByte(address: address, pool: grom)
+    }
+    
+    func getGromWord(_ address: UInt16) -> UInt16 {
+        if let board = board, let msb = board.readGromByte(address & 0xfffe),
+           let lsb = board.readGromByte(address | 0x0001) {
+            return (UInt16(msb) << 8) | UInt16(lsb)
+        }
+        return getBankedWord(address: address, pool: grom)
+    }
+
+    /// A GROM data write (GRAM), at the GROM address being written
+    func writeGromByte(_ address: UInt16, _ value: UInt8) {
+        board?.writeGromByte(address, value)
+    }
+
+
+    func getRomByte(_ address: UInt16) -> UInt8 {
+        if let board = board {
+            return board.readByte(Int(address - moduleAddressOffset))
+        }
+        return getBankedByte(address: address, pool: rom)
+    }
+    
+    func getRomWord(_ address: UInt16) -> UInt16 {
+        if let board = board {
+            let offset = Int((address - moduleAddressOffset) & 0xfffe)
+            return (UInt16(board.readByte(offset)) << 8) | UInt16(board.readByte(offset + 1))
+        }
+        return getBankedWord(address: address, pool: rom)
+    }
+    
+    /// A write to ROM space: cartridge RAM or a bank switch, depending on the board.
+    func writeRomByte(_ address: UInt16, _ value: UInt8) {
+        if let board = board {
+            board.writeByte(Int(address - moduleAddressOffset), value)
+            return
+        }
+        setCurrentBank(address: address, pool: rom)
+    }
+    
+    /// CPU cycles the board spent on the last ROM-space write, such as loading an image from disk.
+    func takeWaitCycles() -> Int {
+        return board?.takeWaitCycles() ?? 0
+    }
+    
+    /// `cruAddress` is a CRU bit number (R12 / 2). Returns nil when the cartridge doesn't decode it.
+    func readCRUBit(_ cruAddress: UInt16) -> Bool? {
+        return board?.readCRUBit(cruAddress)
+    }
+    
+    func writeCRUBit(_ cruAddress: UInt16, _ bit: Bool) {
+        board?.writeCRUBit(cruAddress, bit)
+    }
+    
+    /// Power-on for the cartridge itself, when it's inserted (or its own reset button is pressed).
+    func resetCartridge() {
+        board?.resetCartridge()
+    }
+    
+    /// Saves battery-backed cartridge RAM, if the module has any.
+    func saveRAM() {
+        board?.saveRAM()
+    }
+    
+    
+    func getRomHeatmapEntry(_ address: UInt16) -> HeatmapEntry? {
+        return getHeatmapEntry(address, pool: rom)
+    }
+    
+    func getGromHeatmapEntry(_ address: UInt16) -> HeatmapEntry? {
+        return getHeatmapEntry(address, pool: grom)
+    }
+    
+    private func getHeatmapEntry(_ address: UInt16, pool: ModuleMemoryPool?) -> HeatmapEntry? {
+        if let p = pool {
+            return p.pool.getHeatmapEntry(address - 0x6000)
+        }
+        return nil
+    }
+    
+    func logRomAnnotations(to: Logger) {
+        if let pool = rom {
+            pool.pool.heatmap.logAnnotations(to: to, withBanking: true)
+        }
+    }
+}

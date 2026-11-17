@@ -78,6 +78,24 @@ class CartridgeBoard {
     func writeCRUBit(_ bit: UInt16, _ value: Bool) {
     }
 
+    /// Reads GROM space at `address` (>6000->FFFF). Returns nil when the board doesn't decode GROM.
+    func readGromByte(_ address: UInt16) -> UInt8? {
+        return nil
+    }
+
+    /// A GROM data write at `address`, for boards with GRAM.
+    func writeGromByte(_ address: UInt16, _ value: UInt8) {
+    }
+
+    /// The cartridge's own power-on reset, for boards with more state than their RAM.
+    func resetCartridge() {
+    }
+
+    /// Returns, and clears, CPU cycles spent on the last write (for boards that do slow work, like loading files).
+    func takeWaitCycles() -> Int {
+        return 0
+    }
+
     /// Writes battery-backed RAM to its file. Does nothing for volatile RAM.
     func saveRAM() {
         guard let ram = ram, let info = ramInfo, let url = info.saveURL else {

@@ -455,6 +455,7 @@ class MemoryBus {
             self.module = module
             gromMemory.module = module
             mainMemory.module = module
+            module?.resetCartridge()
         }
     }
     
@@ -599,6 +600,15 @@ class MemoryBus {
         
         mainMemory.setByte(addr + 1, UInt8(value & UInt16(0x00ff)))
         mainMemory.setByte(addr, UInt8(value >> 8))
+        
+        if (addr >= UInt16(0x6000) && addr < UInt16(0x8000)), let m = module {
+            // A cartridge that did slow work for this write (the FinalGROM99 loading an image)
+            // holds the CPU for that long, so the CPU's schedule doesn't race to catch up
+            let waitCycles = m.takeWaitCycles()
+            if (waitCycles > 0), let instr = instruction {
+                instr.cycles += waitCycles
+            }
+        }
     }
     
     
@@ -809,8 +819,15 @@ class MemoryBus {
             if let instr = instruction {
                 instr.cycles += 22
             }
+            // The address register runs one byte ahead (prefetch), so the write goes to the byte
+            // behind it: right after the address is set, that's the address itself (GRAM, MAME gromemu)
+            let gromBank = gromAddress & UInt16(0xe000)
+            let writeAddress = gromBank | (gromAddress.subtractingReportingOverflow(UInt16(0x0001)).partialValue & UInt16(0x1fff))
             if (isDebug) {
-                MemoryBus.logger.warning("MemoryBus: GROM Write Data not implemented: address=\(address.hex()) gromAddress=\(gromAddress.hex()) value=\(value.hex()) \(instructionToString(instruction))")
+                MemoryBus.logger.info("MemoryBus: GROM Write Data: address=\(address.hex()) gromAddress=\(writeAddress.hex()) value=\(value.hex()) \(instructionToString(instruction))")
+            }
+            if (writeAddress >= 0x6000), let m = module {
+                m.writeGromByte(writeAddress, value)
             }
             gromAddress = gromAddress.addingReportingOverflow(UInt16(0x0001)).partialValue
         }

@@ -15,6 +15,11 @@ struct SettingsView: View {
                     Image(systemName: "cpu")
                     Text("Emulator")
                 }
+            FinalGROM99SettingsView()
+                .tabItem {
+                    Image(systemName: "folder")
+                    Text("FinalGROM99")
+                }
             TIPISettingsView()
                 .tabItem {
                     Image(systemName: "externaldrive.connected.to.line.below")
@@ -94,6 +99,61 @@ struct EmulatorSettingsView: View {
             })
             
             Spacer()
+        }
+    }
+}
+
+
+struct FinalGROM99SettingsView: View {
+    @State private var folderPath = SettingsModel.getFinalGROM99FolderURL()?.path
+    @State private var showingImporter = false
+    @State private var showingError = false
+    @State private var errorMessage = ""
+
+    var body: some View {
+        HStack(alignment: .top) {
+            VStack(alignment: .leading, content: {
+                Text("Modules Folder:").bold()
+                HStack(alignment: .center) {
+                    if let path = folderPath {
+                        Text(path)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                    } else {
+                        Text("None").italic()
+                    }
+                    Button("Choose Folder…") {
+                        showingImporter = true
+                    }
+                }
+                Text("The FinalGROM 99 lists the modules in this folder, like the cartridge's SD card. Choosing a folder resets the FinalGROM 99 and the console.")
+                    .foregroundColor(.gray)
+                    .fixedSize(horizontal: false, vertical: true)
+                
+                Spacer()
+            })
+            
+            Spacer()
+        }
+        .fileImporter(isPresented: $showingImporter, allowedContentTypes: [.folder]) { result in
+            switch result {
+            case .success(let url):
+                do {
+                    try SettingsModel.setFinalGROM99Folder(url)
+                    folderPath = url.path
+                } catch {
+                    errorMessage = "\(url.lastPathComponent): \(error.localizedDescription)"
+                    showingError = true
+                }
+            case .failure(let error):
+                errorMessage = error.localizedDescription
+                showingError = true
+            }
+        }
+        .alert("Unable to use folder", isPresented: $showingError) {
+            Button("OK", role: .cancel) { }
+        } message: {
+            Text(errorMessage)
         }
     }
 }

@@ -16,7 +16,6 @@ enum AppWindowId: String {
     case gromExplorer = "gromExplorer"
     case timingStats = "timingStats"
     case slowOpcodeStats = "slowOpcodeStats"
-    case modulePicker = "modulePicker"
 }
 
 
@@ -145,19 +144,6 @@ final class AppModel: NSObject {
         windowNumberToIdMap[windowNumber] = windowId
         isWindowOpen[windowId] = true
     }
-
-    /// Closes a window from inside one of its alerts. dismissWindow(id:) called from an alert
-    /// button didn't close the Module Picker, so this closes the NSWindow itself, on the next
-    /// run loop pass so the alert has finished dismissing.
-    func closeWindow(_ windowId: AppWindowId) {
-        guard let windowNumber = windowIdToNumberMap[windowId] else {
-            return
-        }
-        DispatchQueue.main.async {
-            NSApp.window(withWindowNumber: windowNumber)?.close()
-        }
-    }
-
 
     func getActiveWindow() -> AppWindowId? {
         return activeWindow
