@@ -6,94 +6,82 @@
 //
 
 import SwiftUI
-import Observation // Import Observation framework
 
+/// Presents the VDP's most recent frame. The VDP renders on the emulator thread and
+/// publishes a finished `CGImage`; this model only wraps it, so the main thread does
+/// no pixel work.
+@MainActor
 @Observable
-class TI994AViewModel: RefreshableViewModel {
-    static let shared = TI994AViewModel(windowId: .emulator)
-    
-    var backgroundImage: Image
-    var screenImage: Image
-    var isScreenVisible: Bool
-    
-    var frameTimeAverage = RollingAverage(windowSize: 60)
-    var slowFrameAverage = RollingAverage(windowSize: 60)
-    var frameJitterAverage = RollingAverage(windowSize: 60)
-    var fps: Int = 0
-    
-    private var vdp = TMS9918AVDP.shared
-    private var backgroundColorNumber: Int
-    // Fix: Added the missing declaration for lastVdpFrameCounter
-    private var lastVdpFrameCounter: Int = 0 
+final class TI994AViewModel: RefreshableViewModel {
+    private(set) var backgroundImage: Image
+    private(set) var screenImage: Image?
+    private(set) var isScreenVisible: Bool
 
-    private let maxFrameTimeNanoseconds = dispatch_time_t(16_666_666)
-    private var frameCount: Int = 0
-    private var nextSecond: dispatch_time_t = 0
-    private var nextFrameTime: dispatch_time_t = 0
+    // Frame statistics, read by TimingStatsViewModel. No view observes these directly.
+    @ObservationIgnored let frameTimeAverage = RollingAverage(windowSize: 60)
+    @ObservationIgnored let slowFrameAverage = RollingAverage(windowSize: 60)
+    @ObservationIgnored let frameJitterAverage = RollingAverage(windowSize: 60)
+    @ObservationIgnored private(set) var fps: Int = 0
 
-    
-    override init(windowId: AppWindowId) {
-        // Fix: Directly reference TMS9918AVDP.shared to avoid accessing 'self' before super.init.
-        backgroundImage = Image(nsImage: TMS9918AVDP.shared.getBlankScreenBitmap().image!)
-        screenImage = Image(nsImage: TMS9918AVDP.shared.getScreenBitmap().image!)
-        isScreenVisible = !TMS9918AVDP.shared.isScreenBlanked()
-        backgroundColorNumber = TMS9918AVDP.shared.getBackgroundColorNumber()
-        
-        super.init(windowId: windowId)
-        // Initialize counter after super.init, ensuring vdp is available.
-        self.lastVdpFrameCounter = vdp.frameUpdateCounter
+    @ObservationIgnored private let vdp = TMS9918AVDP.shared
+    @ObservationIgnored private let backgroundImages: [Image]
+    @ObservationIgnored private var backgroundColorNumber: Int
+    @ObservationIgnored private var lastFrameCounter: Int = 0
+
+    @ObservationIgnored private let maxFrameTimeNanoseconds: UInt64 = 16_666_666
+    @ObservationIgnored private var frameCount: Int = 0
+    @ObservationIgnored private var nextSecond: UInt64 = 0
+    @ObservationIgnored private var nextFrameTime: UInt64 = 0
+
+
+    init() {
+        let vdp = TMS9918AVDP.shared
+        // The border images are static per palette entry; build them once.
+        backgroundImages = (0..<16).map { Image(nsImage: vdp.getBlankScreenBitmap(colorNumber: $0).image!) }
+        backgroundColorNumber = vdp.getBackgroundColorNumber()
+        backgroundImage = backgroundImages[backgroundColorNumber]
+        isScreenVisible = !vdp.isScreenBlanked()
+        screenImage = nil
     }
-    
-    override func refresh() async {
-        // This refresh is now purely a state reader. The actual VDP rendering
-        // is driven by the TMS9900CPU's emulation loop.
-        
-        await MainActor.run {
-            let currentTime = DispatchTime.now().uptimeNanoseconds
-            
-            if (currentTime > self.nextSecond) {
-                self.fps = self.frameCount
-                self.frameCount = 0
-                self.nextSecond = currentTime + NSEC_PER_SEC
-            }
-            
-            // Check if VDP has rendered a new frame
-            if (self.vdp.frameUpdateCounter != self.lastVdpFrameCounter) {
-                self.lastVdpFrameCounter = self.vdp.frameUpdateCounter
-                
-                let backgroundColor = self.vdp.getBackgroundColorNumber()
-                if (backgroundColor != self.backgroundColorNumber) {
-                    self.backgroundColorNumber = backgroundColor
-                    self.backgroundImage = Image(nsImage: self.vdp.getBlankScreenBitmap().image!)
-                }
 
-                let visible = !self.vdp.isScreenBlanked()
-                if (visible != self.isScreenVisible) {
-                    self.isScreenVisible = visible
-                }
+    func refresh() {
+        let now = DispatchTime.now().uptimeNanoseconds
 
-                if (visible) {
-                    self.screenImage = Image(nsImage: self.vdp.getScreenBitmap().image!)
-                }
-
-                // Update stats only if a new frame was rendered
-                self.frameCount += 1
-
-                if (self.nextFrameTime == 0) {
-                    self.nextFrameTime = currentTime
-                }
-
-                if (self.nextFrameTime > currentTime) {
-                    self.frameJitterAverage.addValue(Int(self.nextFrameTime - currentTime))
-                } else {
-                    self.frameJitterAverage.addValue(-Int(currentTime - self.nextFrameTime))
-                }
-                self.nextFrameTime = currentTime + self.maxFrameTimeNanoseconds
-
-                let renderTimeNanoseconds = currentTime - self.vdp.frameStartTime
-                self.frameTimeAverage.addValue(Int(renderTimeNanoseconds))
-                self.slowFrameAverage.addValue((renderTimeNanoseconds > self.maxFrameTimeNanoseconds) ? 1 : 0)
-            }
+        if (now > nextSecond) {
+            fps = frameCount
+            frameCount = 0
+            nextSecond = now + NSEC_PER_SEC
         }
+
+        // Nothing to do until the VDP has finished another frame.
+        guard let frame = vdp.latestFrame(ifNewerThan: lastFrameCounter) else { return }
+        lastFrameCounter = frame.counter
+
+        if (frame.backgroundColorNumber != backgroundColorNumber) {
+            backgroundColorNumber = frame.backgroundColorNumber
+            backgroundImage = backgroundImages[backgroundColorNumber]
+        }
+
+        let visible = !frame.isScreenBlanked
+        update(\.isScreenVisible, to: visible)
+        if (visible), let cgImage = frame.image {
+            screenImage = Image(decorative: cgImage, scale: 1)
+        }
+
+        // Frame statistics
+        frameCount += 1
+
+        if (nextFrameTime == 0) {
+            nextFrameTime = now
+        }
+        if (nextFrameTime > now) {
+            frameJitterAverage.addValue(Int(nextFrameTime - now))
+        } else {
+            frameJitterAverage.addValue(-Int(now - nextFrameTime))
+        }
+        nextFrameTime = now + maxFrameTimeNanoseconds
+
+        frameTimeAverage.addValue(Int(frame.renderTimeNanoseconds))
+        slowFrameAverage.addValue((frame.renderTimeNanoseconds > maxFrameTimeNanoseconds) ? 1 : 0)
     }
 }

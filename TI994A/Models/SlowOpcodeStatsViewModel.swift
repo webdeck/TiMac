@@ -8,18 +8,14 @@
 import Foundation
 
 
-class SlowOpcodeStatsViewModel: RefreshableViewModel {
-    private var timingStats = TimingStats.shared
-    
-    @Published private(set) var slowOpcodeStats: String = ""
-    
-    override func refresh() async { // Make refresh async
-        let newSlowOpcodeStats = await Task.detached(priority: .userInitiated) { () -> String in
-            return self.timingStats.getSlowOpcodeAveragesAsString()
-        }.value
-        
-        await MainActor.run {
-            self.slowOpcodeStats = newSlowOpcodeStats
-        }
+@MainActor
+@Observable
+final class SlowOpcodeStatsViewModel: RefreshableViewModel {
+    @ObservationIgnored private let timingStats = TimingStats.shared
+
+    private(set) var slowOpcodeStats: String = ""
+
+    func refresh() {
+        update(\.slowOpcodeStats, to: timingStats.getSlowOpcodeAveragesAsString())
     }
 }

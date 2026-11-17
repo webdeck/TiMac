@@ -91,11 +91,25 @@ class TMS9918AVDP {
 
     private let statusRegisterLock = NSRecursiveLock()
     internal var frameStartTime: dispatch_time_t = 0
-    internal var frameUpdateCounter: Int = 0 
+    internal var frameUpdateCounter: Int = 0
     private var isRendering: Bool = false
     private var frameSkipCounter: Int = 0
     private var screenBitmap: Bitmap
     private var blankScreenBitmaps = [Bitmap]()
+
+    /// A completed frame, handed from the emulator thread to the UI thread.
+    struct FrameSnapshot {
+        let counter: Int
+        /// nil while the screen is blanked (nothing to draw).
+        let image: CGImage?
+        let backgroundColorNumber: Int
+        let isScreenBlanked: Bool
+        /// Time from the start of the frame to the end of rendering.
+        let renderTimeNanoseconds: UInt64
+    }
+
+    private let frameLock = NSLock()
+    private var latestFrameSnapshot: FrameSnapshot?
 
     private let bitmapColorPalette: [Bitmap.RGBA] = [
         Bitmap.RGBA(r: 0x00, g: 0x00, b: 0x00, a: 0x00),    // 0: Transparent
@@ -141,6 +155,7 @@ class TMS9918AVDP {
         statusRegister = UInt8(0x00)
         isAddressChanging = false
         frameUpdateCounter = 0
+        frameLock.withLock { latestFrameSnapshot = nil }
     }
     
     
@@ -161,9 +176,9 @@ class TMS9918AVDP {
     
     // refresh() starts with the first line of the active display and renders 192 lines, then triggers the VDP interrupt
     // and you have 70 more lines before start of active display again where we don't do anything
-    func refresh() {
-        frameStartTime = DispatchTime.now().uptimeNanoseconds
-        
+    func refresh(frameStart: dispatch_time_t = DispatchTime.now().uptimeNanoseconds) {
+        frameStartTime = frameStart
+
         var didRenderThisFrame = false // Track if renderScreen was actually called
         
         #if DEBUG
@@ -180,16 +195,73 @@ class TMS9918AVDP {
             didRenderThisFrame = true
         #endif
 
-        // Increment frameUpdateCounter only if a frame was actually rendered this cycle.
+        // Publish the finished frame for the UI only if one was actually rendered this cycle.
         if (didRenderThisFrame) {
-             frameUpdateCounter += 1
+            frameUpdateCounter += 1
+            publishFrame()
         }
-       
+
         // Issue VDP interrupt if interrupt status bit is enabled
         if ((registers[1] & reg1FlagInterruptsEnabled) != 0) {
             issueInterrupt()
         }
     }
+
+    // MARK: - Render loop
+    //
+    // The VDP renders on its own thread, paced per scanline, while the CPU thread
+    // executes instructions concurrently. Software that polls the status register
+    // mid-frame to time VRAM updates against the raster depends on that overlap, so
+    // rendering must never run on the CPU thread.
+
+    private var renderThread: Thread?
+    private var stopRenderLoopRequested = false
+    private let renderLoopExited = DispatchSemaphore(value: 0)
+
+    func startRenderLoop() {
+        guard renderThread == nil else { return }
+        stopRenderLoopRequested = false
+
+        let thread = Thread { [weak self] in
+            self?.renderLoop()
+        }
+        thread.name = "TMS9918A render"
+        thread.qualityOfService = .userInteractive
+        renderThread = thread
+        thread.start()
+    }
+
+    /// Asks the render thread to stop after the frame in progress and waits briefly for it.
+    func stopRenderLoop() {
+        guard renderThread != nil else { return }
+        stopRenderLoopRequested = true
+        _ = renderLoopExited.wait(timeout: .now() + .milliseconds(100))
+        renderThread = nil
+    }
+
+    private func renderLoop() {
+        Thread.setThreadPriority(1)
+        let activity = ProcessInfo().beginActivity(options: .userInitiated, reason: "VDP Rendering")
+
+        // Frames sit on a fixed 60 Hz grid anchored at the scheduled time, not the
+        // wake time, so the period and the scanline pacing within it never drift.
+        var nextFrameTime = DispatchTime.now().uptimeNanoseconds
+        while (!stopRenderLoopRequested) {
+            Timing.spinUntil(nextFrameTime)
+            refresh(frameStart: nextFrameTime)
+
+            nextFrameTime += frameRenderTime
+            let now = DispatchTime.now().uptimeNanoseconds
+            while (nextFrameTime < now) {
+                // Fell a whole frame behind; skip it rather than rendering back to back.
+                nextFrameTime += frameRenderTime
+            }
+        }
+
+        ProcessInfo().endActivity(activity)
+        renderLoopExited.signal()
+    }
+
 
     func isInterruptPending() -> Bool {
         return ((statusRegister & statusFlagInterrupt) != 0)
@@ -205,16 +277,40 @@ class TMS9918AVDP {
     }
     
     private func delayUntilRenderLine(_ renderLine: Int) {
-        Timing.delayUntil(frameStartTime + dispatch_time_t(round(Double(frameRenderTime) * (Double(renderLine) / Double(numRenderLines)))))
+        Timing.spinUntil(frameStartTime + dispatch_time_t(round(Double(frameRenderTime) * (Double(renderLine) / Double(numRenderLines)))))
     }
 
     
     // MARK: Screen Bitmap
-        
+
     func getScreenBitmap() -> Bitmap {
         return screenBitmap
     }
-    
+
+    /// Copies the rendered bitmap into an immutable CGImage on the emulator thread so
+    /// the UI never reads pixels while the next frame is being drawn.
+    private func publishFrame() {
+        let blanked = isScreenBlanked()
+        let snapshot = FrameSnapshot(counter: frameUpdateCounter,
+                                     image: blanked ? nil : screenBitmap.cgImage,
+                                     backgroundColorNumber: getBackgroundColorNumber(),
+                                     isScreenBlanked: blanked,
+                                     renderTimeNanoseconds: DispatchTime.now().uptimeNanoseconds - frameStartTime)
+        frameLock.withLock {
+            latestFrameSnapshot = snapshot
+        }
+    }
+
+    /// Returns the most recent finished frame, or nil if the caller has already seen it.
+    func latestFrame(ifNewerThan counter: Int) -> FrameSnapshot? {
+        frameLock.withLock {
+            guard let snapshot = latestFrameSnapshot, snapshot.counter != counter else {
+                return nil
+            }
+            return snapshot
+        }
+    }
+
     
     // MARK: Background Bitmap
     
@@ -228,6 +324,10 @@ class TMS9918AVDP {
 
     func getBlankScreenBitmap() -> Bitmap {
         return blankScreenBitmaps[getBackgroundColorNumber()]
+    }
+
+    func getBlankScreenBitmap(colorNumber: Int) -> Bitmap {
+        return blankScreenBitmaps[colorNumber & 0x0f]
     }
     
 

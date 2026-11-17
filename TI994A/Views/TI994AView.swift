@@ -6,14 +6,11 @@
 //
 
 import SwiftUI
-import Observation // Import Observation framework
 
 struct TI994AView: View {
     private var keyboard: KeyboardMatrix
-    
-    // Changed @ObservedObject to @State for @Observable ViewModel
-    @State private var model = TI994AViewModel.shared
-    
+    private let model = AppModel.shared.emulatorViewModel
+
     @State private var windowNumber: Int = 0
 
 
@@ -39,8 +36,8 @@ struct TI994AView: View {
                 .scaledToFill()
                 .ignoresSafeArea()
             
-            if (model.isScreenVisible) {
-                model.screenImage
+            if (model.isScreenVisible), let screenImage = model.screenImage {
+                screenImage
                     .resizable()
                     .frame(width: 256*2, height: 192*2)
             }

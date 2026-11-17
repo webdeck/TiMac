@@ -6,65 +6,91 @@
 //
 
 import Foundation
-import Observation // Import Observation framework
 
+/// One formatted line of a memory dump. Strings are built once per change so the
+/// view only has to display them.
+struct MemoryRow: Identifiable, Equatable {
+    let id: Int
+    let address: String
+    let hex: String
+    let ascii: String
+}
+
+
+@MainActor
 @Observable
-class MemoryPoolViewModel: RefreshableViewModel {
-    var startAddress: UInt16 = 0 {
+final class MemoryPoolViewModel: RefreshableViewModel {
+    static let size = 0x100
+    static let bytesPerRow = 16
+
+    @ObservationIgnored private let pool: MemoryPool
+    @ObservationIgnored private let wordOriented: Bool
+    @ObservationIgnored private var bytes = [UInt8](repeating: 0, count: MemoryPoolViewModel.size)
+    @ObservationIgnored private var isRefreshing = false
+
+    /// First address shown. Always word aligned.
+    var startAddress: UInt16 {
         didSet {
-            // Because refresh is now async, calling it directly from didSet
-            // requires launching an async Task.
-            Task { await refresh() }
+            guard !isRefreshing else { return }
+            // Re-align without re-entering this observer, then rebuild the rows.
+            isRefreshing = true
+            startAddress &= 0xfffe
+            isRefreshing = false
+            refresh(force: true)
         }
     }
 
-    private var pool: MemoryPool
-    private var size: UInt16
-    private var bytes: [UInt8]
-    
-    
-    init(pool: MemoryPool, size: UInt16, windowId: AppWindowId) {
+    private(set) var rows: [MemoryRow] = []
+
+
+    init(pool: MemoryPool, wordOriented: Bool, startAddress: UInt16 = 0) {
         self.pool = pool
-        self.size = size
-        self.bytes = [UInt8](repeating: UInt8(0), count: Int(size))
-        super.init(windowId: windowId)
-        // Call refresh as an async task from init
-        Task { await refresh() }
+        self.wordOriented = wordOriented
+        self.startAddress = startAddress & 0xfffe
+        refresh(force: true)
     }
-    
-    
-    func getSize() -> UInt16 {
-        return size
+
+
+    func refresh() {
+        refresh(force: false)
     }
-    
-    
-    func getByte(_ offset: UInt16) -> UInt8 {
-        return bytes[Int(offset)]
-    }
-    
-    func getWord(_ offset: UInt16) -> UInt16 {
-        return bytes.withUnsafeBufferPointer { buffer in
-            let addr = Int(offset & UInt16(0xfffe))
-            let lsb = UInt16(buffer[addr + 1])
-            let msb = UInt16(buffer[addr])
-            return (msb << 8) | lsb
+
+    /// Snapshots the visible window of memory and rebuilds the rows only if the
+    /// bytes changed (or `force` is set, e.g. after the start address moved).
+    private func refresh(force: Bool) {
+        let capacity = pool.capacity
+        let base = Int(startAddress)
+        var newBytes = [UInt8](repeating: 0, count: Self.size)
+        for offset in 0..<Self.size {
+            newBytes[offset] = pool.getByte(UInt16((base + offset) % capacity))
         }
+
+        guard force || newBytes != bytes else { return }
+        bytes = newBytes
+        rows = buildRows()
     }
-    
-    
-    override func refresh() async { // Make refresh async
-        let newBytes = await Task.detached(priority: .userInitiated) { () -> [UInt8] in
-            let capacity = self.pool.capacity
-            var tempBytes = [UInt8](repeating: UInt8(0), count: Int(self.size))
-            
-            for offset: UInt16 in 0..<self.size {
-                tempBytes[Int(offset)] = self.pool.getByte(UInt16(Int(self.startAddress + offset) % capacity))
+
+    private func buildRows() -> [MemoryRow] {
+        let rowCount = Self.size / Self.bytesPerRow
+        return (0..<rowCount).map { row in
+            let rowOffset = row * Self.bytesPerRow
+            let rowAddress = UInt16(truncatingIfNeeded: Int(startAddress) + rowOffset)
+            let slice = bytes[rowOffset..<(rowOffset + Self.bytesPerRow)]
+
+            let hex: String
+            if (wordOriented) {
+                hex = stride(from: rowOffset, to: rowOffset + Self.bytesPerRow, by: 2)
+                    .map { ((UInt16(bytes[$0]) << 8) | UInt16(bytes[$0 + 1])).hex() }
+                    .joined(separator: " ")
+            } else {
+                hex = slice.map { $0.hex() }.joined(separator: " ")
             }
-            return tempBytes
-        }.value
-        
-        await MainActor.run {
-            self.bytes = newBytes
+
+            let ascii = String(slice.map { byte -> Character in
+                (byte >= 32 && byte < 127) ? Character(UnicodeScalar(byte)) : "\u{2727}"
+            })
+
+            return MemoryRow(id: row, address: ">" + rowAddress.hex() + ":", hex: hex, ascii: ascii)
         }
     }
 }

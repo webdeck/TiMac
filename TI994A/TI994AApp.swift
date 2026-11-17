@@ -21,13 +21,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 struct TI994AApp: App {
     @Environment(\.openWindow) private var openWindow
     @Environment(\.dismissWindow) private var dismissWindow
-    @State private var model = AppModel.shared
+    private let model = AppModel.shared
 
     init() {
         let logsUrl = FileManager.default.urls(for: .libraryDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("Logs", isDirectory: true)
         let fileFactory = FileLogHandlerFactory(directory: DirectoryPath(logsUrl.path))
         LoggingSystem.bootstrap(fileFactory.makeFileLogHandler)
+
+        // Insert the previously selected module now, before the console starts.
+        // Creating the picker model is what loads it; doing that lazily (the first
+        // time the Module Picker window opened) reset a running console.
+        _ = ModulePickerModel.shared
 
         TMS9900CPU.shared.reset()
         TMS9918AVDP.shared.reset()
@@ -38,10 +43,12 @@ struct TI994AApp: App {
             TI994AView(keyboard: KeyboardMatrix.shared)
                 .onAppear {
                     model.setWindowOpen(.emulator, true)
-                    TMS9900CPU.shared.resume()
+                    // Go through the view model so the Emulator menu's enabled state
+                    // tracks the CPU even when the CPU Explorer window is closed.
+                    model.cpuViewModel.resume()
                 }
                 .onDisappear() {
-                    TMS9900CPU.shared.pause()
+                    model.cpuViewModel.pause()
                 }
         }
         .windowResizability(.contentSize)
@@ -69,7 +76,7 @@ struct TI994AApp: App {
         .keyboardShortcut("3")
 
         Window("Memory Explorer", id: AppWindowId.memoryExplorer.rawValue) {
-            MemoryPoolView(pool: MemoryBus.shared.mainMemory, id: .memoryExplorer, title: "CPU", address: UInt16(0x8300))
+            MemoryPoolView(model: model.cpuMemoryViewModel, id: .memoryExplorer, title: "CPU")
                 .onAppear {
                     handleWindowOnAppear(.memoryExplorer)
                 }
@@ -78,7 +85,7 @@ struct TI994AApp: App {
         .keyboardShortcut("4")
 
         Window("GROM Explorer", id: AppWindowId.gromExplorer.rawValue) {
-            MemoryPoolView(pool: MemoryBus.shared.gromMemory, id: .gromExplorer, title: "GROM", wordOriented: false)
+            MemoryPoolView(model: model.gromMemoryViewModel, id: .gromExplorer, title: "GROM")
                 .onAppear {
                     handleWindowOnAppear(.gromExplorer)
                 }
@@ -119,22 +126,20 @@ struct TI994AApp: App {
     }
     
     
-    // This helper method is called when a window is opened via Environment values.
     func openWindow(_ id: AppWindowId) {
         openWindow(id: id.rawValue)
         model.setWindowOpen(id, true)
     }
-    
+
     func closeWindow(_ id: AppWindowId) {
         model.setWindowOpen(id, false)
         dismissWindow(id: id.rawValue)
     }
-    
+
     func handleWindowOnAppear(_ id: AppWindowId) {
         if (model.isWindowOpen(id)) {
-            openWindow(id) // Use the SwiftUI Environment value to open the window
-            // AppModel.refreshAllModels() is now synchronous, no Task wrapper needed.
-            model.refreshAllModels()
+            openWindow(id)
+            model.refreshAllModels(force: true)
         }
     }
 }

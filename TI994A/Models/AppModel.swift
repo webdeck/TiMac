@@ -6,7 +6,7 @@
 //
 
 import SwiftUI
-import Observation // Import Observation framework
+import QuartzCore
 
 enum AppWindowId: String {
     case emulator = "main"
@@ -20,20 +20,59 @@ enum AppWindowId: String {
 }
 
 
-class AppModel: NSObject {
+/// Owns the per-window view models and the display link that refreshes them.
+///
+/// Everything here runs on the main thread. The display link callback calls each
+/// visible view model's `refresh()` synchronously, so a slow tick simply delays the
+/// next one instead of queuing up work behind the main thread.
+@MainActor
+final class AppModel: NSObject {
     static let shared = AppModel()
-    
-    private var displayLink: DisplayLink?
-    private var refreshableModels = [AppWindowId:[UUID:RefreshableViewModel]]()
+
+    /// Explorer windows refresh at most this often. The emulator screen itself is
+    /// refreshed on every display link tick (it self-gates on new VDP frames).
+    private let explorerRefreshIntervalNanoseconds: UInt64 = 50_000_000   // 20 Hz
+
+    private var displayLink: CADisplayLink?
+    private var refreshableModels = [AppWindowId: [any RefreshableViewModel]]()
+    private var lastRefreshTime = [AppWindowId: UInt64]()
     private var isWindowOpen = [AppWindowId:Bool]()
     private var windowIdToNumberMap = [AppWindowId:Int]()
     private var windowNumberToIdMap = [Int:AppWindowId]()
     private var activeWindow: AppWindowId?
 
-    
+
+    // MARK: - View models
+    //
+    // Exactly one view model exists per window. They are created on first use and
+    // registered once, so reopening a window never adds refresh work.
+
+    private(set) lazy var emulatorViewModel =
+        register(TI994AViewModel(), for: .emulator)
+    private(set) lazy var cpuViewModel =
+        register(TMS9900ViewModel(), for: .cpuExplorer)
+    private(set) lazy var vdpViewModel =
+        register(TMS9918AViewModel(), for: .vdpExplorer)
+    private(set) lazy var vdpMemoryViewModel =
+        register(MemoryPoolViewModel(pool: TMS9918AVDP.shared.memory, wordOriented: false), for: .vdpExplorer)
+    private(set) lazy var cpuMemoryViewModel =
+        register(MemoryPoolViewModel(pool: MemoryBus.shared.mainMemory, wordOriented: true, startAddress: 0x8300), for: .memoryExplorer)
+    private(set) lazy var gromMemoryViewModel =
+        register(MemoryPoolViewModel(pool: MemoryBus.shared.gromMemory, wordOriented: false), for: .gromExplorer)
+    private(set) lazy var timingStatsViewModel =
+        register(TimingStatsViewModel(emulatorViewModel: emulatorViewModel), for: .timingStats)
+    private(set) lazy var slowOpcodeStatsViewModel =
+        register(SlowOpcodeStatsViewModel(), for: .slowOpcodeStats)
+
+    private func register<Model: RefreshableViewModel>(_ model: Model, for windowId: AppWindowId) -> Model {
+        refreshableModels[windowId, default: []].append(model)
+        return model
+    }
+
+
     override private init() {
         super.init()
-        
+
         NotificationCenter.default.addObserver(self,
             selector: #selector(onWillCloseWindowNotification(_:)),
             name: NSWindow.willCloseNotification,
@@ -47,23 +86,19 @@ class AppModel: NSObject {
             name: NSWindow.didBecomeKeyNotification,
             object: nil)
     }
-    
-    deinit {
-        stopRefreshing()
-    }
 
     @objc func onWillCloseWindowNotification(_ notification: NSNotification) {
         if let window = notification.object as? NSWindow  {
             setWindowOpen(window.windowNumber, false)
         }
     }
-    
+
     @objc func onDidChangeOcclusionStateNotification(_ notification: NSNotification) {
         if let window = notification.object as? NSWindow  {
             setWindowOpen(window.windowNumber, window.occlusionState.contains(.visible))
         }
     }
-    
+
     @objc func onDidBecomeKeyNotification(_ notification: NSNotification) {
         if let window = notification.object as? NSWindow  {
             if (window.isKeyWindow) {
@@ -71,7 +106,9 @@ class AppModel: NSObject {
             }
         }
     }
-    
+
+
+    // MARK: - Window tracking
 
     func isWindowOpen(_ windowId: AppWindowId) -> Bool {
         if let result = isWindowOpen[windowId] {
@@ -79,101 +116,92 @@ class AppModel: NSObject {
         }
         return false
     }
-    
+
     func isWindowOpen(_ windowNumber: Int) -> Bool {
         if let windowId = windowNumberToIdMap[windowNumber] {
             return isWindowOpen(windowId)
         }
         return false
     }
-    
+
     func setWindowOpen(_ windowId: AppWindowId, _ isOpen: Bool) {
         isWindowOpen[windowId] = isOpen
     }
-    
+
     func setWindowOpen(_ windowNumber: Int, _ isOpen: Bool) {
         if let windowId = windowNumberToIdMap[windowNumber] {
             setWindowOpen(windowId, isOpen)
         }
     }
-    
+
 
     func getWindowNumber(_ windowId: AppWindowId) -> Int? {
         return windowIdToNumberMap[windowId]
     }
-    
+
     // Side effect - marks window as open, since that's the only way it gets a window ID number
     func registerWindow(_ windowId: AppWindowId, _ windowNumber: Int) {
         windowIdToNumberMap[windowId] = windowNumber
         windowNumberToIdMap[windowNumber] = windowId
         isWindowOpen[windowId] = true
     }
-    
-    
+
+
     func getActiveWindow() -> AppWindowId? {
         return activeWindow
     }
-    
+
     func setActiveWindow(_ windowNumber: Int) {
         if let windowId = windowNumberToIdMap[windowNumber] {
             activeWindow = windowId
         }
     }
-    
-    
-    // Refactored: startRefreshing is now synchronous.
-    // It internally launches an async Task to start the DisplayLink.
-    func startRefreshing() { // Removed 'async' keyword
-        if (displayLink == nil) {
-            // Launch a Task to perform the async DisplayLink setup
-            Task { @MainActor in // Ensure DisplayLink creation and callback assignment happens on MainActor (or a consistent actor)
-                let newDisplayLink = DisplayLink(onQueue: DispatchQueue.global(qos: .userInteractive))!
-                newDisplayLink.callback = {
-                    AppModel.refreshAllModels()
+
+
+    // MARK: - Refresh pump
+
+    /// Starts a display link on the main run loop. Prefer the emulator window's own
+    /// link so the cadence follows whichever display that window is on.
+    func startRefreshing() {
+        guard displayLink == nil else { return }
+
+        let emulatorWindow = windowIdToNumberMap[.emulator].flatMap { NSApp.window(withWindowNumber: $0) }
+        guard let link = emulatorWindow?.displayLink(target: self, selector: #selector(displayLinkDidFire(_:)))
+                ?? NSScreen.main?.displayLink(target: self, selector: #selector(displayLinkDidFire(_:))) else {
+            return
+        }
+        link.add(to: .main, forMode: .common)
+        displayLink = link
+    }
+
+    func stopRefreshing() {
+        displayLink?.invalidate()
+        displayLink = nil
+    }
+
+    @objc private func displayLinkDidFire(_ link: CADisplayLink) {
+        refreshAllModels()
+    }
+
+    /// Pulls fresh emulator state into every view model whose window is visible.
+    ///
+    /// Explorer windows are throttled to `explorerRefreshIntervalNanoseconds`; pass
+    /// `force: true` after pause, step, or reset so they update immediately.
+    func refreshAllModels(force: Bool = false) {
+        let now = DispatchTime.now().uptimeNanoseconds
+
+        for (windowId, models) in refreshableModels where isWindowOpen(windowId) {
+            if (windowId != .emulator && !force) {
+                if let last = lastRefreshTime[windowId], (now - last) < explorerRefreshIntervalNanoseconds {
+                    continue
                 }
-                self.displayLink = newDisplayLink
-                self.displayLink!.start()
+            }
+            lastRefreshTime[windowId] = now
+
+            for model in models {
+                model.refresh()
             }
         }
-    }
-    
-    func stopRefreshing() {
-        if (displayLink != nil) {
-            displayLink!.cancel()
-            displayLink = nil
-        }
-    }
-    
-    func addRefreshableViewModel(windowId: AppWindowId, model: RefreshableViewModel) {
-        var models = refreshableModels[windowId, default: [:]]
-        models[model.uuid] = model
-        refreshableModels[windowId] = models
-    }
-    
-    // Refactored: refreshAllModels is now synchronous.
-    // It internally launches async Tasks for each model's refresh.
-    func refreshAllModels() {
-        // Run on MainActor to ensure UI updates are coordinated,
-        // and to keep 'withObservationTracking' context on the main thread.
-        // We ensure this is run on MainActor explicitly.
-        Task { @MainActor in
-            withObservationTracking {
-                for (windowId, models) in self.refreshableModels {
-                    if (self.isWindowOpen(windowId)) {
-                        for (_, model) in models {
-                            // Launch a new Task for each model's refresh.
-                            // This allows each model's refresh to run concurrently and asynchronously.
-                            Task(priority: .userInitiated) { await model.refresh() }
-                        }
-                    }
-                }
-            } onChange: {} // Empty onChange, as the system itself will react to changes made within the refresh() calls.
-        }
-    }
-    
-    // Static version also calls the new synchronous refreshAllModels.
-    static func refreshAllModels() {
-        shared.refreshAllModels()
     }
 }
 
@@ -188,7 +216,7 @@ struct HostingWindowFinder: NSViewRepresentable {
         }
         return view
     }
-    
+
     func updateNSView(_ nsView: NSView, context: Context) {}
 }
 
@@ -199,14 +227,14 @@ extension AppModel : NSWindowDelegate {
             setWindowOpen(window.windowNumber, false)
         }
     }
-    
+
     func windowDidBecomeKey(_ notification: Notification) {
         if let window = notification.object as? NSWindow {
             setWindowOpen(window.windowNumber, true)
             setActiveWindow(window.windowNumber)
         }
     }
-    
+
     func windowDidExpose(_ notification: Notification) {
         if let window = notification.object as? NSWindow {
             setWindowOpen(window.windowNumber, true)

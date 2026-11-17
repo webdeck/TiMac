@@ -6,11 +6,9 @@
 //
 
 import SwiftUI
-import Observation // Import Observation framework
 
 struct SlowOpcodeStatsView: View {
-    // Changed @ObservedObject to @State for @Observable ViewModel
-    @State private var model = SlowOpcodeStatsViewModel(windowId: .slowOpcodeStats)
+    private let model = AppModel.shared.slowOpcodeStatsViewModel
 
     var body: some View {
         ZStack {
@@ -19,15 +17,15 @@ struct SlowOpcodeStatsView: View {
                     AppModel.shared.registerWindow(.slowOpcodeStats, window.windowNumber)
                 }
             }
-            
+
             HStack(alignment: .top) {
                 VStack(alignment: .leading) {
-                    Text("\(model.slowOpcodeStats)")
+                    Text(verbatim: model.slowOpcodeStats)
                     Spacer()
                 }
                 .padding(20.0)
                 .font(.body.monospaced())
-                
+
                 Spacer()
             }
         }

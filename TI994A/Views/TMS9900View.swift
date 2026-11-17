@@ -6,11 +6,9 @@
 //
 
 import SwiftUI
-import Observation // Import Observation framework
 
 struct TMS9900View: View {
-    // Changed @ObservedObject to @State for @Observable ViewModel
-    @State private var model = TMS9900ViewModel.shared
+    @Bindable private var model = AppModel.shared.cpuViewModel
     @State private var showingResetAlert = false
     @State private var showingLoadInterruptAlert = false
 
@@ -29,9 +27,7 @@ struct TMS9900View: View {
                         TextField("", value: $model.st, formatter: HexWordFormatter())
                             .hexWordSize()
                         Spacer().frame(width: 10)
-                        // Pass the model directly, SwiftUI will handle observation with @State
-                        // or @Bindable for child views
-                        TMS9900StatusView(model)
+                        TMS9900StatusView(st: model.st)
                     }
 
                     Spacer().frame(height: 20)
@@ -57,7 +53,7 @@ struct TMS9900View: View {
                         }
                         .disabled(model.isRunning)
                         .labelStyle(.iconOnly)
-                        
+
                         Spacer()
 
                         HStack(spacing: 0.0) {
@@ -65,7 +61,7 @@ struct TMS9900View: View {
                             Image(systemName: model.isIdling ? "circle.fill": "circle")
                                 .foregroundColor(model.isIdling ? .green : .black)
                         }
-                                                
+
                         Button("Reset") {
                             showingResetAlert = true
                         }
@@ -94,12 +90,12 @@ struct TMS9900View: View {
                             )
                         }
                     }
-                                
+
                     HStack {
                         if let previousInstruction = model.previousInstruction {
-                            Text(previousInstruction.address.hex()).bold()
-                            Text(previousInstruction.wordsAsString.padding(toLength: 14, withPad: " ", startingAt: 0))
-                            Text(previousInstruction.description)
+                            Text(verbatim: previousInstruction.address).bold()
+                            Text(verbatim: previousInstruction.words)
+                            Text(verbatim: previousInstruction.description)
                         }
                         else {
                             Text(" ")
@@ -107,12 +103,12 @@ struct TMS9900View: View {
                         Spacer()
                     }
                     .foregroundColor(.gray)
-                    
+
                     HStack {
                         Text(model.instrPC.hex()).bold()
                         if let currentInstruction = model.currentInstruction {
-                            Text(currentInstruction.wordsAsString.padding(toLength: 14, withPad: " ", startingAt: 0)).foregroundColor(.gray)
-                            Text(currentInstruction.description)
+                            Text(verbatim: currentInstruction.words).foregroundColor(.gray)
+                            Text(verbatim: currentInstruction.description)
                         }
                         Spacer()
                         Toggle(isOn: $model.debugInstructions) {
@@ -120,7 +116,7 @@ struct TMS9900View: View {
                         }
                         .toggleStyle(.checkbox)
                     }
-                    
+
                     Spacer().frame(height: 20)
 
                     HStack {
@@ -129,19 +125,19 @@ struct TMS9900View: View {
                             .hexWordSize()
                         Spacer()
                     }
-                                
+
                     ForEach((0...3), id: \.self) { row in
                         HStack {
                             ForEach((0...3), id: \.self) { col in
-                                let reg = UInt(row + (col * 4))
+                                let reg = row + (col * 4)
                                 Text(String(format: "R%02d:", reg)).bold()
-                                Text(model.readRegister(reg).hex())
+                                Text(model.registers[reg].hex())
                                 Spacer().frame(width: 36)
                             }
                             Spacer()
                         }
                     }
-                    
+
                     Spacer().frame(height: 20)
 
                     HStack {
@@ -171,68 +167,41 @@ struct TMS9900View: View {
 }
 
 
+/// Status word indicators. Takes the raw status bits by value so it only re-renders
+/// when the status word itself changes.
 struct TMS9900StatusView: View {
-    // Changed @ObservedObject to @Bindable for @Observable ViewModel in child view
-    // Using @Bindable allows two-way binding with properties of an observable object
-    @Bindable private var model: TMS9900ViewModel
-    
-    public init(_ model: TMS9900ViewModel) {
-        self.model = model
-    }
-    
+    let st: UInt16
+
     var body: some View {
         HStack {
-            // Pass the model directly, will be picked up by @Bindable in sub-child view
-            TMS9900StatusBitView(model, label: "L>", bit: .L)
-            TMS9900StatusBitView(model, label: "A>", bit: .A)
-            TMS9900StatusBitView(model, label: "=", bit: .EQ)
-            TMS9900StatusBitView(model, label: "C", bit: .C)
-            TMS9900StatusBitView(model, label: "O", bit: .OV)
-            TMS9900StatusBitView(model, label: "P", bit: .OP)
-            TMS9900StatusBitView(model, label: "X", bit: .X)
+            TMS9900StatusBitView(st: st, label: "L>", bit: .L)
+            TMS9900StatusBitView(st: st, label: "A>", bit: .A)
+            TMS9900StatusBitView(st: st, label: "=", bit: .EQ)
+            TMS9900StatusBitView(st: st, label: "C", bit: .C)
+            TMS9900StatusBitView(st: st, label: "O", bit: .OV)
+            TMS9900StatusBitView(st: st, label: "P", bit: .OP)
+            TMS9900StatusBitView(st: st, label: "X", bit: .X)
             Text("IntMask:")
                 .bold()
-            Text("\(String(describing: (model.st & TMS9900StatusBit.INT.rawValue)))")
+            Text("\(String(describing: (st & TMS9900StatusBit.INT.rawValue)))")
         }
     }
 }
 
 
 struct TMS9900StatusBitView: View {
-    // Changed @ObservedObject to @Bindable for @Observable ViewModel in child view
-    @Bindable private var model: TMS9900ViewModel
-    private var label: String
-    private var bit: TMS9900StatusBit
-    
-    public init(_ model: TMS9900ViewModel, label: String, bit: TMS9900StatusBit) {
-        self.model = model
-        self.label = label
-        self.bit = bit
-    }
-    
+    let st: UInt16
+    let label: String
+    let bit: TMS9900StatusBit
+
+    private var isSet: Bool { (st & bit.rawValue) != 0 }
+
     var body: some View {
         HStack(spacing: 0.0) {
             Text(label)
                 .bold()
-            Image(systemName: getImageName())
-                .foregroundColor(getImageColor())
-
-        }
-    }
-    
-    private func getImageName() -> String {
-        if ((model.st & bit.rawValue) != 0) {
-            return "circle.fill"
-        } else {
-            return "circle"
-        }
-    }
-    
-    private func getImageColor() -> Color {
-        if ((model.st & bit.rawValue) != 0) {
-            return .green
-        } else {
-            return .black
+            Image(systemName: isSet ? "circle.fill" : "circle")
+                .foregroundColor(isSet ? .green : .black)
         }
     }
 }

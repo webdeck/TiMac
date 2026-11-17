@@ -6,11 +6,9 @@
 //
 
 import SwiftUI
-import Observation // Import Observation framework
 
 struct TimingStatsView: View {
-    // Changed @ObservedObject to @State for @Observable ViewModel
-    @State private var model = TimingStatsViewModel(windowId: .timingStats)
+    private let model = AppModel.shared.timingStatsViewModel
 
     var body: some View {
         ZStack {
@@ -19,7 +17,7 @@ struct TimingStatsView: View {
                     AppModel.shared.registerWindow(.timingStats, window.windowNumber)
                 }
             }
-            
+
             HStack(alignment: .top) {
                 VStack(alignment: .leading) {
                     Text("Instruction Time:     \(model.instructionTimeAverage)ns")
@@ -37,7 +35,7 @@ struct TimingStatsView: View {
                 }
                 .padding(20.0)
                 .font(.body.monospaced())
-                
+
                 Spacer()
             }
         }

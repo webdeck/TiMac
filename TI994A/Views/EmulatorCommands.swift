@@ -6,11 +6,9 @@
 //
 
 import SwiftUI
-import Observation // Import Observation framework
 
 struct EmulatorCommands: Commands {
-    // Changed @ObservedObject to @State for @Observable ViewModel
-    @State private var model = TMS9900ViewModel.shared
+    private let model = AppModel.shared.cpuViewModel
 
     var body: some Commands {
         CommandMenu("Emulator") {
@@ -18,19 +16,19 @@ struct EmulatorCommands: Commands {
                 model.pause()
             }
             .keyboardShortcut("p")
-            .disabled(!model.isRunning) // Accessing @Observable properties directly
+            .disabled(!model.isRunning)
 
             Button("Resume") {
                 model.resume()
             }
             .keyboardShortcut("r")
-            .disabled(model.isRunning) // Accessing @Observable properties directly
-            
+            .disabled(model.isRunning)
+
             Button("Step") {
                 model.step()
             }
             .keyboardShortcut("s")
-            .disabled(model.isRunning) // Accessing @Observable properties directly
+            .disabled(model.isRunning)
 
         }
     }

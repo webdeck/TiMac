@@ -88,7 +88,6 @@ struct ModuleFolderRow: View {
 
 
 struct ModuleRow: View {
-    // Changed to @Bindable for an Observable object passed from a parent view
     @Bindable var model: ModulePickerModel
     var item: ModuleListItem
     @State private var showingAlert = false
@@ -103,19 +102,17 @@ struct ModuleRow: View {
                 Text(item.displayName)
                 Spacer()
             }
+            .contentShape(Rectangle()) // Makes the entire row (including Spacer) tappable
         }
-        .alert(isPresented:$showingAlert) {
-            Alert(
-                title: Text("Load module \(item.displayName)?"),
-                message: Text("This will reset the console"),
-                primaryButton: .destructive(Text("OK")) {
-                    DispatchQueue.main.async {
-                        dismissWindow(id: AppWindowId.modulePicker.rawValue)
-                        self.model.loadModule(module: self.item as? Module)
-                    }
-                },
-                secondaryButton: .cancel(Text("Cancel"))
-            )
+        .buttonStyle(.plain) // Prevents List/container styles from blocking clicks
+        .alert("Load module \(item.displayName)?", isPresented: $showingAlert) {
+            Button("OK", role: .destructive) {
+                dismissWindow(id: AppWindowId.modulePicker.rawValue)
+                model.loadModule(module: item as? Module)
+            }
+            Button("Cancel", role: .cancel) { }
+        } message: {
+            Text("This will reset the console")
         }
     }
 }

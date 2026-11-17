@@ -47,8 +47,6 @@ final class TMS9900CPU: @unchecked Sendable {
     private let idlingCondition = NSCondition()
     
     private var instructionDispatchTime: dispatch_time_t = 0
-    private var nextVdpFrameTime: dispatch_time_t = 0
-
 
     private var lastInstructions = [String](repeating: "", count: 100)
     private var lastInstructionIndex = 0
@@ -60,7 +58,6 @@ final class TMS9900CPU: @unchecked Sendable {
         self.memory = memory
         self.cru = cru
         self.instructionDispatchTime = DispatchTime.now().uptimeNanoseconds
-        self.nextVdpFrameTime = DispatchTime.now().uptimeNanoseconds
     }
     
     
@@ -76,38 +73,33 @@ final class TMS9900CPU: @unchecked Sendable {
             stopRunning = false
             isRunning = true
             Task { @MainActor in AppModel.shared.startRefreshing() }
-            
+
+            // The VDP renders on its own thread so instructions keep executing while
+            // scanlines are drawn; raster-timed software depends on that overlap.
+            TMS9918AVDP.shared.startRenderLoop()
+
             let runThread = Thread { [weak self] in
                 guard let self = self else { return }
-                
+
                 Thread.setThreadPriority(1)
                 let activity = ProcessInfo().beginActivity(options: ProcessInfo.ActivityOptions.userInitiated, reason: "Emulator Running")
-                
+
                 self.instructionDispatchTime = DispatchTime.now().uptimeNanoseconds
-                self.nextVdpFrameTime = DispatchTime.now().uptimeNanoseconds 
 
                 while (!self.stopRunning) {
                     while (self.isIdling) {
                         self.idlingCondition.wait()
                     }
                     self.executeCurrentInstruction()
-                    
-                    let currentTime = DispatchTime.now().uptimeNanoseconds
-                    if (currentTime >= self.nextVdpFrameTime) {
-                        TMS9918AVDP.shared.refresh() // Removed '_ ='
-                        self.nextVdpFrameTime += TMS9918AVDP.shared.frameRenderTime
-                        if (self.nextVdpFrameTime < currentTime) {
-                            self.nextVdpFrameTime = currentTime + TMS9918AVDP.shared.frameRenderTime
-                        }
-                    }
                 }
-            
+
                 ProcessInfo().endActivity(activity)
+                TMS9918AVDP.shared.stopRenderLoop()
 
                 DispatchQueue.main.async { @MainActor in
                     self.isRunning = false
                     AppModel.shared.stopRefreshing()
-                    AppModel.shared.refreshAllModels()
+                    AppModel.shared.refreshAllModels(force: true)
                 }
             }
             runThread.qualityOfService = QualityOfService.userInteractive
@@ -119,8 +111,16 @@ final class TMS9900CPU: @unchecked Sendable {
         if (!isRunning) {
             instructionDispatchTime = DispatchTime.now().uptimeNanoseconds
             executeCurrentInstruction(isStepping: true)
-            TMS9918AVDP.shared.refresh() // Removed '_ ='
-            AppModel.shared.refreshAllModels()
+            TMS9918AVDP.shared.refresh()
+            refreshUI()
+        }
+    }
+
+    // pause/resume/step/reset/loadInterrupt are UI entry points and always run on the
+    // main thread, so the explorer windows can be refreshed synchronously.
+    private func refreshUI() {
+        MainActor.assumeIsolated {
+            AppModel.shared.refreshAllModels(force: true)
         }
     }
     
@@ -133,7 +133,7 @@ final class TMS9900CPU: @unchecked Sendable {
                 TMS9918AVDP.shared.reset()
                 _ = decodeInstruction()
             }
-            AppModel.shared.refreshAllModels()
+            refreshUI()
         }
     }
     
@@ -152,7 +152,7 @@ final class TMS9900CPU: @unchecked Sendable {
                 loadInterruptInternal()
                 _ = decodeInstruction()
             }
-            AppModel.shared.refreshAllModels()
+            refreshUI()
         }
     }
     
