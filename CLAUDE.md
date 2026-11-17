@@ -155,6 +155,7 @@ Parsec start sequence through the matrix: space (row 1, col 0), then "2" (row 4,
 | `20bd3db` | VDP reset publishes a frame (paused Reset showed a stale screen) |
 | `5f799b2` | CPU keeps clocking during IDLE; the timer runs and interrupts end IDLE |
 | `abeffe7` | Key state from key events (quick taps, right-hand modifiers, synthetic events); keys released on focus loss |
+| `12bdd80` | 1 MB SuperAMS with a Settings toggle; Memory Bus debug toggle fixed; 32K expansion defaults to on |
 
 ### Possible follow-ups (not requested)
 
