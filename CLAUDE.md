@@ -61,9 +61,12 @@ These match MAME (`tms9901.cpp`, `ti99_4x.cpp`, `tms9928a.cpp`).
   - Bit 15 reads INTREQ* (active low). Writing 0 to it is the soft reset (RST2*): masks cleared, pins 16–31 back to power-on values, clock untouched.
   - These bits are handled before the mirrored-bit remap (11→27, 13→25, 14→24, 15→23), which applies only to interrupt mode.
   - Bits 16–31 stay accessible and don't change the mode.
+- **IDLE.** The CPU keeps clocking, as in MAME, instead of blocking its thread.
+  - The run loop calls `executeIdleStep()`, which spends 8 cycles on the absolute schedule and clocks the 9901 timer.
+  - IDLE ends only when a reset, a LOAD, or an interrupt the ST mask allows is taken. A masked interrupt doesn't end it.
+  - Pausing keeps the idle state. `step()` leaves it.
 - **Known differences from MAME.**
   - A 9901 reset keeps the latched line states.
-  - While the CPU is halted by `IDLE`, the timer stops and can't wake it.
   - Reset while running resets only the CPU and speech, not the VDP or 9901. The console's start-up code reprograms the VDP anyway.
 
 ## Joysticks
@@ -155,4 +158,3 @@ Parsec start sequence through the matrix: space (row 1, col 0), then "2" (row 4,
 - Have the keyboard handler use the key event's own pressed/released state instead of `CGEventSource.keyState`.
 - Add a separate speech volume control.
 - Have Reset while running also reset the VDP and 9901, as hardware and MAME do.
-- Let the timer count, and wake the CPU, during `IDLE`.

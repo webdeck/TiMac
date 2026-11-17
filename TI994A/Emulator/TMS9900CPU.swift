@@ -44,7 +44,6 @@ final class TMS9900CPU: @unchecked Sendable {
     private var isInterruptRequested: Bool = false  // INTREQ* from the TMS9901, held until the device clears it
     private var skipInterruptCheck: Bool = false
     private var stopRunning: Bool = false
-    private let idlingCondition = NSCondition()
     
     private var instructionDispatchTime: dispatch_time_t = 0
 
@@ -64,7 +63,6 @@ final class TMS9900CPU: @unchecked Sendable {
     func pause() {
         if (isRunning) {
             stopRunning = true
-            setIsIdling(false)
         }
     }
     
@@ -87,10 +85,11 @@ final class TMS9900CPU: @unchecked Sendable {
                 self.instructionDispatchTime = DispatchTime.now().uptimeNanoseconds
 
                 while (!self.stopRunning) {
-                    while (self.isIdling) {
-                        self.idlingCondition.wait()
+                    if (self.isIdling) {
+                        self.executeIdleStep()
+                    } else {
+                        self.executeCurrentInstruction()
                     }
-                    self.executeCurrentInstruction()
                 }
 
                 ProcessInfo().endActivity(activity)
@@ -109,6 +108,8 @@ final class TMS9900CPU: @unchecked Sendable {
     
     func step() {
         if (!isRunning) {
+            // Stepping always executes the next instruction, which leaves IDLE
+            setIsIdling(false)
             instructionDispatchTime = DispatchTime.now().uptimeNanoseconds
             executeCurrentInstruction(isStepping: true)
             TMS9918AVDP.shared.refresh()
@@ -169,18 +170,10 @@ final class TMS9900CPU: @unchecked Sendable {
     // CPU keeps taking the interrupt while it is held and the status mask allows level 1.
     func setInterruptRequest(_ isRequested: Bool) {
         isInterruptRequested = isRequested
-        if (isRequested && isRunning) {
-            setIsIdling(false)
-        }
     }
     
     func setIsIdling(_ isIdling: Bool) {
-        if (self.isIdling != isIdling) {
-            self.isIdling = isIdling
-            if (!isIdling) {
-                idlingCondition.signal()
-            }
-        }
+        self.isIdling = isIdling
     }
     
 
@@ -250,6 +243,41 @@ final class TMS9900CPU: @unchecked Sendable {
                                                          nextInstructionTime: nextInstructionTime)
             
             instructionDispatchTime = nextInstructionTime
+        }
+    }
+    
+
+    // While IDLE, the CPU keeps clocking (as in MAME) instead of blocking the thread: each idle
+    // step spends idleStepCycles on the absolute schedule and clocks the 9901 timer, so the
+    // timer keeps counting and the CPU doesn't fall behind. IDLE ends only when a reset, a
+    // LOAD, or an interrupt the status mask allows is taken.
+    private static let idleStepCycles = 8
+
+    private func executeIdleStep() {
+        if (turboMode) {
+            instructionDispatchTime = DispatchTime.now().uptimeNanoseconds
+        } else {
+            Timing.delayUntil(instructionDispatchTime)
+        }
+
+        lock.withLock {
+            var cycles = Self.idleStepCycles
+            if (resetPending) {
+                cycles += 26
+                resetInternal()
+            }
+            else if (loadInterruptPending) {
+                cycles += 22
+                loadInterruptInternal()
+            }
+            else if (isInterruptRequested && st.getInterruptMask() >= 1) {
+                setIsIdling(false)
+                cycles += 22
+                performBLWP(UInt16(0x0004), interruptMask: UInt16(0x0000))
+            }
+
+            cru.advanceTimer(cycles: cycles)
+            instructionDispatchTime += dispatch_time_t(cycles) * 333
         }
     }
     
