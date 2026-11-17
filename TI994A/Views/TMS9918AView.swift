@@ -53,8 +53,7 @@ struct TMS9918AView: View {
                 VStack(alignment: .leading) {
                     HStack {
                         Text("VDP Address:").bold()
-                        TextField("", value: $model.vdpAddress, formatter: HexWordFormatter())
-                            .hexWordSize()
+                        HexField(value: $model.vdpAddress, isEditable: !model.isCPURunning)
                         Spacer()
                         Text("Mode:").bold()
                         Text("\(modeNames[model.mode.rawValue])")
@@ -74,16 +73,14 @@ struct TMS9918AView: View {
 
                     HStack {
                         Text("Register 0:").bold()
-                        TextField("", value: $model.reg0, formatter: HexByteFormatter())
-                            .hexByteSize()
+                        HexField(value: $model.reg0, isEditable: !model.isCPURunning)
                         Spacer()
                         BitView(label: "External Video", value: model.reg0, bitMask: 0x01)
                     }
 
                     HStack {
                         Text("Register 1:").bold()
-                        TextField("", value: $model.reg1, formatter: HexByteFormatter())
-                            .hexByteSize()
+                        HexField(value: $model.reg1, isEditable: !model.isCPURunning)
                         Spacer()
                         BitView(label: " 16K", value: model.reg1, bitMask: 0x80)
                         BitView(label: " Blank Screen", value: model.reg1, bitMask: 0x40)
@@ -94,8 +91,7 @@ struct TMS9918AView: View {
 
                     HStack {
                         Text("Register 2:").bold()
-                        TextField("", value: $model.reg2, formatter: HexByteFormatter())
-                            .hexByteSize()
+                        HexField(value: $model.reg2, isEditable: !model.isCPURunning)
                         Spacer()
                         Text(" Screen Table:").bold()
                         Text(">\(model.screenBaseAddr.hex()) - >\(model.screenLastAddr.hex())")
@@ -103,8 +99,7 @@ struct TMS9918AView: View {
 
                     HStack {
                         Text("Register 3:").bold()
-                        TextField("", value: $model.reg3, formatter: HexByteFormatter())
-                            .hexByteSize()
+                        HexField(value: $model.reg3, isEditable: !model.isCPURunning)
                         Spacer()
                         Text(" Color Table:").bold()
                         Text(">\(model.colorBaseAddr.hex()) - >\(model.colorLastAddr.hex())")
@@ -112,8 +107,7 @@ struct TMS9918AView: View {
 
                     HStack {
                         Text("Register 4:").bold()
-                        TextField("", value: $model.reg4, formatter: HexByteFormatter())
-                            .hexByteSize()
+                        HexField(value: $model.reg4, isEditable: !model.isCPURunning)
                         Spacer()
                         Text(" Character Pattern Table:").bold()
                         Text(">\(model.characterPatternBaseAddr.hex()) - >\(model.characterPatternLastAddr.hex())")
@@ -121,8 +115,7 @@ struct TMS9918AView: View {
 
                     HStack {
                         Text("Register 5:").bold()
-                        TextField("", value: $model.reg5, formatter: HexByteFormatter())
-                            .hexByteSize()
+                        HexField(value: $model.reg5, isEditable: !model.isCPURunning)
                         Spacer()
                         Text(" Sprite Attribute Table:").bold()
                         Text(">\(model.spriteAttributeBaseAddr.hex()) - >\(model.spriteAttributeLastAddr.hex())")
@@ -130,8 +123,7 @@ struct TMS9918AView: View {
 
                     HStack {
                         Text("Register 6:").bold()
-                        TextField("", value: $model.reg6, formatter: HexByteFormatter())
-                            .hexByteSize()
+                        HexField(value: $model.reg6, isEditable: !model.isCPURunning)
                         Spacer()
                         Text(" Sprite Patttern Table:").bold()
                         Text(">\(model.spritePatternBaseAddr.hex()) - >\(model.spritePatternLastAddr.hex())")
@@ -139,8 +131,7 @@ struct TMS9918AView: View {
 
                     HStack {
                         Text("Register 7:").bold()
-                        TextField("", value: $model.reg7, formatter: HexByteFormatter())
-                            .hexByteSize()
+                        HexField(value: $model.reg7, isEditable: !model.isCPURunning)
                         Spacer()
                         Text(" Foreground:").bold()
                         Text("\(colorNames[Int(model.reg7 >> 4)])")
@@ -150,8 +141,7 @@ struct TMS9918AView: View {
 
                     HStack {
                         Text("Status Reg:").bold()
-                        TextField("", value: $model.statusReg, formatter: HexByteFormatter())
-                            .hexByteSize()
+                        HexField(value: $model.statusReg, isEditable: !model.isCPURunning)
                         Spacer()
                         BitView(label: " Interrupt", value: model.statusReg, bitMask: 0x80)
                         BitView(label: " Coincidence", value: model.statusReg, bitMask: 0x20)

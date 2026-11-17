@@ -118,3 +118,35 @@ struct HexTextField_Previews_Container: PreviewProvider {
     }
 }
     
+
+
+/// A hex value that is editable only when `isEditable` is true.
+///
+/// While the emulator runs, values change many times a second and edits are ignored
+/// anyway. A plain `Text` is far cheaper to update than an AppKit-backed `TextField`,
+/// which re-formats and re-measures itself on every change. Both states use the same
+/// width so the surrounding layout does not shift when the CPU pauses or resumes.
+struct HexField<Value: FixedWidthInteger & UnsignedInteger>: View {
+    @Binding var value: Value
+    let isEditable: Bool
+
+    private var digits: Int { Value.bitWidth / 4 }
+
+    var body: some View {
+        if isEditable {
+            TextField("", value: $value, formatter: digits == 2 ? HexByteFormatter() : HexWordFormatter())
+                .modifier(HexTextFieldSizeModifier(numCharacters: digits))
+        } else {
+            Text(verbatim: hexString)
+                .font(.body.monospaced())
+                .padding(.leading, 4)   // line up with the text inset of the editable field
+                .frame(width: 8 * CGFloat(digits) + 9, alignment: .leading)
+                .fixedSize()
+        }
+    }
+
+    private var hexString: String {
+        let s = String(value, radix: 16, uppercase: true)
+        return String(repeating: "0", count: max(0, digits - s.count)) + s
+    }
+}

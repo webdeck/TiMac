@@ -69,6 +69,9 @@ final class TMS9918AViewModel: RefreshableViewModel {
 
     // MARK: Read-only fields
 
+    /// Register edits only take effect while the CPU is paused.
+    private(set) var isCPURunning = false
+
     private(set) var mode: TMS9918AVDPMode = .graphics1
 
     private(set) var screenBaseAddr: UInt16 = 0
@@ -100,6 +103,7 @@ final class TMS9918AViewModel: RefreshableViewModel {
 
         let status = vdp.statusRegister
 
+        update(\.isCPURunning, to: cpu.isRunning)
         update(\.vdpAddress, to: vdp.address)
         update(\.reg0, to: vdp.registers[0])
         update(\.reg1, to: vdp.registers[1])

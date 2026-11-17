@@ -241,3 +241,18 @@ extension AppModel : NSWindowDelegate {
         }
     }
 }
+
+
+extension View {
+    /// Pins a window's content to a fixed size.
+    ///
+    /// Windows use `.windowResizability(.contentSize)`, which re-measures the content
+    /// on every update to recompute the window's size limits. Live explorer windows
+    /// update many times a second, so measuring all their text each time was the main
+    /// remaining main-thread cost. A fixed frame reports its size without measuring
+    /// its children, and it also keeps the window from changing width as the
+    /// displayed text changes.
+    func fixedWindowContentSize(width: CGFloat, height: CGFloat) -> some View {
+        frame(width: width, height: height, alignment: .topLeading)
+    }
+}

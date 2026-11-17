@@ -24,8 +24,7 @@ struct TMS9900View: View {
                 VStack(alignment: .leading) {
                     HStack {
                         Text("ST:").bold()
-                        TextField("", value: $model.st, formatter: HexWordFormatter())
-                            .hexWordSize()
+                        HexField(value: $model.st, isEditable: !model.isRunning)
                         Spacer().frame(width: 10)
                         TMS9900StatusView(st: model.st)
                     }
@@ -34,8 +33,7 @@ struct TMS9900View: View {
 
                     HStack {
                         Text("PC:").bold()
-                        TextField("", value: $model.instrPC, formatter: HexWordFormatter())
-                            .hexWordSize()
+                        HexField(value: $model.instrPC, isEditable: !model.isRunning)
                         if (model.isRunning) {
                             Button("Pause", systemImage: "pause.fill") {
                                 model.pause()
@@ -111,19 +109,18 @@ struct TMS9900View: View {
                             Text(verbatim: currentInstruction.description)
                         }
                         Spacer()
-                        Toggle(isOn: $model.debugInstructions) {
-                            Text("Debug Output")
-                        }
-                        .toggleStyle(.checkbox)
                     }
 
                     Spacer().frame(height: 20)
 
                     HStack {
                         Text("WP:").bold()
-                        TextField("", value: $model.wp, formatter: HexWordFormatter())
-                            .hexWordSize()
+                        HexField(value: $model.wp, isEditable: !model.isRunning)
                         Spacer()
+                        Toggle(isOn: $model.debugInstructions) {
+                            Text("Debug Output")
+                        }
+                        .toggleStyle(.checkbox)
                     }
 
                     ForEach((0...3), id: \.self) { row in
@@ -142,8 +139,7 @@ struct TMS9900View: View {
 
                     HStack {
                         Text("VDP Address:").bold()
-                        TextField("", value: $model.vdpAddress, formatter: HexWordFormatter())
-                            .hexWordSize()
+                        HexField(value: $model.vdpAddress, isEditable: !model.isRunning)
                         Spacer()
                     }
 
@@ -151,8 +147,7 @@ struct TMS9900View: View {
 
                     HStack {
                         Text("GROM Address:").bold()
-                        TextField("", value: $model.gromAddress, formatter: HexWordFormatter())
-                            .hexWordSize()
+                        HexField(value: $model.gromAddress, isEditable: !model.isRunning)
                         Spacer()
                     }
                 }

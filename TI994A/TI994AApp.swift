@@ -59,6 +59,7 @@ struct TI994AApp: App {
 
         Window("CPU Explorer", id: AppWindowId.cpuExplorer.rawValue) {
             TMS9900View()
+                .fixedWindowContentSize(width: 560, height: 420)
                 .onAppear {
                     handleWindowOnAppear(.cpuExplorer)
                 }
@@ -68,6 +69,7 @@ struct TI994AApp: App {
 
         Window("VDP Explorer", id: AppWindowId.vdpExplorer.rawValue) {
             TMS9918AView()
+                .fixedWindowContentSize(width: 760, height: 760)
                 .onAppear {
                     handleWindowOnAppear(.vdpExplorer)
                 }
@@ -77,6 +79,7 @@ struct TI994AApp: App {
 
         Window("Memory Explorer", id: AppWindowId.memoryExplorer.rawValue) {
             MemoryPoolView(model: model.cpuMemoryViewModel, id: .memoryExplorer, title: "CPU")
+                .fixedWindowContentSize(width: 610, height: 410)
                 .onAppear {
                     handleWindowOnAppear(.memoryExplorer)
                 }
@@ -86,6 +89,7 @@ struct TI994AApp: App {
 
         Window("GROM Explorer", id: AppWindowId.gromExplorer.rawValue) {
             MemoryPoolView(model: model.gromMemoryViewModel, id: .gromExplorer, title: "GROM")
+                .fixedWindowContentSize(width: 670, height: 390)
                 .onAppear {
                     handleWindowOnAppear(.gromExplorer)
                 }
@@ -95,6 +99,7 @@ struct TI994AApp: App {
         
         Window("Timing Stats", id: AppWindowId.timingStats.rawValue) {
             TimingStatsView()
+                .fixedWindowContentSize(width: 320, height: 250)
                 .onAppear {
                     handleWindowOnAppear(.timingStats)
                 }
@@ -104,6 +109,7 @@ struct TI994AApp: App {
         
         Window("Slow Opcode Stats", id: AppWindowId.slowOpcodeStats.rawValue) {
             SlowOpcodeStatsView()
+                .fixedWindowContentSize(width: 560, height: 420)
                 .onAppear {
                     handleWindowOnAppear(.slowOpcodeStats)
                 }

@@ -42,7 +42,7 @@ struct TI994AView: View {
                     .frame(width: 256*2, height: 192*2)
             }
         }
-        .frame(minWidth: 256*2+40, maxWidth: 256*2+40, minHeight: 192*2+40, maxHeight: 192*2+40)
+        .frame(width: 256*2+40, height: 192*2+40)
         .onAppear{
             NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
                 return self.handleKeyEvent(event: event)
