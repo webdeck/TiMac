@@ -90,6 +90,7 @@ class TMS9918AVDP {
     private(set) var numActiveSprites = 0
 
     private let statusRegisterLock = NSRecursiveLock()
+    private var isInterruptLineAsserted = false  // INT* to the TMS9901; guarded by statusRegisterLock
     internal var frameStartTime: dispatch_time_t = 0
     internal var frameUpdateCounter: Int = 0
     private var isRendering: Bool = false
@@ -152,7 +153,10 @@ class TMS9918AVDP {
         }
         address = UInt16(0x0000)
         prefetchedByte = UInt8(0x00)
-        statusRegister = UInt8(0x00)
+        statusRegisterLock.withLock() {
+            statusRegister = UInt8(0x00)
+            updateInterruptLine()
+        }
         isAddressChanging = false
         frameUpdateCounter = 0
         frameLock.withLock { latestFrameSnapshot = nil }
@@ -201,9 +205,11 @@ class TMS9918AVDP {
             publishFrame()
         }
 
-        // Issue VDP interrupt if interrupt status bit is enabled
-        if ((registers[1] & reg1FlagInterruptsEnabled) != 0) {
-            issueInterrupt()
+        // The F bit is set at every vertical blank; the interrupt line follows it only
+        // while interrupts are enabled in register 1
+        statusRegisterLock.withLock() {
+            statusRegister |= statusFlagInterrupt
+            updateInterruptLine()
         }
     }
 
@@ -263,17 +269,16 @@ class TMS9918AVDP {
     }
 
 
-    func isInterruptPending() -> Bool {
-        return ((statusRegister & statusFlagInterrupt) != 0)
-    }
-    
-    private func issueInterrupt() {
-        // Set both the F bit and the interrupt line
-        statusRegisterLock.withLock() {
-            statusRegister |= statusFlagInterrupt
+    // Like MAME's check_interrupt: INT* is asserted while both the F bit and the register 1
+    // interrupt-enable bit are set, and the 9901 is told only when that changes. Caller must
+    // hold statusRegisterLock.
+    private func updateInterruptLine() {
+        let isAsserted = ((statusRegister & statusFlagInterrupt) != 0) &&
+                         ((registers[1] & reg1FlagInterruptsEnabled) != 0)
+        if (isAsserted != isInterruptLineAsserted) {
+            isInterruptLineAsserted = isAsserted
+            TMS9901CRU.shared.setInterruptLine(level: ConsoleCRUBit.vdpInterrupt.rawValue, asserted: isAsserted)
         }
-        
-        TMS9901CRU.shared.triggerInterrupt(level: ConsoleCRUBit.vdpInterrupt.rawValue)
     }
     
     private func delayUntilRenderLine(_ renderLine: Int) {
@@ -341,12 +346,10 @@ class TMS9918AVDP {
             // Read VDP Status Register
             statusRegisterLock.withLock() {
                 result = statusRegister
-                // Clear the F, 5S, and C bits
+                // Clear the F, 5S, and C bits; clearing F releases the interrupt line
                 statusRegister = statusRegister & statusFlagResetOnReadMask
+                updateInterruptLine()
             }
-
-            // When F bit is cleared, the interrupt signal is cleared as well
-            TMS9901CRU.shared.writeBit(UInt16(0x0002), true)
         }
         else {
             // Read VDP data
@@ -478,16 +481,10 @@ class TMS9918AVDP {
                 }
             }
 
-            // If interrupts are re-enabled and an interrupt is pending, issue interrupt immediately
-            if ((register == 1) && ((oldValue & reg1FlagInterruptsEnabled) == 0) && ((value & reg1FlagInterruptsEnabled) != 0)) {
-                var interrupt = false
+            // Enabling or disabling interrupts with F set raises or releases the line
+            if ((register == 1) && (((oldValue ^ value) & reg1FlagInterruptsEnabled) != 0)) {
                 statusRegisterLock.withLock() {
-                    if ((statusRegister & statusFlagInterrupt) != 0) {
-                        interrupt = true
-                    }
-                }
-                if (interrupt) {
-                    issueInterrupt()
+                    updateInterruptLine()
                 }
             }
         }

@@ -41,7 +41,7 @@ final class TMS9900CPU: @unchecked Sendable {
 
     private var resetPending: Bool = false
     private var loadInterruptPending: Bool = false
-    private var interruptPending: Bool = false
+    private var isInterruptRequested: Bool = false  // INTREQ* from the TMS9901, held until the device clears it
     private var skipInterruptCheck: Bool = false
     private var stopRunning: Bool = false
     private let idlingCondition = NSCondition()
@@ -165,16 +165,11 @@ final class TMS9900CPU: @unchecked Sendable {
     }
     
     
-    func cruTimerInterrupt() {
-        if (cru.readBit(UInt16(0x0001))) {
-            cru.writeBit(UInt16(0x0001), false)
-            interrupt()
-        }
-    }
-    
-    func interrupt() {
-        if (isRunning) {
-            interruptPending = true
+    // Called by the TMS9901 whenever INTREQ* changes. Like MAME, the request is a level: the
+    // CPU keeps taking the interrupt while it is held and the status mask allows level 1.
+    func setInterruptRequest(_ isRequested: Bool) {
+        isInterruptRequested = isRequested
+        if (isRequested && isRunning) {
             setIsIdling(false)
         }
     }
@@ -236,14 +231,15 @@ final class TMS9900CPU: @unchecked Sendable {
                     instruction.cycles += 22
                     loadInterruptInternal()
                 }
-                else if (interruptPending && st.getInterruptMask() >= 1) {
-                    interruptPending = false
+                else if (isInterruptRequested && st.getInterruptMask() >= 1) {
                     setIsIdling(false)
                     instruction.cycles += 22
                     performBLWP(UInt16(0x0004), interruptMask: UInt16(0x0000))
                 }
             }
             
+            cru.advanceTimer(cycles: instruction.cycles)
+
             // 333ns per clock cycle
             let instructionCycleNS: dispatch_time_t = dispatch_time_t(instruction.cycles) * 333
             let nextInstructionTime: dispatch_time_t = instructionDispatchTime + instructionCycleNS

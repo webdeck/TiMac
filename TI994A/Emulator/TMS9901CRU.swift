@@ -103,9 +103,27 @@ class TMS9901CRU {
     ]
 
     private(set) var cruBits: MemoryPool
-    private(set) var interruptMask: [Bool] = Array(repeating: false, count: 16)
-    private(set) var interruptPending: [Bool] = Array(repeating: false, count: 16)
     private(set) var isTimerMode = false
+
+    // Interrupts, modeled on MAME tms9901.cpp: devices drive INT1*-INT15* as levels, and
+    // INTREQ* is held for as long as any unmasked line (or the timer, standing in for INT3
+    // while the clock is enabled) is asserted. Lines are set from the VDP thread, so all
+    // interrupt state is guarded by interruptLock.
+    private let interruptLock = NSLock()
+    private var interruptLines: UInt16 = 0      // bit n set = INTn* asserted
+    private(set) var interruptMask: UInt16 = 0  // bit n set = INTn enabled
+    private(set) var isInterruptRequested = false
+
+    // Timer: the 14-bit clock register is loaded into the decrementer, which counts down
+    // once every 64 CPU clock cycles. On reaching zero it raises the INT3 timer interrupt
+    // and reloads. A clock register of zero disables the interrupt. Matches MAME tms9901.cpp.
+    private static let cyclesPerDecrement = 64
+    private static let clockRegisterMask: UInt16 = 0x3fff
+    private(set) var clockRegister: UInt16 = 0
+    private(set) var decrementer: UInt16 = 0
+    private(set) var clockReadRegister: UInt16 = 0  // decrementer value latched on entering clock mode
+    private(set) var isTimerInterruptPending = false
+    private var decrementerCycles = 0
 
     var keyboard: KeyboardMatrix
     
@@ -125,12 +143,29 @@ class TMS9901CRU {
         for bit in Self.cruBitsToInitializeToZero {
             cruBits.setByte(bit, UInt8(0x00))
         }
+        isTimerMode = false
+        clockRegister = 0
+        decrementer = 0
+        clockReadRegister = 0
+        decrementerCycles = 0
+        interruptLock.withLock {
+            interruptMask = 0
+            isTimerInterruptPending = false
+            prioritizeInterrupts()
+        }
     }
     
     
     // MARK: Bit I/O
     
     func readBit(_ cruAddress: UInt16) -> Bool {
+        // Clock mode is checked before mirrored-bit remapping: bits 1-15 address the 9901's
+        // internal clock registers, not its shared INT/P pins. Bits 16-31 (the I/O pins)
+        // stay accessible in clock mode.
+        if (isTimerMode), let consoleAddr = getConsoleAddress(cruAddress), (consoleAddr <= 15) {
+            return readClockModeBit(consoleAddr)
+        }
+
         let cruAddr = getEffectiveAddress(cruAddress)
         if (isConsoleBit(cruAddr)) {
             return readConsoleBit(cruAddr)
@@ -143,6 +178,12 @@ class TMS9901CRU {
     }
     
     func writeBit(_ cruAddress: UInt16, _ bit: Bool) {
+        // See readBit for why clock mode is handled before remapping
+        if (isTimerMode), let consoleAddr = getConsoleAddress(cruAddress), (consoleAddr >= 1), (consoleAddr <= 15) {
+            writeClockModeBit(consoleAddr, bit)
+            return
+        }
+
         let cruAddr = getEffectiveAddress(cruAddress)
         if (isConsoleBit(cruAddr)) {
             writeConsoleBit(cruAddr, bit)
@@ -157,23 +198,53 @@ class TMS9901CRU {
     
     // MARK: Interrupts
     
-    func triggerInterrupt(level: UInt16) {
+    // Called by the device driving INTn* whenever its level changes
+    func setInterruptLine(level: UInt16, asserted: Bool) {
         guard ((level >= 1) && (level <= 15)) else {
-            fatalError("CRU: triggerInterrupt: invalid level \(level)")
+            fatalError("CRU: setInterruptLine: invalid level \(level)")
         }
         
-        if (interruptMask[Int(level)]) {
-            setRawBit(level, false)
-            interruptPending[Int(level)] = false
-            TMS9900CPU.shared.interrupt()
+        interruptLock.withLock {
+            if (asserted) {
+                interruptLines |= (UInt16(1) << level)
+            }
+            else {
+                interruptLines &= ~(UInt16(1) << level)
+            }
+            prioritizeInterrupts()
         }
-        else {
-            interruptPending[Int(level)] = true
+    }
+    
+    private func isInterruptLineAsserted(_ level: UInt16) -> Bool {
+        return interruptLock.withLock { (interruptLines & (UInt16(1) << level)) != 0 }
+    }
+    
+    // Recomputes INTREQ* and passes changes on to the CPU. Caller must hold interruptLock.
+    // On the TI-99/4A the IC0-IC3 level lines aren't connected, so every interrupt is level 1.
+    private func prioritizeInterrupts() {
+        var lines = interruptLines
+        let timerBit = UInt16(1) << ConsoleCRUBit.keyboardRow0.rawValue
+        if (clockRegister != 0) {
+            // An enabled clock replaces the INT3* input
+            lines = isTimerInterruptPending ? (lines | timerBit) : (lines & ~timerBit)
+        }
+        
+        let isRequested = ((lines & interruptMask & UInt16(0xfffe)) != 0)
+        if (isRequested != isInterruptRequested) {
+            isInterruptRequested = isRequested
+            TMS9900CPU.shared.setInterruptRequest(isRequested)
         }
     }
     
     
     // MARK: Address mapping
+    
+    // Returns the console bit (0-31) a raw address selects, before mirrored-bit remapping,
+    // or nil if the address is outside the console's range
+    private func getConsoleAddress(_ cruAddress: UInt16) -> UInt16? {
+        let addr: UInt16 = UInt16(cruAddress & UInt16(0x0fff))
+        return (addr < UInt16(0x0400)) ? UInt16(addr & UInt16(0x001f)) : nil
+    }
     
     private func getEffectiveAddress(_ cruAddress: UInt16) -> UInt16 {
         let addr: UInt16 = UInt16(cruAddress & UInt16(0x0fff))
@@ -238,6 +309,12 @@ class TMS9901CRU {
             }
         }
         
+        // INT1* and INT2* read the latched line levels (active low)
+        if ((effectiveCruAddress == ConsoleCRUBit.peripheralInterrupt.rawValue) ||
+            (effectiveCruAddress == ConsoleCRUBit.vdpInterrupt.rawValue)) {
+            return !isInterruptLineAsserted(effectiveCruAddress)
+        }
+        
         if (isKeyboardRow(effectiveCruAddress)) {
             return readKeyboardRow(Int(effectiveCruAddress - ConsoleCRUBit.keyboardRow0.rawValue))
         }
@@ -247,20 +324,27 @@ class TMS9901CRU {
     
     private func writeConsoleBit(_ effectiveCruAddress: UInt16, _ bit: Bool) {
         if (effectiveCruAddress == ConsoleCRUBit.timer.rawValue) {
-            // TODO: Implement CRU Timer
-            isTimerMode = bit
-            print("CRU: TIMER BIT SET TO \(bit)")
-        }
-        else if (effectiveCruAddress <= 15) {
-            if (isTimerMode) {
-                writeTimerBit(effectiveCruAddress, bit)
-                return
+            if (bit) {
+                enterClockMode()
             }
             else {
-                interruptMask[Int(effectiveCruAddress)] = bit
-                if (bit && interruptPending[Int(effectiveCruAddress)]) {
-                    triggerInterrupt(level: effectiveCruAddress)
+                exitClockMode()
+            }
+        }
+        else if (effectiveCruAddress <= 15) {
+            // Clock mode writes to bits 1-15 never get here; see writeBit
+            interruptLock.withLock {
+                if (bit) {
+                    interruptMask |= (UInt16(1) << effectiveCruAddress)
                 }
+                else {
+                    interruptMask &= ~(UInt16(1) << effectiveCruAddress)
+                }
+                if (effectiveCruAddress == ConsoleCRUBit.keyboardRow0.rawValue) {
+                    // Any write to mask bit 3 clears a pending timer interrupt
+                    isTimerInterruptPending = false
+                }
+                prioritizeInterrupts()
             }
         }
         
@@ -279,15 +363,102 @@ class TMS9901CRU {
     
     // MARK: Timer Mode
     
-    private func writeTimerBit(_ effectiveCruAddress: UInt16, _ bit: Bool) {
-        if ((effectiveCruAddress == 15) && !bit) {
+    // RST2*: disables all interrupts and returns the I/O pins (bits 16-31) to their power-on
+    // state. Unlike reset() (RST1*), it leaves the clock and clock mode alone.
+    private func softReset() {
+        if (isDebug) {
+            print("CRU: Soft Reset")
+        }
+        interruptLock.withLock {
+            interruptMask = 0
+            prioritizeInterrupts()
+        }
+        for bit in UInt16(16)..<ConsoleCRUBit.count.rawValue {
+            setRawBit(bit, !Self.cruBitsToInitializeToZero.contains(bit))
+        }
+    }
+    
+    private func enterClockMode() {
+        if (!isTimerMode) {
+            // The read register stops following the decrementer while in clock mode
+            clockReadRegister = decrementer
             if (isDebug) {
-                print("CRU: Soft Reset")
+                print("CRU: Enter clock mode, decrementer=\(decrementer)")
             }
-            reset()
+        }
+        isTimerMode = true
+        setRawBit(ConsoleCRUBit.timer.rawValue, true)
+    }
+    
+    private func exitClockMode() {
+        if (isTimerMode && isDebug) {
+            print("CRU: Exit clock mode, clock register=\(clockRegister)")
+        }
+        isTimerMode = false
+        setRawBit(ConsoleCRUBit.timer.rawValue, false)
+    }
+    
+    // consoleAddr is 0-15, unremapped
+    private func readClockModeBit(_ consoleAddr: UInt16) -> Bool {
+        switch consoleAddr {
+        case 0:
+            return true
+        case 15:
+            // INTREQ* (active low)
+            return !interruptLock.withLock { isInterruptRequested }
+        default:
+            return (clockReadRegister & (UInt16(1) << (consoleAddr - 1))) != 0
+        }
+    }
+    
+    // consoleAddr is 1-15, unremapped
+    private func writeClockModeBit(_ consoleAddr: UInt16, _ bit: Bool) {
+        if (consoleAddr == 15) {
+            if (!bit) {
+                softReset()
+            }
+            return
+        }
+        
+        let mask = UInt16(1) << (consoleAddr - 1)
+        if (bit) {
+            clockRegister |= mask
         }
         else {
-            // TODO: Implement CRU Timer
+            clockRegister &= ~mask
+        }
+        clockRegister &= Self.clockRegisterMask
+        
+        // Writing the clock register restarts the decrementer
+        decrementer = clockRegister
+        decrementerCycles = 0
+    }
+    
+    // Called on the CPU thread after each instruction with the cycles it took. The
+    // decrementer always runs (from >3FFF when the clock register is zero), but only
+    // raises the interrupt when the clock register is nonzero.
+    func advanceTimer(cycles: Int) {
+        decrementerCycles += cycles
+        while (decrementerCycles >= Self.cyclesPerDecrement) {
+            decrementerCycles -= Self.cyclesPerDecrement
+            decrementer = (decrementer &- 1) & Self.clockRegisterMask
+            if (decrementer == 0) {
+                if (clockRegister != 0) {
+                    fireTimerInterrupt()
+                }
+                decrementer = clockRegister
+            }
+        }
+        
+        if (!isTimerMode) {
+            clockReadRegister = decrementer
+        }
+    }
+    
+    private func fireTimerInterrupt() {
+        interruptLock.withLock {
+            isTimerInterruptPending = true
+            prioritizeInterrupts()
         }
     }
 
