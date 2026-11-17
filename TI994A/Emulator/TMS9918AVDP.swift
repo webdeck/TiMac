@@ -158,8 +158,11 @@ class TMS9918AVDP {
             updateInterruptLine()
         }
         isAddressChanging = false
-        frameUpdateCounter = 0
-        frameLock.withLock { latestFrameSnapshot = nil }
+        // Publish the reset (blanked) screen. The render thread is stopped while the CPU is
+        // paused, and the UI only shows published frames, so without this it kept showing
+        // the last frame from before the reset.
+        frameUpdateCounter += 1
+        publishFrame()
     }
     
     
