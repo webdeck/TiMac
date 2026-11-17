@@ -175,7 +175,7 @@ Parsec start sequence through the matrix: space (row 1, col 0), then "2" (row 4,
 | `abeffe7` | Key state from key events (quick taps, right-hand modifiers, synthetic events); keys released on focus loss |
 | `12bdd80` | 1 MB SuperAMS with a Settings toggle; Memory Bus debug toggle fixed; 32K expansion defaults to on |
 | `8dde87c` | .rpk cartridges via a file picker, all MAME PCB types (incl. cartridge RAM and CRU paging); full system reset on Reset and module load |
-| (finalgrom99 branch) | FinalGROM 99 emulation via `FinalGROM99.rpk`; Module Picker replaced by Open Cartridge…; Reset Console / Reset FinalGROM99 menu commands; bundle moved to `FinalGROM99/` |
+| `ec7db0d` | FinalGROM 99 emulation via `FinalGROM99.rpk`; Module Picker replaced by Open Cartridge…; Reset Console / Reset FinalGROM99 menu commands; bundle moved to `FinalGROM99/` |
 
 ### Possible follow-ups (not requested)
 
