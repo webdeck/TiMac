@@ -10,8 +10,9 @@ A TI-99/4A home computer emulator for macOS, written in Swift and SwiftUI.
 | TMS9918A VDP | `TMS9918AVDP.swift` | |
 | TMS9919 sound chip | `TMS9919Sound.swift` | Derived from MAME `sn76496.cpp` |
 | TMS5200/TMS6100 Speech Synthesizer | `TMS5220Speech.swift` | Ported from MAME `tms5220.cpp`, `tms5110r.hxx`, `tms6100.cpp` (BSD-3-Clause) |
-| TMS9901 CRU | `TMS9901CRU.swift` | |
+| TMS9901 CRU | `TMS9901CRU.swift` | Interrupts and timer match MAME `tms9901.cpp` |
 | Keyboard | `KeyboardMatrix.swift` | |
+| Joysticks | `GameControllerJoysticks.swift` | Game controllers via the GameController framework |
 | TIPI DSR | `TIPIDSR.swift` | Talks to a TIPI over WebSocket |
 | Memory map | `MemoryBus.swift` | Console ROM/GROM, 32K expansion, modules, and memory-mapped I/O at >8400–>9FFF |
 
@@ -34,11 +35,45 @@ A TI-99/4A home computer emulator for macOS, written in Swift and SwiftUI.
   - The CPU must keep executing instructions while scanlines render. Software polls VDP status mid-frame and changes VDP state on the fly.
   - Never put rendering, or any scanline wait, back on the CPU thread. That broke CPU/VDP timing, flooded the Slow Opcode stats, and distorted audio.
 - **Finished frames.** The VDP publishes each one as a `CGImage` snapshot under `frameLock` (`latestFrame(ifNewerThan:)`). The UI never reads the live bitmap.
+  - The render thread is stopped while paused, so anything that changes the screen while paused must publish a frame itself. `step()` does this through `refresh()`, and `reset()` calls `publishFrame()`.
 - **Busy-waits are intentional.** Instructions need sub-microsecond timing. Sleep-based waits wake tens of microseconds late.
 - **Audio:**
   - `TMS9919Sound` synthesizes from live register state inside its SDL callback, so bursty CPU timing turns into audible distortion.
   - Speech has its own SDL device: 8 kHz, 64-sample buffers, synthesized in its callback, so the FIFO and status bits drain in real time.
   - Both use `TMS9919Sound`'s master volume. Speech is mixed at a gain of 0.5. MAME mixes speech at 0.50 against the sound chip at 0.75, so speech is meant to be the louder of the two.
+
+## Interrupts and timer
+
+These match MAME (`tms9901.cpp`, `ti99_4x.cpp`, `tms9928a.cpp`).
+- **Interrupts are levels, not one-shot events.**
+  - The VDP drives INT2 as `F bit && register 1 IE bit`. It re-checks the line at vblank, on status reads, on register 1 IE changes and on reset, and calls `TMS9901CRU.setInterruptLine` only when the line changes.
+  - The 9901 latches INT1–15 and holds INTREQ while any unmasked line is asserted. It calls `TMS9900CPU.setInterruptRequest` only when INTREQ changes.
+  - The CPU takes the interrupt at every instruction boundary while INTREQ is held and the ST mask is ≥ 1. The TI hardwires level 1, so the vector is always >0004. Taking it doesn't clear the request; the device must release the line (for example, the ISR reading VDP status).
+  - Interrupt state in the 9901 is guarded by `interruptLock`, because the VDP thread sets lines.
+  - Reading CRU bits 1 and 2 in interrupt mode returns the line state (active low).
+- **Timer.**
+  - A 14-bit decrementer counts down once every 64 CPU cycles. It's driven by `cru.advanceTimer(cycles:)` after each instruction, so it runs in emulated time, turbo mode included.
+  - It always runs, wrapping from >3FFF. When it reaches 0 it reloads from the clock register, and raises the timer interrupt if the register is nonzero.
+  - While the clock register is nonzero, the timer replaces INT3 for interrupts. CRU bit 3 still reads the keyboard.
+  - Any write to mask bit 3 clears a pending timer interrupt.
+- **Clock mode (bit 0 = 1).**
+  - Bits 1–14 write the clock register (each write reloads the decrementer) and read the value latched on entering clock mode.
+  - Bit 15 reads INTREQ* (active low). Writing 0 to it is the soft reset (RST2*): masks cleared, pins 16–31 back to power-on values, clock untouched.
+  - These bits are handled before the mirrored-bit remap (11→27, 13→25, 14→24, 15→23), which applies only to interrupt mode.
+  - Bits 16–31 stay accessible and don't change the mode.
+- **Known differences from MAME.**
+  - A 9901 reset keeps the latched line states.
+  - While the CPU is halted by `IDLE`, the timer stops and can't wake it.
+  - Reset while running resets only the CPU and speech, not the VDP or 9901. The console's start-up code reprograms the VDP anyway.
+
+## Joysticks
+
+- TI joysticks are read through the keyboard matrix: joystick 1 is column 6, joystick 2 is column 7, with rows 0–4 for fire, left, right, down and up.
+- `KeyboardMatrix.isKeyPressed` ORs in `GameControllerJoysticks`, so the keyboard joystick keys still work. Those keys are the arrows, keypad 4/5/6/8, Escape and Tab.
+- The first two connected controllers are joysticks 1 and 2. The d-pad and left thumbstick (≥ 0.5) steer, and any face button, shoulder or trigger fires.
+- The handlers write on the main queue into fixed, never-reallocated storage that the CPU thread reads.
+- No sandbox entitlements were needed for the controllers tested. If one isn't detected, try the App Sandbox USB/Bluetooth hardware options.
+- Monitoring starts in `TI994AApp.init()`.
 
 ## UI refresh design
 
@@ -97,6 +132,8 @@ These do:
 - lldb Objective-C expressions with `@import AppKit;` on thread 1 for window and menu actions. Iterate over `[[NSApp windows] copy]`.
 - Compile pure emulator logic standalone with `swiftc` plus stubs, in a scratch directory.
 
+To check interrupt delivery, print the byte at >8379 once a second. The console ISR increments it once per VDP interrupt, so it should grow by 60 per second.
+
 Parsec start sequence through the matrix: space (row 1, col 0), then "2" (row 4, col 1), then space at the Parsec title, then Q (row 6, col 5).
 
 ## History
@@ -108,9 +145,14 @@ Parsec start sequence through the matrix: space (row 1, col 0), then "2" (row 4,
 | `8b44c9e` | Fixed window sizes; read-only fields while running; Debug checkbox moved |
 | `f5fe8e0` | Speech synthesizer; volume slider; Reset alert fix |
 | `08d6dbe` | VDP Explorer per-row observation; equatable memory rows |
+| `4cd7cec` | TMS9901 timer; level-triggered interrupts matching MAME |
+| `b297e6d` | Game controller joysticks |
+| `20bd3db` | VDP reset publishes a frame (paused Reset showed a stale screen) |
 
 ### Possible follow-ups (not requested)
 
 - Lower the VDP Explorer refresh rate to 10 Hz.
 - Have the keyboard handler use the key event's own pressed/released state instead of `CGEventSource.keyState`.
 - Add a separate speech volume control.
+- Have Reset while running also reset the VDP and 9901, as hardware and MAME do.
+- Let the timer count, and wake the CPU, during `IDLE`.
