@@ -34,6 +34,7 @@ struct SettingsView: View {
 
 struct EmulatorSettingsView: View {
     @AppStorage(SettingsModel.memory32kEnabled) var memory32kEnabled = true
+    @AppStorage(SettingsModel.samsEnabled) var samsEnabled = false
     @AppStorage(SettingsModel.cpuTurboMode) var cpuTurboMode = false
     @AppStorage(SettingsModel.speechEnabled) var speechEnabled = true
     @AppStorage(SettingsModel.masterVolume) var masterVolume = 1.0
@@ -46,6 +47,15 @@ struct EmulatorSettingsView: View {
                     .onChange(of: memory32kEnabled) { oldValue, newValue in
                         SettingsModel.setMemory32kEnabled(newValue)
                     }
+                    .disabled(samsEnabled)
+                Toggle("Enable 1MB SuperAMS Memory Expansion", isOn: $samsEnabled)
+                    .onChange(of: samsEnabled) { oldValue, newValue in
+                        SettingsModel.setSAMSEnabled(newValue)
+                    }
+                if (samsEnabled) {
+                    Text("The SuperAMS replaces the 32k Memory Expansion")
+                        .foregroundColor(.gray)
+                }
                 Toggle("Enable CPU Turbo Mode", isOn: $cpuTurboMode)
                     .onChange(of: cpuTurboMode) { oldValue, newValue in
                         SettingsModel.setCPUTurboMode(newValue)
@@ -167,8 +177,8 @@ struct DebugSettingsView: View {
                     }
 
                 Toggle("Memory Bus", isOn: $debugMemoryBus)
-                    .onChange(of: debugVDP) { oldValue, newValue in
-                        SettingsModel.setDebugVDP(newValue)
+                    .onChange(of: debugMemoryBus) { oldValue, newValue in
+                        SettingsModel.setDebugMemoryBus(newValue)
                     }
 
                 Toggle("CRU", isOn: $debugCRU)

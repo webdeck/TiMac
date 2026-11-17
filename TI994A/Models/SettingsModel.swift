@@ -10,6 +10,7 @@ import Foundation
 
 class SettingsModel {
     static let memory32kEnabled = "Memory32kEnabled"
+    static let samsEnabled = "SAMSEnabled"
     static let cpuTurboMode = "CPUTurboMode"
     static let speechEnabled = "SpeechEnabled"
     static let masterVolume = "MasterVolume"
@@ -27,11 +28,19 @@ class SettingsModel {
     static let debugTIPI = "DebugTIPI"
     
     
+    /// Defaults to enabled when the setting has never been changed, matching the Settings toggle.
     static func getMemory32kEnabled() -> Bool {
-        return UserDefaults.standard.bool(forKey: Self.memory32kEnabled)
+        return UserDefaults.standard.object(forKey: Self.memory32kEnabled) as? Bool ?? true
     }
     static func setMemory32kEnabled(_ newValue: Bool) {
         MemoryBus.shared.has32kExpansion = newValue
+    }
+    
+    static func getSAMSEnabled() -> Bool {
+        return UserDefaults.standard.bool(forKey: Self.samsEnabled)
+    }
+    static func setSAMSEnabled(_ newValue: Bool) {
+        MemoryBus.shared.sams.isEnabled = newValue
     }
     
     static func getCPUTurboMode() -> Bool {

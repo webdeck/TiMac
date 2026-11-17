@@ -306,8 +306,11 @@ class MainMemoryPool: OverlayedModuleMemoryPool {
     static let mainMemorySize: Int = 0x10000
     static let mainMemoryBankSize: Int = 0x2000
 
+    // When enabled, the SuperAMS supplies the expansion RAM at >2000->3FFF and >A000->FFFF
+    let sams: SAMSMemory
     
-    init() {
+    init(sams: SAMSMemory) {
+        self.sams = sams
         super.init(capacity: Self.mainMemorySize, readOnly: false)
         
         if (!loadBIOSFile(name: "rom0", count: Self.mainMemoryBankSize)) {
@@ -323,11 +326,18 @@ class MainMemoryPool: OverlayedModuleMemoryPool {
         }
     }
     
+    private func isSAMSAddress(_ address: UInt16) -> Bool {
+        return sams.isEnabled && SAMSMemory.isRAMAddress(address)
+    }
+    
     override func getByte(_ address: UInt16) -> UInt8 {
         if (address >= 0x6000 && address < 0x8000) {
             if let m = module {
                 return m.getRomByte(address)
             }
+        }
+        if (isSAMSAddress(address)) {
+            return sams.getByte(address)
         }
         return super.getByte(address)
     }
@@ -337,6 +347,9 @@ class MainMemoryPool: OverlayedModuleMemoryPool {
             if let m = module {
                 return m.getRomWord(address)
             }
+        }
+        if (isSAMSAddress(address)) {
+            return sams.getWord(address)
         }
         return super.getWord(address)
     }
@@ -348,6 +361,10 @@ class MainMemoryPool: OverlayedModuleMemoryPool {
                 return
             }
         }
+        if (isSAMSAddress(address)) {
+            sams.setByte(address, value)
+            return
+        }
         super.setByte(address, value)
     }
     
@@ -357,6 +374,10 @@ class MainMemoryPool: OverlayedModuleMemoryPool {
                 m.setCurrentRomBank(address: address)
                 return
             }
+        }
+        if (isSAMSAddress(address)) {
+            sams.setWord(address, value)
+            return
         }
         super.setWord(address, value)
     }
@@ -390,6 +411,8 @@ class MemoryBus {
 
     var has32kExpansion: Bool
     
+    let sams = SAMSMemory()
+    
     private(set) var mainMemory: MainMemoryPool
     private(set) var gromMemory: GromMemoryPool
     private(set) var dsrMemory: [UInt16:DSRMemoryPool] = [:]
@@ -411,7 +434,7 @@ class MemoryBus {
     
     private init() {
         self.has32kExpansion = SettingsModel.getMemory32kEnabled()
-        self.mainMemory = MainMemoryPool()
+        self.mainMemory = MainMemoryPool(sams: sams)
         self.gromMemory = GromMemoryPool()
         
         loadDSRs()
@@ -460,6 +483,9 @@ class MemoryBus {
         }
         
         if (addr >= UInt16(0x4000) && addr < UInt16(0x6000)) {
+            if (sams.isEnabled && sams.isMapperAccessEnabled) {
+                return sams.readMapperWord(addr)
+            }
             if let dsrMemory = activeDSRMemory {
                 return dsrMemory.getWord(addr - DSRMemoryPool.dsrMemoryOffset)
             }
@@ -481,6 +507,18 @@ class MemoryBus {
     }
     
     public func writeByte(_ address: UInt16, _ value: UInt8, instruction: TMS9900Instruction? = nil) {
+        if (isSAMSMapperAddress(address)) {
+            // The mapper latches whichever byte is written, even or odd
+            if (instruction != nil) {
+                instruction!.cycles += 4
+            }
+            if (isDebug) {
+                MemoryBus.logger.info("MemoryBus: SAMS mapper register \(((address >> 1) & 0x000f).hex()) = \(value.hex()) \(instructionToString(instruction))")
+            }
+            sams.writeMapperByte(address, value)
+            return
+        }
+        
         // Implement read-before-write semantics
         var word: UInt16 = UInt16(0x0000)
         if (address < UInt16(0x8400) || address >= UInt16(0xa000)) {
@@ -522,13 +560,20 @@ class MemoryBus {
             instruction!.cycles += 4
         }
         
-        if (!self.has32kExpansion && ((addr >= UInt16(0x2000) && addr < UInt16(0x4000)) || addr >= UInt16(0xa000))) {
+        if (!self.has32kExpansion && !sams.isEnabled && ((addr >= UInt16(0x2000) && addr < UInt16(0x4000)) || addr >= UInt16(0xa000))) {
             if (isDebug) {
                 MemoryBus.logger.warning("MemoryBus: Ignoring write to missing 32k expansion: address=\(address.hex()), value=\(value.hex()) \(instructionToString(instruction))")
             }
             return
         }
         if (addr >= UInt16(0x4000) && addr < UInt16(0x6000)) {
+            if (isSAMSMapperAddress(addr)) {
+                if (isDebug) {
+                    MemoryBus.logger.info("MemoryBus: SAMS mapper register \(((addr >> 1) & 0x000f).hex()) = \(UInt8(value >> 8).hex()) \(instructionToString(instruction))")
+                }
+                sams.writeMapperWord(addr, value)
+                return
+            }
             if let dsrMemory = activeDSRMemory {
                 return dsrMemory.setWord(addr - DSRMemoryPool.dsrMemoryOffset, value)
             }
@@ -551,6 +596,10 @@ class MemoryBus {
     }
     
     
+    
+    private func isSAMSMapperAddress(_ address: UInt16) -> Bool {
+        return sams.isEnabled && sams.isMapperAccessEnabled && address >= UInt16(0x4000) && address < UInt16(0x6000)
+    }
     
     public func getDSRfor(cruAddress: UInt16) -> DSRMemoryPool? {
         if let dsr = dsrMemory[cruAddress] {
@@ -612,6 +661,12 @@ class MemoryBus {
     }
     
     func writeDeviceCRUBit(cruAddress: UInt16, cruBit: Bool) {
+        if (sams.isEnabled && (cruAddress & SAMSMemory.cruAddressMask) == SAMSMemory.cruAddress) {
+            if (isDebug) {
+                MemoryBus.logger.info("MemoryBus: SAMS CRU bit \((cruAddress & 0x007f).hex()) = \(cruBit)")
+            }
+            sams.writeCRUBit(cruAddress & UInt16(0x007f), cruBit)
+        }
         if let dsrMemory = activeDSRMemory {
             if (dsrMemory.cruAddress == (cruAddress & 0x0f00)) {
                 dsrMemory.writeCRUBit(cruAddress & 0x00ff, cruBit)

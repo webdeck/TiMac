@@ -14,6 +14,7 @@ A TI-99/4A home computer emulator for macOS, written in Swift and SwiftUI.
 | Keyboard | `KeyboardMatrix.swift` | |
 | Joysticks | `GameControllerJoysticks.swift` | Game controllers via the GameController framework |
 | TIPI DSR | `TIPIDSR.swift` | Talks to a TIPI over WebSocket |
+| 1 MB SuperAMS | `SAMSMemory.swift` | Follows MAME `samsmem.cpp`; CRU >1E00, bit 0 = mapper registers at >4000, bit 1 = mapping mode |
 | Memory map | `MemoryBus.swift` | Console ROM/GROM, 32K expansion, modules, and memory-mapped I/O at >8400–>9FFF |
 
 - **ROMs:** `TI994A/BIOS/` holds the console ROMs (`rom0`, `grom0`–`grom2`), `tipi.bin`, and the 32 KB speech ROM `spchrom.bin`.
@@ -115,6 +116,7 @@ These match MAME (`tms9901.cpp`, `ti99_4x.cpp`, `tms9928a.cpp`).
 
 `SettingsModel` and `SettingsView` cover:
 - 32K memory expansion;
+- 1 MB SuperAMS, off by default. When on it replaces the 32K expansion: `MainMemoryPool` routes >2000–>3FFF and >A000–>FFFF to it, so the Memory Explorer shows the mapped pages;
 - CPU turbo mode;
 - master volume, with a 1397 Hz preview beep (the TI startup beep) mixed into the sound chip output;
 - Enable Speech Synthesizer, on by default;

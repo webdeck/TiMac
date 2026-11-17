@@ -141,6 +141,7 @@ final class TMS9900CPU: @unchecked Sendable {
     private func resetInternal() {
         resetPending = false
         TMS5220Speech.shared.reset()
+        memory.sams.reset()
         setIsIdling(false)
         performBLWP(UInt16(0x0000))
         st.setRawBits(st.getRawBits() & UInt16(0xfff0))
