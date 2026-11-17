@@ -183,6 +183,26 @@ class KeyboardMatrix {
         return false
     }
     
+    // Alpha Lock latches mechanically, like Caps Lock, so it follows Caps Lock's on/off state
+    private static let alphaLock = KeyboardMatrixLocation(row: 4, col: 8)
+
+    // Releases every held key, e.g. when the window loses focus and the key-up events would go
+    // elsewhere. Alpha Lock is a latch rather than a held key, so it's left alone. Writes each
+    // element in place, so the CPU thread reading the matrix never sees it reallocated.
+    func releaseAllKeys() {
+        lastShiftedKey = nil
+        for row in 0..<matrix.count {
+            for col in 0..<matrix[row].count
+            where !((row == Self.alphaLock.row) && (col == Self.alphaLock.col)) {
+                matrix[row][col] = false
+            }
+        }
+    }
+
+    func setAlphaLock(_ isLocked: Bool) {
+        matrix[Self.alphaLock.row][Self.alphaLock.col] = isLocked
+    }
+
     // Columns 6 and 7 are joysticks 1 and 2; game controllers add to the keyboard's joystick keys
     func isKeyPressed(row: Int, col: Int) -> Bool {
         if (matrix[row][col]) {
@@ -364,8 +384,5 @@ extension CGKeyCode
           return nil
       }
   }
-  
-  var isPressed: Bool {
-      CGEventSource.keyState(.combinedSessionState, key: self)
-  }
+
 }

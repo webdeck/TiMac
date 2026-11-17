@@ -127,10 +127,10 @@ These don't work:
 - Device-interaction tools don't support macOS, and AppleScript and screencapture are blocked.
 - The scheme builds Release, so RunCodeSnippet fails and lldb Swift expressions can't see app types.
 - The sandbox blocks `/tmp`, the app container, and `defaults write`, so external trigger files and preference keys don't work.
-- Synthetic NSEvents don't press TI keys, because `KeyboardMatrix` reads hardware key state through `CGEventSource.keyState`.
 
 These do:
 - A temporary, clearly marked hook in the emulator window's `onAppear` in `TI994AApp.swift`. It sets `KeyboardMatrix.shared.matrix[row][col]` directly and prints state, which you read with GetConsoleOutput. Remove the hook afterwards.
+- Synthetic key events from such a hook. Build them with `NSEvent.keyEvent(with:...)` for the emulator window and queue them with `NSApp.postEvent(_:atStart:)`. The key handler takes press/release from the event type, and modifiers from `modifierFlags`. The emulator window must be key, and the app frontmost, for its key monitors to see them; `NSApp.activate(ignoringOtherApps:)` brings it forward.
 - `sample <pid> 3` to profile threads. To measure main-thread idle, count the `__CFRunLoopServiceMachPort` samples.
 - lldb Objective-C expressions with `@import AppKit;` on thread 1 for window and menu actions. Iterate over `[[NSApp windows] copy]`.
 - Compile pure emulator logic standalone with `swiftc` plus stubs, in a scratch directory.
@@ -151,10 +151,10 @@ Parsec start sequence through the matrix: space (row 1, col 0), then "2" (row 4,
 | `4cd7cec` | TMS9901 timer; level-triggered interrupts matching MAME |
 | `b297e6d` | Game controller joysticks |
 | `20bd3db` | VDP reset publishes a frame (paused Reset showed a stale screen) |
+| `5f799b2` | CPU keeps clocking during IDLE; the timer runs and interrupts end IDLE |
 
 ### Possible follow-ups (not requested)
 
 - Lower the VDP Explorer refresh rate to 10 Hz.
-- Have the keyboard handler use the key event's own pressed/released state instead of `CGEventSource.keyState`.
 - Add a separate speech volume control.
 - Have Reset while running also reset the VDP and 9901, as hardware and MAME do.

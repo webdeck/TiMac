@@ -53,6 +53,18 @@ struct TI994AView: View {
             NSEvent.addLocalMonitorForEvents(matching: .flagsChanged) { event in
                 return self.handleKeyModifierEvent(event: event)
             }
+            // Key-up events for keys held while the window loses focus go to another window
+            // or app, so release them here. Caps Lock may change while away, so resync it.
+            NotificationCenter.default.addObserver(forName: NSWindow.didResignKeyNotification, object: nil, queue: .main) { notification in
+                if ((notification.object as? NSWindow)?.windowNumber == self.windowNumber) {
+                    self.keyboard.releaseAllKeys()
+                }
+            }
+            NotificationCenter.default.addObserver(forName: NSWindow.didBecomeKeyNotification, object: nil, queue: .main) { notification in
+                if ((notification.object as? NSWindow)?.windowNumber == self.windowNumber) {
+                    self.keyboard.setAlphaLock(NSEvent.modifierFlags.contains(.capsLock))
+                }
+            }
         }
     }
     
@@ -71,7 +83,9 @@ struct TI994AView: View {
         if (event.isARepeat) {
             return nil
         }
-        if (keyboard.setKeyPressed(keyCode: keyCode, isPressed: keyCode.isPressed, modifierFlags: event.modifierFlags)) {
+        // Use the event's own state, not the live hardware state: that can already have changed
+        // by the time a quick tap is handled, and synthetic events never show up in it
+        if (keyboard.setKeyPressed(keyCode: keyCode, isPressed: (event.type == .keyDown), modifierFlags: event.modifierFlags)) {
             return nil
         }
         return event
@@ -91,13 +105,27 @@ struct TI994AView: View {
                 if (modifier == .kVK_Command) {
                     return event // let command keys be handled for menu options, etc...
                 }
-                if (keyboard.setKeyPressed(keyCode: modifier, isPressed: modifier.isPressed, modifierFlags: event.modifierFlags)) {
+                // The modifier flags cover both left and right keys. Caps Lock's flag is its
+                // latched state, which matches the TI's mechanically latching Alpha Lock key.
+                if let flag = Self.modifierFlag(for: modifier),
+                   keyboard.setKeyPressed(keyCode: modifier, isPressed: event.modifierFlags.contains(flag), modifierFlags: event.modifierFlags) {
                     return nil
                 }
             }
         }
         
         return event
+    }
+
+    private static func modifierFlag(for baseModifier: CGKeyCode) -> NSEvent.ModifierFlags? {
+        switch baseModifier {
+        case .kVK_Shift:    return .shift
+        case .kVK_Option:   return .option
+        case .kVK_Control:  return .control
+        case .kVK_CapsLock: return .capsLock
+        case .kVK_Function: return .function
+        default:            return nil
+        }
     }
 
 }
