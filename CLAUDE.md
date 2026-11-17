@@ -152,6 +152,7 @@ Parsec start sequence through the matrix: space (row 1, col 0), then "2" (row 4,
 | `b297e6d` | Game controller joysticks |
 | `20bd3db` | VDP reset publishes a frame (paused Reset showed a stale screen) |
 | `5f799b2` | CPU keeps clocking during IDLE; the timer runs and interrupts end IDLE |
+| `abeffe7` | Key state from key events (quick taps, right-hand modifiers, synthetic events); keys released on focus loss |
 
 ### Possible follow-ups (not requested)
 
