@@ -22,6 +22,8 @@
 		BC2E9D542C3E54E20029B6B7 /* Logging in Frameworks */ = {isa = PBXBuildFile; productRef = BC2E9D532C3E54E20029B6B7 /* Logging */; };
 		BC2E9D572C3E550D0029B6B7 /* FileLogging in Frameworks */ = {isa = PBXBuildFile; productRef = BC2E9D562C3E550D0029B6B7 /* FileLogging */; };
 		BC2EC9612C14FC61000ED5E6 /* SDL in Frameworks */ = {isa = PBXBuildFile; productRef = BC2EC9602C14FC61000ED5E6 /* SDL */; };
+		BC35BEFB30ABF0930070BB83 /* TMS5220Speech.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC35BEFA30ABF0930070BB83 /* TMS5220Speech.swift */; };
+		BC35BEFD30ABFA510070BB83 /* spchrom.bin in Resources */ = {isa = PBXBuildFile; fileRef = BC35BEFC30ABFA510070BB83 /* spchrom.bin */; };
 		BC5541042B6D5F9D001CF9C9 /* AppModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC5541032B6D5F9D001CF9C9 /* AppModel.swift */; };
 		BC5592802B6F4EDD00EDC0F8 /* TMS9900ViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC55927F2B6F4EDD00EDC0F8 /* TMS9900ViewModel.swift */; };
 		BC5592822B6F5C7F00EDC0F8 /* TI994AViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC5592812B6F5C7F00EDC0F8 /* TI994AViewModel.swift */; };
@@ -69,6 +71,8 @@
 		BC0741FC2B638B9500F1A450 /* TMS9900Instruction.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TMS9900Instruction.swift; sourceTree = "<group>"; };
 		BC07ABCB2B623A5B00BF8AA9 /* HexTextFieldExtensions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HexTextFieldExtensions.swift; sourceTree = "<group>"; };
 		BC1386B92C5305E40070BF73 /* EmulatorCommands.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EmulatorCommands.swift; sourceTree = "<group>"; };
+		BC35BEFA30ABF0930070BB83 /* TMS5220Speech.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TMS5220Speech.swift; sourceTree = "<group>"; };
+		BC35BEFC30ABFA510070BB83 /* spchrom.bin */ = {isa = PBXFileReference; lastKnownFileType = archive.macbinary; path = spchrom.bin; sourceTree = "<group>"; };
 		BC5541032B6D5F9D001CF9C9 /* AppModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppModel.swift; sourceTree = "<group>"; };
 		BC55927F2B6F4EDD00EDC0F8 /* TMS9900ViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TMS9900ViewModel.swift; sourceTree = "<group>"; };
 		BC5592812B6F5C7F00EDC0F8 /* TI994AViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TI994AViewModel.swift; sourceTree = "<group>"; };
@@ -147,6 +151,7 @@
 				BCECF1952C13A25F00610D4F /* TMS9919Sound.swift */,
 				BCBABF402B6B2CB00023DA5D /* KeyboardMatrix.swift */,
 				BC0371FB2C49FAFD00DA8006 /* TIPIDSR.swift */,
+				BC35BEFA30ABF0930070BB83 /* TMS5220Speech.swift */,
 			);
 			path = Emulator;
 			sourceTree = "<group>";
@@ -233,6 +238,7 @@
 				BC9362682B609C3000FEF249 /* grom0.bin */,
 				BC93626A2B609C3B00FEF249 /* grom1.bin */,
 				BC93626C2B609C4100FEF249 /* grom2.bin */,
+				BC35BEFC30ABFA510070BB83 /* spchrom.bin */,
 				BCFDB5012C7FEED500427808 /* tipi.bin */,
 			);
 			path = BIOS;
@@ -320,6 +326,7 @@
 				BCFDB5022C7FEED500427808 /* tipi.bin in Resources */,
 				BC89470C2B81CE9D00C533F0 /* FinalGROM99.bundle in Resources */,
 				BC93626D2B609C4100FEF249 /* grom2.bin in Resources */,
+				BC35BEFD30ABFA510070BB83 /* spchrom.bin in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -349,6 +356,7 @@
 				BC06B9AB2B88772A00457702 /* UIntExtensions.swift in Sources */,
 				BCB0A0E32B797F5600C1AA7E /* TMS9918AViewModel.swift in Sources */,
 				BC0371FC2C49FAFD00DA8006 /* TIPIDSR.swift in Sources */,
+				BC35BEFB30ABF0930070BB83 /* TMS5220Speech.swift in Sources */,
 				BC5592802B6F4EDD00EDC0F8 /* TMS9900ViewModel.swift in Sources */,
 				BC5541042B6D5F9D001CF9C9 /* AppModel.swift in Sources */,
 				BCEABDAC2B72DD220008214F /* TimingStatsViewModel.swift in Sources */,

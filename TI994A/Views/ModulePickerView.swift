@@ -75,7 +75,6 @@ struct ModuleListView: View {
 
 struct ModuleFolderRow: View {
     var item: ModuleListItem
-    @State private var showingAlert = false
     
     var body: some View {
         HStack {

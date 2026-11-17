@@ -399,6 +399,7 @@ class MemoryBus {
     
     private var vdp: TMS9918AVDP = TMS9918AVDP.shared
     private var sound: TMS9919Sound = TMS9919Sound.shared
+    private var speech: TMS5220Speech = TMS5220Speech.shared
     
     var gromAddress: UInt16 = UInt16(0x0000)
     private var gromAddressChanging: Bool = false
@@ -633,10 +634,12 @@ class MemoryBus {
             if let instr = instruction {
                 instr.cycles += 48
             }
-            if (isDebug) {
-                MemoryBus.logger.warning("MemoryBus: Speech read not implemented: address=\(address.hex()) \(instructionToString(instruction))")
+            if (speech.isPresent) {
+                return speech.readByte()
             }
-            // TODO: Speech Read
+            if (isDebug) {
+                MemoryBus.logger.warning("MemoryBus: Speech read with no speech synthesizer attached: address=\(address.hex()) \(instructionToString(instruction))")
+            }
             return UInt8(0x00)
         case 0x9400: // Speech Write
             // Ignore
@@ -699,9 +702,14 @@ class MemoryBus {
             if let instr = instruction {
                 instr.cycles += 64
             }
-            // TODO: Speech Write
-            if (isDebug) {
-                MemoryBus.logger.warning("MemoryBus: Speech Write not implemented: address=\(address.hex()) value=\(value.hex()) \(instructionToString(instruction))")
+            if (speech.isPresent) {
+                // Writes are held off while the Speak External FIFO is full
+                let waitCycles = speech.writeByte(value)
+                if let instr = instruction {
+                    instr.cycles += waitCycles
+                }
+            } else if (isDebug) {
+                MemoryBus.logger.warning("MemoryBus: Speech write with no speech synthesizer attached: address=\(address.hex()) value=\(value.hex()) \(instructionToString(instruction))")
             }
         case 0x9800: // GROM Read
             // Ignore

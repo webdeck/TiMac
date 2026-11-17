@@ -35,6 +35,9 @@ struct SettingsView: View {
 struct EmulatorSettingsView: View {
     @AppStorage(SettingsModel.memory32kEnabled) var memory32kEnabled = true
     @AppStorage(SettingsModel.cpuTurboMode) var cpuTurboMode = false
+    @AppStorage(SettingsModel.speechEnabled) var speechEnabled = true
+    @AppStorage(SettingsModel.masterVolume) var masterVolume = 1.0
+    @State private var isDraggingVolume = false
 
     var body: some View {
         HStack(alignment: .top) {
@@ -47,6 +50,35 @@ struct EmulatorSettingsView: View {
                     .onChange(of: cpuTurboMode) { oldValue, newValue in
                         SettingsModel.setCPUTurboMode(newValue)
                     }
+                HStack {
+                    Text("Volume:")
+                    Image(systemName: "speaker.fill")
+                    Slider(value: $masterVolume, in: 0.0...1.0) { isEditing in
+                        isDraggingVolume = isEditing
+                        if (!isEditing) {
+                            // Beep once when the drag ends rather than on every step
+                            SettingsModel.playVolumePreview()
+                        }
+                    }
+                    .frame(width: 200)
+                    .onChange(of: masterVolume) { oldValue, newValue in
+                        SettingsModel.setMasterVolume(newValue)
+                        if (!isDraggingVolume) {
+                            // Clicks on the track and keyboard changes have no drag end
+                            SettingsModel.playVolumePreview()
+                        }
+                    }
+                    Image(systemName: "speaker.wave.3.fill")
+                }
+                Toggle("Enable Speech Synthesizer", isOn: $speechEnabled)
+                    .onChange(of: speechEnabled) { oldValue, newValue in
+                        SettingsModel.setSpeechEnabled(newValue)
+                    }
+                    .disabled(!TMS5220Speech.shared.isROMLoaded)
+                if (!TMS5220Speech.shared.isROMLoaded) {
+                    Text("Speech ROM (spchrom.bin) not found in the app bundle")
+                        .foregroundColor(.gray)
+                }
 
                 Spacer()
             })
@@ -115,6 +147,7 @@ struct DebugSettingsView: View {
     @AppStorage(SettingsModel.debugMemoryBus) var debugMemoryBus = false
     @AppStorage(SettingsModel.debugCRU) var debugCRU = false
     @AppStorage(SettingsModel.debugSound) var debugSound = false
+    @AppStorage(SettingsModel.debugSpeech) var debugSpeech = false
     @AppStorage(SettingsModel.debugModules) var debugModules = false
     @AppStorage(SettingsModel.debugTIPI) var debugTIPI = false
 
@@ -146,6 +179,11 @@ struct DebugSettingsView: View {
                 Toggle("Sound", isOn: $debugSound)
                     .onChange(of: debugSound) { oldValue, newValue in
                         SettingsModel.setDebugSound(newValue)
+                    }
+
+                Toggle("Speech", isOn: $debugSpeech)
+                    .onChange(of: debugSpeech) { oldValue, newValue in
+                        SettingsModel.setDebugSpeech(newValue)
                     }
 
                 Toggle("Modules", isOn: $debugModules)

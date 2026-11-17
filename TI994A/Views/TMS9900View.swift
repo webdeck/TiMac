@@ -9,8 +9,6 @@ import SwiftUI
 
 struct TMS9900View: View {
     @Bindable private var model = AppModel.shared.cpuViewModel
-    @State private var showingResetAlert = false
-    @State private var showingLoadInterruptAlert = false
 
     var body: some View {
         ZStack {
@@ -60,33 +58,7 @@ struct TMS9900View: View {
                                 .foregroundColor(model.isIdling ? .green : .black)
                         }
 
-                        Button("Reset") {
-                            showingResetAlert = true
-                        }
-                        .alert(isPresented:$showingResetAlert) {
-                            Alert(
-                                title: Text("Are you sure you want to reset the CPU?"),
-                                message: Text("This action cannot be undone"),
-                                primaryButton: .destructive(Text("Yes")) {
-                                    model.reset()
-                                },
-                                secondaryButton: .cancel(Text("No"))
-                            )
-                        }
-
-                        Button("Load Int") {
-                            showingLoadInterruptAlert = true
-                        }
-                        .alert(isPresented:$showingLoadInterruptAlert) {
-                            Alert(
-                                title: Text("Are you sure you want to issue a Load Interrupt?"),
-                                message: Text("This action cannot be undone"),
-                                primaryButton: .destructive(Text("Yes")) {
-                                    model.loadInterrupt()
-                                },
-                                secondaryButton: .cancel(Text("No"))
-                            )
-                        }
+                        TMS9900ResetButtons(model: model)
                     }
 
                     HStack {
@@ -158,6 +130,42 @@ struct TMS9900View: View {
             .font(.body.monospaced())
         }
         .padding(20.0)
+    }
+}
+
+
+/// Reset and Load Interrupt buttons with their confirmation alerts. Kept in their own
+/// view that reads no model state, so the 20 Hz explorer refresh never re-evaluates
+/// the alerts while one is on screen (which made its buttons unresponsive).
+struct TMS9900ResetButtons: View {
+    let model: TMS9900ViewModel
+    @State private var showingResetAlert = false
+    @State private var showingLoadInterruptAlert = false
+
+    var body: some View {
+        Button("Reset") {
+            showingResetAlert = true
+        }
+        .alert("Are you sure you want to reset the CPU?", isPresented: $showingResetAlert) {
+            Button("Yes", role: .destructive) {
+                model.reset()
+            }
+            Button("No", role: .cancel) { }
+        } message: {
+            Text("This action cannot be undone")
+        }
+
+        Button("Load Int") {
+            showingLoadInterruptAlert = true
+        }
+        .alert("Are you sure you want to issue a Load Interrupt?", isPresented: $showingLoadInterruptAlert) {
+            Button("Yes", role: .destructive) {
+                model.loadInterrupt()
+            }
+            Button("No", role: .cancel) { }
+        } message: {
+            Text("This action cannot be undone")
+        }
     }
 }
 

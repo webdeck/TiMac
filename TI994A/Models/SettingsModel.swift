@@ -11,6 +11,8 @@ import Foundation
 class SettingsModel {
     static let memory32kEnabled = "Memory32kEnabled"
     static let cpuTurboMode = "CPUTurboMode"
+    static let speechEnabled = "SpeechEnabled"
+    static let masterVolume = "MasterVolume"
     
     static let tipiEnabled = "TIPIEnabled"
     static let tipiAddress = "TIPIAddress"
@@ -20,6 +22,7 @@ class SettingsModel {
     static let debugMemoryBus = "DebugMemoryBus"
     static let debugCRU = "DebugCRU"
     static let debugSound = "DebugSound"
+    static let debugSpeech = "DebugSpeech"
     static let debugModules = "DebugModules"
     static let debugTIPI = "DebugTIPI"
     
@@ -36,6 +39,25 @@ class SettingsModel {
     }
     static func setCPUTurboMode(_ newValue: Bool) {
         TMS9900CPU.shared.turboMode = newValue
+    }
+    
+    /// 0.0 (muted) to 1.0 (full); defaults to full volume when never changed.
+    static func getMasterVolume() -> Double {
+        return UserDefaults.standard.object(forKey: Self.masterVolume) as? Double ?? 1.0
+    }
+    static func setMasterVolume(_ newValue: Double) {
+        TMS9919Sound.shared.setMasterVolume(volume: Float(newValue))
+    }
+    static func playVolumePreview() {
+        TMS9919Sound.shared.playVolumePreview()
+    }
+    
+    /// Defaults to enabled when the setting has never been changed.
+    static func getSpeechEnabled() -> Bool {
+        return UserDefaults.standard.object(forKey: Self.speechEnabled) as? Bool ?? true
+    }
+    static func setSpeechEnabled(_ newValue: Bool) {
+        TMS5220Speech.shared.isEnabled = newValue
     }
     
     static func getTIPIEnabled() -> Bool {
@@ -87,6 +109,13 @@ class SettingsModel {
     }
     static func setDebugSound(_ newValue: Bool) {
         TMS9919Sound.shared.debug = newValue
+    }
+    
+    static func getDebugSpeech() -> Bool {
+        return UserDefaults.standard.bool(forKey: Self.debugSpeech)
+    }
+    static func setDebugSpeech(_ newValue: Bool) {
+        TMS5220Speech.shared.debug = newValue
     }
     
     static func getDebugModules() -> Bool {

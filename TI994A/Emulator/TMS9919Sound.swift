@@ -17,7 +17,8 @@ import SDL2
 class TMS9919Sound {
     static let shared = TMS9919Sound()
     
-    private var masterVolume: Float = 1.0
+    /// Shared by the sound chip and the speech synthesizer
+    private var masterVolume: Float = Float(SettingsModel.getMasterVolume())
     
     private let numChannels =               4
     private let noiseChannelNumber =        3
@@ -46,6 +47,14 @@ class TMS9919Sound {
     private var mixBuffer: [Int16] = Array()
 
     private let lock = NSRecursiveLock()
+
+    // Volume preview beep, mixed on top of the emulated channels so it never touches
+    // the sound registers a running program owns.
+    private let previewFrequency: Float =   1397.0  // TI console startup beep
+    private let previewDuration: Float =    0.15
+    private var previewSamplesRemaining =   0
+    private var previewHalfPeriodCount =    0
+    private var previewBit =                false
     
     var debug: Bool = SettingsModel.getDebugSound()
 
@@ -146,6 +155,17 @@ class TMS9919Sound {
     }
     
     
+    /// Plays a short beep at the current master volume, at the loudness of one channel
+    /// at full volume, so the user can judge the volume setting.
+    func playVolumePreview() {
+        lock.withLock {
+            previewSamplesRemaining = Int(sampleFrequency * previewDuration)
+            previewHalfPeriodCount = 0
+            previewBit = false
+        }
+    }
+
+
     func getRegister(_ register: Int) -> UInt16 {
         return registers[register]
     }
@@ -278,13 +298,27 @@ class TMS9919Sound {
                     }
                 }
  
-                var amplitude: Int16 = 0
+                var amplitude = 0
                 for channel in 0..<numChannels {
                     if (channelBit[channel]) {
-                        amplitude += Int16(channelVolume[channel])
+                        amplitude += Int(channelVolume[channel])
                     }
                 }
-                mixBuffer[sample] = amplitude
+
+                if (previewSamplesRemaining > 0) {
+                    previewSamplesRemaining -= 1
+                    if (previewHalfPeriodCount > 0) {
+                        previewHalfPeriodCount -= 1
+                    } else {
+                        previewBit = !previewBit
+                        previewHalfPeriodCount = Int(sampleFrequency / (previewFrequency * 2.0))
+                    }
+                    if (previewBit) {
+                        amplitude += Int(volumeTable[0])
+                    }
+                }
+
+                mixBuffer[sample] = Int16(min(amplitude, Int(Int16.max)))
             }
             
             SDL_memcpy(streamPtr, &mixBuffer, Int(length))
