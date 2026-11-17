@@ -49,9 +49,12 @@ struct TMS9918AView: View {
                 }
             }
 
+            // Each row is its own view and reads the model inside its own body, so a
+            // change to one value (the VDP address or status register change on nearly
+            // every refresh) re-renders only that row instead of the whole window.
             HStack(alignment: .top) {
                 VStack(alignment: .leading) {
-                    HStack {
+                    VDPRow {
                         Text("VDP Address:").bold()
                         HexField(value: $model.vdpAddress, isEditable: !model.isCPURunning)
                         Spacer()
@@ -71,14 +74,14 @@ struct TMS9918AView: View {
 
                     Spacer().frame(height:20)
 
-                    HStack {
+                    VDPRow {
                         Text("Register 0:").bold()
                         HexField(value: $model.reg0, isEditable: !model.isCPURunning)
                         Spacer()
                         BitView(label: "External Video", value: model.reg0, bitMask: 0x01)
                     }
 
-                    HStack {
+                    VDPRow {
                         Text("Register 1:").bold()
                         HexField(value: $model.reg1, isEditable: !model.isCPURunning)
                         Spacer()
@@ -89,7 +92,7 @@ struct TMS9918AView: View {
                         BitView(label: " Sprite Mag", value: model.reg1, bitMask: 0x01)
                     }
 
-                    HStack {
+                    VDPRow {
                         Text("Register 2:").bold()
                         HexField(value: $model.reg2, isEditable: !model.isCPURunning)
                         Spacer()
@@ -97,7 +100,7 @@ struct TMS9918AView: View {
                         Text(">\(model.screenBaseAddr.hex()) - >\(model.screenLastAddr.hex())")
                     }
 
-                    HStack {
+                    VDPRow {
                         Text("Register 3:").bold()
                         HexField(value: $model.reg3, isEditable: !model.isCPURunning)
                         Spacer()
@@ -105,7 +108,7 @@ struct TMS9918AView: View {
                         Text(">\(model.colorBaseAddr.hex()) - >\(model.colorLastAddr.hex())")
                     }
 
-                    HStack {
+                    VDPRow {
                         Text("Register 4:").bold()
                         HexField(value: $model.reg4, isEditable: !model.isCPURunning)
                         Spacer()
@@ -113,7 +116,7 @@ struct TMS9918AView: View {
                         Text(">\(model.characterPatternBaseAddr.hex()) - >\(model.characterPatternLastAddr.hex())")
                     }
 
-                    HStack {
+                    VDPRow {
                         Text("Register 5:").bold()
                         HexField(value: $model.reg5, isEditable: !model.isCPURunning)
                         Spacer()
@@ -121,7 +124,7 @@ struct TMS9918AView: View {
                         Text(">\(model.spriteAttributeBaseAddr.hex()) - >\(model.spriteAttributeLastAddr.hex())")
                     }
 
-                    HStack {
+                    VDPRow {
                         Text("Register 6:").bold()
                         HexField(value: $model.reg6, isEditable: !model.isCPURunning)
                         Spacer()
@@ -129,7 +132,7 @@ struct TMS9918AView: View {
                         Text(">\(model.spritePatternBaseAddr.hex()) - >\(model.spritePatternLastAddr.hex())")
                     }
 
-                    HStack {
+                    VDPRow {
                         Text("Register 7:").bold()
                         HexField(value: $model.reg7, isEditable: !model.isCPURunning)
                         Spacer()
@@ -139,7 +142,7 @@ struct TMS9918AView: View {
                         Text("\(colorNames[Int(model.reg7 & 0x0f)])")
                     }
 
-                    HStack {
+                    VDPRow {
                         Text("Status Reg:").bold()
                         HexField(value: $model.statusReg, isEditable: !model.isCPURunning)
                         Spacer()
@@ -162,6 +165,19 @@ struct TMS9918AView: View {
             }
             .padding(20.0)
         .font(.body.monospaced())
+        }
+    }
+}
+
+
+/// One row of the VDP Explorer. The content closure runs inside this view's body, so
+/// Observation tracks the model properties it reads against this row alone.
+private struct VDPRow<Content: View>: View {
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        HStack {
+            content()
         }
     }
 }

@@ -46,17 +46,29 @@ struct MemoryPoolView: View {
                 Text("")
 
                 // Rows are preformatted by the model and only change when the bytes do.
+                // Equatable rows let SwiftUI skip the ones whose text is unchanged.
                 ForEach(model.rows) { row in
-                    HStack {
-                        Text(verbatim: row.address).bold()
-                        Text(verbatim: row.hex)
-                        Text(" ")
-                        Text(verbatim: row.ascii)
-                    }
+                    MemoryRowView(row: row)
+                        .equatable()
                 }
             }
             .padding(20.0)
         .font(.body.monospaced())
+        }
+    }
+}
+
+
+/// One line of a memory dump.
+private struct MemoryRowView: View, Equatable {
+    let row: MemoryRow
+
+    var body: some View {
+        HStack {
+            Text(verbatim: row.address).bold()
+            Text(verbatim: row.hex)
+            Text(" ")
+            Text(verbatim: row.ascii)
         }
     }
 }
