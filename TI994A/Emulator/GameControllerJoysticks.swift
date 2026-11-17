@@ -24,14 +24,16 @@ final class GameControllerJoysticks {
     // Thumbstick deflection needed to register a direction
     private static let thumbstickThreshold: Float = 0.5
 
-    // Written on the main queue by the controller handlers, read on the CPU thread
-    private var joystickRows: [UInt8] = Array(repeating: 0, count: joystickCount)
+    // Written on the main queue by the controller handlers, read on the CPU thread. Fixed
+    // storage that's never reallocated, so the CPU thread only ever sees single-byte writes.
+    private let joystickRows = UnsafeMutablePointer<UInt8>.allocate(capacity: joystickCount)
 
     // Connected controllers in connection order; the first two drive joysticks 1 and 2
     private var controllers: [GCController] = []
     private var isStarted = false
 
     private init() {
+        joystickRows.initialize(repeating: 0, count: Self.joystickCount)
     }
 
     // Must be called on the main thread
@@ -79,7 +81,7 @@ final class GameControllerJoysticks {
 
     // Rebinds every controller's handlers so each one reports to its current joystick
     private func assignJoysticks() {
-        joystickRows = Array(repeating: 0, count: Self.joystickCount)
+        joystickRows.update(repeating: 0, count: Self.joystickCount)
 
         for (index, controller) in controllers.enumerated() {
             let joystick: Int? = (index < Self.joystickCount) ? index : nil

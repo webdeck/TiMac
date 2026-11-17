@@ -183,8 +183,14 @@ class KeyboardMatrix {
         return false
     }
     
+    // Columns 6 and 7 are joysticks 1 and 2; game controllers add to the keyboard's joystick keys
     func isKeyPressed(row: Int, col: Int) -> Bool {
-        return matrix[row][col]
+        if (matrix[row][col]) {
+            return true
+        }
+        let joystick = col - 6
+        return ((joystick >= 0) && (joystick < GameControllerJoysticks.joystickCount) &&
+                GameControllerJoysticks.shared.isPressed(joystick: joystick, row: row))
     }
 }
 

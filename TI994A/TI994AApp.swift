@@ -36,6 +36,8 @@ struct TI994AApp: App {
 
         TMS9900CPU.shared.reset()
         TMS9918AVDP.shared.reset()
+
+        GameControllerJoysticks.shared.start()
     }
     
     var body: some Scene {
