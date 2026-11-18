@@ -199,6 +199,7 @@ Parsec start sequence through the matrix: space (row 1, col 0), then "2" (row 4,
 | `6a40bfc` | Myarc HFDC: four floppy drives (V9T9/PC99/HFE) and three MFM hard disks (CHD); Disks menu; HFDC Settings toggle |
 | `f72ed4b` | Disk Explorer (sector editor, activity lights); TIDiskPreview Quick Look extension with TI catalogs |
 | `aecf1c2`, `bdf01f6` | Disk catalog pane in the disk choosers; "Allow Previews in This Folder…" read bookmarks |
+| `79a8e61` | Menu reset confirmations; FinalGROM 99 restores its last image at launch; .rpk Quick Look preview and Open Cartridge preview pane |
 
 ### Possible follow-ups (not requested)
 
