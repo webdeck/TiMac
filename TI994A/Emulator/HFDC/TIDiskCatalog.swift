@@ -218,6 +218,21 @@ struct TIDiskCatalog {
                              usedSectors: usedAUs * auSize, geometry: geometry, root: directory(vib, depth: 0))
     }
 
+    /// Reads the catalog of an image file: a floppy (V9T9, PC99, HFE) or a CHD hard disk.
+    static func read(url: URL) -> TIDiskCatalog? {
+        if (url.pathExtension.lowercased() == "chd") {
+            guard let chd = try? CHDFile(url: url, writable: false), let geometry = try? chd.readGeometry() else {
+                return nil
+            }
+            return read(TICHDSectors(chd: chd, geometry: geometry))
+        }
+        guard let data = try? Data(contentsOf: url),
+              let dump = TISectorDump.load(floppyFile: [UInt8](data), fileExtension: url.pathExtension) else {
+            return nil
+        }
+        return read(dump)
+    }
+
     /// A catalog listing in the style of the TI Disk Manager.
     func listing() -> String {
         var lines: [String] = []

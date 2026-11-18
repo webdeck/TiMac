@@ -24,7 +24,7 @@ class PreviewProvider: QLPreviewProvider, QLPreviewingController {
 
     static func catalogHTML(url: URL) -> String {
         let body: String
-        if let catalog = readCatalog(url: url) {
+        if let catalog = TIDiskCatalog.read(url: url) {
             body = escape(catalog.listing())
         } else {
             body = "No TI-99 file system found in \(escape(url.lastPathComponent))."
@@ -36,20 +36,6 @@ class PreviewProvider: QLPreviewProvider, QLPreviewingController {
         pre { font: 13px Menlo, monospace; line-height: 1.35; margin: 0; }
         </style></head><body><h1>\(escape(url.lastPathComponent))</h1><pre>\(body)</pre></body></html>
         """
-    }
-
-    static func readCatalog(url: URL) -> TIDiskCatalog? {
-        if (url.pathExtension.lowercased() == "chd") {
-            guard let chd = try? CHDFile(url: url, writable: false), let geometry = try? chd.readGeometry() else {
-                return nil
-            }
-            return TIDiskCatalog.read(TICHDSectors(chd: chd, geometry: geometry))
-        }
-        guard let data = try? Data(contentsOf: url),
-              let dump = TISectorDump.load(floppyFile: [UInt8](data), fileExtension: url.pathExtension) else {
-            return nil
-        }
-        return TIDiskCatalog.read(dump)
     }
 
     private static func escape(_ text: String) -> String {

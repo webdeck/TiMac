@@ -65,6 +65,7 @@
 		BCC2644F2C51FD1C0045A334 /* SettingsModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCC2644E2C51FD1C0045A334 /* SettingsModel.swift */; };
 		BCC44B1F2B703E90009665E0 /* MemoryPoolViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCC44B1E2B703E90009665E0 /* MemoryPoolViewModel.swift */; };
 		BCC44B212B705F96009665E0 /* TMS9918AVDP.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCC44B202B705F96009665E0 /* TMS9918AVDP.swift */; };
+		BCDA5D2730AD5DEC00646F21 /* DiskCatalogPanelPreview.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCDA5D2630AD5DEC00646F21 /* DiskCatalogPanelPreview.swift */; };
 		BCDF93F32D361F0200A0E7A2 /* DequeModule in Frameworks */ = {isa = PBXBuildFile; productRef = BCDF93F22D361F0200A0E7A2 /* DequeModule */; };
 		BCEABDAA2B72DC810008214F /* TimingStatsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCEABDA92B72DC810008214F /* TimingStatsView.swift */; };
 		BCEABDAC2B72DD220008214F /* TimingStatsViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCEABDAB2B72DD220008214F /* TimingStatsViewModel.swift */; };
@@ -119,7 +120,7 @@
 		BC59F6FC30AD59A000622E48 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		BC59F6FD30AD5A1900622E48 /* HFDCSectorAccess.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HFDCSectorAccess.swift; sourceTree = "<group>"; };
 		BC59F6FF30AD5A3B00622E48 /* DiskExplorerViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiskExplorerViewModel.swift; sourceTree = "<group>"; };
-		BC59F70130AD5A5500622E48 /* DiskExplorerView.swift */ = {isa = PBXFileReference; path = DiskExplorerView.swift; sourceTree = "<group>"; };
+		BC59F70130AD5A5500622E48 /* DiskExplorerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiskExplorerView.swift; sourceTree = "<group>"; };
 		BC6A086730AC8D2000D20DA3 /* GameControllerJoysticks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GameControllerJoysticks.swift; sourceTree = "<group>"; };
 		BC6A086930AC95F800D20DA3 /* SAMSMemory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SAMSMemory.swift; sourceTree = "<group>"; };
 		BC6A086B30AC99C000D20DA3 /* ZipArchive.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ZipArchive.swift; sourceTree = "<group>"; };
@@ -154,6 +155,7 @@
 		BCC2644E2C51FD1C0045A334 /* SettingsModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsModel.swift; sourceTree = "<group>"; };
 		BCC44B1E2B703E90009665E0 /* MemoryPoolViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MemoryPoolViewModel.swift; sourceTree = "<group>"; };
 		BCC44B202B705F96009665E0 /* TMS9918AVDP.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TMS9918AVDP.swift; sourceTree = "<group>"; };
+		BCDA5D2630AD5DEC00646F21 /* DiskCatalogPanelPreview.swift */ = {isa = PBXFileReference; path = DiskCatalogPanelPreview.swift; sourceTree = "<group>"; };
 		BCEABDA92B72DC810008214F /* TimingStatsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimingStatsView.swift; sourceTree = "<group>"; };
 		BCEABDAB2B72DD220008214F /* TimingStatsViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimingStatsViewModel.swift; sourceTree = "<group>"; };
 		BCECF1952C13A25F00610D4F /* TMS9919Sound.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TMS9919Sound.swift; sourceTree = "<group>"; };
@@ -313,6 +315,7 @@
 				BC07ABCB2B623A5B00BF8AA9 /* HexTextFieldExtensions.swift */,
 				BC6A088E30AD1A0300D20DA3 /* DiskCommands.swift */,
 				BC59F70130AD5A5500622E48 /* DiskExplorerView.swift */,
+				BCDA5D2630AD5DEC00646F21 /* DiskCatalogPanelPreview.swift */,
 			);
 			path = Views;
 			sourceTree = "<group>";
@@ -519,6 +522,7 @@
 				BC35BEFB30ABF0930070BB83 /* TMS5220Speech.swift in Sources */,
 				BC5592802B6F4EDD00EDC0F8 /* TMS9900ViewModel.swift in Sources */,
 				BC6A086A30AC95F800D20DA3 /* SAMSMemory.swift in Sources */,
+				BCDA5D2730AD5DEC00646F21 /* DiskCatalogPanelPreview.swift in Sources */,
 				BC5541042B6D5F9D001CF9C9 /* AppModel.swift in Sources */,
 				BC59F70030AD5A3B00622E48 /* DiskExplorerViewModel.swift in Sources */,
 				BCEABDAC2B72DD220008214F /* TimingStatsViewModel.swift in Sources */,

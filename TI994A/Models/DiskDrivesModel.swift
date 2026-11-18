@@ -129,7 +129,10 @@ final class DiskDrivesModel {
         panel.allowedContentTypes = Self.floppyTypes
         panel.allowsMultipleSelection = false
         panel.canChooseDirectories = false
-        guard (panel.runModal() == .OK), let url = panel.url else {
+        let preview = DiskCatalogPanelPreview()
+        preview.attach(to: panel)
+        let response = withExtendedLifetime(preview) { panel.runModal() }
+        guard (response == .OK), let url = panel.url else {
             return
         }
         _ = insertFloppy(index, url: url, showErrors: true)
@@ -220,7 +223,10 @@ final class DiskDrivesModel {
         panel.allowedContentTypes = Self.hardDiskTypes
         panel.allowsMultipleSelection = false
         panel.canChooseDirectories = false
-        guard (panel.runModal() == .OK), let url = panel.url else {
+        let preview = DiskCatalogPanelPreview()
+        preview.attach(to: panel)
+        let response = withExtendedLifetime(preview) { panel.runModal() }
+        guard (response == .OK), let url = panel.url else {
             return
         }
         _ = insertHardDisk(index, url: url, showErrors: true)
