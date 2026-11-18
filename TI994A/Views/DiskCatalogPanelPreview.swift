@@ -3,26 +3,87 @@
 //  TI994A
 //
 //  The catalog pane of the disk choosers: an open panel accessory, shown by default, listing the
-//  files on the selected image.
+//  files on the selected image. The sandbox only lets the app read a file before it is chosen
+//  when it already has access, so the pane can ask for read access to the whole folder once.
 //
 
 import AppKit
-import Quartz
+
+
+/// Folders the user allowed the disk choosers to preview, remembered with read-only bookmarks.
+@MainActor
+enum DiskPreviewFolders {
+    private static let bookmarksKey = "DiskPreviewFolderBookmarks"
+    private static var accessedURLs: [URL] = []
+    private static var isResolved = false
+
+    /// Starts access to the remembered folders (once per session).
+    static func startAccessing() {
+        guard !isResolved else {
+            return
+        }
+        isResolved = true
+        var fresh: [Data] = []
+        for bookmark in UserDefaults.standard.array(forKey: bookmarksKey) as? [Data] ?? [] {
+            var isStale = false
+            guard let url = try? URL(resolvingBookmarkData: bookmark, options: [.withSecurityScope],
+                                     relativeTo: nil, bookmarkDataIsStale: &isStale) else {
+                continue
+            }
+            if (url.startAccessingSecurityScopedResource()) {
+                accessedURLs.append(url)
+            }
+            if (isStale), let renewed = try? url.bookmarkData(options: [.withSecurityScope, .securityScopeAllowOnlyReadAccess],
+                                                               includingResourceValuesForKeys: nil, relativeTo: nil) {
+                fresh.append(renewed)
+            } else {
+                fresh.append(bookmark)
+            }
+        }
+        UserDefaults.standard.set(fresh, forKey: bookmarksKey)
+    }
+
+    /// Asks for read access to a folder; true when it was granted.
+    static func requestAccess(to folder: URL) -> Bool {
+        let panel = NSOpenPanel()
+        panel.title = "Allow Disk Previews"
+        panel.message = "Allow TI-99/4A to read the disk images in this folder to show their catalogs."
+        panel.prompt = "Allow"
+        panel.canChooseFiles = false
+        panel.canChooseDirectories = true
+        panel.allowsMultipleSelection = false
+        panel.directoryURL = folder
+        guard (panel.runModal() == .OK), let url = panel.url else {
+            return false
+        }
+        guard let bookmark = try? url.bookmarkData(options: [.withSecurityScope, .securityScopeAllowOnlyReadAccess],
+                                                   includingResourceValuesForKeys: nil, relativeTo: nil) else {
+            return false
+        }
+        if (url.startAccessingSecurityScopedResource()) {
+            accessedURLs.append(url)
+        }
+        var bookmarks = UserDefaults.standard.array(forKey: bookmarksKey) as? [Data] ?? []
+        bookmarks.append(bookmark)
+        UserDefaults.standard.set(bookmarks, forKey: bookmarksKey)
+        return true
+    }
+}
 
 
 @MainActor
 final class DiskCatalogPanelPreview: NSObject, NSOpenSavePanelDelegate {
-    private let textView: NSTextView
-    private let scrollView: NSScrollView
-    private let quickLookView: QLPreviewView?
     let view: NSView
+    private let textView: NSTextView
+    private let allowButton: NSButton
+    private weak var panel: NSOpenPanel?
+    private var deniedFolder: URL?
     private var generation = 0
 
     override init() {
-        let size = NSSize(width: 560, height: 240)
-        view = NSView(frame: NSRect(origin: .zero, size: size))
+        view = NSView(frame: NSRect(x: 0, y: 0, width: 560, height: 270))
 
-        scrollView = NSScrollView(frame: view.bounds.insetBy(dx: 12, dy: 8))
+        let scrollView = NSScrollView(frame: NSRect(x: 12, y: 40, width: 536, height: 222))
         scrollView.autoresizingMask = [.width, .height]
         scrollView.hasVerticalScroller = true
         scrollView.borderType = .bezelBorder
@@ -35,30 +96,39 @@ final class DiskCatalogPanelPreview: NSObject, NSOpenSavePanelDelegate {
         scrollView.documentView = textView
         view.addSubview(scrollView)
 
-        // The sandbox may not let the app read a file before it is chosen; Quick Look (with the
-        // app's TIDiskPreview extension) draws the catalog then
-        quickLookView = QLPreviewView(frame: view.bounds.insetBy(dx: 12, dy: 8), style: .compact)
-        if let quickLookView = quickLookView {
-            quickLookView.autoresizingMask = [.width, .height]
-            quickLookView.isHidden = true
-            view.addSubview(quickLookView)
-        }
+        allowButton = NSButton(title: "Allow Previews in This Folder…", target: nil, action: nil)
+        allowButton.frame = NSRect(x: 12, y: 6, width: 260, height: 28)
+        allowButton.isHidden = true
+        view.addSubview(allowButton)
+
         super.init()
+        allowButton.target = self
+        allowButton.action = #selector(allowFolder(_:))
+        DiskPreviewFolders.startAccessing()
         show("Select a disk image to see its catalog.")
     }
 
     /// Adds the pane to a panel, disclosed.
     func attach(to panel: NSOpenPanel) {
+        self.panel = panel
         panel.accessoryView = view
         panel.isAccessoryViewDisclosed = true
         panel.delegate = self
     }
 
-    private func show(_ text: String) {
-        quickLookView?.isHidden = true
-        quickLookView?.previewItem = nil
-        scrollView.isHidden = false
+    private func show(_ text: String, deniedFolder: URL? = nil) {
         textView.string = text
+        self.deniedFolder = deniedFolder
+        allowButton.isHidden = (deniedFolder == nil)
+    }
+
+    @objc private func allowFolder(_ sender: Any?) {
+        guard let folder = deniedFolder else {
+            return
+        }
+        if (DiskPreviewFolders.requestAccess(to: folder)) {
+            update(url: panel?.url)
+        }
     }
 
     nonisolated func panelSelectionDidChange(_ sender: Any?) {
@@ -90,12 +160,10 @@ final class DiskCatalogPanelPreview: NSObject, NSOpenSavePanelDelegate {
                     }
                     if let listing = listing {
                         self.show(listing)
-                    } else if let quickLookView = self.quickLookView {
-                        self.scrollView.isHidden = true
-                        quickLookView.isHidden = false
-                        quickLookView.previewItem = url as NSURL
                     } else {
-                        self.show("The catalog appears once the disk is chosen.")
+                        let folder = url.deletingLastPathComponent()
+                        self.show("The app can't read disks in \"\(folder.lastPathComponent)\" until you allow it.\nAllow it once and every disk in that folder shows its catalog here.",
+                                  deniedFolder: folder)
                     }
                 }
             }
