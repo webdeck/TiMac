@@ -119,6 +119,16 @@ struct TI994AApp: App {
         }
         .windowResizability(.contentSize)
         .keyboardShortcut("7")
+
+        Window("Disk Explorer", id: AppWindowId.diskExplorer.rawValue) {
+            DiskExplorerView()
+                .fixedWindowContentSize(width: 900, height: 700)
+                .onAppear {
+                    handleWindowOnAppear(.diskExplorer)
+                }
+        }
+        .windowResizability(.contentSize)
+        .keyboardShortcut("8")
         
         Settings {
             SettingsView()

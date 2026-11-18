@@ -16,6 +16,7 @@ enum AppWindowId: String {
     case gromExplorer = "gromExplorer"
     case timingStats = "timingStats"
     case slowOpcodeStats = "slowOpcodeStats"
+    case diskExplorer = "diskExplorer"
 }
 
 
@@ -62,6 +63,8 @@ final class AppModel: NSObject {
         register(TimingStatsViewModel(emulatorViewModel: emulatorViewModel), for: .timingStats)
     private(set) lazy var slowOpcodeStatsViewModel =
         register(SlowOpcodeStatsViewModel(), for: .slowOpcodeStats)
+    private(set) lazy var diskExplorerViewModel =
+        register(DiskExplorerViewModel(), for: .diskExplorer)
 
     private func register<Model: RefreshableViewModel>(_ model: Model, for windowId: AppWindowId) -> Model {
         refreshableModels[windowId, default: []].append(model)

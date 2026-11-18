@@ -751,6 +751,12 @@ final class MFMHardDisk {
         }
     }
 
+    /// Reloads the cached tracks from the image, after sectors were written to it directly.
+    func reloadCache() {
+        cache.cleanup()
+        cache.reload()
+    }
+
     func readyR() -> Bool { return ready }
     func seekCompleteR() -> Bool { return seekComplete }
     func trk00R() -> Bool { return currentCylinder == 0 }
@@ -1026,6 +1032,13 @@ private final class TrackImageCache {
     func cleanup() {
         for track in tracks where track.dirty {
             disk.writeTrack(track.encdata, track.cylinder, track.head)
+            track.dirty = false
+        }
+    }
+
+    func reload() {
+        for track in tracks {
+            _ = disk.loadTrack(track.encdata, track.cylinder, track.head)
             track.dirty = false
         }
     }

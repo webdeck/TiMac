@@ -642,6 +642,12 @@ final class FloppyDrive {
         }
     }
 
+    /// A track of the image was rewritten outside the controller (the Disk Explorer).
+    func trackEdited() {
+        isImageDirty = true
+        cacheClear()
+    }
+
     func setWriteSplice(_ when: EmuTime) {
         if let image = image, mon == 0 {
             isImageDirty = true

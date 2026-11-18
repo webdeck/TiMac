@@ -67,6 +67,20 @@ final class MyarcHFDC: DSRMemoryPool, HDC9234Host {
 
     private var cyclesToNanoseconds: EmuTime = 333
 
+    /// Emulated time of each drive's last activity, for the Disk Explorer's lights
+    private(set) var floppyActivity = [EmuTime](repeating: -.infinity, count: 4)
+    private(set) var hardDiskActivity = [EmuTime](repeating: -.infinity, count: 3)
+    var isMotorOn: Bool { return motorOn }
+
+    @inline(__always)
+    private func noteActivity() {
+        if (currentFloppyIndex >= 0) {
+            floppyActivity[currentFloppyIndex] = scheduler.now
+        } else if (currentHDIndex >= 0) {
+            hardDiskActivity[currentHDIndex] = scheduler.now
+        }
+    }
+
 
     init() {
         dsrROM = UnsafeMutablePointer<UInt8>.allocate(capacity: Self.romSize)
@@ -507,18 +521,21 @@ final class MyarcHFDC: DSRMemoryPool, HDC9234Host {
             }
             // We are pushing the drive status after OUTPUT2
             signalDriveStatus()
+            noteActivity()
         default:
             break
         }
     }
 
     func hdcDMARead() -> UInt8 {
+        noteActivity()
         let value = bufferRAM[dmaAddress & 0x7fff]
         dmaAddress = (dmaAddress + 1) & 0x7fff
         return value
     }
 
     func hdcDMAWrite(_ data: UInt8) {
+        noteActivity()
         bufferRAM[dmaAddress & 0x7fff] = data
         dmaAddress = (dmaAddress + 1) & 0x7fff
     }

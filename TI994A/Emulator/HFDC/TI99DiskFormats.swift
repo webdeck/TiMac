@@ -524,7 +524,7 @@ class TI99FloppyFormat: FloppyImageFormat, @unchecked Sendable {
 
 /// The Sector Dump Format, also known as V9T9: the sectors in logical order, without track data.
 /// Side 0 tracks go inwards, then side 1 tracks go outwards.
-final class TI99SectorDumpFormat: TI99FloppyFormat {
+final class TI99SectorDumpFormat: TI99FloppyFormat, @unchecked Sendable {
     override var name: String { return "ti99" }
 
     override func identify(_ io: ImageBytes, formFactor: UInt32, variants: [UInt32]) -> Int {
@@ -666,7 +666,7 @@ final class TI99SectorDumpFormat: TI99FloppyFormat {
 
 /// The Track Dump Format, also known as PC99: each track with its gaps, marks, and CRCs, but no
 /// clock patterns. Tracks are stored from outside to inside of head 0, then head 1.
-final class TI99TrackDumpFormat: TI99FloppyFormat {
+final class TI99TrackDumpFormat: TI99FloppyFormat, @unchecked Sendable {
     override var name: String { return "tdf" }
 
     // This format only supports double-sided images
