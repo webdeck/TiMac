@@ -195,6 +195,7 @@ Parsec start sequence through the matrix: space (row 1, col 0), then "2" (row 4,
 | `8dde87c` | .rpk cartridges via a file picker, all MAME PCB types (incl. cartridge RAM and CRU paging); full system reset on Reset and module load |
 | `ec7db0d` | FinalGROM 99 emulation via `FinalGROM99.rpk`; Module Picker replaced by Open Cartridge…; Reset Console / Reset FinalGROM99 menu commands; bundle moved to `FinalGROM99/` |
 | `6a40bfc` | Myarc HFDC: four floppy drives (V9T9/PC99/HFE) and three MFM hard disks (CHD); Disks menu; HFDC Settings toggle |
+| `f72ed4b` | Disk Explorer (sector editor, activity lights); TIDiskPreview Quick Look extension with TI catalogs |
 
 ### Possible follow-ups (not requested)
 
