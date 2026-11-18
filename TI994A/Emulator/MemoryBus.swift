@@ -234,6 +234,16 @@ class DSRMemoryPool : MemoryPool {
         // no-op
     }
     
+    /// A read for the debugger and the Memory Explorer, without side effects on card registers.
+    func peekWord(_ address: UInt16) -> UInt16 {
+        return getWord(address)
+    }
+    
+    /// The console's RESET line, which also resets the peripheral cards.
+    func resetCard() {
+        // no-op
+    }
+    
     func enable() {
         // no-op
     }
@@ -420,6 +430,7 @@ class MemoryBus {
     private(set) var gromMemory: GromMemoryPool
     private(set) var dsrMemory: [UInt16:DSRMemoryPool] = [:]
     private(set) var activeDSRMemory: DSRMemoryPool? = nil
+    let hfdc = MyarcHFDC()
     
     private(set) var module: Module?
     
@@ -445,6 +456,23 @@ class MemoryBus {
     
     private func loadDSRs() {
         dsrMemory[TIPIDSR.cruAddress] = TIPIDSR()
+        dsrMemory[MyarcHFDC.cruAddress] = hfdc
+    }
+    
+    /// Clocks the cards that run in emulated time; called by the CPU after each instruction.
+    @inline(__always)
+    func advancePeripherals(cycles: Int) {
+        if (hfdc.isEnabled) {
+            hfdc.advance(cycles: cycles)
+        }
+    }
+    
+    /// System reset: every card is reset and deselected, as the cleared CRU bits deselect them.
+    func resetDSRs() {
+        for dsr in dsrMemory.values {
+            dsr.resetCard()
+        }
+        activeDSRMemory = nil
     }
     
     
@@ -494,6 +522,9 @@ class MemoryBus {
                 return sams.readMapperWord(addr)
             }
             if let dsrMemory = activeDSRMemory {
+                if (ignoreSideEffects) {
+                    return dsrMemory.peekWord(addr - DSRMemoryPool.dsrMemoryOffset)
+                }
                 return dsrMemory.getWord(addr - DSRMemoryPool.dsrMemoryOffset)
             }
             else if (isDebug) {
@@ -671,10 +702,10 @@ class MemoryBus {
         if let result = module?.readCRUBit(cruAddress) {
             return result
         }
-        if let dsrMemory = activeDSRMemory {
-            if (dsrMemory.cruAddress == (cruAddress & 0x0f00)) {
-                return dsrMemory.readCRUBit(cruAddress & 0x00ff)
-            }
+        // Each card spans 128 CRU bits (R12 >1000, >1100, ...) and answers whether or not
+        // its ROM is selected
+        if let dsrMemory = getDSRfor(cruAddress: cruAddress & 0x0f80) {
+            return dsrMemory.readCRUBit(cruAddress & 0x007f)
         }
         return nil
     }
@@ -687,10 +718,8 @@ class MemoryBus {
             }
             sams.writeCRUBit(cruAddress & UInt16(0x007f), cruBit)
         }
-        if let dsrMemory = activeDSRMemory {
-            if (dsrMemory.cruAddress == (cruAddress & 0x0f00)) {
-                dsrMemory.writeCRUBit(cruAddress & 0x00ff, cruBit)
-            }
+        if let dsrMemory = getDSRfor(cruAddress: cruAddress & 0x0f80) {
+            dsrMemory.writeCRUBit(cruAddress & 0x007f, cruBit)
         }
     }
     

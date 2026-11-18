@@ -16,6 +16,7 @@ A TI-99/4A home computer emulator for macOS, written in Swift and SwiftUI.
 | TIPI DSR | `TIPIDSR.swift` | Talks to a TIPI over WebSocket |
 | 1 MB SuperAMS | `SAMSMemory.swift` | Follows MAME `samsmem.cpp`; CRU >1E00, bit 0 = mapper registers at >4000, bit 1 = mapping mode |
 | Memory map | `MemoryBus.swift` | Console ROM/GROM, 32K expansion, modules, and memory-mapped I/O at >8400–>9FFF |
+| Myarc HFDC | `HFDC/MyarcHFDC.swift`, `HDC9234.swift`, `MM58274C.swift` | Ported from MAME `hfdc.cpp`, `hdc92x4.cpp`, `fdc_pll.cpp`, `mm58274c.cpp`; drives and formats below |
 | FinalGROM 99 cartridge | `FinalGROM99Board.swift` | Ports the cartridge's CPLD (`vhdl/src/basic.vhdl`) and microcontroller (`avr/loader.c`) from github.com/endlos99/finalgrom99 |
 
 - **ROMs:** `TI994A/BIOS/` holds the console ROMs (`rom0`, `grom0`–`grom2`), `tipi.bin`, and the 32 KB speech ROM `spchrom.bin`.
@@ -34,6 +35,19 @@ A TI-99/4A home computer emulator for macOS, written in Swift and SwiftUI.
   - The card's file names are FAT 8.3 short names: names that fit become upper case, and longer ones become `PREFIX~N` (as reload programs expect). The `C`/`D`/`G` suffix rules apply to the short name.
   - Folder and autostart entries show the Mac's name, upper-cased for the browser's >20–>5F font.
   - Reset Console keeps the loaded image, as on hardware: the TI menu then shows that image's own entries. Reset FinalGROM99 runs `resetCartridge()` inside a full system reset, back to the browser.
+- **HFDC (Myarc Hard and Floppy Disk Controller):** CRU >1100 (bit address `0x0880`), DSR ROM `BIOS/hfdc.bin` (16 KB, four 4 KB pages). On by default; toggling it in Settings resets the console.
+  - Four floppy drives (DSK1–4) and three MFM hard disks (WDS1–3), inserted from the **Disks** menu and restored at launch through read-write bookmarks (`HFDCFloppyBookmarkN`, `HFDCHardDiskBookmarkN`). `DiskDrivesModel` owns the files; disk swaps are hot (no reset), applied on the CPU thread through `TMS9900CPU.performAtInstructionBoundary`.
+  - It's a bit-level port: the HDC9234 reads and writes flux (floppies, `FloppyDrive.swift`, from MAME `floppy.cpp`) and encoded track words (hard disks, `MFMHardDisk.swift`, from `mfmhd.cpp`/`mfm_hd.cpp`). MAME's structure and state names are kept so they can be compared.
+  - **Emulated time.** `EmulatedScheduler` replaces attotime/emu_timer: Double nanoseconds, advanced by `MemoryBus.advancePeripherals(cycles:)` after every instruction and idle step (cycles × 333). Keep HD times whole nanoseconds: `MFMHardDisk` counts 100 ns cells by division, and fractional times once duplicated words and broke every data CRC.
+  - **Floppy formats** (`DiskImageFormats.swift`): V9T9 sector dumps and PC99 track dumps (`TI99DiskFormats.swift`, from `ti99_dsk.cpp`) and HFE (`HFEFormat.swift`, from `hxchfe_dsk.cpp`). Deviations from MAME: HFE images are saved (MAME can't), resampled into the file's own layout; the sector-dump save handles 36-sector HD disks and doesn't loop forever on 16/18-sector mixes.
+  - **Drive type follows the image** (no setting): 40-track images get a 5.25" DD drive, 80-track a 5.25" QD, high density a 3.5" HD. The DIP switches the DSR reads (CRU bits 0–7 with CSEL) follow the drive types.
+  - Floppies stay in memory and are written back (snapshot, then a background queue) when the motor turns off (as MAME's commit_image), on eject, and at quit.
+  - **CHD** (`CHDFile.swift`): uncompressed v3/v4/v5 only, read-write (MAME only writes v5); compressed or parent images are rejected with an alert. New Hard Disk Image… writes a blank v5 with GDDD geometry; GDDI layout metadata is written when the image is ejected or the app quits. Tracks are cached (20 lines) and written back every 5 s and on eviction.
+  - A console reset resets the card, the HDC, and the floppy drives, and drops INT1 (the 9901 keeps latched lines); hard disks keep spinning, unlike MAME.
+  - CRU reads and writes reach a card by its 128-bit window (`cruAddress & 0x0f80`) whether or not its ROM is selected.
+  - The HFDC raises INTA (INT1) when each command completes; the console ISR then scans the cards (selecting and deselecting them), as in MAME.
+  - The TIPI also answers DSK1–DSK4, and it's scanned first (>1000), so disable it to use the HFDC's floppies.
+  - Licenses: `ti99_dsk.cpp` and `mfmhd.cpp`/`mfm_hd.cpp` are LGPL-2.1+; the other ported files are BSD-3-Clause.
 - **Reference:** MAME is the behavior reference. Before treating odd game behavior as an emulator bug, compare against MAME. For example, in Parsec FCTN-= does nothing until the ship crashes; MAME does the same.
 
 ## Build and run
@@ -139,6 +153,7 @@ These match MAME (`tms9901.cpp`, `ti99_4x.cpp`, `tms9928a.cpp`).
 - Enable Speech Synthesizer, on by default;
 - FinalGROM99: the modules folder, stored as a security-scoped read-write bookmark (`FinalGROM99FolderBookmark`). Choosing a folder resets the FinalGROM 99 and the console;
 - TIPI;
+- HFDC: enable/disable (on by default; resets the console);
 - per-subsystem debug logging. Logs go to `~/Library/Logs`.
 
 ## Debugging the running app

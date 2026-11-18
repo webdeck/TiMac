@@ -32,6 +32,7 @@ struct TI994AApp: App {
         // Insert the previously selected cartridge now, before the console starts.
         // Creating the cartridge model is what loads it.
         _ = CartridgeModel.shared
+        _ = DiskDrivesModel.shared
 
         TMS9900CPU.shared.reset()
         TMS9918AVDP.shared.reset()
@@ -56,6 +57,7 @@ struct TI994AApp: App {
         .keyboardShortcut("1")
         .commands {
             EmulatorCommands()
+            DiskCommands()
         }
 
         Window("CPU Explorer", id: AppWindowId.cpuExplorer.rawValue) {
@@ -141,4 +143,3 @@ struct TI994AApp: App {
         }
     }
 }
-

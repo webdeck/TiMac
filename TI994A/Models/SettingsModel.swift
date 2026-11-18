@@ -20,6 +20,8 @@ class SettingsModel {
     static let tipiEnabled = "TIPIEnabled"
     static let tipiAddress = "TIPIAddress"
     
+    static let hfdcEnabled = "HFDCEnabled"
+    
     static let debugInstructions = "DebugInstructions"
     static let debugVDP = "DebugVDP"
     static let debugMemoryBus = "DebugMemoryBus"
@@ -28,6 +30,7 @@ class SettingsModel {
     static let debugSpeech = "DebugSpeech"
     static let debugModules = "DebugModules"
     static let debugTIPI = "DebugTIPI"
+    static let debugHFDC = "DebugHFDC"
     
     
     /// Defaults to enabled when the setting has never been changed, matching the Settings toggle.
@@ -118,6 +121,17 @@ class SettingsModel {
         MemoryBus.shared.setDSREnabled(cruAddress: TIPIDSR.cruAddress, isEnabled: newValue)
     }
     
+    /// Defaults to enabled when the setting has never been changed.
+    static func getHFDCEnabled() -> Bool {
+        return UserDefaults.standard.object(forKey: Self.hfdcEnabled) as? Bool ?? true
+    }
+    /// The console looks for cards' DSRs at power-up, so adding or removing the card resets it.
+    static func setHFDCEnabled(_ newValue: Bool) {
+        TMS9900CPU.shared.resetSystem {
+            MemoryBus.shared.setDSREnabled(cruAddress: MyarcHFDC.cruAddress, isEnabled: newValue)
+        }
+    }
+    
     static func getTIPIAddress() -> String {
         let addr = UserDefaults.standard.string(forKey: Self.tipiAddress) ?? "tipi"
         return "ws://\(addr):9901/tipi"
@@ -181,5 +195,12 @@ class SettingsModel {
     }
     static func setDebugTIPI(_ newValue: Bool) {
         TIPIDSR.debug = newValue
+    }
+    
+    static func getDebugHFDC() -> Bool {
+        return UserDefaults.standard.bool(forKey: Self.debugHFDC)
+    }
+    static func setDebugHFDC(_ newValue: Bool) {
+        MyarcHFDC.debug = newValue
     }
 }

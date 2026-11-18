@@ -25,6 +25,11 @@ struct SettingsView: View {
                     Image(systemName: "externaldrive.connected.to.line.below")
                     Text("TIPI")
                 }
+            HFDCSettingsView()
+                .tabItem {
+                    Image(systemName: "internaldrive")
+                    Text("HFDC")
+                }
             DebugSettingsView()
                 .tabItem {
                     Image(systemName: "ant.circle")
@@ -211,6 +216,37 @@ struct TIPISettingsView: View {
 }
 
 
+struct HFDCSettingsView: View {
+    @AppStorage(SettingsModel.hfdcEnabled) var hfdcEnabled = true
+
+    var body: some View {
+        HStack(alignment: .top) {
+            VStack(alignment: .leading, content: {
+                Toggle("Enable Myarc Hard and Floppy Disk Controller", isOn: $hfdcEnabled)
+                    .onChange(of: hfdcEnabled) { oldValue, newValue in
+                        SettingsModel.setHFDCEnabled(newValue)
+                    }
+                Text("The card sits at CRU >1100 with floppy drives DSK1–DSK4 and hard disks WDS1–WDS3. Changing this resets the console.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                Spacer().frame(height: 10)
+
+                Text("Insert and eject disk images from the Disks menu. Floppy images can be V9T9 sector dumps (.dsk), PC99 track dumps (.dsk, .tdf), or HFE flux images (.hfe); hard disks are uncompressed MAME CHD images (.chd). Each floppy drive takes the type its image needs: 40-track 5.25\", 80-track 5.25\", or 3.5\" high density.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                Spacer()
+            })
+
+            Spacer()
+        }
+    }
+}
+
+
 struct DebugSettingsView: View {
     @AppStorage(SettingsModel.debugInstructions) var debugInstructions = false
     @AppStorage(SettingsModel.debugVDP) var debugVDP = false
@@ -220,6 +256,7 @@ struct DebugSettingsView: View {
     @AppStorage(SettingsModel.debugSpeech) var debugSpeech = false
     @AppStorage(SettingsModel.debugModules) var debugModules = false
     @AppStorage(SettingsModel.debugTIPI) var debugTIPI = false
+    @AppStorage(SettingsModel.debugHFDC) var debugHFDC = false
 
     var body: some View {
         HStack(alignment: .top) {
@@ -264,6 +301,11 @@ struct DebugSettingsView: View {
                 Toggle("TIPI", isOn: $debugTIPI)
                     .onChange(of: debugTIPI) { oldValue, newValue in
                         SettingsModel.setDebugTIPI(newValue)
+                    }
+
+                Toggle("HFDC", isOn: $debugHFDC)
+                    .onChange(of: debugHFDC) { oldValue, newValue in
+                        SettingsModel.setDebugHFDC(newValue)
                     }
                 
                 Spacer().frame(height: 20)

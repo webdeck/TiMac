@@ -47,6 +47,9 @@ final class TMS9900CPU: @unchecked Sendable {
     private var isInterruptRequested: Bool = false  // INTREQ* from the TMS9901, held until the device clears it
     private var skipInterruptCheck: Bool = false
     private var stopRunning: Bool = false
+    // Work queued by other threads for the next instruction boundary; guarded by lock
+    private var pendingActions: [() -> Void] = []
+    private var hasPendingActions: Bool = false
     
     private var instructionDispatchTime: dispatch_time_t = 0
 
@@ -107,6 +110,7 @@ final class TMS9900CPU: @unchecked Sendable {
                             self.resetInternal()
                             _ = self.decodeInstruction()
                         }
+                        self.runPendingActions()
                     }
                     AppModel.shared.stopRefreshing()
                     AppModel.shared.refreshAllModels(force: true)
@@ -169,8 +173,36 @@ final class TMS9900CPU: @unchecked Sendable {
         }
     }
     
+    /// Runs `action` on the CPU thread at the next instruction boundary, or right away while
+    /// paused, so it never runs in the middle of an instruction (for example, swapping a disk).
+    func performAtInstructionBoundary(_ action: @escaping () -> Void) {
+        lock.withLock {
+            if (isRunning) {
+                pendingActions.append(action)
+                hasPendingActions = true
+            } else {
+                action()
+            }
+        }
+    }
+    
+    /// Runs `body` while the CPU is between instructions.
+    func synchronized<T>(_ body: () -> T) -> T {
+        return lock.withLock(body)
+    }
+    
+    private func runPendingActions() {
+        let actions = pendingActions
+        pendingActions = []
+        hasPendingActions = false
+        for action in actions {
+            action()
+        }
+    }
+    
     private func resetInternal() {
         resetPending = false
+        let systemReset = systemResetPending
         if (systemResetPending) {
             systemResetPending = false
             let prepare = systemResetPreparation
@@ -182,6 +214,9 @@ final class TMS9900CPU: @unchecked Sendable {
         }
         TMS5220Speech.shared.reset()
         memory.sams.reset()
+        if (systemReset) {
+            memory.resetDSRs()
+        }
         setIsIdling(false)
         performBLWP(UInt16(0x0000))
         st.setRawBits(st.getRawBits() & UInt16(0xfff0))
@@ -273,6 +308,14 @@ final class TMS9900CPU: @unchecked Sendable {
             }
             
             cru.advanceTimer(cycles: instruction.cycles)
+            memory.advancePeripherals(cycles: instruction.cycles)
+            if (hasPendingActions) {
+                // Slow work (writing back a disk image) holds the CPU like a wait state, so the
+                // absolute schedule doesn't race to catch up
+                let start = DispatchTime.now().uptimeNanoseconds
+                runPendingActions()
+                instruction.cycles += Int((DispatchTime.now().uptimeNanoseconds - start) / 333)
+            }
 
             // 333ns per clock cycle
             let instructionCycleNS: dispatch_time_t = dispatch_time_t(instruction.cycles) * 333
@@ -318,6 +361,10 @@ final class TMS9900CPU: @unchecked Sendable {
             }
 
             cru.advanceTimer(cycles: cycles)
+            memory.advancePeripherals(cycles: cycles)
+            if (hasPendingActions) {
+                runPendingActions()
+            }
             instructionDispatchTime += dispatch_time_t(cycles) * 333
         }
     }
