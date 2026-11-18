@@ -31,12 +31,16 @@ struct EmulatorCommands: Commands {
             Divider()
 
             Button("Reset Console") {
-                cartridge.resetConsole()
+                if (confirmReset("Reset the console?", detail: "The running program will be lost")) {
+                    cartridge.resetConsole()
+                }
             }
             .keyboardShortcut("r")
 
             Button("Reset FinalGROM99") {
-                cartridge.resetFinalGROM99()
+                if (confirmReset("Reset the FinalGROM99?", detail: "This will reset the console and return to the FinalGROM99 menu")) {
+                    cartridge.resetFinalGROM99()
+                }
             }
             .keyboardShortcut("r", modifiers: [.command, .option])
             .disabled(!cartridge.isFinalGROM99Inserted)
@@ -48,5 +52,15 @@ struct EmulatorCommands: Commands {
             }
             .keyboardShortcut("o")
         }
+    }
+
+    /// Asks before a menu reset, since a stray ⌘R would otherwise throw away the running program.
+    private func confirmReset(_ message: String, detail: String) -> Bool {
+        let alert = NSAlert()
+        alert.messageText = message
+        alert.informativeText = detail
+        alert.addButton(withTitle: "Reset")
+        alert.addButton(withTitle: "Cancel")
+        return (alert.runModal() == .alertFirstButtonReturn)
     }
 }

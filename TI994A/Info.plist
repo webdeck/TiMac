@@ -10,6 +10,23 @@
 				<string>public.data</string>
 			</array>
 			<key>UTTypeDescription</key>
+			<string>TI-99/4A Cartridge</string>
+			<key>UTTypeIdentifier</key>
+			<string>com.webdeck.ti994a.rpk-cartridge</string>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>rpk</string>
+				</array>
+			</dict>
+		</dict>
+		<dict>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.data</string>
+			</array>
+			<key>UTTypeDescription</key>
 			<string>TI-99/4A Floppy Disk Image</string>
 			<key>UTTypeIdentifier</key>
 			<string>com.webdeck.ti994a.floppy-image</string>

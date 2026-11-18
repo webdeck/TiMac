@@ -13,6 +13,7 @@
 				<string>com.webdeck.ti994a.floppy-image</string>
 				<string>com.webdeck.ti994a.hfe-image</string>
 				<string>com.webdeck.ti994a.chd-image</string>
+				<string>com.webdeck.ti994a.rpk-cartridge</string>
 			</array>
 			<key>QLSupportsSearchableItems</key>
 			<false/>

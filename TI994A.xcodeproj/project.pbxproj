@@ -36,6 +36,9 @@
 		BC6A086830AC8D2000D20DA3 /* GameControllerJoysticks.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC6A086730AC8D2000D20DA3 /* GameControllerJoysticks.swift */; };
 		BC6A086A30AC95F800D20DA3 /* SAMSMemory.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC6A086930AC95F800D20DA3 /* SAMSMemory.swift */; };
 		BC6A086C30AC99C000D20DA3 /* ZipArchive.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC6A086B30AC99C000D20DA3 /* ZipArchive.swift */; };
+		BC6A086D30AC99C000D20DA3 /* ZipArchive.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC6A086B30AC99C000D20DA3 /* ZipArchive.swift */; };
+		BC6A087130AC99C000D20DA3 /* RPKCatalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC6A087030AC99C000D20DA3 /* RPKCatalog.swift */; };
+		BC6A087230AC99C000D20DA3 /* RPKCatalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC6A087030AC99C000D20DA3 /* RPKCatalog.swift */; };
 		BC6A086E30AC99FF00D20DA3 /* RPKModule.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC6A086D30AC99FF00D20DA3 /* RPKModule.swift */; };
 		BC6A087030AC9B6900D20DA3 /* CartridgeBoards.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC6A086F30AC9B6900D20DA3 /* CartridgeBoards.swift */; };
 		BC6A087230ACD57E00D20DA3 /* Module.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC6A087130ACD57E00D20DA3 /* Module.swift */; };
@@ -124,6 +127,7 @@
 		BC6A086730AC8D2000D20DA3 /* GameControllerJoysticks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GameControllerJoysticks.swift; sourceTree = "<group>"; };
 		BC6A086930AC95F800D20DA3 /* SAMSMemory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SAMSMemory.swift; sourceTree = "<group>"; };
 		BC6A086B30AC99C000D20DA3 /* ZipArchive.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ZipArchive.swift; sourceTree = "<group>"; };
+		BC6A087030AC99C000D20DA3 /* RPKCatalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RPKCatalog.swift; sourceTree = "<group>"; };
 		BC6A086D30AC99FF00D20DA3 /* RPKModule.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RPKModule.swift; sourceTree = "<group>"; };
 		BC6A086F30AC9B6900D20DA3 /* CartridgeBoards.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CartridgeBoards.swift; sourceTree = "<group>"; };
 		BC6A087130ACD57E00D20DA3 /* Module.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Module.swift; sourceTree = "<group>"; };
@@ -155,7 +159,7 @@
 		BCC2644E2C51FD1C0045A334 /* SettingsModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsModel.swift; sourceTree = "<group>"; };
 		BCC44B1E2B703E90009665E0 /* MemoryPoolViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MemoryPoolViewModel.swift; sourceTree = "<group>"; };
 		BCC44B202B705F96009665E0 /* TMS9918AVDP.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TMS9918AVDP.swift; sourceTree = "<group>"; };
-		BCDA5D2630AD5DEC00646F21 /* DiskCatalogPanelPreview.swift */ = {isa = PBXFileReference; path = DiskCatalogPanelPreview.swift; sourceTree = "<group>"; };
+		BCDA5D2630AD5DEC00646F21 /* DiskCatalogPanelPreview.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiskCatalogPanelPreview.swift; sourceTree = "<group>"; };
 		BCEABDA92B72DC810008214F /* TimingStatsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimingStatsView.swift; sourceTree = "<group>"; };
 		BCEABDAB2B72DD220008214F /* TimingStatsViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimingStatsViewModel.swift; sourceTree = "<group>"; };
 		BCECF1952C13A25F00610D4F /* TMS9919Sound.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TMS9919Sound.swift; sourceTree = "<group>"; };
@@ -222,6 +226,7 @@
 				BC6B07502C3C947C0015D90F /* StringExtensions.swift */,
 				BC06B9AA2B88772A00457702 /* UIntExtensions.swift */,
 				BC6A086B30AC99C000D20DA3 /* ZipArchive.swift */,
+				BC6A087030AC99C000D20DA3 /* RPKCatalog.swift */,
 			);
 			path = Utilities;
 			sourceTree = "<group>";
@@ -487,6 +492,8 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				BC6A086D30AC99C000D20DA3 /* ZipArchive.swift in Sources */,
+				BC6A087130AC99C000D20DA3 /* RPKCatalog.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -506,6 +513,7 @@
 				BCC44B1F2B703E90009665E0 /* MemoryPoolViewModel.swift in Sources */,
 				BC069C752C3B14FA006698CE /* TimingStats.swift in Sources */,
 				BC6A086C30AC99C000D20DA3 /* ZipArchive.swift in Sources */,
+				BC6A087230AC99C000D20DA3 /* RPKCatalog.swift in Sources */,
 				BC07ABCC2B623A5B00BF8AA9 /* HexTextFieldExtensions.swift in Sources */,
 				BC069C772C3B1C89006698CE /* SlowOpcodeStatsView.swift in Sources */,
 				BC6A086E30AC99FF00D20DA3 /* RPKModule.swift in Sources */,

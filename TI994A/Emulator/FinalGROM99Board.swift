@@ -46,6 +46,12 @@ final class FinalGROM99Board: CartridgeBoard {
 
     private static let logger = Logger(label: "ti-finalgrom99")
 
+    // The last image loaded: its folders and file (the Mac's names, from the root) and the 12-byte
+    // selection, whose type bytes are kept. Short names can change as files are added, so they're not saved.
+    private static let lastSelectionFoldersKey = "FinalGROM99LastSelectionFolders"
+    private static let lastSelectionFileKey = "FinalGROM99LastSelectionFile"
+    private static let lastSelectionKey = "FinalGROM99LastSelection"
+
     // TI programs from the .rpk
     private let menuProgram: Data
     private let gromWrapper: Data
@@ -53,6 +59,9 @@ final class FinalGROM99Board: CartridgeBoard {
 
     /// The folder that plays the SD card. Changes take effect at the next cartridge reset, as with swapping cards.
     var folderURL: URL?
+
+    /// Set before the power-on reset at launch, so it reloads the image that was running at quit.
+    var restoresLastSelection = false
 
     private let sram = MemoryPool(capacity: FinalGROM99Board.sramSize, readOnly: false)
 
@@ -191,7 +200,68 @@ final class FinalGROM99Board: CartridgeBoard {
         romDumpURL = nil
         gromDumpURL = nil
         imageSize = 0
+        if (restoresLastSelection) {
+            restoresLastSelection = false
+            if (restoreLastSelection()) {
+                return
+            }
+        }
+        // Back in the browser, so a relaunch starts there too
+        Self.clearLastSelection()
         enterMenu()
+    }
+
+    /// Reloads the image saved by `saveLastSelection()`. Returns false (and stays in the root)
+    /// if there's none, or if its folder or file has gone.
+    private func restoreLastSelection() -> Bool {
+        guard let folders = UserDefaults.standard.stringArray(forKey: Self.lastSelectionFoldersKey),
+              let fileName = UserDefaults.standard.string(forKey: Self.lastSelectionFileKey),
+              let saved = UserDefaults.standard.data(forKey: Self.lastSelectionKey),
+              (saved.count == Self.selectionLength) else {
+            return false
+        }
+        for name in folders {
+            guard let folder = currentListing().first(where: { $0.isDirectory && $0.name == name }) else {
+                folderStack = []
+                return false
+            }
+            folderStack.append(folder)
+        }
+        guard let item = currentListing().first(where: { !$0.isDirectory && $0.name == fileName }) else {
+            folderStack = []
+            return false
+        }
+        // The file's current short name, with the saved type bytes after it
+        selection.replaceSubrange(0..<Self.selectionLength, with: saved)
+        let name = Array(item.shortBase.utf8.prefix(8))
+        for index in 0..<8 {
+            selection[index] = (index < name.count) ? name[index] : 0
+        }
+        loadImage()
+        if (state != .image) {
+            // The file couldn't be read: come back online in the browser instead of halting
+            isOnline = true
+            folderStack = []
+            return false
+        }
+        return true
+    }
+
+    /// Remembers the image just loaded, for `restoreLastSelection()` at the next launch.
+    private func saveLastSelection() {
+        guard let item = findFile(selectionName(), extension: "BIN") else {
+            Self.clearLastSelection()
+            return
+        }
+        UserDefaults.standard.set(folderStack.map { $0.name }, forKey: Self.lastSelectionFoldersKey)
+        UserDefaults.standard.set(item.name, forKey: Self.lastSelectionFileKey)
+        UserDefaults.standard.set(Data(selection.prefix(Self.selectionLength)), forKey: Self.lastSelectionKey)
+    }
+
+    private static func clearLastSelection() {
+        UserDefaults.standard.removeObject(forKey: lastSelectionFoldersKey)
+        UserDefaults.standard.removeObject(forKey: lastSelectionFileKey)
+        UserDefaults.standard.removeObject(forKey: lastSelectionKey)
     }
 
 
@@ -754,6 +824,7 @@ final class FinalGROM99Board: CartridgeBoard {
             Self.logger.info("FinalGROM99: loaded \(String(name)): GROM \(gromSize) bytes, ROM \(romSize) bytes, mask >\(bankMask), RAM \(isRAMMode), GRAM \(isGRAMMode)")
         }
         startReceiving(.image)
+        saveLastSelection()
     }
 
     /// Copies a file into SRAM. Returns its size, or 0 if it's missing.

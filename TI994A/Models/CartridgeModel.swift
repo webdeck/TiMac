@@ -53,6 +53,15 @@ final class CartridgeModel {
         panel.allowedContentTypes = [Self.rpkType]
         panel.allowsMultipleSelection = false
         panel.canChooseDirectories = false
+        let preview = DiskCatalogPanelPreview(placeholder: "Select a cartridge to see its contents.") { url in
+            do {
+                let catalog = try RPKCatalog.read(url: url)
+                return "\(catalog.title(fileName: url.lastPathComponent))\n\n\(catalog.listing(fileName: url.lastPathComponent))"
+            } catch {
+                return "Not a readable RPK cartridge: \(error.localizedDescription)"
+            }
+        }
+        preview.attach(to: panel)
         guard (panel.runModal() == .OK), let url = panel.url else {
             return
         }
@@ -114,8 +123,11 @@ final class CartridgeModel {
             var isStale = false
             let url = try URL(resolvingBookmarkData: bookmark, options: [.withSecurityScope],
                               relativeTo: nil, bookmarkDataIsStale: &isStale)
+            let module = try readModuleFile(url: url)
+            // A FinalGROM 99 picks up the image it was running when the app quit
+            (module.board as? FinalGROM99Board)?.restoresLastSelection = true
             // Saves a fresh bookmark, which also replaces a stale one
-            insertModuleFile(try readModuleFile(url: url), url: url)
+            insertModuleFile(module, url: url)
         } catch {
             print("CartridgeModel: Unable to restore module file: \(error.localizedDescription)")
             loadModule(module: nil)

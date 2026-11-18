@@ -2,8 +2,8 @@
 //  DiskCatalogPanelPreview.swift
 //  TI994A
 //
-//  The catalog pane of the disk choosers: an open panel accessory, shown by default, listing the
-//  files on the selected image. The sandbox only lets the app read a file before it is chosen
+//  The catalog pane of the disk choosers and the cartridge chooser: an open panel accessory, shown
+//  by default, listing the files on the selected image or describing the selected cartridge. The sandbox only lets the app read a file before it is chosen
 //  when it already has access, so the pane can ask for read access to the whole folder once.
 //
 
@@ -46,8 +46,8 @@ enum DiskPreviewFolders {
     /// Asks for read access to a folder; true when it was granted.
     static func requestAccess(to folder: URL) -> Bool {
         let panel = NSOpenPanel()
-        panel.title = "Allow Disk Previews"
-        panel.message = "Allow TI-99/4A to read the disk images in this folder to show their catalogs."
+        panel.title = "Allow Previews"
+        panel.message = "Allow TI-99/4A to read the disk images and cartridges in this folder to preview them."
         panel.prompt = "Allow"
         panel.canChooseFiles = false
         panel.canChooseDirectories = true
@@ -74,16 +74,26 @@ enum DiskPreviewFolders {
 @MainActor
 final class DiskCatalogPanelPreview: NSObject, NSOpenSavePanelDelegate {
     let view: NSView
+    private let scrollView: NSScrollView
     private let textView: NSTextView
     private let allowButton: NSButton
     private weak var panel: NSOpenPanel?
     private var deniedFolder: URL?
     private var generation = 0
+    private let placeholder: String
+    private let describe: @Sendable (URL) -> String
 
-    override init() {
-        view = NSView(frame: NSRect(x: 0, y: 0, width: 560, height: 270))
+    /// The default describes disk images; `describe` runs off the main thread.
+    init(placeholder: String = "Select a disk image to see its catalog.",
+         describe: @escaping @Sendable (URL) -> String = { url in
+             TIDiskCatalog.read(url: url)?.listing() ?? "No TI-99 file system found in \(url.lastPathComponent)."
+         }) {
+        self.placeholder = placeholder
+        self.describe = describe
+        // Short, so the panel's file list keeps most of the height
+        view = NSView(frame: NSRect(x: 0, y: 0, width: 560, height: Self.height))
 
-        let scrollView = NSScrollView(frame: NSRect(x: 12, y: 40, width: 536, height: 222))
+        scrollView = NSScrollView(frame: Self.scrollFrame(width: 560, height: Self.height, showingButton: false))
         scrollView.autoresizingMask = [.width, .height]
         scrollView.hasVerticalScroller = true
         scrollView.borderType = .bezelBorder
@@ -105,7 +115,7 @@ final class DiskCatalogPanelPreview: NSObject, NSOpenSavePanelDelegate {
         allowButton.target = self
         allowButton.action = #selector(allowFolder(_:))
         DiskPreviewFolders.startAccessing()
-        show("Select a disk image to see its catalog.")
+        show(placeholder)
     }
 
     /// Adds the pane to a panel, disclosed.
@@ -120,6 +130,16 @@ final class DiskCatalogPanelPreview: NSObject, NSOpenSavePanelDelegate {
         textView.string = text
         self.deniedFolder = deniedFolder
         allowButton.isHidden = (deniedFolder == nil)
+        // The list uses the button's row when there's no button
+        scrollView.frame = Self.scrollFrame(width: view.bounds.width, height: view.bounds.height,
+                                             showingButton: deniedFolder != nil)
+    }
+
+    private static let height: CGFloat = 130
+
+    private static func scrollFrame(width: CGFloat, height: CGFloat, showingButton: Bool) -> NSRect {
+        let bottom: CGFloat = showingButton ? 40 : 6
+        return NSRect(x: 12, y: bottom, width: width - 24, height: height - bottom - 6)
     }
 
     @objc private func allowFolder(_ sender: Any?) {
@@ -144,15 +164,16 @@ final class DiskCatalogPanelPreview: NSObject, NSOpenSavePanelDelegate {
         generation += 1
         let current = generation
         guard let url = url, !url.hasDirectoryPath else {
-            show("Select a disk image to see its catalog.")
+            show(placeholder)
             return
         }
 
         // Reading and decoding (HFE in particular) can take a moment, so do it off the main thread
         show("Reading \(url.lastPathComponent)…")
+        let describe = self.describe
         DispatchQueue.global(qos: .userInitiated).async {
             let readable = FileManager.default.isReadableFile(atPath: url.path)
-            let listing = readable ? (TIDiskCatalog.read(url: url)?.listing() ?? "No TI-99 file system found in \(url.lastPathComponent).") : nil
+            let listing = readable ? describe(url) : nil
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
                     guard current == self.generation else {
@@ -162,7 +183,7 @@ final class DiskCatalogPanelPreview: NSObject, NSOpenSavePanelDelegate {
                         self.show(listing)
                     } else {
                         let folder = url.deletingLastPathComponent()
-                        self.show("The app can't read disks in \"\(folder.lastPathComponent)\" until you allow it.\nAllow it once and every disk in that folder shows its catalog here.",
+                        self.show("The app can't read files in \"\(folder.lastPathComponent)\" until you allow it.\nAllow it once and every file in that folder shows its preview here.",
                                   deniedFolder: folder)
                     }
                 }
