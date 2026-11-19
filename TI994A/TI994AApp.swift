@@ -83,8 +83,7 @@ struct TI994AApp: App {
         .keyboardShortcut("3")
 
         Window("Memory Explorer", id: AppWindowId.memoryExplorer.rawValue) {
-            MemoryPoolView(model: model.cpuMemoryViewModel, id: .memoryExplorer, title: "CPU")
-                .fixedWindowContentSize(width: 610, height: 410)
+            MemoryExplorerWindowContent(model: model.cpuMemoryViewModel)
                 .onAppear {
                     handleWindowOnAppear(.memoryExplorer)
                 }

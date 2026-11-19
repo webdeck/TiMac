@@ -17,13 +17,29 @@ struct MemoryRow: Identifiable, Equatable {
 }
 
 
+/// The SuperAMS mapper as the Memory Explorer shows it.
+struct SAMSStatus: Equatable {
+    var isMappingEnabled = false
+    var isMapperAccessEnabled = false
+    /// The page shown in each of `SAMSMemory.ramBlocks`.
+    var pages: [UInt8] = []
+}
+
+
 @MainActor
 @Observable
 final class MemoryPoolViewModel: RefreshableViewModel {
     static let size = 0x100
     static let bytesPerRow = 16
 
+    /// What the dump shows: the CPU address space, or one SAMS page by physical address.
+    enum Source: Hashable {
+        case cpu
+        case samsPage
+    }
+
     @ObservationIgnored private let pool: MemoryPool
+    @ObservationIgnored private let sams: SAMSMemory?
     @ObservationIgnored private let wordOriented: Bool
     @ObservationIgnored private var bytes = [UInt8](repeating: 0, count: MemoryPoolViewModel.size)
     @ObservationIgnored private var isRefreshing = false
@@ -42,9 +58,37 @@ final class MemoryPoolViewModel: RefreshableViewModel {
 
     private(set) var rows: [MemoryRow] = []
 
+    /// The SuperAMS mapper, or nil when this pool has no SAMS or the card is off.
+    private(set) var samsStatus: SAMSStatus? = nil
 
-    init(pool: MemoryPool, wordOriented: Bool, startAddress: UInt16 = 0) {
+    var source: Source = .cpu {
+        didSet { if (!isRefreshing && source != oldValue) { refresh(force: true) } }
+    }
+
+    /// The SAMS page shown when `source` is `.samsPage`.
+    var samsPage: UInt8 = 0 {
+        didSet { if (!isRefreshing && samsPage != oldValue) { refresh(force: true) } }
+    }
+
+    /// First byte shown within `samsPage`, word aligned and below >1000.
+    var samsOffset: UInt16 = 0 {
+        didSet {
+            guard !isRefreshing else { return }
+            isRefreshing = true
+            samsOffset &= 0x0ffe
+            isRefreshing = false
+            refresh(force: true)
+        }
+    }
+
+    /// The SAMS page view is in use (it falls back to the CPU view while the card is off).
+    var isShowingSAMSPage: Bool { source == .samsPage && samsStatus != nil }
+
+
+    /// - Parameter sams: The SuperAMS card, for the CPU memory pool only.
+    init(pool: MemoryPool, wordOriented: Bool, startAddress: UInt16 = 0, sams: SAMSMemory? = nil) {
         self.pool = pool
+        self.sams = sams
         self.wordOriented = wordOriented
         self.startAddress = startAddress & 0xfffe
         refresh(force: true)
@@ -55,26 +99,62 @@ final class MemoryPoolViewModel: RefreshableViewModel {
         refresh(force: false)
     }
 
+    /// Shows a SAMS page from its start (from the mapper strip's block buttons).
+    func showSAMSPage(_ page: UInt8) {
+        isRefreshing = true
+        samsPage = page
+        samsOffset = 0
+        source = .samsPage
+        isRefreshing = false
+        refresh(force: true)
+    }
+
     /// Snapshots the visible window of memory and rebuilds the rows only if the
     /// bytes changed (or `force` is set, e.g. after the start address moved).
     private func refresh(force: Bool) {
-        let capacity = pool.capacity
-        let base = Int(startAddress)
+        var newStatus: SAMSStatus? = nil
+        if let sams = sams, sams.isEnabled {
+            newStatus = SAMSStatus(isMappingEnabled: sams.isMappingEnabled,
+                                   isMapperAccessEnabled: sams.isMapperAccessEnabled,
+                                   pages: SAMSMemory.ramBlocks.map { sams.page(forBlock: $0) })
+        }
+        let wasShowingSAMSPage = isShowingSAMSPage
+        update(\.samsStatus, to: newStatus)
+        let showsSAMSPage = isShowingSAMSPage
+        let modeChanged = wasShowingSAMSPage != showsSAMSPage
+
         var newBytes = [UInt8](repeating: 0, count: Self.size)
-        for offset in 0..<Self.size {
-            newBytes[offset] = pool.getByte(UInt16((base + offset) % capacity))
+        if showsSAMSPage, let sams = sams {
+            let base = physicalBase
+            for offset in 0..<Self.size {
+                newBytes[offset] = sams.physicalByte(base + offset)
+            }
+        } else {
+            let capacity = pool.capacity
+            let base = Int(startAddress)
+            for offset in 0..<Self.size {
+                newBytes[offset] = pool.getByte(UInt16((base + offset) % capacity))
+            }
         }
 
-        guard force || newBytes != bytes else { return }
+        guard force || modeChanged || newBytes != bytes else { return }
         bytes = newBytes
         rows = buildRows()
     }
 
+    private var physicalBase: Int { Int(samsPage) * SAMSMemory.pageSize + Int(samsOffset) }
+
     private func buildRows() -> [MemoryRow] {
         let rowCount = Self.size / Self.bytesPerRow
+        let showsSAMSPage = isShowingSAMSPage
+        let physicalBase = self.physicalBase
         return (0..<rowCount).map { row in
             let rowOffset = row * Self.bytesPerRow
             let rowAddress = UInt16(truncatingIfNeeded: Int(startAddress) + rowOffset)
+            // A SAMS row is labeled with its physical address, page and offset: >2A:F00
+            let address = showsSAMSPage
+                ? String(format: ">%02X:%03X:", ((physicalBase + rowOffset) >> 12) & 0xff, (physicalBase + rowOffset) & 0xfff)
+                : ">" + rowAddress.hex() + ":"
             let slice = bytes[rowOffset..<(rowOffset + Self.bytesPerRow)]
 
             let hex: String
@@ -90,7 +170,7 @@ final class MemoryPoolViewModel: RefreshableViewModel {
                 (byte >= 32 && byte < 127) ? Character(UnicodeScalar(byte)) : "\u{2727}"
             })
 
-            return MemoryRow(id: row, address: ">" + rowAddress.hex() + ":", hex: hex, ascii: ascii)
+            return MemoryRow(id: row, address: address, hex: hex, ascii: ascii)
         }
     }
 }

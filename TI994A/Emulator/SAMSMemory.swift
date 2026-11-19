@@ -85,6 +85,20 @@ class SAMSMemory {
         mapper[registerIndex(address)] = UInt8(value >> 8)
     }
     
+    /// The CPU address blocks (address >> 12) that are SAMS RAM: >2000, >3000, >A000->F000.
+    static let ramBlocks: [Int] = [0x2, 0x3, 0xa, 0xb, 0xc, 0xd, 0xe, 0xf]
+
+    /// The page a CPU address block shows now: its mapper register in mapping mode, otherwise
+    /// the block number. For the Memory Explorer; read without a lock.
+    func page(forBlock block: Int) -> UInt8 {
+        return isMappingEnabled ? mapper[block & 0xf] : UInt8(block & 0xf)
+    }
+
+    /// A byte at a physical RAM offset (0->FFFFF), for the Memory Explorer.
+    func physicalByte(_ offset: Int) -> UInt8 {
+        return ram[offset & (Self.memorySize - 1)]
+    }
+
     private func registerIndex(_ address: UInt16) -> Int {
         return Int((address >> 1) & UInt16(0x000f))
     }

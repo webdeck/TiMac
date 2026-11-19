@@ -161,7 +161,7 @@ These match MAME (`tms9901.cpp`, `ti99_4x.cpp`, `tms9928a.cpp`).
 
 `SettingsModel` and `SettingsView` cover:
 - 32K memory expansion;
-- 1 MB SuperAMS, off by default. When on it replaces the 32K expansion: `MainMemoryPool` routes >2000–>3FFF and >A000–>FFFF to it, so the Memory Explorer shows the mapped pages;
+- 1 MB SuperAMS, off by default. When on it replaces the 32K expansion: `MainMemoryPool` routes >2000–>3FFF and >A000–>FFFF to it, so the Memory Explorer shows the mapped pages. While it's on, the Memory Explorer also shows the mapper (mode, and the page in each RAM block; click a page to open it) and a SAMS Page view of any physical page (`MemoryPoolViewModel.source`, `SAMSMemory.physicalByte`), and its window grows to 470 pt;
 - CPU turbo mode;
 - master volume, with a 1397 Hz preview beep (the TI startup beep) mixed into the sound chip output;
 - Enable Speech Synthesizer, on by default;
@@ -212,7 +212,6 @@ Parsec start sequence through the matrix: space (row 1, col 0), then "2" (row 4,
 
 ### Possible follow-ups
 
-- Enhance memory explorer for Super AMS when enabled
 - Switch BIOS files to use the MAME format
 - Replace VDP implementation with https://github.com/visrealm/pico9918-core to provide support for multiple VDP personalities that can be chosen from Settings (TMS9918A, TMS9928A, F18A, PICO9918, PICO 9918 PRO)
 - Add support for Mechatronics Mouse

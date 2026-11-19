@@ -35,12 +35,40 @@ struct MemoryPoolView: View {
             }
 
             VStack(alignment: .leading) {
+                if (model.samsStatus != nil) {
+                    Picker("", selection: $model.source) {
+                        Text("CPU").tag(MemoryPoolViewModel.Source.cpu)
+                        Text("SAMS Page").tag(MemoryPoolViewModel.Source.samsPage)
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    .fixedSize()
+                }
+
                 HStack {
-                    Text("\(title) Address:").bold()
-                    TextField("", value: $model.startAddress, formatter: HexWordFormatter())
-                        .hexWordSize()
-                        .fixedSize()
+                    if (model.isShowingSAMSPage) {
+                        Text("Page:").bold()
+                        TextField("", value: $model.samsPage, formatter: HexByteFormatter())
+                            .hexByteSize()
+                            .fixedSize()
+                        Text("Offset:").bold()
+                        TextField("", value: $model.samsOffset, formatter: HexWordFormatter())
+                            .hexWordSize()
+                            .fixedSize()
+                    } else {
+                        Text("\(title) Address:").bold()
+                        TextField("", value: $model.startAddress, formatter: HexWordFormatter())
+                            .hexWordSize()
+                            .fixedSize()
+                    }
                     Spacer()
+                }
+
+                if let status = model.samsStatus {
+                    SAMSMapperView(status: status) { page in
+                        model.showSAMSPage(page)
+                    }
+                    .equatable()
                 }
 
                 Text("")
@@ -55,6 +83,59 @@ struct MemoryPoolView: View {
             .padding(20.0)
         .font(.body.monospaced())
         }
+    }
+}
+
+
+/// The SuperAMS mapper: its mode, and the page in each RAM block. Clicking a page shows it in
+/// the SAMS Page view.
+private struct SAMSMapperView: View, Equatable {
+    let status: SAMSStatus
+    let showPage: (UInt8) -> Void
+
+    nonisolated static func == (lhs: SAMSMapperView, rhs: SAMSMapperView) -> Bool {
+        return lhs.status == rhs.status
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Text("SAMS:").bold()
+                Text(status.isMappingEnabled ? "Mapping" : "Transparent")
+                if (status.isMapperAccessEnabled) {
+                    Text("· registers at >4000")
+                }
+            }
+            Grid(alignment: .leading, horizontalSpacing: 6, verticalSpacing: 2) {
+                GridRow {
+                    Text("Block").bold()
+                    ForEach(Array(SAMSMemory.ramBlocks.enumerated()), id: \.offset) { _, block in
+                        Text(verbatim: String(format: ">%X000", block))
+                    }
+                }
+                GridRow {
+                    Text("Page").bold()
+                    ForEach(Array(status.pages.enumerated()), id: \.offset) { _, page in
+                        Button(String(format: ">%02X", page)) {
+                            showPage(page)
+                        }
+                        .buttonStyle(.link)
+                        .help("Show SAMS page >\(String(format: "%02X", page))")
+                    }
+                }
+            }
+        }
+    }
+}
+
+
+/// Sizes the Memory Explorer window: taller while the SuperAMS controls are shown.
+struct MemoryExplorerWindowContent: View {
+    let model: MemoryPoolViewModel
+
+    var body: some View {
+        MemoryPoolView(model: model, id: .memoryExplorer, title: "CPU")
+            .fixedWindowContentSize(width: 610, height: model.samsStatus != nil ? 470 : 410)
     }
 }
 
