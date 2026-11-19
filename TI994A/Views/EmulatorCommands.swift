@@ -11,7 +11,20 @@ struct EmulatorCommands: Commands {
     private let model = AppModel.shared.cpuViewModel
     private let cartridge = CartridgeModel.shared
 
+    private let windowScale = EmulatorWindowScale.shared
+
     var body: some Commands {
+        CommandGroup(before: .toolbar) {
+            ForEach(EmulatorWindowScale.scales, id: \.self) { scale in
+                Toggle("Screen Size \(scale)×", isOn: Binding(
+                    get: { windowScale.scale == scale },
+                    set: { if $0 { windowScale.setScale(scale) } }
+                ))
+                .keyboardShortcut(KeyEquivalent(Character("\(scale)")), modifiers: [.command, .option])
+                .disabled(!windowScale.fits(scale))
+            }
+            Divider()
+        }
         CommandMenu("Emulator") {
             Button(model.isRunning ? "Pause" : "Resume") {
                 if (model.isRunning) {

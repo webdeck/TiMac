@@ -10,6 +10,7 @@ import SwiftUI
 struct TI994AView: View {
     private var keyboard: KeyboardMatrix
     private let model = AppModel.shared.emulatorViewModel
+    private let windowScale = EmulatorWindowScale.shared
 
     @State private var windowNumber: Int = 0
 
@@ -19,12 +20,15 @@ struct TI994AView: View {
     }
     
     
+    private var scale: CGFloat { CGFloat(windowScale.scale) }
+
     var body: some View {
         ZStack {
             HostingWindowFinder { window in
                 if let window = window {
                     windowNumber = window.windowNumber
                     AppModel.shared.registerWindow(.emulator, windowNumber)
+                    windowScale.attach(to: window)
                 }
             }
             
@@ -37,12 +41,14 @@ struct TI994AView: View {
                 .ignoresSafeArea()
             
             if (model.isScreenVisible), let screenImage = model.screenImage {
+                // Whole-number scales, so nearest-neighbor keeps the pixels square and sharp.
                 screenImage
                     .resizable()
-                    .frame(width: 256*2, height: 192*2)
+                    .interpolation(.none)
+                    .frame(width: 256 * scale, height: 192 * scale)
             }
         }
-        .frame(width: 256*2+40, height: 192*2+40)
+        .frame(width: EmulatorWindowScale.baseWidth * scale, height: EmulatorWindowScale.baseHeight * scale)
         .onAppear{
             NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
                 return self.handleKeyEvent(event: event)

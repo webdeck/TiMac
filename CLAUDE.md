@@ -117,6 +117,7 @@ These match MAME (`tms9901.cpp`, `ti99_4x.cpp`, `tms9928a.cpp`).
 
 ## UI refresh design
 
+- **Emulator window size.** View > Screen Size 1×/2×/4× (⌥⌘1/2/4) scales the screen and its 10-pixel border (`EmulatorWindowScale` in `TI994AViewModel.swift`, saved as `EmulatorWindowScale`, default 2×). Scales whose window wouldn't fit the window's screen's visible area are disabled; if the saved scale doesn't fit, the largest that does is shown until it fits again. The screen is drawn with nearest-neighbor interpolation.
 - **Refresh driver.** `AppModel` (`@MainActor`) drives all UI refresh from a `CADisplayLink` on the main run loop. The refresh is synchronous: no Tasks fan out per model.
   - The emulator window refreshes every tick.
   - Explorer windows refresh at 20 Hz (`explorerRefreshIntervalNanoseconds`), and only while their window is open.
@@ -201,7 +202,26 @@ Parsec start sequence through the matrix: space (row 1, col 0), then "2" (row 4,
 | `aecf1c2`, `bdf01f6` | Disk catalog pane in the disk choosers; "Allow Previews in This Folder…" read bookmarks |
 | `79a8e61` | Menu reset confirmations; FinalGROM 99 restores its last image at launch; .rpk Quick Look preview and Open Cartridge preview pane |
 
-### Possible follow-ups (not requested)
+### Possible follow-ups
 
-- Lower the VDP Explorer refresh rate to 10 Hz.
-- Add a separate speech volume control.
+- Disk explorer view should show current drive activitity (head/track/track sector) with read/write indicators, and show the drive catalog (updated dynamically whenever the catalog changes)
+- Add disk access icons and lights to menubar - one for each floppy and hard drive with red indicating write and green indicating read.  Dim the icons for drives with nothing inserted.  The icons can be part of the name of the Disks menu in the menubar.
+- TIDiskPreview should be renamed since it is also previewing carts
+- Enhance memory explorer for Super AMS when enabled
+- Switch BIOS files to use the MAME format
+- Replace VDP implementation with https://github.com/visrealm/pico9918-core to provide support for multiple VDP personalities that can be chosen from Settings (TMS9918A, TMS9928A, F18A, PICO9918, PICO 9918 PRO)
+- Add support for Mechatronics Mouse
+- Add support for RS232 card
+- Add support for P-Code card
+- Add support for GRAM Kracker
+- Add support for SID Master 99
+- Add support for FORTi card
+- Add support for Grommy2 and TPphOS 9t9
+- Add support for MBX
+- Add support for PPEB
+- Add support for the >1B00 DSR debugger built into the console ROM, like the PC99 Emulator (may require LOAD interrupt support)
+- Add support to emulate the Geneve 9640 (TMS9995 + V9938) (with or without GenMod + 2MB MEMEX card)
+- Add support to paste text
+- Add Bug99 debugger support
+- Expose the memory heatmap
+- Add cassette support

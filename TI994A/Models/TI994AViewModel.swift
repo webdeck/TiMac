@@ -85,3 +85,85 @@ final class TI994AViewModel: RefreshableViewModel {
         slowFrameAverage.addValue((frame.renderTimeNanoseconds > maxFrameTimeNanoseconds) ? 1 : 0)
     }
 }
+
+
+/// The emulator window's size: 1x, 2x or 4x the TI's 256x192 screen, border included.
+///
+/// The chosen scale is saved in UserDefaults. A scale is offered only if the window
+/// would fit on its screen's visible area; when the saved scale doesn't fit (a smaller
+/// display, or the window moved), the largest one that fits is shown instead, and the
+/// saved choice comes back once it fits again.
+@MainActor
+@Observable
+final class EmulatorWindowScale {
+    static let shared = EmulatorWindowScale()
+
+    static let scales = [1, 2, 4]
+    /// TI screen plus a 10-pixel border on each side, in TI pixels.
+    static let baseWidth: CGFloat = 256 + 20
+    static let baseHeight: CGFloat = 192 + 20
+
+    private static let defaultsKey = "EmulatorWindowScale"
+
+    /// The scale the user chose.
+    private(set) var preferredScale: Int
+    /// The largest scale whose window fits on the window's screen.
+    private(set) var largestFittingScale: Int = 4
+
+    @ObservationIgnored private weak var window: NSWindow?
+    @ObservationIgnored private var observers: [NSObjectProtocol] = []
+
+    /// The scale actually shown.
+    var scale: Int {
+        Self.scales.last { $0 <= preferredScale && $0 <= largestFittingScale } ?? 1
+    }
+
+    private init() {
+        let saved = UserDefaults.standard.integer(forKey: Self.defaultsKey)
+        preferredScale = Self.scales.contains(saved) ? saved : 2
+    }
+
+    static func contentSize(for scale: Int) -> CGSize {
+        CGSize(width: baseWidth * CGFloat(scale), height: baseHeight * CGFloat(scale))
+    }
+
+    func fits(_ scale: Int) -> Bool {
+        scale <= largestFittingScale
+    }
+
+    func setScale(_ scale: Int) {
+        guard Self.scales.contains(scale), fits(scale) else { return }
+        preferredScale = scale
+        UserDefaults.standard.set(scale, forKey: Self.defaultsKey)
+    }
+
+    /// Tracks the emulator window so the fitting scales follow its screen.
+    func attach(to window: NSWindow) {
+        guard window !== self.window else { return }
+        self.window = window
+        observers.forEach { NotificationCenter.default.removeObserver($0) }
+        observers = [
+            NotificationCenter.default.addObserver(forName: NSWindow.didChangeScreenNotification, object: window, queue: .main) { _ in
+                MainActor.assumeIsolated { self.updateFit() }
+            },
+            NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { _ in
+                MainActor.assumeIsolated { self.updateFit() }
+            },
+        ]
+        updateFit()
+    }
+
+    private func updateFit() {
+        guard let screen = window?.screen ?? NSScreen.main else { return }
+        let available = screen.visibleFrame.size
+        let styleMask = window?.styleMask ?? [.titled, .closable, .miniaturizable]
+        let fitting = Self.scales.last { scale in
+            let content = NSRect(origin: .zero, size: Self.contentSize(for: scale))
+            let frame = NSWindow.frameRect(forContentRect: content, styleMask: styleMask)
+            return frame.width <= available.width && frame.height <= available.height
+        } ?? 1
+        if (fitting != largestFittingScale) {
+            largestFittingScale = fitting
+        }
+    }
+}
