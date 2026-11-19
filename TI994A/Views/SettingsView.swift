@@ -15,6 +15,11 @@ struct SettingsView: View {
                     Image(systemName: "cpu")
                     Text("Emulator")
                 }
+            BIOSSettingsView()
+                .tabItem {
+                    Image(systemName: "memorychip")
+                    Text("BIOS")
+                }
             FinalGROM99SettingsView()
                 .tabItem {
                     Image(systemName: "folder")
@@ -96,7 +101,7 @@ struct EmulatorSettingsView: View {
                     }
                     .disabled(!TMS5220Speech.shared.isROMLoaded)
                 if (!TMS5220Speech.shared.isROMLoaded) {
-                    Text("Speech ROM (spchrom.bin) not found in the app bundle")
+                    Text("No speech ROMs (ti99_speech.zip) in the BIOS folder")
                         .foregroundColor(.gray)
                 }
 
@@ -105,6 +110,80 @@ struct EmulatorSettingsView: View {
             
             Spacer()
         }
+    }
+}
+
+
+/// The folder of MAME ROM sets the system ROMs come from, and what was found in it.
+struct BIOSSettingsView: View {
+    @State private var folderPath = BIOSStore.shared.folderURL?.path
+    @State private var statuses = BIOSStore.shared.statuses
+
+    var body: some View {
+        HStack(alignment: .top) {
+            VStack(alignment: .leading, content: {
+                Text("BIOS Folder:").bold()
+                HStack(alignment: .center) {
+                    if let path = folderPath {
+                        Text(path)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                    } else {
+                        Text("None").italic()
+                    }
+                    Button("Choose Folder…") {
+                        chooseFolder()
+                    }
+                }
+                Text("MAME's ROM set zips. ti99_4a.zip is required; ti99_speech.zip, ti99_hfdc.zip and ti99_tipi.zip add the speech synthesizer, the HFDC and the TIPI. They can also come from ti99_complete.zip, which holds them all. Each ROM is checked by its SHA1. Choosing a folder resets the console.")
+                    .foregroundColor(.gray)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 4) {
+                    ForEach(BIOSStore.ROMSet.allCases, id: \.self) { set in
+                        GridRow {
+                            Image(systemName: statuses[set]?.isFound == true ? "checkmark.circle.fill" : "xmark.circle")
+                                .foregroundColor(statuses[set]?.isFound == true ? .green : .red)
+                            Text(set.zipName)
+                            Text(set.title).foregroundColor(.gray)
+                            Text(statuses[set]?.description ?? "Not checked")
+                                .lineLimit(2)
+                        }
+                    }
+                }
+                .padding(.top, 8)
+
+                Spacer()
+            })
+
+            Spacer()
+        }
+    }
+
+    /// AppKit's alert, so the ROM set table fits (SwiftUI's alert is narrow and text only).
+    private func showError(_ problem: BIOSStore.FolderProblem) {
+        BIOSStore.makeAlert(title: "Unable to Use Folder", problem: problem).runModal()
+    }
+
+    private func chooseFolder() {
+        guard let url = BIOSStore.runFolderPanel() else { return }
+        let report = BIOSStore.readFolder(url)
+        guard report.hasRequiredROMs else {
+            showError(.missingConsoleROMs(report))
+            return
+        }
+        do {
+            try BIOSStore.shared.use(report)
+        } catch {
+            showError(BIOSStore.FolderProblem(message: "\(url.path) can't be remembered: \(error.localizedDescription)"))
+            return
+        }
+        // Replace the ROMs on the CPU thread, inside the reset
+        TMS9900CPU.shared.resetSystem {
+            MemoryBus.shared.loadBIOS()
+        }
+        folderPath = url.path
+        statuses = BIOSStore.shared.statuses
     }
 }
 

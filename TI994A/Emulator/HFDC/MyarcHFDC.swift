@@ -32,7 +32,6 @@ struct DriveActivity {
 
 final class MyarcHFDC: DSRMemoryPool, HDC9234Host {
     static let cruAddress: UInt16 = 0x0880     // R12 >1100
-    static let dsrFilename = "hfdc"
     static let floppyCount = 4
     static let hardDiskCount = 3
     static var debug = SettingsModel.getDebugHFDC()
@@ -136,12 +135,7 @@ final class MyarcHFDC: DSRMemoryPool, HDC9234Host {
         driveActivity.initialize(repeating: DriveActivity(), count: Self.floppyCount + Self.hardDiskCount)
         super.init(cruAddress: Self.cruAddress)
 
-        if let url = Bundle.main.url(forResource: Self.dsrFilename, withExtension: "bin"),
-           let data = try? Data(contentsOf: url) {
-            data.copyBytes(to: dsrROM, count: min(data.count, Self.romSize))
-        } else {
-            print("MyarcHFDC: Unable to load the HFDC DSR ROM \(Self.dsrFilename).bin")
-        }
+        loadDSR()
 
         hdc = HDC9234(host: self, scheduler: scheduler)
         clock = MM58274C(scheduler: scheduler, mode24: 1, day1: 0)     // 24h, sunday
@@ -158,6 +152,15 @@ final class MyarcHFDC: DSRMemoryPool, HDC9234Host {
 
         deviceReset()
         isEnabled = SettingsModel.getHFDCEnabled()
+    }
+
+    /// Loads the DSR ROM from the BIOS folder. Without it the ROM reads >FF and the console
+    /// finds no DSR on the card.
+    func loadDSR() {
+        dsrROM.initialize(repeating: 0xff, count: Self.romSize)
+        if let data = BIOSStore.shared.data(.hfdcDSR) {
+            data.copyBytes(to: dsrROM, count: min(data.count, Self.romSize))
+        }
     }
 
     deinit {

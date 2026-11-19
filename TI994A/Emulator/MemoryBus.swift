@@ -113,14 +113,29 @@ class MemoryPool {
         bytes.initialize(repeating: toValue)
     }
     
-    func loadBIOSFile(name: String, start: Int = 0, count: Int) -> Bool {
-        if let biosURL = Bundle.main.url(forResource: name, withExtension: "bin") {
-            return loadFile(url: biosURL, start: start, count: count)
+    /// Loads a ROM from the BIOS folder (`BIOSStore`). Without it, the area is filled with
+    /// `fill` (no ROM). Returns whether the ROM was there.
+    @discardableResult
+    func loadBIOSROM(_ rom: BIOSStore.ROM, start: Int = 0, count: Int, fill: UInt8 = 0x00) -> Bool {
+        let area = UnsafeMutableBufferPointer<UInt8>(start: buffer + start, count: count)
+        area.initialize(repeating: fill)
+        guard let data = BIOSStore.shared.data(rom) else { return false }
+        data.copyBytes(to: area, count: min(count, data.count))
+        return true
+    }
+
+    /// Loads a 16-bit ROM stored as MAME stores it (ROM_LOAD16_BYTE): one file holds the even
+    /// (high) bytes and the other the odd (low) bytes. `count` is the size of each file.
+    @discardableResult
+    func loadInterleavedBIOSROMs(high: BIOSStore.ROM, low: BIOSStore.ROM, start: Int = 0, count: Int) -> Bool {
+        UnsafeMutableBufferPointer<UInt8>(start: buffer + start, count: 2 * count).initialize(repeating: 0)
+        guard let highData = BIOSStore.shared.data(high), let lowData = BIOSStore.shared.data(low),
+              highData.count >= count, lowData.count >= count else { return false }
+        for i in 0..<count {
+            buffer[start + 2 * i] = highData[highData.startIndex + i]
+            buffer[start + 2 * i + 1] = lowData[lowData.startIndex + i]
         }
-        else {
-            print("Unable to locate BIOS file in resources: \(name).bin")
-            return false
-        }
+        return true
     }
     
     func loadFile(url: URL, start: Int = 0, count: Int) -> Bool {
@@ -264,19 +279,26 @@ class OverlayedModuleMemoryPool: MemoryPool {
 class GromMemoryPool: OverlayedModuleMemoryPool {
     static let gromMemorySize: Int = 0x10000
     static let gromMemoryBankSize: Int = 0x2000
+    static let gromSize: Int = 0x1800
     static let gromMemoryBanksRequired: Int = 3
     static let gromMemoryBanksMax: Int = 8
     
     
     init() {
         super.init(capacity: Self.gromMemorySize, readOnly: true)
-        
-        for gromMemoryBank in 0..<Self.gromMemoryBanksRequired {
-            if (!loadBIOSFile(name: "grom\(gromMemoryBank)",
-                              start: gromMemoryBank * Self.gromMemoryBankSize,
-                              count: Self.gromMemoryBankSize))
-            {
-                fatalError("Missing console GROM \(gromMemoryBank)")
+        loadConsoleGROMs()
+    }
+
+    /// Loads GROMs 0-2 from the BIOS folder.
+    func loadConsoleGROMs() {
+        // MAME's console GROM dumps are the TMC0430's 6K. Reads from >1800->1FFF return the
+        // OR of the bytes at >0800 and >1000 below, so that part is built here.
+        let groms: [BIOSStore.ROM] = [.grom0, .grom1, .grom2]
+        for (gromMemoryBank, grom) in groms.enumerated() {
+            let start = gromMemoryBank * Self.gromMemoryBankSize
+            loadBIOSROM(grom, start: start, count: Self.gromSize)
+            for offset in Self.gromSize..<Self.gromMemoryBankSize {
+                bytes[start + offset] = bytes[start + offset - 0x0800] | bytes[start + offset - 0x1000]
             }
         }
     }
@@ -323,9 +345,7 @@ class MainMemoryPool: OverlayedModuleMemoryPool {
         self.sams = sams
         super.init(capacity: Self.mainMemorySize, readOnly: false)
         
-        if (!loadBIOSFile(name: "rom0", count: Self.mainMemoryBankSize)) {
-            fatalError("Missing console ROM")
-        }
+        loadConsoleROM()
         
         // Initialize extended memory to 0xff00 (thanks @wavemotion)
         for addr in stride(from: UInt16(0x2000), to: UInt16(0x3fff), by: 2) {
@@ -336,6 +356,11 @@ class MainMemoryPool: OverlayedModuleMemoryPool {
         }
     }
     
+    /// Loads the console ROM (>0000->1FFF) from the BIOS folder.
+    func loadConsoleROM() {
+        loadInterleavedBIOSROMs(high: .consoleHigh, low: .consoleLow, count: Self.mainMemoryBankSize / 2)
+    }
+
     private func isSAMSAddress(_ address: UInt16) -> Bool {
         return sams.isEnabled && SAMSMemory.isRAMAddress(address)
     }
@@ -457,6 +482,16 @@ class MemoryBus {
     private func loadDSRs() {
         dsrMemory[TIPIDSR.cruAddress] = TIPIDSR()
         dsrMemory[MyarcHFDC.cruAddress] = hfdc
+    }
+
+    /// Reloads every ROM from the BIOS folder (`BIOSStore`), after the folder was chosen. Run it
+    /// while the CPU is stopped or inside a system reset's `prepare`; a system reset should follow.
+    func loadBIOS() {
+        mainMemory.loadConsoleROM()
+        gromMemory.loadConsoleGROMs()
+        (dsrMemory[TIPIDSR.cruAddress] as? TIPIDSR)?.loadDSR()
+        hfdc.loadDSR()
+        TMS5220Speech.shared.loadROM()
     }
     
     /// Clocks the cards that run in emulated time; called by the CPU after each instruction.

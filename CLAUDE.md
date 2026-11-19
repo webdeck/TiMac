@@ -19,7 +19,14 @@ A TI-99/4A home computer emulator for macOS, written in Swift and SwiftUI.
 | Myarc HFDC | `HFDC/MyarcHFDC.swift`, `HDC9234.swift`, `MM58274C.swift` | Ported from MAME `hfdc.cpp`, `hdc92x4.cpp`, `fdc_pll.cpp`, `mm58274c.cpp`; drives and formats below |
 | FinalGROM 99 cartridge | `FinalGROM99Board.swift` | Ports the cartridge's CPLD (`vhdl/src/basic.vhdl`) and microcontroller (`avr/loader.c`) from github.com/endlos99/finalgrom99 |
 
-- **ROMs:** `TI994A/BIOS/` holds the console ROMs (`rom0`, `grom0`–`grom2`), `tipi.bin`, and the 32 KB speech ROM `spchrom.bin`.
+- **ROMs:** the app bundles none. `BIOSStore` (`Models/BIOSStore.swift`) reads MAME's ROM set zips from a folder the user chooses, kept as a read-only security-scoped bookmark (`BIOSFolderBookmark`). MAME's own `~/.mame/roms` works. The repo's top-level `roms/` folder is git-ignored and is the place for a local set: ROMs must never be committed (they were expunged from the history).
+  - First launch (no bookmark), or a saved folder that's gone or whose zips no longer check out: the emulator window's `onAppear` runs `BIOSStore.chooseFolderAtLaunch` (an `NSOpenPanel` opened at `~/.mame/roms`, then an alert to choose again or quit) before resuming the CPU. Settings > BIOS shows each set's status and changes the folder; `MemoryBus.loadBIOS()` then reloads every ROM inside a system reset's `prepare`.
+  - The zips are read into memory with `ZipArchive`, and each ROM is found by the SHA1 of its contents, whatever its name in the zip. `ti99_4a.zip` is required; without the others, speech, the HFDC or the TIPI has no ROM (the DSRs read >00/>FF, so the console finds no card).
+  - `ti99_complete.zip` (MAME's TI-99 sets, each a zip inside it) also works: a set's own zip in the folder is read first, and the complete zip's copy is used when that one is missing or lacks the ROMs. Settings then shows "Found in ti99_complete.zip".
+  - `ti99_4a.zip`: the console ROM as two 4K halves, `994a_rom_hb.u610` (even bytes) and `994a_rom_lb.u611` (odd), interleaved on load like ROM_LOAD16_BYTE; the 6K GROMs `994a_grom0.u500`–`994a_grom2.u502`. A 6K TMC0430 answers >1800–>1FFF with the OR of the bytes at >0800 and >1000 below, so the loader builds that part.
+  - `ti99_speech.zip`: `cd2325a.vsm` and `cd2326a.vsm`, 16K each, joined into the 32K speech ROM. They're in chip bit order (first byte >55). `TMS5220Speech.loadROM()` swaps it under the SDL audio lock.
+  - `ti99_hfdc.zip`: `hfdc_dsr.u34`.
+  - `ti99_tipi.zip`: any of three DSRs, preferred in this order: a 2024 build (`roms/ti99_tipi.zip`, as `tipidsr.u2`), MAME's `tipidsr_2023.u2`, MAME's 2021 `tipidsr.u2`.
 - **Cartridges:** every cartridge is an `.rpk` file, inserted with **Emulator > Open Cartridge…** (⌘O) and restored at launch through a security-scoped bookmark (`loadedModuleBookmark`). On first launch no cartridge is inserted.
   - `CartridgeModel` owns the inserted `Module` (`Module.swift`). `RPKModule.swift` reads the file, using the minimal ZIP reader in `ZipArchive.swift`.
   - The **Emulator** menu also has Pause/Resume (⌘P), Step, Reset Console (⌘R) and Reset FinalGROM99 (⌥⌘R). Both menu resets ask for confirmation first (an `NSAlert` in `EmulatorCommands`); Settings' folder change resets the FinalGROM 99 without asking.
@@ -36,7 +43,7 @@ A TI-99/4A home computer emulator for macOS, written in Swift and SwiftUI.
   - Folder and autostart entries show the Mac's name, upper-cased for the browser's >20–>5F font.
   - Reset Console keeps the loaded image, as on hardware: the TI menu then shows that image's own entries. Reset FinalGROM99 runs `resetCartridge()` inside a full system reset, back to the browser.
   - The last image loaded is saved in UserDefaults: its folders and file by Mac name (`FinalGROM99LastSelectionFolders`, `FinalGROM99LastSelectionFile`) and the 12-byte selection (`FinalGROM99LastSelection`). On restore the file's current short name replaces the saved one, since `~N` names can shift as files are added. When the cartridge is restored at launch, `restoresLastSelection` makes the power-on reset reload that image; if it's gone, the browser starts. Every other `resetCartridge()` (Open Cartridge…, Reset FinalGROM99, a new folder) clears it.
-- **HFDC (Myarc Hard and Floppy Disk Controller):** CRU >1100 (bit address `0x0880`), DSR ROM `BIOS/hfdc.bin` (16 KB, four 4 KB pages). On by default; toggling it in Settings resets the console.
+- **HFDC (Myarc Hard and Floppy Disk Controller):** CRU >1100 (bit address `0x0880`), DSR ROM `hfdc_dsr.u34` from `ti99_hfdc.zip` (16 KB, four 4 KB pages). On by default; toggling it in Settings resets the console.
   - Four floppy drives (DSK1–4) and three MFM hard disks (WDS1–3), inserted from the **Disks** menu and restored at launch through read-write bookmarks (`HFDCFloppyBookmarkN`, `HFDCHardDiskBookmarkN`). `DiskDrivesModel` owns the files; disk swaps are hot (no reset), applied on the CPU thread through `TMS9900CPU.performAtInstructionBoundary`.
   - It's a bit-level port: the HDC9234 reads and writes flux (floppies, `FloppyDrive.swift`, from MAME `floppy.cpp`) and encoded track words (hard disks, `MFMHardDisk.swift`, from `mfmhd.cpp`/`mfm_hd.cpp`). MAME's structure and state names are kept so they can be compared.
   - **Emulated time.** `EmulatedScheduler` replaces attotime/emu_timer: Double nanoseconds, advanced by `MemoryBus.advancePeripherals(cycles:)` after every instruction and idle step (cycles × 333). Keep HD times whole nanoseconds: `MFMHardDisk` counts 100 ns cells by division, and fractional times once duplicated words and broke every data CRC.
@@ -153,13 +160,14 @@ These match MAME (`tms9901.cpp`, `ti99_4x.cpp`, `tms9928a.cpp`).
 - **ROM bit order.**
   - The speech ROM shifts bits out LSB first, and the TMS5200 assembles them MSB first. So the CPU reads the ID byte >AA from a stored >55.
   - Dumps saved in CPU-visible bit order (first byte >AA) are bit-reversed on load.
-  - If the ROM is missing, or speech is disabled in Settings, the console sees no synthesizer.
+  - If `ti99_speech.zip` isn't in the BIOS folder, or speech is disabled in Settings, the console sees no synthesizer.
 - **Full FIFO.** A write to a full Speak External FIFO waits up to 50 ms. The wait is returned as CPU wait cycles.
 - **Reset.** `TMS9900CPU.resetInternal()` resets speech. The console's start-up code also sends the speech Reset command (>70).
 
 ## Settings
 
 `SettingsModel` and `SettingsView` cover:
+- BIOS: the folder of MAME ROM set zips and what was found in each;
 - 32K memory expansion;
 - 1 MB SuperAMS, off by default. When on it replaces the 32K expansion: `MainMemoryPool` routes >2000–>3FFF and >A000–>FFFF to it, so the Memory Explorer shows the mapped pages. While it's on, the Memory Explorer also shows the mapper (mode, and the page in each RAM block; click a page to open it) and a SAMS Page view of any physical page (`MemoryPoolViewModel.source`, `SAMSMemory.physicalByte`), and its window grows to 470 pt;
 - CPU turbo mode;
@@ -212,7 +220,6 @@ Parsec start sequence through the matrix: space (row 1, col 0), then "2" (row 4,
 
 ### Possible follow-ups
 
-- Switch BIOS files to use the MAME format
 - Replace VDP implementation with https://github.com/visrealm/pico9918-core to provide support for multiple VDP personalities that can be chosen from Settings (TMS9918A, TMS9928A, F18A, PICO9918, PICO 9918 PRO)
 - Add support for Mechatronics Mouse
 - Add support for RS232 card

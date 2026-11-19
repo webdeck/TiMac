@@ -49,7 +49,17 @@ struct TI994AApp: App {
                     DiskMenuLights.shared.openDiskExplorer = { openWindow(id: AppWindowId.diskExplorer.rawValue) }
                     // Go through the view model so the Emulator menu's enabled state
                     // tracks the CPU even when the CPU Explorer window is closed.
-                    model.cpuViewModel.resume()
+                    if (BIOSStore.shared.hasRequiredROMs) {
+                        model.cpuViewModel.resume()
+                    } else {
+                        // First launch, or the saved BIOS folder can't be used: ask for one
+                        // once the window is up, and start the CPU when its ROMs are loaded
+                        let model = self.model
+                        DispatchQueue.main.async {
+                            BIOSStore.chooseFolderAtLaunch(reason: BIOSStore.shared.savedFolderProblem)
+                            model.cpuViewModel.resume()
+                        }
+                    }
                 }
                 .onDisappear() {
                     model.cpuViewModel.pause()

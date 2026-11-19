@@ -112,7 +112,7 @@ class TMS5220Speech {
         case readAndBranch
     }
 
-    private let rom: [UInt8]
+    private var rom: [UInt8]
     private var vsmAddress: Int = 0
     private var vsmShifter: UInt8 = 0
     private var vsmCount: Int = 0
@@ -178,7 +178,7 @@ class TMS5220Speech {
     private let lock = NSLock()
 
     /// True when the speech ROM was found in the app bundle.
-    let isROMLoaded: Bool
+    private(set) var isROMLoaded: Bool
 
     /// Mirrors the "Enable Speech Synthesizer" setting.
     var isEnabled: Bool = SettingsModel.getSpeechEnabled()
@@ -190,17 +190,50 @@ class TMS5220Speech {
 
 
     private convenience init() {
-        var romBytes: [UInt8]? = nil
-        if let url = Bundle.main.url(forResource: "spchrom", withExtension: "bin"),
-           let data = try? Data(contentsOf: url) {
-            romBytes = Array(data)
-        } else {
-            print("TMS5220Speech: spchrom.bin not found in resources; speech synthesizer disabled")
-        }
+        let romBytes = Self.biosROM()
         self.init(rom: romBytes, opensAudioDevice: romBytes != nil)
     }
 
+    /// MAME's ti99_speech set from the BIOS folder: two 16K VSMs, CD2325A at >0000 and
+    /// CD2326A at >4000, in chip bit order.
+    private static func biosROM() -> [UInt8]? {
+        guard let low = BIOSStore.shared.data(.speechLow), let high = BIOSStore.shared.data(.speechHigh) else {
+            return nil
+        }
+        return Array(low) + Array(high)
+    }
+
+    /// Reloads the ROM from the BIOS folder after it was chosen, opening the audio device the
+    /// first time there's a ROM. The audio callback is locked out while the ROM is replaced.
+    func loadROM() {
+        let romBytes = Self.biosROM()
+        if (audioDeviceId > 0) {
+            SDL_LockAudioDevice(audioDeviceId)
+        }
+        rom = Self.chipOrder(romBytes, size: romSize)
+        isROMLoaded = (romBytes != nil)
+        if (audioDeviceId > 0) {
+            SDL_UnlockAudioDevice(audioDeviceId)
+        } else if (isROMLoaded) {
+            openAudioDevice()
+        }
+    }
+
     init(rom romBytes: [UInt8]?, opensAudioDevice: Bool) {
+        rom = Self.chipOrder(romBytes, size: romSize)
+        isROMLoaded = (romBytes != nil)
+        fifo = Array(repeating: 0, count: fifoSize)
+        commandRegister = noCommand
+
+        reset()
+
+        if (opensAudioDevice) {
+            openAudioDevice()
+        }
+    }
+
+    /// The ROM padded to `size`, in chip bit order.
+    private static func chipOrder(_ romBytes: [UInt8]?, size romSize: Int) -> [UInt8] {
         var bytes = romBytes ?? []
         if (bytes.count != romSize) {
             bytes = Array(bytes.prefix(romSize)) + Array(repeating: 0, count: max(0, romSize - bytes.count))
@@ -217,16 +250,7 @@ class TMS5220Speech {
                 return reversed
             }
         }
-        rom = bytes
-        isROMLoaded = (romBytes != nil)
-        fifo = Array(repeating: 0, count: fifoSize)
-        commandRegister = noCommand
-
-        reset()
-
-        if (opensAudioDevice) {
-            openAudioDevice()
-        }
+        return bytes
     }
 
     deinit {

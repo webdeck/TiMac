@@ -142,7 +142,6 @@ import DequeModule
 
 class TIPIDSR : DSRMemoryPool, WebSocketConnectionDelegate {
     static let cruAddress: UInt16 = 0x0800
-    static let dsrFilename: String = "tipi"
     static var tipiAddress: String = SettingsModel.getTIPIAddress()
     
     static var debug: Bool = SettingsModel.getDebugTIPI()
@@ -192,9 +191,7 @@ class TIPIDSR : DSRMemoryPool, WebSocketConnectionDelegate {
     
     init() {
         super.init(cruAddress: Self.cruAddress)
-        if (!loadBIOSFile(name: Self.dsrFilename, count: DSRMemoryPool.dsrMemorySize)) {
-            fatalError("Missing TIPI DSR ROM: \(Self.dsrFilename)")
-        }
+        loadDSR()
         
         isEnabled = SettingsModel.getTIPIEnabled()
         if (isEnabled) {
@@ -202,6 +199,11 @@ class TIPIDSR : DSRMemoryPool, WebSocketConnectionDelegate {
         }
     }
     
+    /// Loads the DSR ROM from the BIOS folder. Without it the console finds no DSR here.
+    func loadDSR() {
+        loadBIOSROM(.tipiDSR, count: DSRMemoryPool.dsrMemorySize)
+    }
+
     override func enable() {
         reconnectToTIPI()
         super.enable()
