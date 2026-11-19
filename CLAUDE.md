@@ -34,7 +34,7 @@ A TI-99/4A home computer emulator for macOS, written in Swift and SwiftUI.
   - `paged12k`, `minimem`, `super`, `mbx`, `paged7` and `pagedcru` decode >6000->7FFF themselves in `CartridgeBoards.swift`. `MainMemoryPool` passes ROM-space writes with their values, and `MemoryBus` passes CRU bits to the module (`super` and `pagedcru` use R12 >0800, bits >400 and up).
   - Cartridge RAM is only accepted on `minimem`, `super` and `mbx`. Persistent RAM is saved to `Application Support/NVRAM/<rpk name>/<file>` when the module changes and when the app quits.
 - **FinalGROM 99:** `FinalGROM99.rpk` (repo root) uses the non-MAME PCB type `finalgrom99`. Its sockets hold the cartridge's own TI programs: `rom_socket` is the image browser, `grom_socket` the GROM 3 wrapper, and `help_socket` the help viewer. They're GPL v3, assembled from the FinalGROM's `ti/` sources by `tools/make-finalgrom99-rpk.sh`.
-  - The modules folder chosen in Settings plays the SD card. The repo's `FinalGROM99/` folder (formerly the app's `FinalGROM99.bundle`) is the usual one.
+  - The modules folder chosen in Settings plays the SD card. The usual one is the repo's `FinalGROM99/` folder, which is git-ignored: cartridge images must never be committed (they were expunged from the history).
   - The real TI-side code runs unchanged. In menu mode the board builds the browser at >6000 and its 32-byte entries at >6A00, following `genMenu`.
   - The TI sends a selection as 12 bytes: a ROM write that moves into >7000 clocks one byte, `(offset >> 1) & >FF`. The board then loads the image (or changes folder, or loads the help viewer) inside that write. The time this takes is returned through `takeWaitCycles()` and added to the instruction's cycles, so the CPU's absolute schedule doesn't race.
   - The SRAM is 1 MB. GROM n lives at >F0000 + n × >2000. Banks switch on any ROM write: `(A7–A1) & mask`. RAM mode puts RAM at >7000 with its own bank, switched at >68xx; GRAM mode makes the loaded GROMs writable (`MemoryBus` passes GROM data writes to the module, at the address register less one).
@@ -200,23 +200,24 @@ Parsec start sequence through the matrix: space (row 1, col 0), then "2" (row 4,
 
 | Commit | Change |
 |---|---|
-| `be4a4bb` | Observation-framework migration (starting point) |
-| `888d62f` | Synchronous display-link refresh; VDP render thread; frame snapshots; one view model per window |
-| `8b44c9e` | Fixed window sizes; read-only fields while running; Debug checkbox moved |
-| `f5fe8e0` | Speech synthesizer; volume slider; Reset alert fix |
-| `08d6dbe` | VDP Explorer per-row observation; equatable memory rows |
-| `4cd7cec` | TMS9901 timer; level-triggered interrupts matching MAME |
-| `b297e6d` | Game controller joysticks |
-| `20bd3db` | VDP reset publishes a frame (paused Reset showed a stale screen) |
-| `5f799b2` | CPU keeps clocking during IDLE; the timer runs and interrupts end IDLE |
-| `abeffe7` | Key state from key events (quick taps, right-hand modifiers, synthetic events); keys released on focus loss |
-| `12bdd80` | 1 MB SuperAMS with a Settings toggle; Memory Bus debug toggle fixed; 32K expansion defaults to on |
-| `8dde87c` | .rpk cartridges via a file picker, all MAME PCB types (incl. cartridge RAM and CRU paging); full system reset on Reset and module load |
-| `ec7db0d` | FinalGROM 99 emulation via `FinalGROM99.rpk`; Module Picker replaced by Open Cartridge…; Reset Console / Reset FinalGROM99 menu commands; bundle moved to `FinalGROM99/` |
-| `6a40bfc` | Myarc HFDC: four floppy drives (V9T9/PC99/HFE) and three MFM hard disks (CHD); Disks menu; HFDC Settings toggle |
-| `f72ed4b` | Disk Explorer (sector editor, activity lights); TIDiskPreview Quick Look extension with TI catalogs |
-| `aecf1c2`, `bdf01f6` | Disk catalog pane in the disk choosers; "Allow Previews in This Folder…" read bookmarks |
-| `79a8e61` | Menu reset confirmations; FinalGROM 99 restores its last image at launch; .rpk Quick Look preview and Open Cartridge preview pane |
+| `6c79fd9` | Observation-framework migration (starting point) |
+| `d4e4bbe` | Synchronous display-link refresh; VDP render thread; frame snapshots; one view model per window |
+| `c578ca7` | Fixed window sizes; read-only fields while running; Debug checkbox moved |
+| `0f72677` | Speech synthesizer; volume slider; Reset alert fix |
+| `8b5a73d` | VDP Explorer per-row observation; equatable memory rows |
+| `bd578ee` | TMS9901 timer; level-triggered interrupts matching MAME |
+| `3b3999b` | Game controller joysticks |
+| `da111fd` | VDP reset publishes a frame (paused Reset showed a stale screen) |
+| `6eed7cb` | CPU keeps clocking during IDLE; the timer runs and interrupts end IDLE |
+| `83eb331` | Key state from key events (quick taps, right-hand modifiers, synthetic events); keys released on focus loss |
+| `aff4ac4` | 1 MB SuperAMS with a Settings toggle; Memory Bus debug toggle fixed; 32K expansion defaults to on |
+| `1daf52d` | .rpk cartridges via a file picker, all MAME PCB types (incl. cartridge RAM and CRU paging); full system reset on Reset and module load |
+| `d0144ec` | FinalGROM 99 emulation via `FinalGROM99.rpk`; Module Picker replaced by Open Cartridge…; Reset Console / Reset FinalGROM99 menu commands; bundle moved to `FinalGROM99/` |
+| `caa2e35` | Myarc HFDC: four floppy drives (V9T9/PC99/HFE) and three MFM hard disks (CHD); Disks menu; HFDC Settings toggle |
+| `5bfbdb2` | Disk Explorer (sector editor, activity lights); TIDiskPreview Quick Look extension with TI catalogs |
+| `b0640d7`, `c65c08a` | Disk catalog pane in the disk choosers; "Allow Previews in This Folder…" read bookmarks |
+| `af05b01` | Menu reset confirmations; FinalGROM 99 restores its last image at launch; .rpk Quick Look preview and Open Cartridge preview pane |
+| `bbcfea4` | System ROMs from MAME's zips in a chosen folder (incl. `ti99_complete.zip`); then ROMs and FinalGROM 99 cartridge images expunged from the history (hashes above are post-rewrite) |
 
 ### Possible follow-ups
 
