@@ -58,3 +58,304 @@ struct DiskCommands: Commands {
         }
     }
 }
+
+
+/// Drive icons with activity dots in a menu bar status item: DSK1-4, then WDS1-3.
+///
+/// Each drive is dimmed with no disk, plain when idle, red while writing and green while
+/// reading. A status item keeps those colors; the Disks menu's title can't (the
+/// menu bar draws a top-level item's image in gray). Its menu lists the drives, with Insert and
+/// Eject, and opens the Disk Explorer.
+///
+/// `AppModel`'s display link calls `refresh()` every tick; the image is redrawn only when a dot
+/// or an inserted disk changes.
+@MainActor
+final class DiskMenuLights: NSObject, NSMenuDelegate {
+    static let shared = DiskMenuLights()
+
+    private struct DriveLights: Equatable {
+        var isInserted = false
+        var isReading = false
+        var isWriting = false
+    }
+
+    private static let driveCount = MyarcHFDC.floppyCount + MyarcHFDC.hardDiskCount
+
+    // Layout, in points
+    private static let iconSize = NSSize(width: 12, height: 13)
+    private static let slotWidth: CGFloat = 15         // icon and space
+    private static let groupGap: CGFloat = 4           // between floppies and hard disks
+    private static let height: CGFloat = 16
+
+    /// Opens the Disk Explorer window; set by the app, which has SwiftUI's openWindow.
+    var openDiskExplorer: (() -> Void)? = nil
+
+    private var lights = [DriveLights](repeating: DriveLights(), count: driveCount)
+    private var statusItem: NSStatusItem? = nil
+    private var hasImage = false
+
+    private override init() {}
+
+    func refresh() {
+        // refreshAllModels also runs during the app's init (a restored cartridge resets the
+        // system), before NSApplication exists
+        guard NSApp as NSApplication? != nil else { return }
+        let hfdc = MemoryBus.shared.hfdc
+        let disks = DiskDrivesModel.shared
+        let now = hfdc.scheduler.now
+        let hold = DiskExplorerViewModel.activityHold
+        var newLights = lights
+        for i in 0..<Self.driveCount {
+            let activity = hfdc.driveActivity[i]
+            let isInserted = (i < MyarcHFDC.floppyCount) ? disks.floppyNames[i] != nil
+                                                          : disks.hardDiskNames[i - MyarcHFDC.floppyCount] != nil
+            newLights[i] = DriveLights(isInserted: isInserted,
+                                       isReading: now - activity.lastRead < hold,
+                                       isWriting: now - activity.lastWrite < hold)
+        }
+
+        let item = statusItem ?? makeStatusItem()
+        if (newLights != lights || !hasImage) {
+            lights = newLights
+            item.button?.image = makeImage()
+            hasImage = true
+        }
+    }
+
+    private func makeStatusItem() -> NSStatusItem {
+        let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+        item.button?.toolTip = "Disk drives"
+        let menu = NSMenu()
+        menu.delegate = self
+        item.menu = menu
+        statusItem = item
+        return item
+    }
+
+    private func makeImage() -> NSImage {
+        let floppies = MyarcHFDC.floppyCount
+        let width = Self.slotWidth * CGFloat(Self.driveCount) + Self.groupGap - 3
+        let lights = self.lights
+        // Drawn when the menu bar draws, in solid black or white to match it
+        let image = NSImage(size: NSSize(width: width, height: Self.height), flipped: false) { _ in
+            let isDark = NSAppearance.currentDrawing().bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+            let ink: NSColor = isDark ? .white : .black
+            for (i, drive) in lights.enumerated() {
+                let x = Self.slotWidth * CGFloat(i) + ((i >= floppies) ? Self.groupGap : 0)
+                Self.drawDrive(drive, isFloppy: i < floppies, at: x, ink: ink)
+            }
+            return true
+        }
+        image.isTemplate = false
+        image.accessibilityDescription = "Disk drive activity"
+        return image
+    }
+
+    /// One drive in one of four states: dimmed with no disk, plain when idle, red while writing
+    /// and green while reading (a write wins when it does both).
+    private static func drawDrive(_ drive: DriveLights, isFloppy: Bool, at x: CGFloat, ink: NSColor) {
+        let color: NSColor
+        if (drive.isWriting) {
+            color = .systemRed
+        } else if (drive.isReading) {
+            color = .systemGreen
+        } else {
+            color = drive.isInserted ? ink : ink.withAlphaComponent(0.35)
+        }
+        color.set()
+        let iconY = (height - iconSize.height) / 2
+        if (isFloppy) {
+            // A 5.25" floppy: jacket, hub, and head slot
+            let jacket = NSRect(x: x + 0.5, y: iconY + 0.5, width: iconSize.width - 1, height: iconSize.width - 1)
+            let path = NSBezierPath(rect: jacket)
+            path.lineWidth = 1
+            path.stroke()
+            let center = NSPoint(x: jacket.midX, y: jacket.midY + 1.5)
+            NSBezierPath(ovalIn: NSRect(x: center.x - 2, y: center.y - 2, width: 4, height: 4)).fill()
+            NSBezierPath(roundedRect: NSRect(x: center.x - 1, y: jacket.minY + 1, width: 2, height: 3), xRadius: 1, yRadius: 1).fill()
+        } else {
+            // A hard drive: a case with a platter
+            let body = NSRect(x: x + 0.5, y: iconY + 2.5, width: iconSize.width - 1, height: iconSize.height - 5)
+            let path = NSBezierPath(roundedRect: body, xRadius: 1.5, yRadius: 1.5)
+            path.lineWidth = 1
+            path.stroke()
+            NSBezierPath(rect: NSRect(x: body.minX + 2, y: body.midY - 0.5, width: body.width - 4, height: 1)).fill()
+        }
+    }
+
+
+    // MARK: Menu
+
+    /// Rebuilt each time it opens, from the drives' current disks.
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        menu.removeAllItems()
+        let disks = DiskDrivesModel.shared
+        let hfdcEnabled = SettingsModel.getHFDCEnabled()
+        for index in 0..<MyarcHFDC.floppyCount {
+            menu.addItem(driveItem("DSK\(index + 1)", media: disks.floppyNames[index], enabled: hfdcEnabled,
+                                   insertTitle: "Insert Disk…", insert: { disks.chooseFloppy(index) },
+                                   eject: { disks.ejectFloppy(index) }))
+        }
+        menu.addItem(.separator())
+        for index in 0..<MyarcHFDC.hardDiskCount {
+            menu.addItem(driveItem("WDS\(index + 1)", media: disks.hardDiskNames[index], enabled: hfdcEnabled,
+                                   insertTitle: "Insert Hard Disk…", insert: { disks.chooseHardDisk(index) },
+                                   eject: { disks.ejectHardDisk(index) }))
+        }
+        menu.addItem(.separator())
+        menu.addItem(ClosureMenuItem("Show Disk Explorer") { [weak self] in
+            NSApp.activate(ignoringOtherApps: true)
+            self?.openDiskExplorer?()
+        })
+    }
+
+    private func driveItem(_ name: String, media: String?, enabled: Bool, insertTitle: String,
+                           insert: @escaping () -> Void, eject: @escaping () -> Void) -> NSMenuItem {
+        let item = NSMenuItem(title: "\(name): \(media ?? "Empty")", action: nil, keyEquivalent: "")
+        let submenu = NSMenu()
+        submenu.autoenablesItems = false
+        let insertItem = ClosureMenuItem(insertTitle) {
+            NSApp.activate(ignoringOtherApps: true)
+            insert()
+        }
+        insertItem.isEnabled = enabled
+        submenu.addItem(insertItem)
+        let ejectItem = ClosureMenuItem("Eject", eject)
+        ejectItem.isEnabled = enabled && media != nil
+        submenu.addItem(ejectItem)
+        item.submenu = submenu
+        return item
+    }
+}
+
+
+/// TIPI traffic in a menu bar status item, beside the disk lights: an up arrow for bytes the TI
+/// sends to the Pi and a down arrow for bytes it takes from the Pi. Like the disk icons, an
+/// arrow is red while sending and green while receiving (for 250 ms after a byte), plain
+/// while connected, and dimmed while the WebSocket isn't connected. Hidden while the TIPI is off.
+@MainActor
+final class TIPIMenuLight: NSObject, NSMenuDelegate {
+    static let shared = TIPIMenuLight()
+
+    private struct Lights: Equatable {
+        var isEnabled = false
+        var isConnected = false
+        var isSending = false
+        var isReceiving = false
+    }
+
+    private static let hold: UInt64 = 250_000_000     // nanoseconds, as DiskExplorerViewModel.activityHold
+    private static let size = NSSize(width: 13, height: 16)
+
+    private var lights = Lights()
+    private var statusItem: NSStatusItem? = nil
+    private var hasImage = false
+
+    private override init() {}
+
+    private var tipi: TIPIDSR? {
+        return MemoryBus.shared.getDSRfor(cruAddress: TIPIDSR.cruAddress) as? TIPIDSR
+    }
+
+    func refresh() {
+        guard NSApp as NSApplication? != nil else { return }
+        var newLights = Lights()
+        if let tipi = tipi {
+            let now = DispatchTime.now().uptimeNanoseconds
+            newLights.isEnabled = true
+            newLights.isConnected = tipi.isConnected
+            newLights.isSending = now &- tipi.lastSendTime < Self.hold
+            newLights.isReceiving = now &- tipi.lastReceiveTime < Self.hold
+        }
+
+        let item = statusItem ?? makeStatusItem()
+        if (newLights != lights || !hasImage) {
+            lights = newLights
+            item.isVisible = newLights.isEnabled
+            item.button?.image = makeImage()
+            hasImage = true
+        }
+    }
+
+    private func makeStatusItem() -> NSStatusItem {
+        let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+        item.button?.toolTip = "TIPI"
+        let menu = NSMenu()
+        menu.delegate = self
+        item.menu = menu
+        statusItem = item
+        return item
+    }
+
+    private func makeImage() -> NSImage {
+        let lights = self.lights
+        let image = NSImage(size: Self.size, flipped: false) { _ in
+            let isDark = NSAppearance.currentDrawing().bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+            let ink: NSColor = isDark ? .white : .black
+            let idle = lights.isConnected ? ink : ink.withAlphaComponent(0.35)
+            Self.drawArrow(up: true, at: 0.5, color: lights.isSending ? .systemRed : idle)
+            Self.drawArrow(up: false, at: 7, color: lights.isReceiving ? .systemGreen : idle)
+            return true
+        }
+        image.isTemplate = false
+        image.accessibilityDescription = "TIPI activity"
+        return image
+    }
+
+    /// A 5.5-point-wide arrow, 12 points tall, pointing up or down.
+    private static func drawArrow(up: Bool, at x: CGFloat, color: NSColor) {
+        color.set()
+        let width: CGFloat = 5.5
+        let bottom: CGFloat = 2, top: CGFloat = 14, headLength: CGFloat = 4
+        let midX = x + width / 2
+        let shaft = up ? NSRect(x: midX - 0.75, y: bottom, width: 1.5, height: top - bottom - headLength)
+                       : NSRect(x: midX - 0.75, y: bottom + headLength, width: 1.5, height: top - bottom - headLength)
+        NSBezierPath(rect: shaft).fill()
+        let head = NSBezierPath()
+        if (up) {
+            head.move(to: NSPoint(x: x, y: top - headLength))
+            head.line(to: NSPoint(x: midX, y: top))
+            head.line(to: NSPoint(x: x + width, y: top - headLength))
+        } else {
+            head.move(to: NSPoint(x: x, y: bottom + headLength))
+            head.line(to: NSPoint(x: midX, y: bottom))
+            head.line(to: NSPoint(x: x + width, y: bottom + headLength))
+        }
+        head.close()
+        head.fill()
+    }
+
+    // MARK: Menu
+
+    /// The connection state and address, rebuilt each time it opens.
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        menu.removeAllItems()
+        let state = (tipi?.isConnected ?? false) ? "Connected" : "Not connected"
+        let stateItem = NSMenuItem(title: "TIPI: \(state)", action: nil, keyEquivalent: "")
+        stateItem.isEnabled = false
+        menu.addItem(stateItem)
+        let addressItem = NSMenuItem(title: TIPIDSR.tipiAddress, action: nil, keyEquivalent: "")
+        addressItem.isEnabled = false
+        menu.addItem(addressItem)
+    }
+}
+
+
+/// A menu item that runs a closure.
+private final class ClosureMenuItem: NSMenuItem {
+    private let handler: () -> Void
+
+    init(_ title: String, _ handler: @escaping () -> Void) {
+        self.handler = handler
+        super.init(title: title, action: #selector(run), keyEquivalent: "")
+        target = self
+    }
+
+    required init(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    @objc private func run() {
+        handler()
+    }
+}

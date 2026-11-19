@@ -588,6 +588,9 @@ final class MFMHardDisk {
     private var ready = false
     private var currentCylinder = 0
     private var currentHead = 0
+    /// The head position, for the Disk Explorer
+    var cylinder: Int { return currentCylinder }
+    var head: Int { return currentHead }
     private var trackDelta = 0
     private var stepPhase = 0
     private var seekComplete = false

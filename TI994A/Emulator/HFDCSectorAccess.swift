@@ -30,6 +30,15 @@ struct FloppySectorLayout {
         }
         return (doubleStep ? track * 2 : track, head, track, sector % sectorsPerTrack)
     }
+
+    /// The logical sector of an ID field (logical track, head, sector ID); the inverse of `location`.
+    func logicalSector(track: Int, head: Int, id: Int) -> Int? {
+        guard track >= 0, track < tracksPerSide, head >= 0, head < sides, id >= 0, id < sectorsPerTrack else {
+            return nil
+        }
+        let logicalTrack = (head == 0) ? track : 2 * tracksPerSide - 1 - track
+        return logicalTrack * sectorsPerTrack + id
+    }
 }
 
 
@@ -118,6 +127,21 @@ extension MyarcHFDC {
         return dump
     }
 
+    /// The sectors found on one logical track (logical sector / sectors per track), by sector ID.
+    func readFloppyTrack(_ index: Int, logicalTrack logical: Int, layout: FloppySectorLayout) -> [Int: [UInt8]] {
+        guard let image = floppies[index].image, logical >= 0, logical < layout.tracksPerSide * layout.sides else {
+            return [:]
+        }
+        let place = layout.location(logical * layout.sectorsPerTrack)
+        let track = Self.decodeTrack(image, cylinder: place.cylinder, head: place.head, cellSize: layout.cellSize,
+                                     sectors: layout.sectorsPerTrack)
+        var sectors: [Int: [UInt8]] = [:]
+        for (position, id) in track.ids.enumerated() where position < track.found && id >= 0 && id < layout.sectorsPerTrack {
+            sectors[id] = Array(track.data[(position * 256)..<(position * 256 + 256)])
+        }
+        return sectors
+    }
+
     /// Rewrites the sector's track with the standard layout, keeping the other sectors.
     func writeFloppySector(_ index: Int, _ sector: Int, layout: FloppySectorLayout, data newData: [UInt8]) -> Bool {
         let drive = floppies[index]
@@ -147,6 +171,14 @@ extension MyarcHFDC {
 
 
     // MARK: Hard disks
+
+    /// The hard disk's cylinders, heads and sectors per track.
+    func hardDiskGeometry(_ index: Int) -> (cylinders: Int, heads: Int, sectors: Int)? {
+        guard let disk = harddisks[index], let geometry = try? disk.chd.readGeometry() else {
+            return nil
+        }
+        return (geometry.cylinders, geometry.heads, geometry.sectors)
+    }
 
     func hardDiskSectorCount(_ index: Int) -> Int {
         guard let disk = harddisks[index], let geometry = try? disk.chd.readGeometry() else {

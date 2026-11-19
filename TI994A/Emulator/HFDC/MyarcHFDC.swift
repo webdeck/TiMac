@@ -11,6 +11,25 @@ import Foundation
 import Logging
 
 
+/// One drive's last activity, in emulated time.
+struct DriveActivity {
+    enum Kind { case seek, read, write }
+
+    var lastAccess: EmuTime = -.infinity
+    var lastRead: EmuTime = -.infinity
+    var lastWrite: EmuTime = -.infinity
+    /// Physical head position
+    var cylinder = 0
+    var head = 0
+    /// ID field (cylinder, head, sector) of the last read or write; sector -1 before the first.
+    /// The ID cylinder is the logical track, which differs from the head position on a
+    /// double-stepped disk.
+    var idCylinder = 0
+    var idHead = 0
+    var sector = -1
+}
+
+
 final class MyarcHFDC: DSRMemoryPool, HDC9234Host {
     static let cruAddress: UInt16 = 0x0880     // R12 >1100
     static let dsrFilename = "hfdc"
@@ -67,17 +86,43 @@ final class MyarcHFDC: DSRMemoryPool, HDC9234Host {
 
     private var cyclesToNanoseconds: EmuTime = 333
 
-    /// Emulated time of each drive's last activity, for the Disk Explorer's lights
-    private(set) var floppyActivity = [EmuTime](repeating: -.infinity, count: 4)
-    private(set) var hardDiskActivity = [EmuTime](repeating: -.infinity, count: 3)
+    /// What each drive did last, for the Disk Explorer: floppies 0-3, then hard disks 4-6.
+    /// Written on the CPU thread into fixed storage that's never reallocated; the main thread
+    /// reads it without a lock (a torn read only misshows one refresh).
+    let driveActivity: UnsafeMutablePointer<DriveActivity>
     var isMotorOn: Bool { return motorOn }
 
+    /// Records activity on the selected drive: its head position, and for data transfers the
+    /// sector whose ID the HDC last read.
     @inline(__always)
-    private func noteActivity() {
-        if (currentFloppyIndex >= 0) {
-            floppyActivity[currentFloppyIndex] = scheduler.now
-        } else if (currentHDIndex >= 0) {
-            hardDiskActivity[currentHDIndex] = scheduler.now
+    private func noteActivity(_ kind: DriveActivity.Kind = .seek) {
+        let entry: UnsafeMutablePointer<DriveActivity>
+        if (currentFloppyIndex >= 0), let floppy = currentFloppy {
+            entry = driveActivity + currentFloppyIndex
+            entry.pointee.cylinder = floppy.cyl
+            entry.pointee.head = floppy.side
+        } else if (currentHDIndex >= 0), let harddisk = currentHarddisk {
+            entry = driveActivity + Self.floppyCount + currentHDIndex
+            entry.pointee.cylinder = harddisk.cylinder
+            entry.pointee.head = harddisk.head
+        } else {
+            return
+        }
+        let now = scheduler.now
+        entry.pointee.lastAccess = now
+        switch (kind) {
+        case .seek:
+            break
+        case .read, .write:
+            if (kind == .read) {
+                entry.pointee.lastRead = now
+            } else {
+                entry.pointee.lastWrite = now
+            }
+            let id = hdc.currentID
+            entry.pointee.idCylinder = id.cylinder
+            entry.pointee.idHead = id.head
+            entry.pointee.sector = id.sector
         }
     }
 
@@ -87,6 +132,8 @@ final class MyarcHFDC: DSRMemoryPool, HDC9234Host {
         dsrROM.initialize(repeating: 0xff, count: Self.romSize)
         bufferRAM = UnsafeMutablePointer<UInt8>.allocate(capacity: Self.ramSize)
         bufferRAM.initialize(repeating: 0, count: Self.ramSize)
+        driveActivity = UnsafeMutablePointer<DriveActivity>.allocate(capacity: Self.floppyCount + Self.hardDiskCount)
+        driveActivity.initialize(repeating: DriveActivity(), count: Self.floppyCount + Self.hardDiskCount)
         super.init(cruAddress: Self.cruAddress)
 
         if let url = Bundle.main.url(forResource: Self.dsrFilename, withExtension: "bin"),
@@ -116,6 +163,7 @@ final class MyarcHFDC: DSRMemoryPool, HDC9234Host {
     deinit {
         dsrROM.deallocate()
         bufferRAM.deallocate()
+        driveActivity.deallocate()
     }
 
 
@@ -528,14 +576,14 @@ final class MyarcHFDC: DSRMemoryPool, HDC9234Host {
     }
 
     func hdcDMARead() -> UInt8 {
-        noteActivity()
+        noteActivity(.write)    // buffer RAM to disk
         let value = bufferRAM[dmaAddress & 0x7fff]
         dmaAddress = (dmaAddress + 1) & 0x7fff
         return value
     }
 
     func hdcDMAWrite(_ data: UInt8) {
-        noteActivity()
+        noteActivity(.read)     // disk to buffer RAM
         bufferRAM[dmaAddress & 0x7fff] = data
         dmaAddress = (dmaAddress + 1) & 0x7fff
     }

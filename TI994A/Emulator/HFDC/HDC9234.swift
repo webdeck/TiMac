@@ -479,6 +479,8 @@ final class HDC9234 {
     }
 
     private func currentSector() -> Int { return Int(registerR[Self.CURRENT_SECTOR]) }
+    /// The last ID field read (cylinder, head, sector), for the Disk Explorer.
+    var currentID: (cylinder: Int, head: Int, sector: Int) { return (currentCylinder(), currentHead(), currentSector()) }
 
     private func badSector() -> Bool {
         return (selectedDriveType != Self.TYPE_AT) && ((registerR[Self.CURRENT_HEAD] & 0x80) != 0)

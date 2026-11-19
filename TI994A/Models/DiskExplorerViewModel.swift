@@ -28,11 +28,15 @@ enum DiskExplorerDrive: Hashable, Identifiable {
 }
 
 
-/// The state of one drive's lights.
+/// The state of one drive's lights and head.
 struct DriveStatus: Equatable {
-    var isActive = false
-    var isMotorOn = false
+    var isReading = false
+    var isWriting = false
     var mediaName: String? = nil
+    var cylinder = 0
+    var head = 0
+    /// Sector ID of the last read or write; -1 before the first
+    var sector = -1
 }
 
 
@@ -49,7 +53,7 @@ struct SectorRow: Identifiable, Equatable {
 @Observable
 final class DiskExplorerViewModel: RefreshableViewModel {
     /// Lights stay on this long after an access, in emulated time
-    private static let activityHold: EmuTime = .msec(250)
+    static let activityHold: EmuTime = .msec(250)
 
     private(set) var statuses: [DriveStatus] = Array(repeating: DriveStatus(), count: DiskExplorerDrive.all.count)
     private(set) var isRunning = false
@@ -82,6 +86,12 @@ final class DiskExplorerViewModel: RefreshableViewModel {
     @ObservationIgnored private var layout: FloppySectorLayout? = nil
     @ObservationIgnored private var loadedMedia: String? = nil
     @ObservationIgnored private var isRefreshing = false
+    /// The selected drive's last write when its catalog was read
+    @ObservationIgnored private var catalogWriteTime: EmuTime = -.infinity
+    /// The selected drive's last read or write that the sector display followed
+    @ObservationIgnored private var followedTransferTime: EmuTime = -.infinity
+    @ObservationIgnored private var needsSectorReload = false
+    @ObservationIgnored private var hardDiskGeometry: (cylinders: Int, heads: Int, sectors: Int)? = nil
     @ObservationIgnored private var hfdc: MyarcHFDC { return MemoryBus.shared.hfdc }
 
     func refresh() {
@@ -92,18 +102,21 @@ final class DiskExplorerViewModel: RefreshableViewModel {
         update(\.isRunning, to: cpu.isRunning)
 
         let now = hfdc.scheduler.now
-        let motorOn = hfdc.isMotorOn
         let disks = DiskDrivesModel.shared
         var newStatuses = statuses
         for (i, drive) in DiskExplorerDrive.all.enumerated() {
+            let activity = hfdc.driveActivity[i]
+            let mediaName: String?
             switch (drive) {
             case .floppy(let index):
-                newStatuses[i] = DriveStatus(isActive: now - hfdc.floppyActivity[index] < Self.activityHold,
-                                             isMotorOn: motorOn, mediaName: disks.floppyNames[index])
+                mediaName = disks.floppyNames[index]
             case .hardDisk(let index):
-                newStatuses[i] = DriveStatus(isActive: now - hfdc.hardDiskActivity[index] < Self.activityHold,
-                                             isMotorOn: disks.hardDiskNames[index] != nil, mediaName: disks.hardDiskNames[index])
+                mediaName = disks.hardDiskNames[index]
             }
+            newStatuses[i] = DriveStatus(isReading: now - activity.lastRead < Self.activityHold,
+                                         isWriting: now - activity.lastWrite < Self.activityHold,
+                                         mediaName: mediaName,
+                                         cylinder: activity.cylinder, head: activity.head, sector: activity.sector)
         }
         update(\.statuses, to: newStatuses)
 
@@ -112,6 +125,53 @@ final class DiskExplorerViewModel: RefreshableViewModel {
         if (media != loadedMedia) {
             isRefreshing = false
             loadDisk()
+            return
+        }
+
+        guard let index = DiskExplorerDrive.all.firstIndex(of: selectedDrive) else { return }
+        let activity = hfdc.driveActivity[index]
+        let isQuiet = now - activity.lastAccess >= Self.activityHold
+        isRefreshing = false
+
+        // Show the sector the controller is reading or writing. Unsaved edits are kept.
+        let transfer = max(activity.lastRead, activity.lastWrite)
+        if (transfer != followedTransferTime && !isModified) {
+            followedTransferTime = transfer
+            if let logical = logicalSector(of: activity), logical != sector {
+                isRefreshing = true
+                sector = logical
+                isRefreshing = false
+                loadSector()
+            }
+            // A sector being written may still be changing; read it again once it's done
+            if (activity.lastWrite == transfer) {
+                needsSectorReload = true
+            }
+        }
+        if (needsSectorReload && isQuiet && !isModified) {
+            needsSectorReload = false
+            loadSector()
+        }
+
+        // The selected disk was written: reread its catalog once the drive goes quiet, so a
+        // multi-sector save is read once, after its last sector.
+        if (activity.lastWrite != catalogWriteTime && isQuiet) {
+            readCatalog()
+        }
+    }
+
+    /// The logical sector of the drive's last read or write, from its ID field.
+    private func logicalSector(of activity: DriveActivity) -> Int? {
+        guard activity.sector >= 0 else { return nil }
+        switch (selectedDrive) {
+        case .floppy:
+            return layout?.logicalSector(track: activity.idCylinder, head: activity.idHead, id: activity.sector)
+        case .hardDisk:
+            guard let geometry = hardDiskGeometry,
+                  activity.idCylinder < geometry.cylinders, activity.idHead < geometry.heads, activity.sector < geometry.sectors else {
+                return nil
+            }
+            return (activity.idCylinder * geometry.heads + activity.idHead) * geometry.sectors + activity.sector
         }
     }
 
@@ -126,8 +186,14 @@ final class DiskExplorerViewModel: RefreshableViewModel {
     func loadDisk() {
         loadedMedia = status(of: selectedDrive).mediaName
         layout = nil
-        catalog = ""
+        hardDiskGeometry = nil
+        needsSectorReload = false
         let hfdc = self.hfdc
+        // Follow only accesses made from now on
+        if let index = DiskExplorerDrive.all.firstIndex(of: selectedDrive) {
+            let activity = hfdc.driveActivity[index]
+            followedTransferTime = max(activity.lastRead, activity.lastWrite)
+        }
         switch (selectedDrive) {
         case .floppy(let index):
             let found = TMS9900CPU.shared.synchronized { hfdc.floppyLayout(index) }
@@ -140,13 +206,16 @@ final class DiskExplorerViewModel: RefreshableViewModel {
                 diskDescription = (loadedMedia == nil) ? "No disk" : "Unformatted or unreadable disk"
             }
         case .hardDisk(let index):
-            sectorCount = TMS9900CPU.shared.synchronized { hfdc.hardDiskSectorCount(index) }
+            let geometry = TMS9900CPU.shared.synchronized { hfdc.hardDiskGeometry(index) }
+            hardDiskGeometry = geometry
+            sectorCount = geometry.map { $0.cylinders * $0.heads * $0.sectors } ?? 0
             diskDescription = (sectorCount > 0) ? "\(sectorCount) sectors" : "No hard disk"
         }
         if (sector >= sectorCount) {
             sector = max(0, sectorCount - 1)
         }
         loadSector()
+        readCatalog()
     }
 
     /// Reads the current sector from the disk, dropping unsaved changes.
@@ -193,6 +262,7 @@ final class DiskExplorerViewModel: RefreshableViewModel {
         }
         if (ok) {
             loadSector()
+            readCatalog()
             message = "Sector \(sector) written."
         } else {
             message = "Sector \(sector) can't be written (the disk may be write-protected)."
@@ -221,24 +291,31 @@ final class DiskExplorerViewModel: RefreshableViewModel {
         setBytes(newBytes)
     }
 
-    /// The disk's catalog, as the Quick Look preview shows it.
+    /// The disk's catalog, as the Quick Look preview shows it. Read when the disk is loaded and
+    /// again after each write to it. Sectors are read one at a time, each under the CPU lock, so
+    /// a running CPU is held up only briefly.
     func readCatalog() {
         let hfdc = self.hfdc
-        let layout = self.layout
+        if let index = DiskExplorerDrive.all.firstIndex(of: selectedDrive) {
+            catalogWriteTime = hfdc.driveActivity[index].lastWrite
+        }
         let reader: TISectorReader
         switch (selectedDrive) {
         case .floppy(let index):
             guard let layout = layout else {
-                catalog = "No catalog"
+                update(\.catalog, to: (loadedMedia == nil) ? "" : "No catalog")
                 return
             }
-            let dump = TMS9900CPU.shared.synchronized { hfdc.readFloppyDump(index, layout: layout) }
-            reader = TISectorDump(bytes: dump)
+            reader = LiveFloppyReader(hfdc: hfdc, index: index, layout: layout)
         case .hardDisk(let index):
             let count = TMS9900CPU.shared.synchronized { hfdc.hardDiskSectorCount(index) }
+            guard count > 0 else {
+                update(\.catalog, to: "")
+                return
+            }
             reader = LiveHardDiskReader(hfdc: hfdc, index: index, sectorCount: count)
         }
-        catalog = TIDiskCatalog.read(reader)?.listing() ?? "No TI-99 file system found"
+        update(\.catalog, to: TIDiskCatalog.read(reader)?.listing() ?? "No TI-99 file system found")
     }
 
     private func setBytes(_ newBytes: [UInt8]) {
@@ -251,6 +328,35 @@ final class DiskExplorerViewModel: RefreshableViewModel {
             newRows.append(SectorRow(id: row, offset: String(format: "%02X", row * 16), hex: hex, ascii: ascii))
         }
         rows = newRows
+    }
+}
+
+
+/// Reads a floppy's sectors through the CPU lock, decoding each track once.
+private final class LiveFloppyReader: TISectorReader {
+    let hfdc: MyarcHFDC
+    let index: Int
+    let layout: FloppySectorLayout
+    private var tracks: [Int: [Int: [UInt8]]] = [:]
+
+    init(hfdc: MyarcHFDC, index: Int, layout: FloppySectorLayout) {
+        self.hfdc = hfdc
+        self.index = index
+        self.layout = layout
+    }
+
+    var sectorCount: Int { return layout.sectorCount }
+
+    func readSector(_ sector: Int) -> [UInt8]? {
+        guard sector >= 0, sector < layout.sectorCount else {
+            return nil
+        }
+        let logical = sector / layout.sectorsPerTrack
+        if (tracks[logical] == nil) {
+            let hfdc = self.hfdc, index = self.index, layout = self.layout
+            tracks[logical] = TMS9900CPU.shared.synchronized { hfdc.readFloppyTrack(index, logicalTrack: logical, layout: layout) }
+        }
+        return tracks[logical]?[sector % layout.sectorsPerTrack]
     }
 }
 

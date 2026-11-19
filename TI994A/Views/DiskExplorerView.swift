@@ -55,12 +55,21 @@ private struct DriveRowView: View, Equatable {
     let status: DriveStatus
     let isSelected: Bool
 
+    /// Lights glow faintly while a disk is inserted
+    private var isDim: Bool { status.mediaName != nil }
+
+    /// Head position, and the sector of the last read or write
+    private var position: String {
+        let sector = (status.sector >= 0) ? String(status.sector) : "-"
+        return "Trk \(status.cylinder)  Hd \(status.head)  Sec \(sector)"
+    }
+
     var body: some View {
         HStack(spacing: 8) {
-            // Activity light: bright while the drive is in use, dim while its motor runs
-            Circle()
-                .fill(status.isActive ? Color.red : (status.isMotorOn && status.mediaName != nil ? Color.red.opacity(0.3) : Color.gray.opacity(0.25)))
-                .frame(width: 10, height: 10)
+            VStack(spacing: 3) {
+                ActivityLight(label: "R", color: .green, isOn: status.isReading, isDim: isDim)
+                ActivityLight(label: "W", color: .red, isOn: status.isWriting, isDim: isDim)
+            }
             VStack(alignment: .leading, spacing: 1) {
                 Text(drive.name).font(.body.monospaced().bold())
                 Text(status.mediaName ?? "Empty")
@@ -68,12 +77,34 @@ private struct DriveRowView: View, Equatable {
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                     .truncationMode(.middle)
+                if (status.mediaName != nil) {
+                    Text(verbatim: position)
+                        .font(.caption.monospaced())
+                        .foregroundStyle(.secondary)
+                }
             }
             Spacer()
         }
         .padding(4)
         .background(isSelected ? Color.accentColor.opacity(0.2) : Color.clear)
         .cornerRadius(4)
+    }
+}
+
+
+/// A read or write light.
+private struct ActivityLight: View {
+    let label: String
+    let color: Color
+    let isOn: Bool
+    let isDim: Bool
+
+    var body: some View {
+        Text(label)
+            .font(.system(size: 8, weight: .bold).monospaced())
+            .foregroundStyle(isOn ? Color.black : Color.secondary)
+            .frame(width: 13, height: 13)
+            .background(Circle().fill(isOn ? color : (isDim ? color.opacity(0.3) : Color.gray.opacity(0.25))))
     }
 }
 
@@ -115,26 +146,18 @@ private struct SectorEditorView: View {
             }
             .font(.body.monospaced())
 
-            HStack {
-                Text(model.isRunning ? "Pause the CPU to edit sectors." : model.message)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                Spacer()
-                Button("Catalog") {
-                    model.readCatalog()
-                }
-                .disabled(model.sectorCount == 0)
-            }
+            Text(model.isRunning ? "Pause the CPU to edit sectors." : model.message)
+                .font(.caption)
+                .foregroundStyle(.secondary)
 
-            if (!model.catalog.isEmpty) {
-                ScrollView {
-                    Text(verbatim: model.catalog)
-                        .font(.caption.monospaced())
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .textSelection(.enabled)
-                }
+            Text("Catalog").bold()
+                .padding(.top, 4)
+            ScrollView {
+                Text(verbatim: model.catalog.isEmpty ? "No disk" : model.catalog)
+                    .font(.caption.monospaced())
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .textSelection(.enabled)
             }
-            Spacer()
         }
     }
 }

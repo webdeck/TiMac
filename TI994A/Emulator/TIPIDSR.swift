@@ -178,6 +178,17 @@ class TIPIDSR : DSRMemoryPool, WebSocketConnectionDelegate {
     private static let controlReadByteB: UInt8 =     0x07
     private static let controlReset: UInt8 =         0xf1
 
+    /// When the TI last sent a message byte to the Pi, and last took one from it, in
+    /// `DispatchTime` uptime nanoseconds (0 = never). Written on the CPU thread and read by the
+    /// menu bar light on the main thread without a lock, like `MyarcHFDC.driveActivity`.
+    /// Real time, not emulated: the TIPI is a network device, and the HFDC's scheduler only
+    /// runs while that card is enabled.
+    private(set) var lastSendTime: UInt64 = 0
+    private(set) var lastReceiveTime: UInt64 = 0
+
+    /// Connected to the TIPI's WebSocket with a viable path (read without the lock).
+    var isConnected: Bool { return connected && connectionViable }
+
     
     init() {
         super.init(cruAddress: Self.cruAddress)
@@ -449,7 +460,8 @@ class TIPIDSR : DSRMemoryPool, WebSocketConnectionDelegate {
                 }
                 
                 messageIndex += 1
-                
+                lastSendTime = DispatchTime.now().uptimeNanoseconds
+
                 if (messageIndex == messageLength) {
                     if let mb = messageBuffer {
                         sendMessage(data: Data(mb))
@@ -465,6 +477,7 @@ class TIPIDSR : DSRMemoryPool, WebSocketConnectionDelegate {
                 if let data = readBuffer.popFirst() {
                     readControl = writeControl
                     readData = data
+                    lastReceiveTime = DispatchTime.now().uptimeNanoseconds
                 }
                 else {
                     pendingRead = true
@@ -480,6 +493,7 @@ class TIPIDSR : DSRMemoryPool, WebSocketConnectionDelegate {
                     readControl = writeControl
                     readData = d
                     pendingRead = false
+                    lastReceiveTime = DispatchTime.now().uptimeNanoseconds
                 }
             }
         }

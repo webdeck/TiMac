@@ -191,6 +191,9 @@ final class AppModel: NSObject {
     func refreshAllModels(force: Bool = false) {
         let now = DispatchTime.now().uptimeNanoseconds
 
+        DiskMenuLights.shared.refresh()
+        TIPIMenuLight.shared.refresh()
+
         for (windowId, models) in refreshableModels where isWindowOpen(windowId) {
             if (windowId != .emulator && !force) {
                 if let last = lastRefreshTime[windowId], (now - last) < explorerRefreshIntervalNanoseconds {

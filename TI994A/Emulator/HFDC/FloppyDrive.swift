@@ -78,6 +78,8 @@ final class FloppyDrive {
     private var stp = 1
     private var mon = 1
     private var ss = 0
+    /// The selected side (head), for the Disk Explorer
+    var side: Int { return ss }
     private var idx = 0
     private var wpt = 0
     private var ready = true

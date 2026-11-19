@@ -45,6 +45,8 @@ struct TI994AApp: App {
             TI994AView(keyboard: KeyboardMatrix.shared)
                 .onAppear {
                     model.setWindowOpen(.emulator, true)
+                    let openWindow = self.openWindow
+                    DiskMenuLights.shared.openDiskExplorer = { openWindow(id: AppWindowId.diskExplorer.rawValue) }
                     // Go through the view model so the Emulator menu's enabled state
                     // tracks the CPU even when the CPU Explorer window is closed.
                     model.cpuViewModel.resume()
