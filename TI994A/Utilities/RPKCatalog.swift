@@ -4,7 +4,7 @@
 //
 //  Describes a MAME .rpk cartridge for Quick Look and the Open Cartridge panel: its board type, the
 //  files in its sockets and the programs named in each GROM and ROM header. Reads layout.xml the way
-//  RPKModule does, but only to describe it. Compiled into both the app and TIDiskPreview.
+//  RPKModule does, but only to describe it. Compiled into both the app and TIFilePreview.
 //
 
 import Foundation

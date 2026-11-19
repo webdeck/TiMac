@@ -29,7 +29,7 @@
 		BC5592822B6F5C7F00EDC0F8 /* TI994AViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC5592812B6F5C7F00EDC0F8 /* TI994AViewModel.swift */; };
 		BC5592842B6F5D7C00EDC0F8 /* RefreshableViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC5592832B6F5D7C00EDC0F8 /* RefreshableViewModel.swift */; };
 		BC59F6C230AD252C00622E48 /* Quartz.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = BC59F6C130AD252B00622E48 /* Quartz.framework */; };
-		BC59F6CE30AD252C00622E48 /* TIDiskPreview.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = BC59F6BF30AD252B00622E48 /* TIDiskPreview.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		BC59F6CE30AD252C00622E48 /* TIFilePreview.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = BC59F6BF30AD252B00622E48 /* TIFilePreview.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		BC59F6FE30AD5A1900622E48 /* HFDCSectorAccess.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC59F6FD30AD5A1900622E48 /* HFDCSectorAccess.swift */; };
 		BC59F70030AD5A3B00622E48 /* DiskExplorerViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC59F6FF30AD5A3B00622E48 /* DiskExplorerViewModel.swift */; };
 		BC59F70230AD5A5500622E48 /* DiskExplorerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC59F70130AD5A5500622E48 /* DiskExplorerView.swift */; };
@@ -83,7 +83,7 @@
 			containerPortal = BC9AD9EB2B5E31930087E044 /* Project object */;
 			proxyType = 1;
 			remoteGlobalIDString = BC59F6BE30AD252B00622E48;
-			remoteInfo = TIDiskPreview;
+			remoteInfo = TIFilePreview;
 		};
 /* End PBXContainerItemProxy section */
 
@@ -94,7 +94,7 @@
 			dstPath = "";
 			dstSubfolderSpec = 13;
 			files = (
-				BC59F6CE30AD252C00622E48 /* TIDiskPreview.appex in Embed Foundation Extensions */,
+				BC59F6CE30AD252C00622E48 /* TIFilePreview.appex in Embed Foundation Extensions */,
 			);
 			name = "Embed Foundation Extensions";
 			runOnlyForDeploymentPostprocessing = 0;
@@ -118,7 +118,7 @@
 		BC55927F2B6F4EDD00EDC0F8 /* TMS9900ViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TMS9900ViewModel.swift; sourceTree = "<group>"; };
 		BC5592812B6F5C7F00EDC0F8 /* TI994AViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TI994AViewModel.swift; sourceTree = "<group>"; };
 		BC5592832B6F5D7C00EDC0F8 /* RefreshableViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RefreshableViewModel.swift; sourceTree = "<group>"; };
-		BC59F6BF30AD252B00622E48 /* TIDiskPreview.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = TIDiskPreview.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		BC59F6BF30AD252B00622E48 /* TIFilePreview.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = TIFilePreview.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		BC59F6C130AD252B00622E48 /* Quartz.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Quartz.framework; path = System/Library/Frameworks/Quartz.framework; sourceTree = SDKROOT; };
 		BC59F6FC30AD59A000622E48 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		BC59F6FD30AD5A1900622E48 /* HFDCSectorAccess.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HFDCSectorAccess.swift; sourceTree = "<group>"; };
@@ -173,7 +173,7 @@
 			membershipExceptions = (
 				Info.plist,
 			);
-			target = BC59F6BE30AD252B00622E48 /* TIDiskPreview */;
+			target = BC59F6BE30AD252B00622E48 /* TIFilePreview */;
 		};
 		BC59F6E130AD252C00622E48 /* PBXFileSystemSynchronizedBuildFileExceptionSet */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
@@ -183,12 +183,12 @@
 				MM58274C.swift,
 				MyarcHFDC.swift,
 			);
-			target = BC59F6BE30AD252B00622E48 /* TIDiskPreview */;
+			target = BC59F6BE30AD252B00622E48 /* TIFilePreview */;
 		};
 /* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
-		BC59F6C330AD252C00622E48 /* TIDiskPreview */ = {isa = PBXFileSystemSynchronizedRootGroup; exceptions = (BC59F6D230AD252C00622E48 /* PBXFileSystemSynchronizedBuildFileExceptionSet */, ); explicitFileTypes = {}; explicitFolders = (); path = TIDiskPreview; sourceTree = "<group>"; };
+		BC59F6C330AD252C00622E48 /* TIFilePreview */ = {isa = PBXFileSystemSynchronizedRootGroup; exceptions = (BC59F6D230AD252C00622E48 /* PBXFileSystemSynchronizedBuildFileExceptionSet */, ); explicitFileTypes = {}; explicitFolders = (); path = TIFilePreview; sourceTree = "<group>"; };
 		BC6A087530AD159800D20DA3 /* HFDC */ = {isa = PBXFileSystemSynchronizedRootGroup; exceptions = (BC59F6E130AD252C00622E48 /* PBXFileSystemSynchronizedBuildFileExceptionSet */, ); explicitFileTypes = {}; explicitFolders = (); path = HFDC; sourceTree = "<group>"; };
 /* End PBXFileSystemSynchronizedRootGroup section */
 
@@ -266,7 +266,7 @@
 			isa = PBXGroup;
 			children = (
 				BC9AD9F52B5E31930087E044 /* TI994A */,
-				BC59F6C330AD252C00622E48 /* TIDiskPreview */,
+				BC59F6C330AD252C00622E48 /* TIFilePreview */,
 				BC59F6C030AD252B00622E48 /* Frameworks */,
 				BC9AD9F42B5E31930087E044 /* Products */,
 			);
@@ -276,7 +276,7 @@
 			isa = PBXGroup;
 			children = (
 				BC9AD9F32B5E31930087E044 /* TI994A.app */,
-				BC59F6BF30AD252B00622E48 /* TIDiskPreview.appex */,
+				BC59F6BF30AD252B00622E48 /* TIFilePreview.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -363,9 +363,9 @@
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
-		BC59F6BE30AD252B00622E48 /* TIDiskPreview */ = {
+		BC59F6BE30AD252B00622E48 /* TIFilePreview */ = {
 			isa = PBXNativeTarget;
-			buildConfigurationList = BC59F6D330AD252C00622E48 /* Build configuration list for PBXNativeTarget "TIDiskPreview" */;
+			buildConfigurationList = BC59F6D330AD252C00622E48 /* Build configuration list for PBXNativeTarget "TIFilePreview" */;
 			buildPhases = (
 				BC59F6BB30AD252B00622E48 /* Sources */,
 				BC59F6BC30AD252B00622E48 /* Frameworks */,
@@ -376,14 +376,14 @@
 			dependencies = (
 			);
 			fileSystemSynchronizedGroups = (
-				BC59F6C330AD252C00622E48 /* TIDiskPreview */,
+				BC59F6C330AD252C00622E48 /* TIFilePreview */,
 				BC6A087530AD159800D20DA3 /* HFDC */,
 			);
-			name = TIDiskPreview;
+			name = TIFilePreview;
 			packageProductDependencies = (
 			);
-			productName = TIDiskPreview;
-			productReference = BC59F6BF30AD252B00622E48 /* TIDiskPreview.appex */;
+			productName = TIFilePreview;
+			productReference = BC59F6BF30AD252B00622E48 /* TIFilePreview.appex */;
 			productType = "com.apple.product-type.app-extension";
 		};
 		BC9AD9F22B5E31930087E044 /* TI994A */ = {
@@ -456,7 +456,7 @@
 			projectRoot = "";
 			targets = (
 				BC9AD9F22B5E31930087E044 /* TI994A */,
-				BC59F6BE30AD252B00622E48 /* TIDiskPreview */,
+				BC59F6BE30AD252B00622E48 /* TIFilePreview */,
 			);
 		};
 /* End PBXProject section */
@@ -558,7 +558,7 @@
 /* Begin PBXTargetDependency section */
 		BC59F6CD30AD252C00622E48 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
-			target = BC59F6BE30AD252B00622E48 /* TIDiskPreview */;
+			target = BC59F6BE30AD252B00622E48 /* TIFilePreview */;
 			targetProxy = BC59F6CC30AD252C00622E48 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
@@ -573,8 +573,8 @@
 				ENABLE_APP_SANDBOX = YES;
 				ENABLE_USER_SELECTED_FILES = readonly;
 				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_FILE = TIDiskPreview/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = TIDiskPreview;
+				INFOPLIST_FILE = TIFilePreview/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = TIFilePreview;
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -583,7 +583,7 @@
 				);
 				MACOSX_DEPLOYMENT_TARGET = 27.2;
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.webdeck.TI994A.TIDiskPreview;
+				PRODUCT_BUNDLE_IDENTIFIER = com.webdeck.TI994A.TIFilePreview;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
@@ -603,8 +603,8 @@
 				ENABLE_APP_SANDBOX = YES;
 				ENABLE_USER_SELECTED_FILES = readonly;
 				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_FILE = TIDiskPreview/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = TIDiskPreview;
+				INFOPLIST_FILE = TIFilePreview/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = TIFilePreview;
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -613,7 +613,7 @@
 				);
 				MACOSX_DEPLOYMENT_TARGET = 27.2;
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.webdeck.TI994A.TIDiskPreview;
+				PRODUCT_BUNDLE_IDENTIFIER = com.webdeck.TI994A.TIFilePreview;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
@@ -810,7 +810,7 @@
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
-		BC59F6D330AD252C00622E48 /* Build configuration list for PBXNativeTarget "TIDiskPreview" */ = {
+		BC59F6D330AD252C00622E48 /* Build configuration list for PBXNativeTarget "TIFilePreview" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				BC59F6D030AD252C00622E48 /* Debug */,

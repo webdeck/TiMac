@@ -1,6 +1,6 @@
 //
 //  PreviewProvider.swift
-//  TIDiskPreview
+//  TIFilePreview
 //
 //  Quick Look previews of TI-99 disk images: a catalog of the files on a floppy (V9T9, PC99,
 //  HFE) or an HFDC hard disk (uncompressed CHD). Also describes .rpk cartridges (RPKCatalog,
