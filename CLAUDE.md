@@ -7,7 +7,7 @@ A TI-99/4A home computer emulator for macOS, written in Swift and SwiftUI.
 | Component | File | Notes |
 |---|---|---|
 | TMS9900 CPU | `TI994A/Emulator/TMS9900CPU.swift`, `TMS9900Instruction.swift` | |
-| TMS9918A VDP | `TMS9918AVDP.swift` | |
+| VDP | `VideoDisplayProcessor.swift`, `PICO9918VDP.swift`, `TMS9918AVDP.swift` | pico9918-core (TMS9918, TMS9918A, F18A, PICO9918, PICO9918 PRO) or the built-in Swift TMS9918A; see **VDP** below |
 | TMS9919 sound chip | `TMS9919Sound.swift` | Derived from MAME `sn76496.cpp` |
 | TMS5200/TMS6100 Speech Synthesizer | `TMS5220Speech.swift` | Ported from MAME `tms5220.cpp`, `tms5110r.hxx`, `tms6100.cpp` (BSD-3-Clause) |
 | TMS9901 CRU | `TMS9901CRU.swift` | Interrupts and timer match MAME `tms9901.cpp` |
@@ -67,7 +67,16 @@ A TI-99/4A home computer emulator for macOS, written in Swift and SwiftUI.
   - **Quick Look** (`TIFilePreview` extension, formerly `TIDiskPreview`, embedded in the app): a data-based HTML preview with the disk's catalog. The app declares imported UTIs `com.webdeck.ti994a.floppy-image` (dsk/tdf/dtk), `.hfe-image` and `.chd-image`, which the extension lists in `QLSupportedContentTypes`. It also previews `.rpk` cartridges (`com.webdeck.ti994a.rpk-cartridge`): `meta-inf.xml` name/year/distributor, board type, sockets with sizes and the programs, DSRs and subprograms in each GROM/ROM header, RAM, and the archive's files. `Utilities/ZipArchive.swift` and `Utilities/RPKCatalog.swift` are members of both targets (listed explicitly in the project). Open Cartridge… shows the same description in a `DiskCatalogPanelPreview` accessory, which takes a describe closure and shares the disk choosers' preview-folder bookmarks. `TIDiskCatalog.swift` reads floppy and HFDC hard disk file systems (hard disk layout from TIImageTool). The extension compiles the `HFDC/` folder except `HDC9234`, `MFMHardDisk`, `MM58274C` and `MyarcHFDC` (an exception set in the synchronized group), so app-only code that uses the card goes outside that folder.
   - The Insert Disk…/Insert Hard Disk… choosers show the catalog in a disclosed accessory (`DiskCatalogPanelPreview`, kept 130 pt tall so the file list stays usable; the list takes the button row when the Allow button is hidden). The sandbox only allows reading a file before it's chosen if the app already has access, so when a read fails the pane offers "Allow Previews in This Folder…". That stores a read-only folder bookmark (`DiskPreviewFolderBookmarks`, resolved once per session). Quick Look inside the panel is blocked for the same reason.
   - Use the `TI994A` scheme. Running the extension target opens Xcode's "Choose an app to run" dialog, which hung Xcode; that scheme's autocreation is suppressed.
-  - Licenses: `ti99_dsk.cpp` and `mfmhd.cpp`/`mfm_hd.cpp` are LGPL-2.1+; the other ported files are BSD-3-Clause.
+  - Licenses: `ti99_dsk.cpp` and `mfmhd.cpp`/`mfm_hd.cpp` are LGPL-2.1+; the other ported files are BSD-3-Clause. pico9918-core is MIT.
+- **VDP:** chosen in Settings > Video (`VDPType`, saved as `VDPType`, default TMS9918A from pico9918-core). Changing it resets the console.
+  - Everything else uses `VDP.current` (`VideoDisplayProcessor` protocol). `VDP.select` runs as a `resetSystem` preparation on the CPU thread: the old VDP is `detach()`ed (render loop stopped, INT2 released), `MemoryBus.vdp` is replaced, and the new render loop starts if the CPU is running.
+  - **pico9918-core** (visrealm, MIT) is the submodule `Packages/PICO9918Core/pico9918-core`, pinned to a commit (it has no releases). After cloning: `git submodule update --init`. The local Swift package `Packages/PICO9918Core` compiles its C sources (the portable TMS9900 GPU core, not the Pico's Thumb one). `include/` holds the module map, the umbrella header, symlinks to the core's headers, and the generated `pico9918_build_config.h`; `generated/overlay` holds the splash/font arrays. `tools/update-pico9918-core.sh` (cmake + python3) regenerates both after the submodule moves; keep the defines in `Package.swift` matching its output.
+  - `PICO9918VDP` wraps one `pico9918_t`. The core forbids concurrent calls, so every call holds an `OSAllocatedUnfairLock`: the CPU thread for one port access, the render thread for one scanline.
+  - It renders the core's full frame (`pico9918_frame_scanline`): 240 virtual lines of 552 pixels (512 picture plus 20 border each side, so a TI pixel is two), paced on the 262-line grid. The frame interrupt fires at the core's trigger line (216 with 192 rows), 70 lines before the next frame's first picture line, as on a TMS9918A; `pico9918_frame_end` returns the next frame's geometry. INT2 follows `pico9918_interrupt_status` (which includes the F18A's line interrupt).
+  - Pixels are BGR12, converted through a table into little-endian XRGB, the layout Core Animation draws without converting. A frame whose pixels are all doubled (everything but 80 columns) is published 276 wide, which halves the UI's cost.
+  - The PICO9918 and PRO need their 256-byte config block (defaults, never zeros: the palette is in it); it's saved in `Application Support/PICO9918/` when the guest asks. Both show their badge in the border at power-on, as the board does. The F18A-class chips run their GPU at the core's own clock (`pico9918_gpu_set_clock`).
+  - The VDP Explorer reads registers, status and address through the core's debug API, and a 16K VRAM copy refreshed after every frame. Mode and table addresses come from `VDPRegisterTables` (shared with the built-in VDP's renderer). The status register is read-only in the explorer for every VDP.
+  - While an F18A-class chip (F18A, PICO9918, PRO) is unlocked, the VDP Explorer grows to 1250 pt and shows an F18A panel from `VideoDisplayProcessor.f18aState` (nil otherwise): the GPU (running, PC, WP, ST, R0–R15), VR0–VR63 (editable while paused, through `setRegister`), the enhanced registers decoded, SR0–SR15 and the 64-entry palette. Status is read with `pico9918_status_value`, which clears nothing. The core's palette words carry an alpha nibble above the 12 RGB bits, masked off.
 - **Reference:** MAME is the behavior reference. Before treating odd game behavior as an emulator bug, compare against MAME. For example, in Parsec FCTN-= does nothing until the ship crashes; MAME does the same.
 
 ## Build and run
@@ -81,11 +90,11 @@ A TI-99/4A home computer emulator for macOS, written in Swift and SwiftUI.
 
 - **CPU thread.** Runs on its own thread with a busy-wait (`Timing.delayUntil`). It keeps an **absolute schedule**: each instruction's `cycles` × 333 ns advances `instructionDispatchTime`.
   - If you need to stall the CPU (for example, a hardware READY wait), add the wait to `instruction.cycles`. Spinning in real time without doing that puts the CPU behind schedule and it races to catch up.
-- **VDP render thread.** Started and stopped by the CPU's `resume()`/`pause()`. It renders frames on a fixed 60 Hz grid and spins per scanline with `Timing.spinUntil`.
+- **VDP render thread.** Started and stopped by the CPU's `resume()`/`pause()`. It renders frames on a fixed 60 Hz grid and spins per scanline with `Timing.spinUntil` (`VDPRenderClock` for pico9918-core; the built-in VDP has its own copy of the loop).
   - The CPU must keep executing instructions while scanlines render. Software polls VDP status mid-frame and changes VDP state on the fly.
   - Never put rendering, or any scanline wait, back on the CPU thread. That broke CPU/VDP timing, flooded the Slow Opcode stats, and distorted audio.
 - **Finished frames.** The VDP publishes each one as a `CGImage` snapshot under `frameLock` (`latestFrame(ifNewerThan:)`). The UI never reads the live bitmap.
-  - The render thread is stopped while paused, so anything that changes the screen while paused must publish a frame itself. `step()` does this through `refresh()`, and `reset()` calls `publishFrame()`.
+  - The render thread is stopped while paused, so anything that changes the screen while paused must publish a frame itself. `step()` does this through `stepFrame()`, and `reset()` publishes a frame.
 - **Busy-waits are intentional.** Instructions need sub-microsecond timing. Sleep-based waits wake tens of microseconds late.
 - **Audio:**
   - `TMS9919Sound` synthesizes from live register state inside its SDL callback, so bursty CPU timing turns into audible distortion.
@@ -132,7 +141,7 @@ These match MAME (`tms9901.cpp`, `ti99_4x.cpp`, `tms9928a.cpp`).
 
 ## UI refresh design
 
-- **Emulator window size.** View > Screen Size 1×/2×/4× (⌥⌘1/2/4) scales the screen and its 10-pixel border (`EmulatorWindowScale` in `TI994AViewModel.swift`, saved as `EmulatorWindowScale`, default 2×). Scales whose window wouldn't fit the window's screen's visible area are disabled; if the saved scale doesn't fit, the largest that does is shown until it fits again. The screen is drawn with nearest-neighbor interpolation.
+- **Emulator window size.** View > Screen Size 1×/2×/4× (⌥⌘1/2/4) scales the screen and its border, 276×240 TI pixels (10 pixels each side, 24 lines above and below 192, so the F18A's 30 rows fit) (`EmulatorWindowScale` in `TI994AViewModel.swift`, saved as `EmulatorWindowScale`, default 2×). Scales whose window wouldn't fit the window's screen's visible area are disabled; if the saved scale doesn't fit, the largest that does is shown until it fits again. The screen is drawn with nearest-neighbor interpolation.
 - **Refresh driver.** `AppModel` (`@MainActor`) drives all UI refresh from a `CADisplayLink` on the main run loop. The refresh is synchronous: no Tasks fan out per model.
   - The emulator window refreshes every tick.
   - Explorer windows refresh at 20 Hz (`explorerRefreshIntervalNanoseconds`), and only while their window is open.
@@ -143,6 +152,11 @@ These match MAME (`tms9901.cpp`, `ti99_4x.cpp`, `tms9928a.cpp`).
 - **Keep refresh separate from user edits.** View models use an `isRefreshing` guard so refresh writes don't trigger the `didSet` handlers that forward edits to the emulator. Edits only take effect while the CPU is paused.
 - **Keep layout cheap.**
   - Hex values use `HexField`, which shows read-only `Text` while the CPU runs and an editable `TextField` only when paused. Live-updating `TextField`s were the largest main-thread cost.
+  - **Memory edits.** While paused, the Memory, GROM and VRAM views show each editable row's hex in a `TextField` (Return or leaving the field applies it; values that aren't hex, or bytes that can't be edited, stay as they were). A `MemoryEditor` per view says what's editable and writes straight into the memory, without the bus's side effects:
+    - CPU: console ROM, scratchpad >8300->83FF, and the 32K expansion or SuperAMS RAM (`MemoryBus.canEditCPUByte`). Not DSR or cartridge space, the scratchpad mirrors, or the I/O ports. The SAMS Page view edits any physical byte.
+    - GROM: the console GROMs >0000->5FFF. Not cartridge GROMs.
+    - ROM and GROM edits patch the in-memory copy until the BIOS is next loaded.
+    - VRAM: `VDP.current.pokeVRAM`. The screen isn't redrawn: a pico9918-core scanline also runs its GPU and changes status, so the edit shows on the next Step or Resume.
   - Split views so each part reads only the model properties it shows:
     - `VDPRow` in `TMS9918AView`;
     - `MemoryRowView` (`Equatable`) in `MemoryPoolView`;
@@ -150,7 +164,7 @@ These match MAME (`tms9901.cpp`, `ti99_4x.cpp`, `tms9928a.cpp`).
   - Don't put alerts inside a view body that refreshes at 20 Hz. The old `Alert(...)` API rebuilds an alert that's already on screen, which left its buttons unresponsive. Use `.alert(_:isPresented:actions:message:)` in a subview that reads no changing state.
   - Explorer windows have fixed content sizes (`fixedWindowContentSize`).
 - **Measured cost.** Main-thread idle during Parsec gameplay:
-  - emulator window only: about 89%;
+  - emulator window only: about 89%. After the window grew to 240 lines, at the title screen: about 81% with the built-in VDP and 79% with pico9918-core (its image includes the border);
   - with the VDP Explorer open: about 76%. The remaining cost is SwiftUI's per-update overhead.
   - Lowering that window's refresh rate is the next lever if it's ever needed.
 
@@ -166,17 +180,18 @@ These match MAME (`tms9901.cpp`, `ti99_4x.cpp`, `tms9928a.cpp`).
 
 ## Settings
 
-`SettingsModel` and `SettingsView` cover:
-- BIOS: the folder of MAME ROM set zips and what was found in each;
-- 32K memory expansion;
-- 1 MB SuperAMS, off by default. When on it replaces the 32K expansion: `MainMemoryPool` routes >2000–>3FFF and >A000–>FFFF to it, so the Memory Explorer shows the mapped pages. While it's on, the Memory Explorer also shows the mapper (mode, and the page in each RAM block; click a page to open it) and a SAMS Page view of any physical page (`MemoryPoolViewModel.source`, `SAMSMemory.physicalByte`), and its window grows to 470 pt;
-- CPU turbo mode;
-- master volume, with a 1397 Hz preview beep (the TI startup beep) mixed into the sound chip output;
-- Enable Speech Synthesizer, on by default;
-- FinalGROM99: the modules folder, stored as a security-scoped read-write bookmark (`FinalGROM99FolderBookmark`). Choosing a folder resets the FinalGROM 99 and the console;
-- TIPI;
+`SettingsModel` and `SettingsView` cover, tab by tab:
+- Emulator:
+  - master volume, with a 1397 Hz preview beep (the TI startup beep) mixed into the sound chip output;
+  - Memory Expansion, a radio group: None, 32k (the default) or 1MB SuperAMS. It's stored as two settings, `Memory32kEnabled` and `SAMSEnabled`; with the SuperAMS chosen, the 32k one stays on but is unused. The SuperAMS replaces the 32K expansion: `MainMemoryPool` routes >2000–>3FFF and >A000–>FFFF to it, so the Memory Explorer shows the mapped pages. While it's on, the Memory Explorer also shows the mapper (mode, and the page in each RAM block; click a page to open it) and a SAMS Page view of any physical page (`MemoryPoolViewModel.source`, `SAMSMemory.physicalByte`), and its window grows to 470 pt;
+  - Enable Speech Synthesizer, on by default;
+  - CPU turbo mode;
+- Video: the VDP;
 - HFDC: enable/disable (on by default; resets the console);
-- per-subsystem debug logging. Logs go to `~/Library/Logs`.
+- TIPI;
+- FinalGROM99: the modules folder, stored as a security-scoped read-write bookmark (`FinalGROM99FolderBookmark`). Choosing a folder resets the FinalGROM 99 and the console;
+- BIOS: the folder of MAME ROM set zips and what was found in each;
+- Debugging: per-subsystem debug logging. Logs go to `~/Library/Logs`.
 
 ## Debugging the running app
 
@@ -221,7 +236,7 @@ Parsec start sequence through the matrix: space (row 1, col 0), then "2" (row 4,
 
 ### Possible follow-ups
 
-- Replace VDP implementation with https://github.com/visrealm/pico9918-core to provide support for multiple VDP personalities that can be chosen from Settings (TMS9918A, TMS9928A, F18A, PICO9918, PICO 9918 PRO)
+- Check the sound chip and speech levels: overall volume seemed lower and speech louder than the sound chip (same with either VDP, so it predates the pico9918-core work; possibly misremembered). Log the sound chip's peak output and the speech output to compare real levels
 - Add support for Mechatronics Mouse
 - Add support for RS232 card
 - Add support for P-Code card

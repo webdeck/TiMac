@@ -75,9 +75,12 @@ struct MemoryPoolView: View {
 
                 // Rows are preformatted by the model and only change when the bytes do.
                 // Equatable rows let SwiftUI skip the ones whose text is unchanged.
+                // While the CPU is paused, editable rows show their hex in a text field.
                 ForEach(model.rows) { row in
-                    MemoryRowView(row: row)
-                        .equatable()
+                    MemoryRowView(row: row) { text in
+                        model.edit(row: row.id, text: text)
+                    }
+                    .equatable()
                 }
             }
             .padding(20.0)
@@ -143,14 +146,59 @@ struct MemoryExplorerWindowContent: View {
 /// One line of a memory dump.
 private struct MemoryRowView: View, Equatable {
     let row: MemoryRow
+    let commit: (String) -> Void
+
+    nonisolated static func == (lhs: MemoryRowView, rhs: MemoryRowView) -> Bool {
+        return lhs.row == rhs.row
+    }
 
     var body: some View {
         HStack {
             Text(verbatim: row.address).bold()
-            Text(verbatim: row.hex)
+            if (row.isEditable) {
+                MemoryRowHexField(hex: row.hex, commit: commit)
+            } else {
+                Text(verbatim: row.hex)
+            }
             Text(" ")
             Text(verbatim: row.ascii)
         }
+    }
+}
+
+
+/// A row's hex values, editable while the CPU is paused. Return or leaving the field applies
+/// the edit; values that can't be edited come back as they were.
+private struct MemoryRowHexField: View {
+    let hex: String
+    let commit: (String) -> Void
+
+    @State private var text = ""
+    @FocusState private var isFocused: Bool
+
+    var body: some View {
+        TextField("", text: $text)
+            .textFieldStyle(.plain)
+            .font(.body.monospaced())
+            .frame(width: 8 * CGFloat(hex.count) + 9)
+            .fixedSize()
+            .focused($isFocused)
+            .onAppear { text = hex }
+            .onChange(of: hex) { text = hex }
+            .onSubmit { apply() }
+            .onChange(of: isFocused) {
+                if (!isFocused) {
+                    apply()
+                }
+            }
+    }
+
+    private func apply() {
+        guard (text != hex) else { return }
+        let edited = text
+        // Show the row's current values until the model rebuilds it with the edit
+        text = hex
+        commit(edited)
     }
 }
 

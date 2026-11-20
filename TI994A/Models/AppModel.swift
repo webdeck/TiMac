@@ -54,11 +54,11 @@ final class AppModel: NSObject {
     private(set) lazy var vdpViewModel =
         register(TMS9918AViewModel(), for: .vdpExplorer)
     private(set) lazy var vdpMemoryViewModel =
-        register(MemoryPoolViewModel(pool: TMS9918AVDP.shared.memory, wordOriented: false), for: .vdpExplorer)
+        register(MemoryPoolViewModel(pool: VDP.current.vram, wordOriented: false, editor: .vram), for: .vdpExplorer)
     private(set) lazy var cpuMemoryViewModel =
-        register(MemoryPoolViewModel(pool: MemoryBus.shared.mainMemory, wordOriented: true, startAddress: 0x8300, sams: MemoryBus.shared.sams), for: .memoryExplorer)
+        register(MemoryPoolViewModel(pool: MemoryBus.shared.mainMemory, wordOriented: true, startAddress: 0x8300, sams: MemoryBus.shared.sams, editor: .cpu), for: .memoryExplorer)
     private(set) lazy var gromMemoryViewModel =
-        register(MemoryPoolViewModel(pool: MemoryBus.shared.gromMemory, wordOriented: false), for: .gromExplorer)
+        register(MemoryPoolViewModel(pool: MemoryBus.shared.gromMemory, wordOriented: false, editor: .grom), for: .gromExplorer)
     private(set) lazy var timingStatsViewModel =
         register(TimingStatsViewModel(emulatorViewModel: emulatorViewModel), for: .timingStats)
     private(set) lazy var slowOpcodeStatsViewModel =

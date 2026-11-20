@@ -141,7 +141,7 @@ final class TMS9900ViewModel: RefreshableViewModel {
             for register in 0..<16 {
                 newRegisters[register] = cpu.readRegister(UInt(register), instruction: nil, ignoreSideEffects: true)
             }
-            newVdpAddress = TMS9918AVDP.shared.address
+            newVdpAddress = VDP.current.address
             newGromAddress = cpu.memory.gromAddress
         }
 

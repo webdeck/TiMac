@@ -35,7 +35,7 @@ struct TI994AApp: App {
         _ = DiskDrivesModel.shared
 
         TMS9900CPU.shared.reset()
-        TMS9918AVDP.shared.reset()
+        VDP.current.reset()
 
         GameControllerJoysticks.shared.start()
     }
@@ -84,7 +84,8 @@ struct TI994AApp: App {
 
         Window("VDP Explorer", id: AppWindowId.vdpExplorer.rawValue) {
             TMS9918AView()
-                .fixedWindowContentSize(width: 760, height: 760)
+                // Wider while an unlocked F18A-class chip shows its panel
+                .fixedWindowContentSize(width: model.vdpViewModel.hasF18A ? 1250 : 760, height: 760)
                 .onAppear {
                     handleWindowOnAppear(.vdpExplorer)
                 }

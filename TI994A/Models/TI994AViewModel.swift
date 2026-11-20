@@ -16,6 +16,8 @@ final class TI994AViewModel: RefreshableViewModel {
     private(set) var backgroundImage: Image
     private(set) var screenImage: Image?
     private(set) var isScreenVisible: Bool
+    /// The frame is the whole screen, border included (pico9918-core).
+    private(set) var screenIncludesBorder = false
 
     // Frame statistics, read by TimingStatsViewModel. No view observes these directly.
     @ObservationIgnored let frameTimeAverage = RollingAverage(windowSize: 60)
@@ -23,7 +25,8 @@ final class TI994AViewModel: RefreshableViewModel {
     @ObservationIgnored let frameJitterAverage = RollingAverage(windowSize: 60)
     @ObservationIgnored private(set) var fps: Int = 0
 
-    @ObservationIgnored private let vdp = TMS9918AVDP.shared
+    /// The VDP fitted, which Settings can change.
+    private var vdp: VideoDisplayProcessor { VDP.current }
     @ObservationIgnored private let backgroundImages: [Image]
     @ObservationIgnored private var backgroundColorNumber: Int
     @ObservationIgnored private var lastFrameCounter: Int = 0
@@ -35,7 +38,7 @@ final class TI994AViewModel: RefreshableViewModel {
 
 
     init() {
-        let vdp = TMS9918AVDP.shared
+        let vdp = TMS9918AVDP.shared    // its border images (it draws no border itself)
         // The border images are static per palette entry; build them once.
         backgroundImages = (0..<16).map { Image(nsImage: vdp.getBlankScreenBitmap(colorNumber: $0).image!) }
         backgroundColorNumber = vdp.getBackgroundColorNumber()
@@ -64,6 +67,7 @@ final class TI994AViewModel: RefreshableViewModel {
 
         let visible = !frame.isScreenBlanked
         update(\.isScreenVisible, to: visible)
+        update(\.screenIncludesBorder, to: frame.includesBorder)
         if (visible), let cgImage = frame.image {
             screenImage = Image(decorative: cgImage, scale: 1)
         }
@@ -101,7 +105,8 @@ final class EmulatorWindowScale {
     static let scales = [1, 2, 4]
     /// TI screen plus a 10-pixel border on each side, in TI pixels.
     static let baseWidth: CGFloat = 256 + 20
-    static let baseHeight: CGFloat = 192 + 20
+    /// The F18A's 30 rows (240 lines) fit; 192-line screens get 24 lines of border above and below.
+    static let baseHeight: CGFloat = 240
 
     private static let defaultsKey = "EmulatorWindowScale"
 

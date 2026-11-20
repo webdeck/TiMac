@@ -80,7 +80,7 @@ final class TMS9900CPU: @unchecked Sendable {
 
             // The VDP renders on its own thread so instructions keep executing while
             // scanlines are drawn; raster-timed software depends on that overlap.
-            TMS9918AVDP.shared.startRenderLoop()
+            VDP.current.startRenderLoop()
 
             let runThread = Thread { [weak self] in
                 guard let self = self else { return }
@@ -99,7 +99,7 @@ final class TMS9900CPU: @unchecked Sendable {
                 }
 
                 ProcessInfo().endActivity(activity)
-                TMS9918AVDP.shared.stopRenderLoop()
+                VDP.current.stopRenderLoop()
 
                 DispatchQueue.main.async { @MainActor in
                     self.isRunning = false
@@ -127,7 +127,7 @@ final class TMS9900CPU: @unchecked Sendable {
             setIsIdling(false)
             instructionDispatchTime = DispatchTime.now().uptimeNanoseconds
             executeCurrentInstruction(isStepping: true)
-            TMS9918AVDP.shared.refresh()
+            VDP.current.stepFrame()
             refreshUI()
         }
     }
@@ -209,7 +209,7 @@ final class TMS9900CPU: @unchecked Sendable {
             systemResetPreparation = nil
             prepare?()
             cru.reset()
-            TMS9918AVDP.shared.reset()
+            VDP.current.reset()
             TMS9919Sound.shared.reset()
         }
         TMS5220Speech.shared.reset()
@@ -424,9 +424,9 @@ final class TMS9900CPU: @unchecked Sendable {
     func setVDPAddressIfPaused(_ addr: UInt16) -> UInt16 {
         lock.withLock {
             if (!isRunning) {
-                TMS9918AVDP.shared.address = addr
+                VDP.current.address = addr
             }
-            return TMS9918AVDP.shared.address
+            return VDP.current.address
         }
     }
     

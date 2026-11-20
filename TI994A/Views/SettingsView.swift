@@ -15,25 +15,30 @@ struct SettingsView: View {
                     Image(systemName: "cpu")
                     Text("Emulator")
                 }
-            BIOSSettingsView()
+            VideoSettingsView()
                 .tabItem {
-                    Image(systemName: "memorychip")
-                    Text("BIOS")
+                    Image(systemName: "tv")
+                    Text("Video")
                 }
-            FinalGROM99SettingsView()
+            HFDCSettingsView()
                 .tabItem {
-                    Image(systemName: "folder")
-                    Text("FinalGROM99")
+                    Image(systemName: "internaldrive")
+                    Text("HFDC")
                 }
             TIPISettingsView()
                 .tabItem {
                     Image(systemName: "externaldrive.connected.to.line.below")
                     Text("TIPI")
                 }
-            HFDCSettingsView()
+            FinalGROM99SettingsView()
                 .tabItem {
-                    Image(systemName: "internaldrive")
-                    Text("HFDC")
+                    Image(systemName: "folder")
+                    Text("FinalGROM99")
+                }
+            BIOSSettingsView()
+                .tabItem {
+                    Image(systemName: "memorychip")
+                    Text("BIOS")
                 }
             DebugSettingsView()
                 .tabItem {
@@ -55,26 +60,34 @@ struct EmulatorSettingsView: View {
     @AppStorage(SettingsModel.masterVolume) var masterVolume = 1.0
     @State private var isDraggingVolume = false
 
+    /// The memory expansion as one choice. The SuperAMS replaces the 32k expansion, so with
+    /// it chosen the 32k setting stays on and is simply unused.
+    private enum MemoryExpansion: CaseIterable, Identifiable {
+        case none, memory32k, sams
+
+        var id: Self { self }
+
+        var title: String {
+            switch self {
+            case .none:      return "None"
+            case .memory32k: return "32k"
+            case .sams:      return "1MB SuperAMS"
+            }
+        }
+    }
+
+    private var memoryExpansion: Binding<MemoryExpansion> {
+        Binding(
+            get: { samsEnabled ? .sams : (memory32kEnabled ? .memory32k : .none) },
+            set: { expansion in
+                memory32kEnabled = (expansion != .none)
+                samsEnabled = (expansion == .sams)
+            })
+    }
+
     var body: some View {
         HStack(alignment: .top) {
             VStack(alignment: .leading, content: {
-                Toggle("Enable 32k Memory Expansion", isOn: $memory32kEnabled)
-                    .onChange(of: memory32kEnabled) { oldValue, newValue in
-                        SettingsModel.setMemory32kEnabled(newValue)
-                    }
-                    .disabled(samsEnabled)
-                Toggle("Enable 1MB SuperAMS Memory Expansion", isOn: $samsEnabled)
-                    .onChange(of: samsEnabled) { oldValue, newValue in
-                        SettingsModel.setSAMSEnabled(newValue)
-                    }
-                if (samsEnabled) {
-                    Text("The SuperAMS replaces the 32k Memory Expansion")
-                        .foregroundColor(.gray)
-                }
-                Toggle("Enable CPU Turbo Mode", isOn: $cpuTurboMode)
-                    .onChange(of: cpuTurboMode) { oldValue, newValue in
-                        SettingsModel.setCPUTurboMode(newValue)
-                    }
                 HStack {
                     Text("Volume:")
                     Image(systemName: "speaker.fill")
@@ -95,6 +108,22 @@ struct EmulatorSettingsView: View {
                     }
                     Image(systemName: "speaker.wave.3.fill")
                 }
+
+                Picker("Memory Expansion:", selection: memoryExpansion) {
+                    ForEach(MemoryExpansion.allCases) { expansion in
+                        Text(expansion.title).tag(expansion)
+                    }
+                }
+                .pickerStyle(.radioGroup)
+                .horizontalRadioGroupLayout()
+                .fixedSize()
+                .onChange(of: memory32kEnabled) { oldValue, newValue in
+                    SettingsModel.setMemory32kEnabled(newValue)
+                }
+                .onChange(of: samsEnabled) { oldValue, newValue in
+                    SettingsModel.setSAMSEnabled(newValue)
+                }
+
                 Toggle("Enable Speech Synthesizer", isOn: $speechEnabled)
                     .onChange(of: speechEnabled) { oldValue, newValue in
                         SettingsModel.setSpeechEnabled(newValue)
@@ -104,6 +133,11 @@ struct EmulatorSettingsView: View {
                     Text("No speech ROMs (ti99_speech.zip) in the BIOS folder")
                         .foregroundColor(.gray)
                 }
+
+                Toggle("Enable CPU Turbo Mode", isOn: $cpuTurboMode)
+                    .onChange(of: cpuTurboMode) { oldValue, newValue in
+                        SettingsModel.setCPUTurboMode(newValue)
+                    }
 
                 Spacer()
             })
@@ -289,6 +323,42 @@ struct TIPISettingsView: View {
                 Spacer()
             })
             
+            Spacer()
+        }
+    }
+}
+
+
+/// The VDP fitted to the console.
+struct VideoSettingsView: View {
+    @AppStorage(VDPType.defaultsKey) var vdpType = VDPType.defaultType
+
+    var body: some View {
+        HStack(alignment: .top) {
+            VStack(alignment: .leading, content: {
+                Picker("VDP:", selection: $vdpType) {
+                    ForEach(VDPType.allCases) { type in
+                        Text(type.title).tag(type)
+                    }
+                }
+                .fixedSize()
+                .onChange(of: vdpType) { oldValue, newValue in
+                    SettingsModel.setVDPType(newValue)
+                }
+                Text("Changing this resets the console.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+
+                Spacer().frame(height: 10)
+
+                Text("The pico9918-core VDPs come from visrealm's PICO9918 (MIT licensed). The F18A, PICO9918 and PICO9918 PRO start as a TMS9918A; programs unlock their enhanced modes (80 columns, 30 rows, the 64-colour palette, the GPU). The built-in TMS9918A is the emulator's original VDP.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                Spacer()
+            })
+
             Spacer()
         }
     }

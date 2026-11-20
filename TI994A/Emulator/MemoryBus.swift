@@ -303,6 +303,11 @@ class GromMemoryPool: OverlayedModuleMemoryPool {
         }
     }
     
+    /// A GROM Explorer edit to the console GROMs. The pool is read-only to the bus.
+    func patchConsoleGROM(_ address: UInt16, _ value: UInt8) {
+        bytes[Int(address)] = value
+    }
+
     override func getByte(_ address: UInt16) -> UInt8 {
         if (address >= 0x6000) {
             if let m = module {
@@ -459,7 +464,8 @@ class MemoryBus {
     
     private(set) var module: Module?
     
-    private var vdp: TMS9918AVDP = TMS9918AVDP.shared
+    /// The VDP fitted (`VDP.select` changes it, on the CPU thread).
+    var vdp: VideoDisplayProcessor = VDP.current
     private var sound: TMS9919Sound = TMS9919Sound.shared
     private var speech: TMS5220Speech = TMS5220Speech.shared
     
@@ -904,5 +910,44 @@ class MemoryBus {
         } else {
             return ""
         }
+    }
+}
+
+
+// MARK: Memory Explorer edits
+
+/// Edits from the Memory and GROM Explorers, made while the CPU is paused. They go straight
+/// into the memory that holds the byte, without the bus's side effects (I/O ports, bank
+/// switches, wait states).
+extension MemoryBus {
+    /// Whether the CPU Memory Explorer can edit this byte: the console ROM (patched in memory
+    /// until the BIOS is next loaded), the scratchpad at >8300, and the 32K expansion or SuperAMS
+    /// RAM. DSR space, cartridge space, the scratchpad mirrors and the I/O ports aren't editable.
+    func canEditCPUByte(_ address: UInt16) -> Bool {
+        switch address {
+        case 0x0000..<0x2000, 0x8300..<0x8400:
+            return true
+        case 0x2000..<0x4000, 0xa000...0xffff:
+            return has32kExpansion || sams.isEnabled
+        default:
+            return false
+        }
+    }
+
+    func editCPUByte(_ address: UInt16, _ value: UInt8) {
+        guard canEditCPUByte(address) else { return }
+        // MainMemoryPool sends SuperAMS addresses to the card's mapped page
+        mainMemory.setByte(address, value)
+    }
+
+    /// Whether the GROM Explorer can edit this byte: the console GROMs (>0000->5FFF), patched in
+    /// memory until the BIOS is next loaded. Cartridge GROMs aren't editable.
+    func canEditGROMByte(_ address: UInt16) -> Bool {
+        return address < 0x6000
+    }
+
+    func editGROMByte(_ address: UInt16, _ value: UInt8) {
+        guard canEditGROMByte(address) else { return }
+        gromMemory.patchConsoleGROM(address, value)
     }
 }

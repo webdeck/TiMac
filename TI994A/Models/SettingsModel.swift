@@ -153,6 +153,15 @@ class SettingsModel {
     }
     static func setDebugVDP(_ newValue: Bool) {
         TMS9918AVDP.shared.debug = newValue
+        PICO9918VDP.shared.debug = newValue
+    }
+
+    /// The VDP fitted (`VDPType.defaultsKey`). Changing it resets the console, as a new chip
+    /// starts from power-on.
+    static func setVDPType(_ newValue: VDPType) {
+        TMS9900CPU.shared.resetSystem {
+            VDP.select(newValue)
+        }
     }
     
     static func getDebugMemoryBus() -> Bool {

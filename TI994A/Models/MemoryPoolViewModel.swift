@@ -14,6 +14,24 @@ struct MemoryRow: Identifiable, Equatable {
     let address: String
     let hex: String
     let ascii: String
+    /// The CPU is paused and at least one byte in the row can be edited.
+    let isEditable: Bool
+}
+
+
+/// How a memory view's edits reach the memory. Both closures run on the main thread while
+/// the CPU is paused; addresses are within the pool's capacity.
+struct MemoryEditor {
+    let canEdit: (UInt16) -> Bool
+    let write: (UInt16, UInt8) -> Void
+
+    /// VRAM, in whichever VDP is fitted.
+    static let vram = MemoryEditor(canEdit: { _ in true },
+                                   write: { VDP.current.pokeVRAM(Int($0), $1) })
+    static let cpu = MemoryEditor(canEdit: { MemoryBus.shared.canEditCPUByte($0) },
+                                  write: { MemoryBus.shared.editCPUByte($0, $1) })
+    static let grom = MemoryEditor(canEdit: { MemoryBus.shared.canEditGROMByte($0) },
+                                   write: { MemoryBus.shared.editGROMByte($0, $1) })
 }
 
 
@@ -38,8 +56,13 @@ final class MemoryPoolViewModel: RefreshableViewModel {
         case samsPage
     }
 
-    @ObservationIgnored private let pool: MemoryPool
+    /// The pool is looked up on every refresh, so the VRAM view follows the VDP fitted.
+    @ObservationIgnored private let poolProvider: () -> MemoryPool
+    private var pool: MemoryPool { poolProvider() }
     @ObservationIgnored private let sams: SAMSMemory?
+    @ObservationIgnored private let editor: MemoryEditor
+    /// Whether the rows were last built for editing (CPU paused).
+    @ObservationIgnored private var isEditing = false
     @ObservationIgnored private let wordOriented: Bool
     @ObservationIgnored private var bytes = [UInt8](repeating: 0, count: MemoryPoolViewModel.size)
     @ObservationIgnored private var isRefreshing = false
@@ -86,9 +109,11 @@ final class MemoryPoolViewModel: RefreshableViewModel {
 
 
     /// - Parameter sams: The SuperAMS card, for the CPU memory pool only.
-    init(pool: MemoryPool, wordOriented: Bool, startAddress: UInt16 = 0, sams: SAMSMemory? = nil) {
-        self.pool = pool
+    init(pool: @autoclosure @escaping () -> MemoryPool, wordOriented: Bool, startAddress: UInt16 = 0,
+         sams: SAMSMemory? = nil, editor: MemoryEditor) {
+        self.poolProvider = pool
         self.sams = sams
+        self.editor = editor
         self.wordOriented = wordOriented
         self.startAddress = startAddress & 0xfffe
         refresh(force: true)
@@ -121,7 +146,9 @@ final class MemoryPoolViewModel: RefreshableViewModel {
         let wasShowingSAMSPage = isShowingSAMSPage
         update(\.samsStatus, to: newStatus)
         let showsSAMSPage = isShowingSAMSPage
-        let modeChanged = wasShowingSAMSPage != showsSAMSPage
+        let isPaused = !TMS9900CPU.shared.isRunning
+        let modeChanged = (wasShowingSAMSPage != showsSAMSPage) || (isEditing != isPaused)
+        isEditing = isPaused
 
         var newBytes = [UInt8](repeating: 0, count: Self.size)
         if showsSAMSPage, let sams = sams {
@@ -143,6 +170,49 @@ final class MemoryPoolViewModel: RefreshableViewModel {
     }
 
     private var physicalBase: Int { Int(samsPage) * SAMSMemory.pageSize + Int(samsOffset) }
+
+    /// The CPU address of a byte shown, within the pool.
+    private func address(ofOffset offset: Int) -> UInt16 {
+        return UInt16((Int(startAddress) + offset) % pool.capacity)
+    }
+
+    private func canEdit(offset: Int) -> Bool {
+        return isShowingSAMSPage || editor.canEdit(address(ofOffset: offset))
+    }
+
+    /// Applies an edited row while the CPU is paused: its hex values, as shown (bytes, or words
+    /// in a word-oriented view). Values that aren't hex, and bytes that can't be edited, are
+    /// left as they were. Missing values at the end of the row are left alone.
+    func edit(row: Int, text: String) {
+        guard !TMS9900CPU.shared.isRunning, (row >= 0), (row < Self.size / Self.bytesPerRow) else { return }
+        let rowOffset = row * Self.bytesPerRow
+        let digits = wordOriented ? 4 : 2
+        var newBytes = Array(bytes[rowOffset..<(rowOffset + Self.bytesPerRow)])
+        let tokens = text.split(whereSeparator: { $0.isWhitespace })
+        for (index, token) in tokens.prefix(Self.bytesPerRow / (digits / 2)).enumerated() {
+            guard (token.count <= digits), let value = UInt16(token, radix: 16) else { continue }
+            if (wordOriented) {
+                newBytes[index * 2] = UInt8(value >> 8)
+                newBytes[index * 2 + 1] = UInt8(value & 0xff)
+            } else {
+                newBytes[index] = UInt8(value)
+            }
+        }
+
+        let showsSAMSPage = isShowingSAMSPage
+        let physicalBase = self.physicalBase
+        TMS9900CPU.shared.synchronized {
+            for i in 0..<Self.bytesPerRow where newBytes[i] != bytes[rowOffset + i] {
+                let offset = rowOffset + i
+                if showsSAMSPage, let sams = sams {
+                    sams.setPhysicalByte(physicalBase + offset, newBytes[i])
+                } else if canEdit(offset: offset) {
+                    editor.write(address(ofOffset: offset), newBytes[i])
+                }
+            }
+        }
+        refresh(force: true)
+    }
 
     private func buildRows() -> [MemoryRow] {
         let rowCount = Self.size / Self.bytesPerRow
@@ -170,7 +240,8 @@ final class MemoryPoolViewModel: RefreshableViewModel {
                 (byte >= 32 && byte < 127) ? Character(UnicodeScalar(byte)) : "\u{2727}"
             })
 
-            return MemoryRow(id: row, address: address, hex: hex, ascii: ascii)
+            let isEditable = isEditing && (rowOffset..<(rowOffset + Self.bytesPerRow)).contains { canEdit(offset: $0) }
+            return MemoryRow(id: row, address: address, hex: hex, ascii: ascii, isEditable: isEditable)
         }
     }
 }

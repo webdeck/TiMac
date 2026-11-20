@@ -1,0 +1,22 @@
+// The pico9918-core API the emulator uses. The core's headers stay in the submodule;
+// the symlinks here (headers, gpu, impl, platform) and the generated pico9918_build_config.h
+// let the core's own includes resolve from here.
+
+#ifndef PICO9918CORE_H
+#define PICO9918CORE_H
+
+// The library's public defines, as CMake passes them to its users
+#ifndef PICO9918_STATIC
+#define PICO9918_STATIC 1
+#endif
+#ifndef PICO9918_TEXT80_8BPP
+#define PICO9918_TEXT80_8BPP 1
+#endif
+
+#include "pico9918.h"
+#include "pico9918_frame.h"
+#include "pico9918_config.h"
+#include "pico9918_debug.h"
+#include "gpu/gpu.h"
+
+#endif

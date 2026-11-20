@@ -42,10 +42,13 @@ struct TI994AView: View {
             
             if (model.isScreenVisible), let screenImage = model.screenImage {
                 // Whole-number scales, so nearest-neighbor keeps the pixels square and sharp.
+                // A frame with its border fills the window: 276 TI pixels (552 core pixels)
+                // by 240 lines. Otherwise the 256×192 screen sits on the border layer.
                 screenImage
                     .resizable()
                     .interpolation(.none)
-                    .frame(width: 256 * scale, height: 192 * scale)
+                    .frame(width: (model.screenIncludesBorder ? EmulatorWindowScale.baseWidth : 256) * scale,
+                           height: (model.screenIncludesBorder ? EmulatorWindowScale.baseHeight : 192) * scale)
             }
         }
         .frame(width: EmulatorWindowScale.baseWidth * scale, height: EmulatorWindowScale.baseHeight * scale)

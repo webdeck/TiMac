@@ -40,7 +40,8 @@ enum TMS9918AVDPMode: Int {
 }
 
 
-class TMS9918AVDP {
+/// The original Swift TMS9918A ("Built-in TMS9918A" in Settings).
+final class TMS9918AVDP: VideoDisplayProcessor {
     static let shared = TMS9918AVDP()
     
     let memorySize: Int = 0x4000
@@ -60,7 +61,7 @@ class TMS9918AVDP {
     let reg1FlagSpriteSize: UInt8 = UInt8(0x02)
     let reg1FlagSpriteMag: UInt8 = UInt8(0x01)
     
-    var statusRegister: UInt8 = UInt8(0x00)
+    private(set) var statusRegister: UInt8 = UInt8(0x00)
     let statusFlagInterrupt: UInt8 = UInt8(0x80)
     let statusFlag5Sprites: UInt8 = UInt8(0x40)
     let statusFlagCoincidence: UInt8 = UInt8(0x20)
@@ -98,16 +99,7 @@ class TMS9918AVDP {
     private var screenBitmap: Bitmap
     private var blankScreenBitmaps = [Bitmap]()
 
-    /// A completed frame, handed from the emulator thread to the UI thread.
-    struct FrameSnapshot {
-        let counter: Int
-        /// nil while the screen is blanked (nothing to draw).
-        let image: CGImage?
-        let backgroundColorNumber: Int
-        let isScreenBlanked: Bool
-        /// Time from the start of the frame to the end of rendering.
-        let renderTimeNanoseconds: UInt64
-    }
+    typealias FrameSnapshot = VDPFrame
 
     private let frameLock = NSLock()
     private var latestFrameSnapshot: FrameSnapshot?
@@ -216,6 +208,33 @@ class TMS9918AVDP {
         }
     }
 
+    // MARK: - VideoDisplayProcessor
+
+    let chipName = "TMS9918A (built-in)"
+    let isUnlocked = false
+    let f18aState: F18AState? = nil
+    var vram: MemoryPool { memory }
+
+    func stepFrame() {
+        refresh()
+    }
+
+    func pokeVRAM(_ address: Int, _ value: UInt8) {
+        memory.setByte(address & (memorySize - 1), value)
+    }
+
+    var isRenderLoopRunning: Bool { renderThread != nil }
+
+    func detach() {
+        stopRenderLoop()
+        statusRegisterLock.withLock() {
+            if (isInterruptLineAsserted) {
+                isInterruptLineAsserted = false
+                TMS9901CRU.shared.setInterruptLine(level: ConsoleCRUBit.vdpInterrupt.rawValue, asserted: false)
+            }
+        }
+    }
+
     // MARK: - Render loop
     //
     // The VDP renders on its own thread, paced per scanline, while the CPU thread
@@ -303,6 +322,7 @@ class TMS9918AVDP {
                                      image: blanked ? nil : screenBitmap.cgImage,
                                      backgroundColorNumber: getBackgroundColorNumber(),
                                      isScreenBlanked: blanked,
+                                     includesBorder: false,
                                      renderTimeNanoseconds: DispatchTime.now().uptimeNanoseconds - frameStartTime)
         frameLock.withLock {
             latestFrameSnapshot = snapshot
@@ -427,61 +447,25 @@ class TMS9918AVDP {
                 registers[register] = maskedValue
             }
             
-            // Determine new mode
-            if (register <= 1) {
-                let modeNumber = Int(((registers[0] & UInt8(0x02)) >> 1) | ((registers[1] & UInt8(0x18)) >> 2))
-                if let mode = TMS9918AVDPMode(rawValue: modeNumber) {
-                    if (mode != self.mode) {
-                        self.mode = mode
-                        if (debug) {
-                            TMS9918AVDP.logger.info("New mode: \(String(describing: mode))")
-                        }
-                    }
-                } else {
-                    if (debug) {
-                        TMS9918AVDP.logger.warning("VDP: Illegal mode: \(modeNumber)")
-                    }
-                }
-            }
-
-            // Compute new base addresses
+            // Mode and table addresses (shared with the VDP Explorer)
             if (register < 7) {
-                screenBaseAddr = (UInt16(registers[2]) & UInt16(0x000f)) << 10
-                if ((mode == .text) || (mode == .bitmaptext)) {
-                    screenLastAddr = screenBaseAddr + UInt16(0x03bf)
-                } else {
-                    screenLastAddr = screenBaseAddr + UInt16(0x02ff)
+                let tables = VDPRegisterTables(registers: registers)
+                if (debug && (tables.mode != mode)) {
+                    TMS9918AVDP.logger.info("New mode: \(String(describing: tables.mode))")
                 }
-                
-                spriteAttributeBaseAddr = (UInt16(registers[5]) & UInt16(0x007f)) << 7
-                spriteAttributeLastAddr = spriteAttributeBaseAddr + UInt16(0x007f)
-                spritePatternBaseAddr = (UInt16(registers[6]) & UInt16(0x0007)) << 11
-                spritePatternLastAddr = spritePatternBaseAddr + UInt16(0x03ff)
-                
-                if (mode.isBitmap()) {
-                    // See: https://www.unige.ch/medecine/nouspikel/ti99/tms9918a.htm#address%20mask
-                    let r3: UInt16 = UInt16(registers[3])
-                    colorBaseAddr = (r3 & 0x80) << 6
-                    colorBitmapMask = ((r3 & 0x7f) << 6) | UInt16(0x003f)
-                    colorLastAddr = colorBaseAddr + min(colorBitmapMask, UInt16(0x17ff))
-                    let r4: UInt16 = UInt16(registers[4]) & UInt16(0x07)
-                    characterPatternBaseAddr = (r4 & 0x04) << 11
-                    characterPatternBitmapMask = (r4 & 0x03) << 11
-                    if (mode == .bitmaptext) {
-                        characterPatternBitmapMask |= UInt16(0x07ff)
-                    } else {
-                        characterPatternBitmapMask |= (colorBitmapMask & UInt16(0x07ff))
-                    }
-                    characterPatternLastAddr = characterPatternBaseAddr + min(characterPatternBitmapMask, UInt16(0x17ff))
-                }
-                else {
-                    colorBaseAddr = UInt16(registers[3]) << 6
-                    colorLastAddr = colorBaseAddr + UInt16(0x001f)
-                    colorBitmapMask = UInt16(0xffff)
-                    characterPatternBaseAddr = (UInt16(registers[4]) & UInt16(0x0007)) << 11
-                    characterPatternLastAddr = characterPatternBaseAddr + UInt16(0x07ff)
-                    characterPatternBitmapMask = UInt16(0xffff)
-                }
+                mode = tables.mode
+                screenBaseAddr = tables.screenBaseAddr
+                screenLastAddr = tables.screenLastAddr
+                colorBaseAddr = tables.colorBaseAddr
+                colorLastAddr = tables.colorLastAddr
+                colorBitmapMask = tables.colorBitmapMask
+                characterPatternBaseAddr = tables.characterPatternBaseAddr
+                characterPatternLastAddr = tables.characterPatternLastAddr
+                characterPatternBitmapMask = tables.characterPatternBitmapMask
+                spriteAttributeBaseAddr = tables.spriteAttributeBaseAddr
+                spriteAttributeLastAddr = tables.spriteAttributeLastAddr
+                spritePatternBaseAddr = tables.spritePatternBaseAddr
+                spritePatternLastAddr = tables.spritePatternLastAddr
             }
 
             // Enabling or disabling interrupts with F set raises or releases the line

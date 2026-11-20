@@ -72,7 +72,12 @@ struct TMS9918AView: View {
                         .toggleStyle(.checkbox)
                     }
 
-                    Spacer().frame(height:20)
+                    VDPRow {
+                        Text("Chip:").bold()
+                        Text(model.isUnlocked ? "\(model.chipName) (unlocked)" : model.chipName)
+                        Spacer()
+                    }
+                    .frame(height: 20)
 
                     VDPRow {
                         Text("Register 0:").bold()
@@ -144,7 +149,7 @@ struct TMS9918AView: View {
 
                     VDPRow {
                         Text("Status Reg:").bold()
-                        HexField(value: $model.statusReg, isEditable: !model.isCPURunning)
+                        HexField(value: .constant(model.statusReg), isEditable: false)
                         Spacer()
                         BitView(label: " Interrupt", value: model.statusReg, bitMask: 0x80)
                         BitView(label: " Coincidence", value: model.statusReg, bitMask: 0x20)
@@ -162,6 +167,12 @@ struct TMS9918AView: View {
                 }
 
                 Spacer()
+
+                if (model.hasF18A) {
+                    Divider()
+                    F18APanel(model: model)
+                        .frame(width: F18APanel.width, alignment: .leading)
+                }
             }
             .padding(20.0)
         .font(.body.monospaced())
@@ -198,6 +209,238 @@ struct BitView: View {
                 .bold()
             Image(systemName: isSet ? "circle.fill" : "circle")
                 .foregroundColor(isSet ? .green : .black)
+        }
+    }
+}
+
+
+private extension String {
+    func ifEmpty(_ replacement: String) -> String { isEmpty ? replacement : self }
+}
+
+
+/// The F18A personality's internals, shown while an F18A-class chip is unlocked: the GPU,
+/// VR0–VR63 (editable while paused), what the enhanced registers select, the status
+/// registers and the palette. Each part reads only the model values it shows.
+private struct F18APanel: View {
+    static let width: CGFloat = 470
+
+    let model: TMS9918AViewModel
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            F18AVersionRow(model: model)
+            Spacer().frame(height: 6)
+            F18AGPUView(model: model)
+            Spacer().frame(height: 6)
+            F18ARegisterGrid(model: model)
+            Spacer().frame(height: 6)
+            F18ADecodedRegisters(model: model)
+            Spacer().frame(height: 6)
+            F18AStatusView(model: model)
+            Spacer().frame(height: 6)
+            F18APaletteView(model: model)
+        }
+    }
+}
+
+
+private struct F18AVersionRow: View {
+    let model: TMS9918AViewModel
+
+    var body: some View {
+        HStack {
+            Text("F18A").bold()
+            // SR14: the feature level as major and minor nibbles
+            Text(verbatim: String(format: "Version %X.%X", model.f18aStatus[14] >> 4, model.f18aStatus[14] & 0x0f))
+            Spacer()
+        }
+    }
+}
+
+
+private struct F18AGPUView: View {
+    let model: TMS9918AViewModel
+
+    var body: some View {
+        let gpu = model.gpu
+        let st = UInt8(gpu.status >> 8)
+        VStack(alignment: .leading, spacing: 3) {
+            HStack {
+                Text("GPU:").bold()
+                Text(gpu.isRunning ? "Running" : "Idle")
+                Spacer()
+                Text("PC").bold()
+                Text(verbatim: ">" + gpu.pc.hex())
+                Text("WP").bold()
+                Text(verbatim: ">" + gpu.wp.hex())
+                Text("ST").bold()
+                Text(verbatim: ">" + gpu.status.hex())
+            }
+            HStack(spacing: 6) {
+                BitView(label: "L>", value: st, bitMask: 0x80)
+                BitView(label: "A>", value: st, bitMask: 0x40)
+                BitView(label: "=", value: st, bitMask: 0x20)
+                BitView(label: "C", value: st, bitMask: 0x10)
+                BitView(label: "O", value: st, bitMask: 0x08)
+                BitView(label: "P", value: st, bitMask: 0x04)
+            }
+            Grid(alignment: .leading, horizontalSpacing: 14, verticalSpacing: 3) {
+                ForEach(0..<4, id: \.self) { row in
+                    GridRow {
+                        ForEach(0..<4, id: \.self) { column in
+                            let register = row * 4 + column
+                            HStack(spacing: 4) {
+                                Text(verbatim: "R\(register)").bold()
+                                    .frame(width: 30, alignment: .leading)
+                                Text(verbatim: ">" + gpu.registers[register].hex())
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+
+private struct F18ARegisterGrid: View {
+    @Bindable var model: TMS9918AViewModel
+
+    var body: some View {
+        let isEditable = !model.isCPURunning
+        VStack(alignment: .leading, spacing: 3) {
+            ForEach(0..<8, id: \.self) { row in
+                HStack(spacing: 6) {
+                    Text(verbatim: String(format: "VR%02d:", row * 8)).bold()
+                    ForEach(0..<8, id: \.self) { column in
+                        let register = row * 8 + column
+                        HexField(value: Binding(get: { model.f18aRegisters[register] },
+                                                set: { model.setF18ARegister(register, $0) }),
+                                 isEditable: isEditable)
+                        .help("VR\(register)")
+                    }
+                }
+            }
+        }
+    }
+}
+
+
+/// What the enhanced registers select, decoded.
+private struct F18ADecodedRegisters: View {
+    let model: TMS9918AViewModel
+
+    var body: some View {
+        let r = model.f18aRegisters
+        let tileECM = Int((r[49] & 0x30) >> 4)
+        let spriteECM = Int(r[49] & 0x03)
+        let increment = Int(Int8(bitPattern: r[48]))
+        VStack(alignment: .leading, spacing: 3) {
+            HStack {
+                Text("Tile Layer 2:").bold()
+                Text((r[49] & 0x80) != 0 ? "On " : "Off")
+                Text("Names").bold()
+                Text(verbatim: ">" + (UInt16(r[10] & 0x0f) << 10).hex())
+                Text("Colors").bold()
+                Text(verbatim: ">" + (UInt16(r[11]) << 6).hex())
+            }
+            HStack {
+                Text("Layers:").bold()
+                Text((r[50] & 0x01) != 0 ? "T2 over T1" : "T1 over T2")
+                Text((r[50] & 0x10) != 0 ? "· T1 off" : "")
+                Text((r[50] & 0x02) != 0 ? "· attributes per position" : "")
+            }
+            HStack {
+                Text("Scroll:").bold()
+                Text(verbatim: "T1 \(r[27]),\(r[28])  T2 \(r[25]),\(r[26])")
+                Text("Rows:").bold()
+                Text((r[49] & 0x40) != 0 ? "30" : "24")
+            }
+            HStack {
+                Text("ECM:").bold()
+                Text(verbatim: "tiles \(tileECM), sprites \(spriteECM)")
+                Text("Palettes:").bold()
+                Text(verbatim: "T1 \(r[24] & 0x03) T2 \((r[24] & 0x0c) >> 2) S \((r[24] & 0x30) >> 4)")
+            }
+            HStack {
+                Text("Line Interrupt:").bold()
+                Text(verbatim: "\(r[19])")
+                Text("VRAM Increment:").bold()
+                Text(verbatim: "\(increment)")
+            }
+            HStack {
+                Text("Sprites:").bold()
+                Text(verbatim: "\(r[30]) a line, \(r[51]) a frame")
+                Text((r[49] & 0x08) != 0 ? "· real Y" : "")
+            }
+            HStack {
+                Text("Bitmap:").bold()
+                Text((r[31] & 0x80) != 0 ? "On " : "Off")
+                Text(verbatim: ">" + (UInt16(r[32]) << 6).hex())
+                Text(verbatim: "at \(r[33]),\(r[34]) size \(r[35])×\(r[36])")
+            }
+            HStack {
+                Text("GPU Triggers:").bold()
+                Text(verbatim: [(r[50] & 0x40) != 0 ? "every line" : nil,
+                                (r[50] & 0x20) != 0 ? "every frame" : nil].compactMap { $0 }.joined(separator: ", ").ifEmpty("none"))
+                Spacer()
+            }
+        }
+    }
+}
+
+
+private struct F18AStatusView: View {
+    let model: TMS9918AViewModel
+
+    var body: some View {
+        let s = model.f18aStatus
+        VStack(alignment: .leading, spacing: 3) {
+            ForEach(0..<2, id: \.self) { row in
+                HStack(spacing: 6) {
+                    Text(verbatim: String(format: "SR%02d:", row * 8)).bold()
+                    ForEach(0..<8, id: \.self) { column in
+                        Text(verbatim: s[row * 8 + column].hex())
+                            .help("SR\(row * 8 + column)")
+                    }
+                }
+            }
+            HStack(spacing: 6) {
+                Text("Raster Line:").bold()
+                Text(verbatim: "\(s[3])".leftPad(toLength: 3))
+                BitView(label: " Line Int", value: s[1], bitMask: 0x01)
+                BitView(label: " Blanking", value: s[1], bitMask: 0x02)
+            }
+        }
+    }
+}
+
+
+private struct F18APaletteView: View {
+    let model: TMS9918AViewModel
+
+    var body: some View {
+        let palette = model.f18aPalette
+        VStack(alignment: .leading, spacing: 2) {
+            Text("Palette:").bold()
+            ForEach(0..<4, id: \.self) { row in
+                HStack(spacing: 2) {
+                    Text(verbatim: "\(row)").bold()
+                        .frame(width: 14, alignment: .leading)
+                    ForEach(0..<16, id: \.self) { column in
+                        let index = row * 16 + column
+                        let value = palette[index]
+                        Rectangle()
+                            .fill(Color(red: Double((value >> 8) & 0x0f) / 15,
+                                        green: Double((value >> 4) & 0x0f) / 15,
+                                        blue: Double(value & 0x0f) / 15))
+                            .frame(width: 18, height: 14)
+                            .overlay(Rectangle().stroke(Color.secondary.opacity(0.5), lineWidth: 0.5))
+                            .help(String(format: "Entry %d: >%03X", index, value))
+                    }
+                }
+            }
         }
     }
 }

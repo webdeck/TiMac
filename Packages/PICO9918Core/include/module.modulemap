@@ -1,0 +1,4 @@
+module PICO9918Core {
+    header "PICO9918Core.h"
+    export *
+}

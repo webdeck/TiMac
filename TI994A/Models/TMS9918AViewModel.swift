@@ -11,7 +11,8 @@ import Foundation
 @MainActor
 @Observable
 final class TMS9918AViewModel: RefreshableViewModel {
-    @ObservationIgnored private let vdp = TMS9918AVDP.shared
+    /// The VDP fitted, which Settings can change.
+    private var vdp: VideoDisplayProcessor { VDP.current }
     @ObservationIgnored private let cpu = TMS9900CPU.shared
 
     /// True while `refresh()` is writing values read from the VDP. The editable
@@ -56,10 +57,6 @@ final class TMS9918AViewModel: RefreshableViewModel {
         didSet { applyEdit { vdp.setRegister(7, reg7) } }
     }
 
-    var statusReg: UInt8 = 0 {
-        didSet { applyEdit { vdp.statusRegister = statusReg } }
-    }
-
     var debug: Bool = SettingsModel.getDebugVDP() {
         didSet {
             guard !isRefreshing else { return }
@@ -72,6 +69,11 @@ final class TMS9918AViewModel: RefreshableViewModel {
     /// Register edits only take effect while the CPU is paused.
     private(set) var isCPURunning = false
 
+    /// The VDP alone sets and clears its status, so it isn't editable.
+    private(set) var statusReg: UInt8 = 0
+
+    private(set) var chipName = ""
+    private(set) var isUnlocked = false
     private(set) var mode: TMS9918AVDPMode = .graphics1
 
     private(set) var screenBaseAddr: UInt16 = 0
@@ -88,6 +90,18 @@ final class TMS9918AViewModel: RefreshableViewModel {
     private(set) var numActiveSprites = 0
     private(set) var fifthSpriteNumber: String = "  "
 
+    // MARK: F18A (an F18A-class chip, unlocked)
+    //
+    // Kept apart so each part of the F18A panel re-renders only when its own values change:
+    // the status counters change on every refresh, the palette rarely.
+
+    /// The F18A panel is shown (and the window is wider).
+    private(set) var hasF18A = false
+    private(set) var f18aRegisters = [UInt8](repeating: 0, count: 64)
+    private(set) var f18aStatus = [UInt8](repeating: 0, count: 16)
+    private(set) var f18aPalette = [UInt16](repeating: 0, count: 64)
+    private(set) var gpu = F18AGPUState()
+
 
     /// Forwards a user edit to the VDP when the CPU is paused, then re-reads so the
     /// field shows the value that actually took effect.
@@ -97,36 +111,66 @@ final class TMS9918AViewModel: RefreshableViewModel {
         refresh()
     }
 
+    /// An F18A register edit (VR0–VR63) from the F18A panel, while paused.
+    func setF18ARegister(_ register: Int, _ value: UInt8) {
+        applyEdit { vdp.setRegister(register, value) }
+    }
+
     func refresh() {
         isRefreshing = true
         defer { isRefreshing = false }
 
+        let vdp = self.vdp
         let status = vdp.statusRegister
+        let registers = vdp.registers
+        let tables = VDPRegisterTables(registers: registers)
 
         update(\.isCPURunning, to: cpu.isRunning)
         update(\.vdpAddress, to: vdp.address)
-        update(\.reg0, to: vdp.registers[0])
-        update(\.reg1, to: vdp.registers[1])
-        update(\.reg2, to: vdp.registers[2])
-        update(\.reg3, to: vdp.registers[3])
-        update(\.reg4, to: vdp.registers[4])
-        update(\.reg5, to: vdp.registers[5])
-        update(\.reg6, to: vdp.registers[6])
-        update(\.reg7, to: vdp.registers[7])
+        update(\.reg0, to: registers[0])
+        update(\.reg1, to: registers[1])
+        update(\.reg2, to: registers[2])
+        update(\.reg3, to: registers[3])
+        update(\.reg4, to: registers[4])
+        update(\.reg5, to: registers[5])
+        update(\.reg6, to: registers[6])
+        update(\.reg7, to: registers[7])
         update(\.statusReg, to: status)
         update(\.debug, to: vdp.debug)
-        update(\.mode, to: vdp.mode)
-        update(\.screenBaseAddr, to: vdp.screenBaseAddr)
-        update(\.screenLastAddr, to: vdp.screenLastAddr)
-        update(\.colorBaseAddr, to: vdp.colorBaseAddr)
-        update(\.colorLastAddr, to: vdp.colorLastAddr)
-        update(\.characterPatternBaseAddr, to: vdp.characterPatternBaseAddr)
-        update(\.characterPatternLastAddr, to: vdp.characterPatternLastAddr)
-        update(\.spriteAttributeBaseAddr, to: vdp.spriteAttributeBaseAddr)
-        update(\.spriteAttributeLastAddr, to: vdp.spriteAttributeLastAddr)
-        update(\.spritePatternBaseAddr, to: vdp.spritePatternBaseAddr)
-        update(\.spritePatternLastAddr, to: vdp.spritePatternLastAddr)
+        update(\.chipName, to: vdp.chipName)
+        update(\.isUnlocked, to: vdp.isUnlocked)
+        update(\.mode, to: tables.mode)
+        update(\.screenBaseAddr, to: tables.screenBaseAddr)
+        update(\.screenLastAddr, to: tables.screenLastAddr)
+        update(\.colorBaseAddr, to: tables.colorBaseAddr)
+        update(\.colorLastAddr, to: tables.colorLastAddr)
+        update(\.characterPatternBaseAddr, to: tables.characterPatternBaseAddr)
+        update(\.characterPatternLastAddr, to: tables.characterPatternLastAddr)
+        update(\.spriteAttributeBaseAddr, to: tables.spriteAttributeBaseAddr)
+        update(\.spriteAttributeLastAddr, to: tables.spriteAttributeLastAddr)
+        update(\.spritePatternBaseAddr, to: tables.spritePatternBaseAddr)
+        update(\.spritePatternLastAddr, to: tables.spritePatternLastAddr)
         update(\.numActiveSprites, to: vdp.numActiveSprites)
         update(\.fifthSpriteNumber, to: String(status & 0x1f).leftPad(toLength: 2))
+
+        let f18a = vdp.f18aState
+        update(\.hasF18A, to: f18a != nil)
+        if let f18a = f18a {
+            update(\.f18aRegisters, to: f18a.registers)
+            update(\.f18aStatus, to: f18a.status)
+            update(\.f18aPalette, to: f18a.palette)
+            update(\.gpu, to: F18AGPUState(isRunning: f18a.isGPURunning, pc: f18a.gpuPC, wp: f18a.gpuWP,
+                                           status: f18a.gpuStatus, registers: f18a.gpuRegisters))
+        }
     }
+}
+
+
+/// The F18A GPU as the VDP Explorer shows it.
+struct F18AGPUState: Equatable {
+    var isRunning = false
+    var pc: UInt16 = 0
+    var wp: UInt16 = 0
+    var status: UInt16 = 0
+    var registers = [UInt16](repeating: 0, count: 16)
 }

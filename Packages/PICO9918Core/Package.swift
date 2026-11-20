@@ -1,0 +1,47 @@
+// swift-tools-version: 5.9
+//
+// visrealm's pico9918-core (MIT), the VDP engine of the PICO9918, built as a C module for the
+// emulator. The sources come from the pico9918-core submodule; the files its CMake build
+// generates are in include/ and generated/, made by tools/update-pico9918-core.sh.
+
+import PackageDescription
+
+let package = Package(
+    name: "PICO9918Core",
+    platforms: [.macOS("14.6")],
+    products: [
+        .library(name: "PICO9918Core", targets: ["PICO9918Core"]),
+    ],
+    targets: [
+        .target(
+            name: "PICO9918Core",
+            path: ".",
+            sources: [
+                "pico9918-core/src/pico9918.c",
+                "pico9918-core/src/pico9918_config.c",
+                "pico9918-core/src/pico9918_debug.c",
+                "pico9918-core/src/pico9918_frame.c",
+                "pico9918-core/src/pico9918_palette.c",
+                "pico9918-core/src/pico9918_util.c",
+                "pico9918-core/src/overlay/diag.c",
+                "pico9918-core/src/overlay/splash.c",
+                "pico9918-core/src/gpu/gpu.c",
+                "pico9918-core/src/gpu/tms9900.c",    // the portable C core, not the Pico's Thumb one
+                "generated/overlay",
+            ],
+            publicHeadersPath: "include",
+            cSettings: [
+                // As CMake defines them (see tools/update-pico9918-core.sh)
+                .define("PICO9918_ASSET_PIXEL_SIZE", to: "2"),
+                .define("PICO9918_STATIC"),
+                .define("PICO9918_TEXT80_8BPP", to: "1"),
+                .define("TMS9900_STEP_HOOK", to: "1"),
+                .headerSearchPath("pico9918-core/src"),
+                .headerSearchPath("pico9918-core/src/gpu"),
+                .headerSearchPath("pico9918-core/src/platform"),
+                .headerSearchPath("generated"),
+            ]
+        ),
+    ],
+    cLanguageStandard: .gnu11
+)

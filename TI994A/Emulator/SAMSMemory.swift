@@ -99,6 +99,11 @@ class SAMSMemory {
         return ram[offset & (Self.memorySize - 1)]
     }
 
+    /// Writes a byte at a physical RAM offset (0->FFFFF): a Memory Explorer edit while paused.
+    func setPhysicalByte(_ offset: Int, _ value: UInt8) {
+        ram[offset & (Self.memorySize - 1)] = value
+    }
+
     private func registerIndex(_ address: UInt16) -> Int {
         return Int((address >> 1) & UInt16(0x000f))
     }
