@@ -292,6 +292,7 @@ Parsec start sequence through the matrix: space (row 1, col 0), then "2" (row 4,
 | `69e45d2` | .rpk opened from Finder or `open -a` (`onOpenURL`); no stacked confirmation dialogs (`NSApp.isShowingModal`) |
 | `47cc57c` | Disk images opened from Finder or `open -a` (drive prompt); opened files handled by the app delegate, all of a multi-file open |
 | `fabc5ca` | Mechatronic mouse on the joystick port (Settings > Emulator), with pointer capture; adapter flip-flop sampling so TI-Artist's MECHA driver works |
+| `2ac7e06` | TI Disk Controller (FD1771) as a Settings > Disks choice instead of the HFDC, sharing its drives; DSK1-3 only in the Disks menu, Disk Explorer and lights; reset confirmation; Miller's Graphics Explorer loads |
 
 ### Possible follow-ups
 
