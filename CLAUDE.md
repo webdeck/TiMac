@@ -265,6 +265,7 @@ Parsec start sequence through the matrix: space (row 1, col 0), then "2" (row 4,
 | `ca5841e` | VDP chosen in Settings: pico9918-core's TMS9918, TMS9918A, F18A, PICO9918 and PICO9918 PRO, or the built-in TMS9918A; 276×240 screen; F18A panel in the VDP Explorer; memory edits while paused |
 | `a7d30d2` | Console model setting: TI-99/4A, 4QI, 99/4 (40-key keyboard, TMS9918 only); FinalGROM99 Settings tab disabled without its cartridge |
 | `00f64ef` | Module Explorer (⌘9): .rpk description, board state, ROM/GROM/RAM banks with headers, RAM editable while paused; FinalGROM99.rpk bundled with the app; Insert FinalGROM99 (⇧⌘O); Settings Insert/Reset FinalGROM99 buttons |
+| `b66c2f7` | Paste to TI Keyboard (⇧⌘V); quick key taps held for KSCAN; accessibility keyboard text input with `{FCTN+X}`-style escapes, so tools can type in the background |
 
 ### Possible follow-ups
 
