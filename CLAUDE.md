@@ -29,6 +29,7 @@ A TI-99/4A home computer emulator for macOS, written in Swift and SwiftUI.
   - `ti99_hfdc.zip`: `hfdc_dsr.u34`.
   - `ti99_tipi.zip`: any of three DSRs, preferred in this order: a 2024 build (`roms/ti99_tipi.zip`, as `tipidsr.u2`), MAME's `tipidsr_2023.u2`, MAME's 2021 `tipidsr.u2`.
 - **Cartridges:** every cartridge is an `.rpk` file, inserted with **Emulator > Open Cartridge…** (⌘O) and restored at launch through a security-scoped bookmark (`loadedModuleBookmark`). On first launch no cartridge is inserted.
+  - **Opened from outside:** `.rpk` is a document type (`CFBundleDocumentTypes`, Viewer), so Finder and `open -a TI994A cart.rpk` hand it to the emulator window's `onOpenURL` → `CartridgeModel.openCartridgeURL`. Launch Services grants the sandbox access, and the bookmark saved for it restores the cartridge at the next launch. One opened within 5 s of launch replaces the restored cartridge without asking; later ones confirm as Open Cartridge… does. While an alert or panel is up, it waits for it to close.
   - **Insert FinalGROM99** (⇧⌘O, also a button in Settings > FinalGROM99) inserts the FinalGROM 99 built into the app. It's remembered with the `LoadedModuleIsBundledFinalGROM99` flag instead of a bookmark (the bundle's path changes with updates); a restored bookmark to any other `finalgrom99` .rpk switches to the built-in one. `CartridgeModel`'s `init` restores the cartridge, which resets the system and refreshes the UI, so `refreshAllModels` waits for `CartridgeModel.isInitialized` before reaching for `CartridgeModel.shared` (doing so inside its own initializer deadlocks).
   - **Module Explorer** (⌘9, `ModuleExplorerView`/`ModuleExplorerViewModel`): the inserted cartridge's .rpk description (`Module.catalog`, an `RPKCatalog` read when the module is), the board's live state, and every ROM, GROM and RAM bank (`CartridgeBank`), each with its header's first program; a dot marks the banks the board has selected. The selected bank shows its header and a 256-byte dump.
     - `Module.inspectionBanks()`/`isMapped`/`inspectByte`/`inspectWrite`/`inspectionStateRows()` cover address-paged ROM and GROMs, and pass the rest to the board (`CartridgeBoard`'s overridable versions, per subclass). Bank lists, mapping and state are read under `TMS9900CPU.synchronized`; bytes without the lock, as the other dumps do.
@@ -151,6 +152,7 @@ These match MAME (`tms9901.cpp`, `ti99_4x.cpp`, `tms9928a.cpp`).
 - Tested in TI BASIC on the 4A with every printable ASCII character.
 - **Keyboard text input** (`Views/KeyboardTextInputView.swift`): a transparent accessibility text area over the emulator screen (the screen itself is `accessibilityHidden`, so hit tests find it). It takes no mouse or key events. Text written to its value or selected text goes to `TextPaster.typeText`, which queues after anything still typing. Its value is a transcript of what it has typed (last 4096 characters), so writers can read it back; a value that starts with the transcript types only what follows.
 - `typeText` (not clipboard paste) understands an escape notation, case-insensitive: `{FCTN+X}`, `{CTRL+M}`, `{SHIFT+E}`, `{CTRL+FCTN+1}` (modifiers down first, then one key: a letter, digit, unshifted symbol, ENTER or SPACE; no FCTN or CTRL on the 99/4), `{ENTER}`, `{SPACE}`, `{WAIT ms}` (up to 60000), `{ALPHA ON}`/`{ALPHA OFF}` (until the window next becomes key), and `{{` for `{`. Anything else in braces is typed literally.
+- **Choosing a cartridge in tests:** the Open panel can't be driven, so run `open -g -a <built TI994A.app> carts/<name>.rpk` (`-g` keeps it in the background). At launch it inserts at once; while running, click OK in the confirmation with `app_click`.
 - **Automated testing:** computer-use `app_type` into that AXTextArea types anything, in the background, with no hook. For example, `{WAIT 1500} {WAIT 1500}1{WAIT 3000}` reaches TI BASIC from power-on. Tested: SHIFT, FCTN-3, FCTN-= (QUIT), `{{`, ALPHA ON, WAIT. The computer-use tools refuse menu items that read the clipboard, so they can't use Paste to TI Keyboard.
 
 ## Key event pacing
@@ -191,6 +193,7 @@ These match MAME (`tms9901.cpp`, `ti99_4x.cpp`, `tms9928a.cpp`).
     - `TMS9900ResetButtons` in `TMS9900View`.
   - Don't put alerts inside a view body that refreshes at 20 Hz. The old `Alert(...)` API rebuilds an alert that's already on screen, which left its buttons unresponsive. Use `.alert(_:isPresented:actions:message:)` in a subview that reads no changing state.
   - Explorer windows have fixed content sizes (`fixedWindowContentSize`).
+- **Modal alerts and panels.** `runModal()` runs inside the action that opened it, so a second click (or an accessibility press, which doesn't return until the alert closes) could stack a second alert. Every command that opens one (Open Cartridge, Insert FinalGROM99, the reset confirmations, the disk choosers and New images, the BIOS folder) returns early while `NSApp.isShowingModal`. Nested modals inside one command (an alert after its panel, the launch BIOS chooser) are left alone.
 - **Measured cost.** Main-thread idle during Parsec gameplay:
   - emulator window only: about 89%. After the window grew to 240 lines, at the title screen: about 81% with the built-in VDP and 79% with pico9918-core (its image includes the border);
   - with the VDP Explorer open: about 76%. The remaining cost is SwiftUI's per-update overhead.
@@ -225,7 +228,7 @@ These match MAME (`tms9901.cpp`, `ti99_4x.cpp`, `tms9928a.cpp`).
 
 These don't work:
 - Device-interaction tools don't support macOS, and AppleScript and screencapture are blocked.
-- The computer-use tools refuse menu items that read the clipboard (Paste to TI Keyboard), and `app_key` sends only some keys in the background. Type into the emulator with `app_type` on its keyboard text input instead (see **Pasting text**); hooks are needed only for things the UI can't reach, like the open panel.
+- The computer-use tools refuse menu items that read the clipboard (Paste to TI Keyboard), and `app_key` sends only some keys in the background. Type into the emulator with `app_type` on its keyboard text input instead (see **Pasting text**); hooks are rarely needed: cartridges open with `open -a` (see **Cartridges**).
 - The scheme builds Release, so RunCodeSnippet fails and lldb Swift expressions can't see app types.
 - The sandbox blocks `/tmp`, the app container, and `defaults write`, so external trigger files and preference keys don't work.
 

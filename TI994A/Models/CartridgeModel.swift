@@ -62,6 +62,7 @@ final class CartridgeModel {
     
     /// Shows the file picker, confirms, and inserts the chosen .rpk (resetting the console).
     func openCartridge() {
+        guard !NSApp.isShowingModal else { return }
         let panel = NSOpenPanel()
         panel.title = "Open Cartridge"
         panel.prompt = "Open"
@@ -80,7 +81,32 @@ final class CartridgeModel {
         guard (panel.runModal() == .OK), let url = panel.url else {
             return
         }
-        
+        openCartridgeFile(url, confirm: true)
+    }
+
+    /// When the app was launched, to tell a cartridge opened at launch from one opened later
+    static let launchUptime = ProcessInfo.processInfo.systemUptime
+
+    /// Opens an .rpk handed to the app by the system (Finder, `open -a TI994A cart.rpk`), which
+    /// also grants the sandbox access to it. One opened at launch replaces the restored cartridge
+    /// without asking; later ones confirm, as Open Cartridge… does. While an alert or panel is up
+    /// (the BIOS folder chooser at first launch, say), it waits for it to close.
+    func openCartridgeURL(_ url: URL) {
+        guard url.isFileURL, url.pathExtension.lowercased() == "rpk" else {
+            return
+        }
+        let isLaunching = (ProcessInfo.processInfo.systemUptime - Self.launchUptime) < 5
+        openCartridgeFile(url, confirm: !isLaunching, waitingForModal: true)
+    }
+
+    /// Reads, optionally confirms, and inserts an .rpk (resetting the console), showing an alert if it can't be read
+    private func openCartridgeFile(_ url: URL, confirm: Bool, waitingForModal: Bool = false) {
+        if (waitingForModal && NSApp.isShowingModal) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [self] in
+                openCartridgeFile(url, confirm: confirm, waitingForModal: true)
+            }
+            return
+        }
         let module: Module
         do {
             // Read first, so the confirmation shows the cartridge's name and bad files fail here
@@ -94,13 +120,14 @@ final class CartridgeModel {
             return
         }
         
-        if (confirmLoad(module)) {
+        if (!confirm || confirmLoad(module)) {
             insertModuleFile(module, url: url)
         }
     }
 
     /// Inserts the FinalGROM 99 built into the app, after confirming (it resets the console).
     func insertFinalGROM99() {
+        guard !NSApp.isShowingModal else { return }
         guard let url = Self.bundledFinalGROM99URL else {
             print("CartridgeModel: FinalGROM99.rpk is missing from the app bundle")
             return
@@ -136,6 +163,7 @@ final class CartridgeModel {
     /// Asks before a reset that loses the running program (a stray ⌘R would otherwise throw it away).
     /// Returns true to go ahead.
     func confirmReset(_ message: String, detail: String) -> Bool {
+        guard !NSApp.isShowingModal else { return false }
         let alert = NSAlert()
         alert.messageText = message
         alert.informativeText = detail
@@ -259,5 +287,15 @@ final class CartridgeModel {
         if (isLoaded != isFinalGROM99ImageLoaded) {
             isFinalGROM99ImageLoaded = isLoaded
         }
+    }
+}
+
+extension NSApplication {
+    /// Whether a modal alert or panel is up. Commands that open one return early while one is:
+    /// `runModal()` runs inside the action that opened it, and a second click on the same
+    /// button or menu item (or an accessibility press, which doesn't return until the first
+    /// alert closes) would otherwise stack a second alert on the first.
+    var isShowingModal: Bool {
+        modalWindow != nil
     }
 }

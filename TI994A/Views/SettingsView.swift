@@ -230,6 +230,7 @@ struct BIOSSettingsView: View {
     }
 
     private func chooseFolder() {
+        guard !NSApp.isShowingModal else { return }
         guard let url = BIOSStore.runFolderPanel() else { return }
         let report = BIOSStore.readFolder(url)
         guard report.hasRequiredROMs else {

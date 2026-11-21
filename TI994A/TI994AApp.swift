@@ -31,6 +31,7 @@ struct TI994AApp: App {
 
         // Insert the previously selected cartridge now, before the console starts.
         // Creating the cartridge model is what loads it.
+        _ = CartridgeModel.launchUptime
         _ = CartridgeModel.shared
         _ = DiskDrivesModel.shared
 
@@ -63,6 +64,10 @@ struct TI994AApp: App {
                 }
                 .onDisappear() {
                     model.cpuViewModel.pause()
+                }
+                // An .rpk opened from Finder or `open -a TI994A cart.rpk`, at launch or later
+                .onOpenURL { url in
+                    CartridgeModel.shared.openCartridgeURL(url)
                 }
         }
         .windowResizability(.contentSize)

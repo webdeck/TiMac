@@ -123,6 +123,7 @@ final class DiskDrivesModel {
     // MARK: Floppies
 
     func chooseFloppy(_ index: Int) {
+        guard !NSApp.isShowingModal else { return }
         let panel = NSOpenPanel()
         panel.title = "Insert Disk in DSK\(index + 1)"
         panel.prompt = "Insert"
@@ -217,6 +218,7 @@ final class DiskDrivesModel {
     // MARK: Hard disks
 
     func chooseHardDisk(_ index: Int) {
+        guard !NSApp.isShowingModal else { return }
         let panel = NSOpenPanel()
         panel.title = "Insert Hard Disk in WDS\(index + 1)"
         panel.prompt = "Insert"
@@ -321,6 +323,7 @@ final class DiskDrivesModel {
 
     /// Creates a blank V9T9 image, which the TI then formats, and offers to insert it.
     func newFloppyImage() {
+        guard !NSApp.isShowingModal else { return }
         let panel = NSSavePanel()
         panel.title = "New Floppy Image"
         panel.nameFieldStringValue = "Untitled.dsk"
@@ -356,6 +359,7 @@ final class DiskDrivesModel {
 
     /// Creates a blank, uncompressed CHD hard disk with the chosen geometry, and offers to insert it.
     func newHardDiskImage() {
+        guard !NSApp.isShowingModal else { return }
         let panel = NSSavePanel()
         panel.title = "New Hard Disk Image"
         panel.nameFieldStringValue = "Untitled.chd"
