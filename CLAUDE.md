@@ -241,6 +241,8 @@ Parsec start sequence through the matrix: space (row 1, col 0), then "2" (row 4,
 | `b0640d7`, `c65c08a` | Disk catalog pane in the disk choosers; "Allow Previews in This Folder…" read bookmarks |
 | `af05b01` | Menu reset confirmations; FinalGROM 99 restores its last image at launch; .rpk Quick Look preview and Open Cartridge preview pane |
 | `bbcfea4` | System ROMs from MAME's zips in a chosen folder (incl. `ti99_complete.zip`); then ROMs and FinalGROM 99 cartridge images expunged from the history (hashes above are post-rewrite) |
+| `ca5841e` | VDP chosen in Settings: pico9918-core's TMS9918, TMS9918A, F18A, PICO9918 and PICO9918 PRO, or the built-in TMS9918A; 276×240 screen; F18A panel in the VDP Explorer; memory edits while paused |
+| `a7d30d2` | Console model setting: TI-99/4A, 4QI, 99/4 (40-key keyboard, TMS9918 only); FinalGROM99 Settings tab disabled without its cartridge |
 
 ### Possible follow-ups
 
