@@ -306,6 +306,7 @@ Parsec start sequence through the matrix: space (row 1, col 0), then "2" (row 4,
 | `06df816` | Disk Explorer tabs: Catalog (FDR and data sectors, TIFILES export), Track (decoded fields, timeline, raw track, floppies and hard disks), Log (FD1771/HDC9234 commands); Export Disk… as V9T9 |
 | `adbe510` | Disk Explorer decodes the viewed sector (details pane, colored fields, links with Back); HFDC continuation FDRs; Catalog Contents column and View Contents: text, INT items, BASIC/XB listings, E/A 5 chains, E/A 3 object files, GIFs, Archiver archives |
 | `989223b` | TI Disk Controller warns about MFM and 80-track disks (insert, controller switch, Disk Explorer); Show in Finder for disk images; Open TIPI Web Page in the TIPI light; free space percentage and archive compression ratio; damaged INT/VAR 254 sectors tolerated |
+| `5d2d27d` | Import TIFILES files into floppies and HFDC hard disks (button and Finder drops, CPU paused), with continuation FDRs for fragmented hard disk files; Catalog browses one directory at a time with a path bar; Myarc HFDC floppy directories |
 
 ### Possible follow-ups
 
