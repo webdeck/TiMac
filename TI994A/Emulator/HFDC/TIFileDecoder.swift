@@ -51,7 +51,7 @@ enum TIFileDecoder {
         if ((flags & 0x80) == 0), let archive = TIArchive.read(Array(records.joined())) {
             return self.archive(archive)
         }
-        if (isInternal && (flags & 0x80) != 0 && fdr[0x11] == 254), let listing = longProgram(records) {
+        if (isInternal && (flags & 0x80) != 0 && fdr[0x11] == 254), let listing = longProgram(file, data: data) {
             return listing
         }
         if (!isInternal && (flags & 0x80) == 0), let object = TIObjectDecoder.decode(records) {
@@ -168,7 +168,11 @@ enum TIFileDecoder {
             + ": \(archive.members.count) file\(archive.members.count == 1 ? "" : "s"), \(sectors) sectors"
             + ", \(archive.directorySectors) directory sector\(archive.directorySectors == 1 ? "" : "s")"
         if (archive.isCompressed) {
-            description += ", \(archive.size) bytes unpacked"
+            description += ", \(archive.packedSize) bytes packed from \(archive.size)"
+            if (archive.size > 0) {
+                let ratio = Double(archive.packedSize) * 100 / Double(archive.size)
+                description += String(format: " (packed to %.0f%%, %.0f%% saved)", ratio, 100 - ratio)
+            }
         }
         if let problem = archive.problem {
             description += "; " + problem
@@ -316,32 +320,64 @@ enum TIFileDecoder {
     }
 
     /// Extended BASIC's long program format (INT/VAR 254): a first record with >ABCD, the line
-    /// table's bounds and the top of memory, then the program's memory in 254-byte records.
-    private static func longProgram(_ records: [[UInt8]]) -> TIFileContents? {
-        guard let header = records.first, header.count >= 10, u16(header, 0) == 0xabcd else {
+    /// table's bounds and the top of memory, then the program's memory in 254-byte records, one
+    /// per sector. Records are taken by position, so a damaged sector (a length byte other than
+    /// >FE before the last record) costs only its own bytes, which are flagged in the listing.
+    private static func longProgram(_ file: TIDiskFile, data: [UInt8]) -> TIFileContents? {
+        let sectors = data.count / 256
+        guard sectors >= 2, data[0] >= 10, u16(data, 1) == 0xabcd else {
             return nil
         }
+        let header = Array(data[1...10])
         let a = u16(header, 2), b = u16(header, 4), top = u16(header, 8)
         let tableStart = min(a, b), tableEnd = max(a, b)
-        let body = Array(records.dropFirst().joined())
+        let size = max(0, top - tableStart + 1)
+        var body: [UInt8] = []
+        var damaged: [(range: Range<Int>, sector: Int)] = []
+        for i in 1..<sectors {
+            let base = i * 256
+            let wanted = min(254, max(0, size - body.count))
+            let length = Int(data[base])
+            let isLast = (i == sectors - 1)
+            if (length == wanted || (isLast && length > 0 && length <= 254)) {
+                body += data[(base + 1)..<(base + 1 + length)]
+            } else {
+                let sector = (i < file.dataSectors.count) ? file.dataSectors[i] : i
+                damaged.append((body.count..<(body.count + 254), sector))
+                body += data[(base + 1)..<(base + 255)]
+            }
+        }
+        var note = ", long format (INT/VAR 254)"
+        if (!damaged.isEmpty) {
+            note += "; damaged sectors (record length not >FE): " + damaged.map { String($0.sector) }.joined(separator: ", ")
+        }
         return basicListing(body, base: tableStart, tableStart: tableStart, tableEnd: tableEnd,
-                            note: ", long format (INT/VAR 254)", top: top, isExtended: true)
+                            note: note, top: top, isExtended: true, damaged: damaged)
     }
 
     /// Lists a BASIC program held in memory from `base`: line table entries (line number,
     /// pointer) from `tableStart` to `tableEnd`, each pointer at a line's first token, after its
     /// length byte. Nil when the table doesn't fit the bytes.
     private static func basicListing(_ body: [UInt8], base: Int, tableStart: Int, tableEnd: Int,
-                                     note: String, top: Int, isExtended knownExtended: Bool) -> TIFileContents? {
+                                     note: String, top: Int, isExtended knownExtended: Bool,
+                                     damaged: [(range: Range<Int>, sector: Int)] = []) -> TIFileContents? {
+        func damagedSector(_ range: Range<Int>) -> Int? {
+            return damaged.first { $0.range.overlaps(range) }?.sector
+        }
         let count = (tableEnd - tableStart + 1) / 4
         guard count > 0, tableStart - base + count * 4 <= body.count else {
             return nil
         }
         var entries: [(line: Int, offset: Int)] = []
+        var skippedEntries = Set<Int>()
         for i in 0..<count {
             let entry = tableStart - base + i * 4
             let line = u16(body, entry)
             let offset = u16(body, entry + 2) - base
+            if let sector = damagedSector(entry..<(entry + 4)) {
+                skippedEntries.insert(sector)
+                continue
+            }
             guard line > 0, line <= 32767, offset >= 1, offset < body.count else {
                 return nil
             }
@@ -358,7 +394,14 @@ enum TIFileDecoder {
             }
             let (text, usesExtended) = detokenize(tokens)
             isExtended = isExtended || usesExtended
-            lines.append("\(entry.line) \(text)")
+            if let sector = damagedSector((entry.offset - 1)..<max(entry.offset, end)) {
+                lines.append("\(entry.line) \(text)    ‹damaged: sector \(sector)›")
+            } else {
+                lines.append("\(entry.line) \(text)")
+            }
+        }
+        for sector in skippedEntries.sorted() {
+            lines.append("‹line table entries lost in damaged sector \(sector)›")
         }
         let language = isExtended ? "Extended BASIC" : "TI BASIC (or Extended BASIC using no XB-only keywords)"
         return TIFileContents(description: String(format: "%@ program: %d lines%@, line table >%04X->%04X, top of memory >%04X",

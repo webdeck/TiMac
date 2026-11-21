@@ -222,6 +222,15 @@ final class DiskDrivesModel {
         guard let image = FloppyDrive.loadImage(io, format: format, driveType: driveType) else {
             return fail("The \(format.name) image is corrupt or has an unsupported geometry.")
         }
+        if (showErrors && DiskController.saved == .tiFDC) {
+            let problems = TIFDCCompatibility.problems(image, driveType: driveType)
+            if (!problems.isEmpty && !Self.confirmIncompatibleInsert(url.lastPathComponent, drive: index, problems: problems)) {
+                if (accessing) {
+                    url.stopAccessingSecurityScopedResource()
+                }
+                return false
+            }
+        }
         let readOnly = !FileManager.default.isWritableFile(atPath: url.path)
 
         let file = FloppyImageFile(url: url, bytes: bytes)
@@ -245,6 +254,75 @@ final class DiskDrivesModel {
             print("DiskDrivesModel: DSK\(index + 1) = \(url.lastPathComponent), \(format.name), \(driveType.displayName)")
         }
         return true
+    }
+
+    /// Asks before inserting a disk the TI Disk Controller can't read.
+    private static func confirmIncompatibleInsert(_ name: String, drive index: Int, problems: [String]) -> Bool {
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = "The TI Disk Controller can't read \(name)."
+        alert.informativeText = "Insert it in DSK\(index + 1) anyway?"
+        alert.accessoryView = warningAccessory(TIFDCCompatibility.sentence(problems) + " " + TIFDCCompatibility.limits
+                                               + " To use this disk, choose the Myarc HFDC in Settings > Disks.")
+        alert.addButton(withTitle: "Insert Anyway")
+        alert.addButton(withTitle: "Cancel")
+        return alert.runModal() == .alertFirstButtonReturn
+    }
+
+    /// A darker orange than systemOrange, which is hard to read on an alert's frosted background
+    /// in light mode; dark mode keeps systemOrange.
+    static let warningColor = NSColor(name: nil) { appearance in
+        if (appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua) {
+            return .systemOrange
+        }
+        return NSColor(srgbRed: 0.70, green: 0.33, blue: 0.0, alpha: 1)
+    }
+
+    /// An alert accessory with the warning icon and text in orange. Its width also widens the alert.
+    static func warningAccessory(_ text: String, width: CGFloat = 420) -> NSView {
+        let iconSize: CGFloat = 18
+        let gap: CGFloat = 8
+        let icon = NSImageView()
+        if let symbol = NSImage(systemSymbolName: "exclamationmark.triangle.fill", accessibilityDescription: "Warning") {
+            icon.image = symbol.withSymbolConfiguration(NSImage.SymbolConfiguration(pointSize: 15, weight: .regular))
+        }
+        icon.contentTintColor = Self.warningColor
+        let label = NSTextField(wrappingLabelWithString: text)
+        label.textColor = Self.warningColor
+        label.font = NSFont.systemFont(ofSize: NSFont.systemFontSize)
+        label.isSelectable = false
+        let labelWidth = width - iconSize - gap
+        label.preferredMaxLayoutWidth = labelWidth
+        let labelHeight = ceil(label.fittingSize.height)
+        let height = max(labelHeight, iconSize)
+        let view = NSView(frame: NSRect(x: 0, y: 0, width: width, height: height))
+        icon.frame = NSRect(x: 0, y: height - iconSize, width: iconSize, height: iconSize)
+        label.frame = NSRect(x: iconSize + gap, y: height - labelHeight, width: labelWidth, height: labelHeight)
+        view.addSubview(icon)
+        view.addSubview(label)
+        return view
+    }
+
+    /// The image file in DSKn, if any
+    func floppyURL(_ index: Int) -> URL? { return floppyURLs[index] }
+    /// The image file in WDSn, if any
+    func hardDiskURL(_ index: Int) -> URL? { return hardDiskURLs[index] }
+
+    /// Shows a disk image file in the Finder.
+    static func revealInFinder(_ url: URL?) {
+        guard let url = url else { return }
+        NSWorkspace.shared.activateFileViewerSelecting([url])
+    }
+
+    /// Why the TI Disk Controller can't read the disk in DSKn; empty when it can, or with no disk.
+    func tiFDCProblems(_ index: Int) -> [String] {
+        let hfdc = self.hfdc
+        return TMS9900CPU.shared.synchronized { () -> [String] in
+            guard let image = hfdc.floppies[index].image else {
+                return []
+            }
+            return TIFDCCompatibility.problems(image, driveType: hfdc.floppies[index].driveType)
+        }
     }
 
     func ejectFloppy(_ index: Int) {

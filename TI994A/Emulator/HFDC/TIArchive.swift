@@ -42,11 +42,15 @@ struct TIArchive {
     let size: Int
     /// What's wrong, when the archive ends before its files do
     let problem: String?
+    /// The archive file's own data size, as stored (compressed or not)
+    var packedSize = 0
 
     /// Reads an archive from a file's data (its records joined); nil when it isn't one.
     static func read(_ data: [UInt8]) -> TIArchive? {
         if (hasDirectory(data)) {
-            return read(contents: data, isCompressed: false, complete: true)
+            var archive = read(contents: data, isCompressed: false, complete: true)
+            archive.packedSize = data.count
+            return archive
         }
         // A compressed archive starts with the 9-bit clear code
         guard data.count >= 2, data[0] == 0x80, (data[1] & 0x80) == 0 else {
@@ -56,7 +60,9 @@ struct TIArchive {
         guard hasDirectory(contents) else {
             return nil
         }
-        return read(contents: contents, isCompressed: true, complete: complete)
+        var archive = read(contents: contents, isCompressed: true, complete: complete)
+        archive.packedSize = data.count
+        return archive
     }
 
     /// Whether the start of a file's data is an archive, from a sector or two: the directory's

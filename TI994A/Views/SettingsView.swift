@@ -380,7 +380,7 @@ struct TIPISettingsView: View {
                 
                 HStack(alignment: .center) {
                     Button("Open TIPI Web Page") {
-                        if let url = URL(string: "http://\(tipiAddress):9900/") {
+                        if let url = SettingsModel.tipiWebPageURL(address: tipiAddress) {
                             openURL(url)
                         }
                     }

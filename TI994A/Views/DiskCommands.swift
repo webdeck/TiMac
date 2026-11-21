@@ -26,6 +26,10 @@ struct DiskCommands: Commands {
                             disks.ejectFloppy(index)
                         }
                         .disabled(disks.floppyNames[index] == nil)
+                        Button("Show in Finder") {
+                            DiskDrivesModel.revealInFinder(disks.floppyURL(index))
+                        }
+                        .disabled(disks.floppyNames[index] == nil)
                     }
                 }
 
@@ -40,6 +44,10 @@ struct DiskCommands: Commands {
                         }
                         Button("Eject") {
                             disks.ejectHardDisk(index)
+                        }
+                        .disabled(disks.hardDiskNames[index] == nil)
+                        Button("Show in Finder") {
+                            DiskDrivesModel.revealInFinder(disks.hardDiskURL(index))
                         }
                         .disabled(disks.hardDiskNames[index] == nil)
                     }
@@ -206,7 +214,8 @@ final class DiskMenuLights: NSObject, NSMenuDelegate {
         for index in 0..<controller.shownFloppyCount {
             menu.addItem(driveItem("DSK\(index + 1)", media: disks.floppyNames[index], enabled: index < controller.floppyDriveCount,
                                    insertTitle: "Insert Disk…", insert: { disks.chooseFloppy(index) },
-                                   eject: { disks.ejectFloppy(index) }))
+                                   eject: { disks.ejectFloppy(index) },
+                                   reveal: { DiskDrivesModel.revealInFinder(disks.floppyURL(index)) }))
         }
         for index in 0..<(controller.showsHardDisks ? MyarcHFDC.hardDiskCount : 0) {
             if (index == 0) {
@@ -214,7 +223,8 @@ final class DiskMenuLights: NSObject, NSMenuDelegate {
             }
             menu.addItem(driveItem("WDS\(index + 1)", media: disks.hardDiskNames[index], enabled: controller.hasHardDisks,
                                    insertTitle: "Insert Hard Disk…", insert: { disks.chooseHardDisk(index) },
-                                   eject: { disks.ejectHardDisk(index) }))
+                                   eject: { disks.ejectHardDisk(index) },
+                                   reveal: { DiskDrivesModel.revealInFinder(disks.hardDiskURL(index)) }))
         }
         menu.addItem(.separator())
         menu.addItem(ClosureMenuItem("Show Disk Explorer") { [weak self] in
@@ -224,7 +234,8 @@ final class DiskMenuLights: NSObject, NSMenuDelegate {
     }
 
     private func driveItem(_ name: String, media: String?, enabled: Bool, insertTitle: String,
-                           insert: @escaping () -> Void, eject: @escaping () -> Void) -> NSMenuItem {
+                           insert: @escaping () -> Void, eject: @escaping () -> Void,
+                           reveal: @escaping () -> Void) -> NSMenuItem {
         let item = NSMenuItem(title: "\(name): \(media ?? "Empty")", action: nil, keyEquivalent: "")
         let submenu = NSMenu()
         submenu.autoenablesItems = false
@@ -237,6 +248,12 @@ final class DiskMenuLights: NSObject, NSMenuDelegate {
         let ejectItem = ClosureMenuItem("Eject", eject)
         ejectItem.isEnabled = enabled && media != nil
         submenu.addItem(ejectItem)
+        let revealItem = ClosureMenuItem("Show in Finder") {
+            NSApp.activate(ignoringOtherApps: true)
+            reveal()
+        }
+        revealItem.isEnabled = media != nil
+        submenu.addItem(revealItem)
         item.submenu = submenu
         return item
     }
@@ -351,6 +368,12 @@ final class TIPIMenuLight: NSObject, NSMenuDelegate {
         let addressItem = NSMenuItem(title: TIPIDSR.tipiAddress, action: nil, keyEquivalent: "")
         addressItem.isEnabled = false
         menu.addItem(addressItem)
+        menu.addItem(.separator())
+        menu.addItem(ClosureMenuItem("Open TIPI Web Page") {
+            if let url = SettingsModel.tipiWebPageURL() {
+                NSWorkspace.shared.open(url)
+            }
+        })
     }
 }
 

@@ -121,6 +121,12 @@ private struct DiskTabsView: View {
                 Text(model.diskDescription).foregroundStyle(.secondary)
                 Spacer()
             }
+            if (!model.tiFDCWarning.isEmpty) {
+                Label(model.tiFDCWarning, systemImage: "exclamationmark.triangle.fill")
+                    .font(.callout)
+                    .foregroundStyle(.orange)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             HStack {
                 Picker("", selection: $model.tab) {
                     ForEach(DiskExplorerTab.allCases) { tab in
@@ -131,6 +137,11 @@ private struct DiskTabsView: View {
                 .labelsHidden()
                 .frame(width: 340)
                 Spacer()
+                Button("Show in Finder") {
+                    model.revealDisk()
+                }
+                .disabled(model.status(of: model.selectedDrive).mediaName == nil)
+                .help("Show the disk image file in the Finder")
                 Button("Export Disk…") {
                     model.exportDisk()
                 }

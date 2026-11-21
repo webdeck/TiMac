@@ -246,6 +246,10 @@ final class DiskExplorerViewModel: RefreshableViewModel {
     // MARK: Catalog tab
 
     private(set) var catalogHeader = ""
+    /// Why the TI Disk Controller can't read the selected disk, while it's the controller; or ""
+    private(set) var tiFDCWarning = ""
+    /// Why the TI Disk Controller couldn't read the selected disk, found when its catalog is read
+    @ObservationIgnored private var selectedDiskProblems: [String] = []
     private(set) var catalogFiles: [CatalogFileRow] = []
     /// The file shown in the contents sheet
     var viewedFile: ViewedFile? = nil
@@ -289,6 +293,11 @@ final class DiskExplorerViewModel: RefreshableViewModel {
 
         let cpu = TMS9900CPU.shared
         update(\.isRunning, to: cpu.isRunning)
+        let warning = (DiskController.saved == .tiFDC && !selectedDiskProblems.isEmpty)
+            ? "The TI Disk Controller can't read this disk: " + TIFDCCompatibility.sentence(selectedDiskProblems)
+                + " " + TIFDCCompatibility.limits
+            : ""
+        update(\.tiFDCWarning, to: warning)
         if (cpu.isRunning && editingRow != nil) {
             editingRow = nil
         }
@@ -685,6 +694,11 @@ final class DiskExplorerViewModel: RefreshableViewModel {
         if let index = DiskExplorerDrive.all.firstIndex(of: selectedDrive) {
             catalogWriteTime = hfdc.driveActivity[index].lastWrite
         }
+        if case .floppy(let index) = selectedDrive {
+            selectedDiskProblems = DiskDrivesModel.shared.tiFDCProblems(index)
+        } else {
+            selectedDiskProblems = []
+        }
         let reader: TISectorReader
         switch (selectedDrive) {
         case .floppy(let index):
@@ -711,7 +725,7 @@ final class DiskExplorerViewModel: RefreshableViewModel {
         var rows: [CatalogFileRow] = []
         var header = "No TI-99 file system found"
         if let catalog = catalog {
-            header = "Volume \(catalog.volumeName): \(catalog.freeSectors) free, \(catalog.usedSectors) used of \(catalog.totalSectors) sectors. \(catalog.geometry)"
+            header = "Volume \(catalog.volumeName): \(catalog.freeSectors) free (\(catalog.totalSectors > 0 ? String(format: "%.0f%%", Double(catalog.freeSectors) * 100 / Double(catalog.totalSectors)) : "0%")), \(catalog.usedSectors) used of \(catalog.totalSectors) sectors. \(catalog.geometry)"
             func add(_ directory: TIDiskDirectory, path: String) {
                 for file in directory.files {
                     let kind = TIFileDecoder.identify(file) { count in Self.readData(file, reader, limit: count).data }
@@ -873,6 +887,19 @@ final class DiskExplorerViewModel: RefreshableViewModel {
     var canExportDisk: Bool {
         if case .floppy = selectedDrive { return sectorCount > 0 }
         return false
+    }
+
+    /// The selected drive's image file, if a disk is inserted
+    var selectedImageURL: URL? {
+        switch (selectedDrive) {
+        case .floppy(let index): return DiskDrivesModel.shared.floppyURL(index)
+        case .hardDisk(let index): return DiskDrivesModel.shared.hardDiskURL(index)
+        }
+    }
+
+    /// Shows the selected drive's image file in the Finder.
+    func revealDisk() {
+        DiskDrivesModel.revealInFinder(selectedImageURL)
     }
 
     /// Saves the selected floppy as a V9T9 sector dump (missing sectors are zeros).

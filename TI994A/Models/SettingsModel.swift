@@ -129,11 +129,24 @@ class SettingsModel {
     }
 
     /// Asks before changing the disk controller, which resets the console. Returns true to go ahead.
-    static func confirmDiskControllerChange(_ newValue: DiskController) -> Bool {
+    @MainActor static func confirmDiskControllerChange(_ newValue: DiskController) -> Bool {
         guard !NSApp.isShowingModal else { return false }
         let alert = NSAlert()
         alert.messageText = (newValue == .none) ? "Remove the disk controller?" : "Change the disk controller to the \(newValue.title)?"
         alert.informativeText = "This will reset the console, and the running program will be lost."
+        if (newValue == .tiFDC) {
+            let disks = DiskDrivesModel.shared
+            let unreadable = (0..<newValue.floppyDriveCount).compactMap { index -> String? in
+                let problems = disks.tiFDCProblems(index)
+                guard !problems.isEmpty, let name = disks.floppyNames[index] else { return nil }
+                return "DSK\(index + 1) \(name): \(TIFDCCompatibility.describe(problems))"
+            }
+            if (!unreadable.isEmpty) {
+                alert.alertStyle = .warning
+                alert.accessoryView = DiskDrivesModel.warningAccessory("\(TIFDCCompatibility.limits) It won't be able to read:\n"
+                                                                       + unreadable.joined(separator: "\n"))
+            }
+        }
         alert.addButton(withTitle: "Reset")
         alert.addButton(withTitle: "Cancel")
         return alert.runModal() == .alertFirstButtonReturn
@@ -146,6 +159,12 @@ class SettingsModel {
         }
     }
     
+    /// The TIPI's own web page, at the address set in Settings
+    static func tipiWebPageURL(address: String? = nil) -> URL? {
+        let addr = address ?? UserDefaults.standard.string(forKey: Self.tipiAddress) ?? "tipi"
+        return URL(string: "http://\(addr):9900/")
+    }
+
     static func getTIPIAddress() -> String {
         let addr = UserDefaults.standard.string(forKey: Self.tipiAddress) ?? "tipi"
         return "ws://\(addr):9901/tipi"
