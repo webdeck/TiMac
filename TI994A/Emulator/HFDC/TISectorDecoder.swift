@@ -420,7 +420,10 @@ enum TISectorDecoder {
         b.number(0x22, "AUs in this FDR")
         let fdir = b.u16(0x24)
         b.add(0x24, 2, "File descriptor index", "AU \(fdir), sector \(fdir * auSize)", .pointer, link: fdir * auSize)
-        b.add(0x26, 2, "Extended information", String(format: ">%04X", b.u16(0x26)), .number)
+        let extended = b.u16(0x26)
+        b.add(0x26, 2, "Extended information", String(format: ">%04X: ", extended)
+                + "sectors +\(extended >> 12) × 65536, VAR sectors +\((extended >> 8) & 0x0f) × 65536, "
+                + "previous FDR at sector \((extended >> 4) & 0x0f) of its AU, next at \(extended & 0x0f)", .number)
 
         // Where each cluster falls in the file, found in the file's data chain (which spans all its FDRs)
         let chain = map.files[file].dataSectors

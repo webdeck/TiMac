@@ -164,9 +164,44 @@ private struct DiskTabsView: View {
 }
 
 
+/// The path of the directory the catalog shows: the drive, then each directory, each
+/// a link back to it but the last.
+private struct CatalogPathBar: View {
+    let model: DiskExplorerViewModel
+
+    var body: some View {
+        let names = [model.selectedDrive.name] + model.catalogPath
+        HStack(spacing: 4) {
+            ForEach(Array(names.enumerated()), id: \.offset) { index, name in
+                if (index > 0) {
+                    Image(systemName: "chevron.right")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                if (index == names.count - 1) {
+                    Label(name, systemImage: index == 0 ? "internaldrive" : "folder.fill")
+                        .monospaced()
+                        .bold()
+                } else {
+                    Button {
+                        model.showCatalogDirectory(Array(model.catalogPath.prefix(index)))
+                    } label: {
+                        Label(name, systemImage: index == 0 ? "internaldrive" : "folder")
+                            .monospaced()
+                    }
+                    .buttonStyle(.link)
+                    .help("Show \(names.prefix(index + 1).joined(separator: "."))")
+                }
+            }
+            Spacer()
+        }
+    }
+}
+
+
 /// The catalog's files, with their descriptor record and data sectors.
 private struct CatalogView: View {
-    let model: DiskExplorerViewModel
+    @Bindable var model: DiskExplorerViewModel
     @State private var selection: Int? = nil
 
     private var selectedRow: CatalogFileRow? {
@@ -176,17 +211,42 @@ private struct CatalogView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(verbatim: model.catalogHeader)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .textSelection(.enabled)
+            HStack {
+                Text(verbatim: model.catalogHeader)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .textSelection(.enabled)
+                Spacer()
+                if (model.canImportFiles && model.isRunning) {
+                    Text("Pause the CPU to import files.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Button("Import TIFILES…") {
+                    model.chooseImportFiles()
+                }
+                .disabled(!model.canImportFiles || model.isRunning)
+                .help(model.isRunning ? "Pause the CPU to import files"
+                      : "Add TIFILES files to \(([model.selectedDrive.name] + model.catalogPath).joined(separator: ".")) (or drop them on the list)")
+            }
+            if (model.catalogHasDirectories) {
+                CatalogPathBar(model: model)
+            }
             Table(model.catalogFiles, selection: $selection) {
                 TableColumn("Name") { row in
-                    Text(verbatim: row.directory.isEmpty ? row.file.name : "\(row.directory).\(row.file.name)").monospaced()
+                    if (row.isDirectory) {
+                        Label {
+                            Text(verbatim: row.file.name).monospaced()
+                        } icon: {
+                            Image(systemName: "folder.fill").foregroundStyle(Color.accentColor)
+                        }
+                    } else {
+                        Text(verbatim: row.file.name).monospaced()
+                    }
                 }
                 .width(min: 90, ideal: 120)
                 TableColumn("Size") { row in
-                    Text(verbatim: "\(row.file.sectors)").monospaced()
+                    Text(verbatim: row.isDirectory ? "" : "\(row.file.sectors)").monospaced()
                 }
                 .width(40)
                 TableColumn("Type") { row in
@@ -202,37 +262,54 @@ private struct CatalogView: View {
                 }
                 .width(14)
                 TableColumn("FDR") { row in
+                    // A directory's descriptor record (DDR)
                     Text(verbatim: "\(row.file.fdrSector)").monospaced()
                 }
                 .width(40)
                 TableColumn("Data sectors") { row in
                     Text(verbatim: row.chainText.isEmpty ? "-" : row.chainText)
                         .monospaced()
-                        .foregroundStyle(row.file.dataSectors.count == row.file.sectors - 1 ? Color.primary : Color.orange)
+                        .foregroundStyle((row.isDirectory || row.file.dataSectors.count == row.file.sectors - 1) ? Color.primary : Color.orange)
                         .help(row.chainText)
                 }
             }
             .contextMenu(forSelectionType: Int.self) { ids in
                 if let id = ids.first, id < model.catalogFiles.count {
                     let row = model.catalogFiles[id]
-                    Button("View Contents") { model.viewContents(row) }
-                        .disabled(row.file.dataSectors.isEmpty)
-                    Divider()
-                    Button("Show Descriptor Record") { model.showSector(row.file.fdrSector) }
-                    Button("Show First Data Sector") { model.showSector(row.file.dataSectors.first ?? row.file.fdrSector) }
-                        .disabled(row.file.dataSectors.isEmpty)
-                    Divider()
-                    Button("Export as TIFILES…") { model.exportFile(row) }
+                    if (row.isDirectory) {
+                        Button("Open") { model.openCatalogDirectory(row) }
+                        Button("Show Directory Record") { model.showSector(row.file.fdrSector) }
+                    } else {
+                        Button("View Contents") { model.viewContents(row) }
+                            .disabled(row.file.dataSectors.isEmpty)
+                        Divider()
+                        Button("Show Descriptor Record") { model.showSector(row.file.fdrSector) }
+                        Button("Show First Data Sector") { model.showSector(row.file.dataSectors.first ?? row.file.fdrSector) }
+                            .disabled(row.file.dataSectors.isEmpty)
+                        Divider()
+                        Button("Export as TIFILES…") { model.exportFile(row) }
+                    }
                 }
             } primaryAction: { ids in
                 if let id = ids.first, id < model.catalogFiles.count {
                     let row = model.catalogFiles[id]
-                    if (row.file.dataSectors.isEmpty) {
+                    if (row.isDirectory) {
+                        model.openCatalogDirectory(row)
+                    } else if (row.file.dataSectors.isEmpty) {
                         model.showSector(row.file.fdrSector)
                     } else {
                         model.viewContents(row)
                     }
                 }
+            }
+            .dropDestination(for: URL.self) { urls, _ in
+                guard model.canImportFiles, !urls.isEmpty else { return false }
+                // After the drop finishes, since importing may ask about names
+                DispatchQueue.main.async { model.importFiles(urls) }
+                return true
+            }
+            .onChange(of: model.catalogPath) {
+                selection = nil
             }
             .sheet(item: Binding(get: { model.viewedFile }, set: { model.viewedFile = $0 })) { file in
                 FileContentsView(model: model, file: file)
@@ -242,8 +319,8 @@ private struct CatalogView: View {
                 Button("View Contents") {
                     if let row = selectedRow { model.viewContents(row) }
                 }
-                .disabled(selectedRow?.file.dataSectors.isEmpty ?? true)
-                Button("Show Descriptor Record") {
+                .disabled(selectedRow?.isDirectory ?? true || selectedRow?.file.dataSectors.isEmpty ?? true)
+                Button(selectedRow?.isDirectory == true ? "Show Directory Record" : "Show Descriptor Record") {
                     if let row = selectedRow { model.showSector(row.file.fdrSector) }
                 }
                 Button("Show First Data Sector") {
@@ -254,9 +331,12 @@ private struct CatalogView: View {
                 Button("Export as TIFILES…") {
                     if let row = selectedRow { model.exportFile(row) }
                 }
+                .disabled(selectedRow?.isDirectory ?? true)
             }
             .disabled(selectedRow == nil)
-            Text("Double-click a file to view its contents. Orange data sectors don't cover the file's size.")
+            Text((model.catalogHasDirectories ? "Double-click a directory to open it, or a file to view its contents." : "Double-click a file to view its contents.")
+                 + " Orange data sectors don't cover the file's size."
+                 + (model.importMessage.isEmpty ? "" : "  " + model.importMessage))
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }

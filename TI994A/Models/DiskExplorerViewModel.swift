@@ -69,6 +69,10 @@ struct CatalogFileRow: Identifiable, Equatable {
     let file: TIDiskFile
     /// What the file holds, from its data ("TI BASIC", "E/A 5 at >A000", "E/A 3 object"…)
     var kind: String = ""
+    /// A hard disk subdirectory, listed before the files (`file` then names it, at its DDR)
+    var subdirectory: TIDiskDirectory? = nil
+
+    var isDirectory: Bool { return subdirectory != nil }
 
     /// The data chain as sector ranges ("34-39, 52")
     var chainText: String {
@@ -146,6 +150,7 @@ final class DiskExplorerViewModel: RefreshableViewModel {
                 sectorHistory = []
                 update(\.canGoBack, to: false)
                 sector = 0
+                update(\.catalogPath, to: [])
                 loadDisk()
             }
         }
@@ -174,6 +179,15 @@ final class DiskExplorerViewModel: RefreshableViewModel {
     private(set) var rows: [SectorRow] = []
     private(set) var isModified = false
     private(set) var message = ""
+    /// The directory the catalog shows, as names from the root (empty for the root); files are
+    /// imported into it
+    private(set) var catalogPath: [String] = []
+    /// Every row of the catalog: each directory's subdirectories and files, by path
+    private var allCatalogRows: [CatalogFileRow] = []
+    /// Whether the selected disk has a file system to import into
+    private(set) var canImportFiles = false
+    /// The last import's result, shown under the catalog
+    private(set) var importMessage = ""
     private(set) var catalog = ""
 
     /// What the shown sector holds, decoded into fields
@@ -253,7 +267,9 @@ final class DiskExplorerViewModel: RefreshableViewModel {
     private(set) var catalogFiles: [CatalogFileRow] = []
     /// The file shown in the contents sheet
     var viewedFile: ViewedFile? = nil
-    @ObservationIgnored private var catalogIsHardDisk = false
+    private(set) var catalogIsHardDisk = false
+    /// Whether the catalog has directories to browse (hard disks, and floppies with Myarc HFDC directories)
+    private(set) var catalogHasDirectories = false
 
     // MARK: Log tab
 
@@ -718,8 +734,10 @@ final class DiskExplorerViewModel: RefreshableViewModel {
             reader = LiveHardDiskReader(hfdc: hfdc, index: index, sectorCount: count)
         }
         let catalog = TIDiskCatalog.read(reader)
+        update(\.canImportFiles, to: catalog != nil)
         update(\.catalog, to: catalog?.listing() ?? "No TI-99 file system found")
-        catalogIsHardDisk = catalog?.isHardDisk ?? false
+        update(\.catalogIsHardDisk, to: catalog?.isHardDisk ?? false)
+        update(\.catalogHasDirectories, to: (catalog?.isHardDisk ?? false) || !(catalog?.root.subdirectories.isEmpty ?? true))
         diskMap = catalog?.map
         describeSector()
         var rows: [CatalogFileRow] = []
@@ -727,6 +745,14 @@ final class DiskExplorerViewModel: RefreshableViewModel {
         if let catalog = catalog {
             header = "Volume \(catalog.volumeName): \(catalog.freeSectors) free (\(catalog.totalSectors > 0 ? String(format: "%.0f%%", Double(catalog.freeSectors) * 100 / Double(catalog.totalSectors)) : "0%")), \(catalog.usedSectors) used of \(catalog.totalSectors) sectors. \(catalog.geometry)"
             func add(_ directory: TIDiskDirectory, path: String) {
+                for sub in directory.subdirectories {
+                    let entries = sub.files.count + sub.subdirectories.count
+                    // Its DDR on a hard disk; a floppy directory (Myarc HFDC) has only its file index
+                    let entry = TIDiskFile(name: sub.name, sectors: 0, type: "Directory", isProtected: false,
+                                           fdrSector: sub.ddrSector != 0 ? sub.ddrSector : sub.fdirSector)
+                    rows.append(CatalogFileRow(id: rows.count, directory: path, file: entry,
+                                               kind: "\(entries) entr\(entries == 1 ? "y" : "ies")", subdirectory: sub))
+                }
                 for file in directory.files {
                     let kind = TIFileDecoder.identify(file) { count in Self.readData(file, reader, limit: count).data }
                     rows.append(CatalogFileRow(id: rows.count, directory: path, file: file, kind: kind))
@@ -737,12 +763,37 @@ final class DiskExplorerViewModel: RefreshableViewModel {
             }
             add(catalog.root, path: "")
         }
+        allCatalogRows = rows
+        // Stay in the shown directory, or the nearest one above it that's still there
+        var path = catalogPath
+        while (!path.isEmpty && !rows.contains(where: { $0.isDirectory && $0.directory == path.dropLast().joined(separator: ".")
+                                                         && $0.file.name == path.last })) {
+            path.removeLast()
+        }
         update(\.catalogHeader, to: header)
+        showCatalogDirectory(path)
+    }
+
+    /// Shows the hard disk directory at `path` (names from the root) in the catalog.
+    func showCatalogDirectory(_ path: [String]) {
+        let joined = path.joined(separator: ".")
+        let rows = allCatalogRows.filter { $0.directory == joined }.enumerated().map { index, row in
+            CatalogFileRow(id: index, directory: row.directory, file: row.file, kind: row.kind, subdirectory: row.subdirectory)
+        }
+        update(\.catalogPath, to: path)
         update(\.catalogFiles, to: rows)
     }
 
+    /// Opens a subdirectory row of the catalog.
+    func openCatalogDirectory(_ row: CatalogFileRow) {
+        guard row.isDirectory else { return }
+        showCatalogDirectory(catalogPath + [row.file.name])
+    }
+
     private func clearCatalogRows(_ header: String) {
+        update(\.canImportFiles, to: false)
         update(\.catalogHeader, to: header)
+        allCatalogRows = []
         update(\.catalogFiles, to: [])
         diskMap = nil
         describeSector()
@@ -758,6 +809,178 @@ final class DiskExplorerViewModel: RefreshableViewModel {
         }
         if let hovered = hoveredSectorField, hovered >= description.fields.count {
             update(\.hoveredSectorField, to: nil)
+        }
+    }
+
+    // MARK: Import
+
+    /// Asks for TIFILES files and imports them into the selected disk.
+    func chooseImportFiles() {
+        guard !NSApp.isShowingModal else { return }
+        let panel = NSOpenPanel()
+        panel.title = "Import TIFILES Files into \(importTargetName)"
+        panel.prompt = "Import"
+        panel.allowsMultipleSelection = true
+        panel.canChooseDirectories = false
+        guard panel.runModal() == .OK else { return }
+        importFiles(panel.urls)
+    }
+
+    /// The drive and directory imports go into ("WDS1.C"): the one the catalog shows
+    private var importTargetName: String {
+        return ([selectedDrive.name] + catalogPath).joined(separator: ".")
+    }
+
+    /// Imports TIFILES files into the selected disk (CPU paused only): each becomes a new file in
+    /// the directory the catalog shows. A name already in use asks whether
+    /// to replace that file or use another name.
+    func importFiles(_ urls: [URL]) {
+        guard !NSApp.isShowingModal else { return }
+        guard !TMS9900CPU.shared.isRunning else {
+            let alert = NSAlert()
+            alert.messageText = "Pause the CPU to import files."
+            alert.informativeText = "Files are only added to a disk while the emulated computer is paused, so a running program doesn't see the disk change under it."
+            alert.runModal()
+            return
+        }
+        var imported: [String] = []
+        var problems: [String] = []
+        let target = importTargetName
+        fileLoop: for url in urls {
+            let fileName = url.lastPathComponent
+            let accessing = url.startAccessingSecurityScopedResource()
+            defer {
+                if (accessing) { url.stopAccessingSecurityScopedResource() }
+            }
+            guard let data = try? Data(contentsOf: url) else {
+                problems.append("\(fileName): it can't be read.")
+                continue
+            }
+            let parsed = TIFilesImage.parse([UInt8](data))
+            guard let image = parsed.image else {
+                problems.append("\(fileName): \(parsed.problem ?? "it isn't a TIFILES file.")")
+                continue
+            }
+            guard let reader = sectorReader(), let catalog = TIDiskCatalog.read(reader) else {
+                problems.append("\(fileName): \(selectedDrive.name) has no TI file system.")
+                break
+            }
+            var directory = catalog.root
+            for component in catalogPath {
+                guard let sub = directory.subdirectories.first(where: { $0.name == component }) else { break }
+                directory = sub
+            }
+            var name = image.name ?? TIFilesImage.nameFromFileName(fileName)
+            var replacing = false
+            let existing = TIDiskWriter.names(in: directory)
+            var note: String? = nil
+            while (existing.contains(name) && !replacing) || !TIDiskWriter.isValidName(name) {
+                switch (Self.askName(name, fileName: fileName, target: target, clashes: existing.contains(name),
+                                     existing: existing, note: note)) {
+                case .replace:
+                    replacing = true
+                case .rename(let newName):
+                    note = TIDiskWriter.isValidName(newName) ? nil
+                        : "\"\(newName)\" isn't a valid TI file name: use 1 to 10 characters, without spaces or periods."
+                    name = newName
+                case .skip:
+                    continue fileLoop
+                }
+            }
+            do {
+                let changes = try TIDiskWriter.importFile(image, name: name, disk: reader, catalog: catalog,
+                                                          directory: directory, replacing: replacing)
+                guard writeSectors(changes) else {
+                    problems.append("\(fileName): \(selectedDrive.name) can't be written (it may be write-protected or read-only).")
+                    break fileLoop
+                }
+                imported.append(name)
+            } catch let error as TIDiskWriteError {
+                problems.append("\(fileName): \(error.message)")
+            } catch {
+                problems.append("\(fileName): \(error.localizedDescription)")
+            }
+        }
+        if (!imported.isEmpty) {
+            loadSector()
+            readCatalog()
+        }
+        let summary = imported.isEmpty ? "No files imported."
+            : "Imported into \(target): " + imported.joined(separator: ", ") + "."
+        update(\.importMessage, to: summary)
+        if (!problems.isEmpty) {
+            let alert = NSAlert()
+            alert.alertStyle = .warning
+            alert.messageText = imported.isEmpty ? "Nothing was imported." : "Some files weren't imported."
+            alert.informativeText = problems.joined(separator: "\n")
+            alert.runModal()
+        }
+    }
+
+    private enum NameChoice {
+        case replace
+        case rename(String)
+        case skip
+    }
+
+    /// Asks what to do about a file name that's taken (or isn't a valid TI name).
+    private static func askName(_ name: String, fileName: String, target: String, clashes: Bool,
+                                existing: Set<String>, note: String?) -> NameChoice {
+        let alert = NSAlert()
+        if (clashes) {
+            alert.messageText = "\(target) already has a file named \(name)."
+            alert.informativeText = "Replace it with \(fileName), or import \(fileName) under another name."
+        } else {
+            alert.messageText = "\(fileName) needs a TI file name."
+            alert.informativeText = "Type a name of 1 to 10 characters, without spaces or periods."
+        }
+        if let note = note {
+            alert.informativeText += "\n\n" + note
+        }
+        let field = NSTextField(string: suggestedName(name, existing: existing))
+        field.frame = NSRect(x: 0, y: 0, width: 260, height: 24)
+        alert.accessoryView = field
+        if (clashes) {
+            alert.addButton(withTitle: "Replace")
+        }
+        alert.addButton(withTitle: "Import as New Name")
+        let skip = alert.addButton(withTitle: "Skip")
+        skip.keyEquivalent = "\u{1b}"
+        alert.window.initialFirstResponder = field
+        let response = alert.runModal().rawValue - NSApplication.ModalResponse.alertFirstButtonReturn.rawValue
+        let renameIndex = clashes ? 1 : 0
+        if (clashes && response == 0) {
+            return .replace
+        }
+        if (response == renameIndex) {
+            return .rename(field.stringValue.trimmingCharacters(in: .whitespaces))
+        }
+        return .skip
+    }
+
+    /// A name like `name` that isn't taken: a number replaces its end
+    private static func suggestedName(_ name: String, existing: Set<String>) -> String {
+        let base = TIDiskWriter.isValidName(name) ? name : TIFilesImage.nameFromFileName(name)
+        guard existing.contains(base) else { return base }
+        for number in 1..<1000 {
+            let suffix = String(number)
+            let candidate = String(base.prefix(10 - suffix.count)) + suffix
+            if (!existing.contains(candidate)) {
+                return candidate
+            }
+        }
+        return base
+    }
+
+    /// Writes an import's sectors to the selected drive in one batch.
+    private func writeSectors(_ changes: TIDiskWriter.Changes) -> Bool {
+        let hfdc = self.hfdc
+        switch (selectedDrive) {
+        case .floppy(let index):
+            guard let layout = layout else { return false }
+            return TMS9900CPU.shared.synchronized { hfdc.writeFloppySectors(index, changes, layout: layout) }
+        case .hardDisk(let index):
+            return TMS9900CPU.shared.synchronized { hfdc.writeHardDiskSectors(index, changes) }
         }
     }
 
@@ -808,7 +1031,7 @@ final class DiskExplorerViewModel: RefreshableViewModel {
         guard let reader = sectorReader() else { return }
         let (data, unreadable) = Self.readData(row.file, reader)
         // The other files of the same directory, for an option 5 chain
-        let siblings = catalogFiles.filter { $0.directory == row.directory }
+        let siblings = allCatalogRows.filter { $0.directory == row.directory && !$0.isDirectory }
         var contents = TIFileDecoder.decode(row.file, data: data) { name in
             guard let other = siblings.first(where: { $0.file.name == name }) else { return nil }
             return (other.file, Self.readData(other.file, reader).data)

@@ -314,14 +314,16 @@ struct TIDiskCatalog {
     }
 
     /// An HFDC hard disk FDR's data chain: after the "FI" signature at >1C and the links at
-    /// >1E->27, 4-byte clusters from >28, each a start and end allocation unit. A file longer than
-    /// one FDR's 54 clusters continues in a further FDR in the AU at >20, whose >1E points back.
+    /// >1E->27 (previous and next FDR AUs, this FDR's AU count, the FDIR, and the extended word:
+    /// nibbles for the sector count's and VAR level 3 count's bits 16-19, and the sector within
+    /// the previous and the next FDR's AU), 4-byte clusters from >28, each a start and end
+    /// allocation unit. A file longer than one FDR's 54 clusters continues in further FDRs.
     static func hardDiskDataSectors(_ fdr: [UInt8], sector: Int, auSize: Int,
                                     disk: TISectorReader?) -> (sectors: [Int], continuations: [Int]) {
         guard isHardDiskFDR(fdr) else {
             return ([], [])
         }
-        let count = u16(fdr, 14)
+        let count = u16(fdr, 14) | (Int(fdr[0x26] >> 4) << 16)
         var sectors: [Int] = []
         var continuations: [Int] = []
         var current = fdr
@@ -342,7 +344,8 @@ struct TIDiskCatalog {
             }
             let nextAU = u16(current, 0x20)
             guard sectors.count < count, nextAU != 0, visited.count < 64, let disk = disk,
-                  let (next, nextFDR) = continuationFDR(after: currentSector, inAU: nextAU, of: fdr, auSize: auSize,
+                  let (next, nextFDR) = continuationFDR(after: currentSector, inAU: nextAU,
+                                                        offset: Int(current[0x27] & 0x0f), of: fdr, auSize: auSize,
                                                         disk: disk, visited: visited) else {
                 break
             }
@@ -354,15 +357,18 @@ struct TIDiskCatalog {
         return (Array(sectors.prefix(count)), continuations)
     }
 
-    /// The FDR that continues a file in allocation unit `au` (the previous FDR's >20). The HFDC
-    /// DSR puts a continuation in the next free sector of the FDR's own AU when there is one (seen
-    /// on a disk it wrote: FRAGA's FDR at sector 2608 of AU 1304, its continuation at 2609, with
-    /// >20 = 1304), so every sector of the AU after the current FDR is tried. A continuation has
-    /// "FI", the file's name, the same FDIR (>24), and >1E naming the previous FDR's AU.
-    private static func continuationFDR(after current: Int, inAU au: Int, of first: [UInt8], auSize: Int,
+    /// The FDR that continues a file in allocation unit `au` (the previous FDR's >20), at sector
+    /// `offset` of that AU (the low nibble of the previous FDR's >27; its high nibble is the
+    /// offset back). The HFDC DSR puts a continuation in the next free sector of the FDR's own AU
+    /// when there is one (FRAGA on fragtest.chd: FDR at 2608 in AU 1304, >20 = 1304, >27 = 1,
+    /// continuation at 2609). If that sector doesn't hold one, the rest of the AU is tried. A
+    /// continuation has "FI", the file's name, the same FDIR (>24), and >1E naming the previous
+    /// FDR's AU.
+    private static func continuationFDR(after current: Int, inAU au: Int, offset: Int, of first: [UInt8], auSize: Int,
                                         disk: TISectorReader, visited: Set<Int>) -> (Int, [UInt8])? {
         let start = au * auSize
-        for sector in start..<(start + auSize) where sector > current || au != current / auSize {
+        let named = offset < auSize ? [start + offset] : []
+        for sector in named + Array(start..<(start + auSize)) where sector > current || au != current / auSize {
             guard !visited.contains(sector), let candidate = disk.readSector(sector), isHardDiskFDR(candidate),
                   candidate[0..<10] == first[0..<10], u16(candidate, 0x24) == u16(first, 0x24),
                   u16(candidate, 0x1e) == current / auSize else {
@@ -401,22 +407,37 @@ struct TIDiskCatalog {
             }
         }
 
-        var files: [TIDiskFile] = []
-        if let fdir = disk.readSector(1) {
-            for i in 0..<127 {
-                let pointer = u16(fdir, i * 2)
-                if (pointer == 0) {
-                    break
-                }
-                if let fdr = disk.readSector(pointer) {
-                    files.append(file(fdr, sector: pointer))
+        func files(inFDIR fdirSector: Int) -> [TIDiskFile] {
+            var files: [TIDiskFile] = []
+            if let fdir = disk.readSector(fdirSector) {
+                for i in 0..<127 {
+                    let pointer = u16(fdir, i * 2)
+                    if (pointer == 0) {
+                        break
+                    }
+                    if let fdr = disk.readSector(pointer) {
+                        files.append(file(fdr, sector: pointer))
+                    }
                 }
             }
+            return files
+        }
+        // The Myarc HFDC's floppy directories (TIImageTool's Directory.java): three slots in the
+        // VIB, each a 10-byte name at >14 + 12n and its file index sector at >1E + 12n (0 when
+        // unused); the index holds FDR sector numbers, like sector 1. They don't nest.
+        var subdirectories: [TIDiskDirectory] = []
+        for slot in 0..<3 {
+            let fdirSector = u16(vib, 0x1e + slot * 12)
+            guard fdirSector > 1, fdirSector < total, vib[0x14 + slot * 12] > 0x20 else {
+                continue
+            }
+            subdirectories.append(TIDiskDirectory(name: name(vib, 0x14 + slot * 12), files: files(inFDIR: fdirSector),
+                                                  subdirectories: [], ddrSector: 0, fdirSector: fdirSector))
         }
 
         let density = (vib[19] < 2) ? "single" : ((vib[19] < 4) ? "double" : "high")
         let geometry = "\(vib[18]) side\(vib[18] == 1 ? "" : "s"), \(vib[17]) tracks, \(vib[12]) sectors/track, \(density) density"
-        let root = TIDiskDirectory(name: name(vib, 0), files: files, subdirectories: [])
+        let root = TIDiskDirectory(name: name(vib, 0), files: files(inFDIR: 1), subdirectories: subdirectories)
         var catalog = TIDiskCatalog(volumeName: name(vib, 0), isHardDisk: false, totalSectors: total, usedSectors: used,
                                     geometry: geometry, root: root)
         catalog.map = TIDiskMap(root: root, isHardDisk: false, auSize: 1, totalUnits: total, used: usedBits)

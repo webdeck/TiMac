@@ -144,26 +144,44 @@ extension MyarcHFDC {
 
     /// Rewrites the sector's track with the standard layout, keeping the other sectors.
     func writeFloppySector(_ index: Int, _ sector: Int, layout: FloppySectorLayout, data newData: [UInt8]) -> Bool {
+        return writeFloppySectors(index, [(sector, newData)], layout: layout)
+    }
+
+    /// Writes several sectors, regenerating each track they're on once. Every sector's track is
+    /// checked before anything is written, so a failure changes nothing.
+    func writeFloppySectors(_ index: Int, _ sectors: [(sector: Int, data: [UInt8])], layout: FloppySectorLayout) -> Bool {
         let drive = floppies[index]
-        guard let image = drive.image, !drive.wptR(), sector >= 0, sector < layout.sectorCount, newData.count == 256 else {
+        guard let image = drive.image, !drive.wptR(),
+              sectors.allSatisfy({ $0.sector >= 0 && $0.sector < layout.sectorCount && $0.data.count == 256 }) else {
             return false
         }
-        let place = layout.location(sector)
-        var track = Self.decodeTrack(image, cylinder: place.cylinder, head: place.head, cellSize: layout.cellSize,
-                                     sectors: layout.sectorsPerTrack)
-        guard let position = track.ids.firstIndex(of: place.id) else {
-            return false
-        }
-        for i in 0..<256 {
-            track.data[position * 256 + i] = newData[i]
+        struct TrackKey: Hashable { let cylinder: Int; let head: Int }
+        var tracks: [TrackKey: (logicalTrack: Int, data: [UInt8], ids: [Int])] = [:]
+        var order: [TrackKey] = []
+        for (sector, newData) in sectors {
+            let place = layout.location(sector)
+            let key = TrackKey(cylinder: place.cylinder, head: place.head)
+            if (tracks[key] == nil) {
+                let decoded = Self.decodeTrack(image, cylinder: place.cylinder, head: place.head, cellSize: layout.cellSize,
+                                               sectors: layout.sectorsPerTrack)
+                tracks[key] = (place.logicalTrack, decoded.data, decoded.ids)
+                order.append(key)
+            }
+            guard let position = tracks[key]!.ids.firstIndex(of: place.id) else {
+                return false
+            }
+            tracks[key]!.data.replaceSubrange((position * 256)..<(position * 256 + 256), with: newData)
         }
         let offsets = (0..<layout.sectorsPerTrack).map { $0 * 256 }
-        if (layout.encoding == FloppyImage.fm) {
-            TI99FloppyFormat.generateFMTrackFromSectors(image, track.data, layout.sectorsPerTrack, track.ids, offsets,
-                                                        place.cylinder, place.logicalTrack, place.head)
-        } else {
-            TI99FloppyFormat.generateMFMTrackFromSectors(image, track.data, layout.sectorsPerTrack, track.ids, offsets,
-                                                         place.cylinder, place.logicalTrack, place.head)
+        for key in order {
+            let track = tracks[key]!
+            if (layout.encoding == FloppyImage.fm) {
+                TI99FloppyFormat.generateFMTrackFromSectors(image, track.data, layout.sectorsPerTrack, track.ids, offsets,
+                                                            key.cylinder, track.logicalTrack, key.head)
+            } else {
+                TI99FloppyFormat.generateMFMTrackFromSectors(image, track.data, layout.sectorsPerTrack, track.ids, offsets,
+                                                             key.cylinder, track.logicalTrack, key.head)
+            }
         }
         drive.trackEdited()
         return true
@@ -203,16 +221,23 @@ extension MyarcHFDC {
     }
 
     func writeHardDiskSector(_ index: Int, _ sector: Int, data: [UInt8]) -> Bool {
+        return writeHardDiskSectors(index, [(sector, data)])
+    }
+
+    /// Writes several sectors to the CHD, flushing and reloading the track cache once.
+    func writeHardDiskSectors(_ index: Int, _ sectors: [(sector: Int, data: [UInt8])]) -> Bool {
         guard let disk = harddisks[index], disk.chd.isWritable else {
             return false
         }
         disk.flush()
+        defer { disk.reloadCache() }
         do {
-            try disk.chd.writeUnits(sector, bytes: 256, from: data)
+            for (sector, data) in sectors {
+                try disk.chd.writeUnits(sector, bytes: 256, from: data)
+            }
         } catch {
             return false
         }
-        disk.reloadCache()
         return true
     }
 }
