@@ -254,6 +254,11 @@ class DSRMemoryPool : MemoryPool {
         return getWord(address)
     }
     
+    /// CPU cycles the card held the CPU in wait states during the last access; clears them.
+    func takeWaitCycles() -> Int {
+        return 0
+    }
+
     /// The console's RESET line, which also resets the peripheral cards.
     func resetCard() {
         // no-op
@@ -462,7 +467,9 @@ class MemoryBus {
     private(set) var gromMemory: GromMemoryPool
     private(set) var dsrMemory: [UInt16:DSRMemoryPool] = [:]
     private(set) var activeDSRMemory: DSRMemoryPool? = nil
-    let hfdc = MyarcHFDC()
+    let hfdc: MyarcHFDC
+    /// The TI Disk Controller, fitted at >1100 instead of the HFDC when chosen (`DiskController`)
+    let tiFDC: TIDiskController
     
     private(set) var module: Module?
     
@@ -483,13 +490,27 @@ class MemoryBus {
         self.has32kExpansion = SettingsModel.getMemory32kEnabled()
         self.mainMemory = MainMemoryPool(sams: sams)
         self.gromMemory = GromMemoryPool()
+        let hfdc = MyarcHFDC()
+        self.hfdc = hfdc
+        self.tiFDC = TIDiskController(hfdc: hfdc)
         
         loadDSRs()
     }
     
     private func loadDSRs() {
         dsrMemory[TIPIDSR.cruAddress] = TIPIDSR()
-        dsrMemory[MyarcHFDC.cruAddress] = hfdc
+        dsrMemory[MyarcHFDC.cruAddress] = (DiskController.saved == .tiFDC) ? tiFDC : hfdc
+    }
+
+    /// Fits the chosen disk controller at >1100 (both cards answer it). Run it inside a system
+    /// reset's `prepare`: the old card lets go of the shared drives, and the new one is reset.
+    func selectDiskController(_ controller: DiskController) {
+        hfdc.resetCard()
+        tiFDC.resetCard()
+        hfdc.isEnabled = (controller == .hfdc)
+        tiFDC.isEnabled = (controller == .tiFDC)
+        dsrMemory[MyarcHFDC.cruAddress] = (controller == .tiFDC) ? tiFDC : hfdc
+        activeDSRMemory = nil
     }
 
     /// Reloads every ROM from the BIOS folder (`BIOSStore`), after the folder was chosen. Run it
@@ -501,6 +522,7 @@ class MemoryBus {
         gromMemory.loadConsoleGROMs()
         (dsrMemory[TIPIDSR.cruAddress] as? TIPIDSR)?.loadDSR()
         hfdc.loadDSR()
+        tiFDC.loadDSR()
         TMS5220Speech.shared.loadROM()
     }
     
@@ -509,6 +531,8 @@ class MemoryBus {
     func advancePeripherals(cycles: Int) {
         if (hfdc.isEnabled) {
             hfdc.advance(cycles: cycles)
+        } else if (tiFDC.isEnabled) {
+            tiFDC.advance(cycles: cycles)
         }
     }
     
@@ -570,7 +594,12 @@ class MemoryBus {
                 if (ignoreSideEffects) {
                     return dsrMemory.peekWord(addr - DSRMemoryPool.dsrMemoryOffset)
                 }
-                return dsrMemory.getWord(addr - DSRMemoryPool.dsrMemoryOffset)
+                let word = dsrMemory.getWord(addr - DSRMemoryPool.dsrMemoryOffset)
+                // A card's wait states hold the CPU (the TI Disk Controller waiting for its FDC)
+                if let instr = instruction {
+                    instr.cycles += dsrMemory.takeWaitCycles()
+                }
+                return word
             }
             else if (isDebug) {
                 MemoryBus.logger.warning("MemoryBus: Ignoring read from DSR space: address=\(address.hex()) \(instructionToString(instruction))")
@@ -658,7 +687,11 @@ class MemoryBus {
                 return
             }
             if let dsrMemory = activeDSRMemory {
-                return dsrMemory.setWord(addr - DSRMemoryPool.dsrMemoryOffset, value)
+                dsrMemory.setWord(addr - DSRMemoryPool.dsrMemoryOffset, value)
+                if let instr = instruction {
+                    instr.cycles += dsrMemory.takeWaitCycles()
+                }
+                return
             }
             if (isDebug) {
                 MemoryBus.logger.warning("MemoryBus: Ignoring write to unmapped DSR space: address=\(address.hex()), value=\(value.hex()) \(instructionToString(instruction))")

@@ -140,14 +140,20 @@ final class DiskDrivesModel {
             return
         }
         NSApp.performWhenNoModal { [self] in
-            guard SettingsModel.getHFDCEnabled() else {
+            let controller = DiskController.saved
+            guard controller != .none else {
                 Self.showError("Unable to insert \(url.lastPathComponent)",
-                               "The disk drives are on the Myarc HFDC, which is turned off. Turn it on in Settings > HFDC.")
+                               "No disk controller is fitted. Choose one in Settings > Disks.")
                 return
             }
             let isHardDisk = Self.hardDiskExtensions.contains(url.pathExtension.lowercased())
+            if (isHardDisk && !controller.hasHardDisks) {
+                Self.showError("Unable to insert \(url.lastPathComponent)",
+                               "Hard disks are on the Myarc HFDC, and the TI Disk Controller is fitted. Choose the HFDC in Settings > Disks.")
+                return
+            }
             let prefix = isHardDisk ? "WDS" : "DSK"
-            let names = isHardDisk ? hardDiskNames : floppyNames
+            let names = isHardDisk ? hardDiskNames : Array(floppyNames.prefix(controller.floppyDriveCount))
             let contents = names.enumerated()
                 .map { "\(prefix)\($0.offset + 1): \($0.element ?? "empty")" }
                 .joined(separator: "\n")

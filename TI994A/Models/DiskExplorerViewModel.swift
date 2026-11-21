@@ -10,7 +10,7 @@ import Foundation
 import Observation
 
 
-/// A drive of the HFDC.
+/// A floppy or hard disk drive (the HFDC's; the TI Disk Controller uses DSK1-3 of them).
 enum DiskExplorerDrive: Hashable, Identifiable {
     case floppy(Int)
     case hardDisk(Int)
@@ -18,6 +18,14 @@ enum DiskExplorerDrive: Hashable, Identifiable {
     static let all: [DiskExplorerDrive] = (0..<MyarcHFDC.floppyCount).map { .floppy($0) } + (0..<MyarcHFDC.hardDiskCount).map { .hardDisk($0) }
 
     var id: String { return name }
+
+    /// Whether the fitted disk controller has this drive: the TI card has only DSK1-3
+    func isShown(for controller: DiskController) -> Bool {
+        switch (self) {
+        case .floppy(let index): return index < controller.shownFloppyCount
+        case .hardDisk: return controller.showsHardDisks
+        }
+    }
 
     var name: String {
         switch (self) {
@@ -95,6 +103,11 @@ final class DiskExplorerViewModel: RefreshableViewModel {
     @ObservationIgnored private var hfdc: MyarcHFDC { return MemoryBus.shared.hfdc }
 
     func refresh() {
+        // The controller changed to one without the selected drive
+        if (!selectedDrive.isShown(for: DiskController.saved)) {
+            selectedDrive = .floppy(0)
+        }
+
         isRefreshing = true
         defer { isRefreshing = false }
 

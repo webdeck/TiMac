@@ -10,7 +10,7 @@ import CryptoKit
 
 
 /// The system ROMs, from MAME's ROM set zips (`ti99_4a.zip`, `ti99_4qi.zip`, `ti99_4.zip`,
-/// `ti99_speech.zip`, `ti99_hfdc.zip`, `ti99_tipi.zip`) in a folder the user chooses. The app doesn't bundle them.
+/// `ti99_speech.zip`, `ti99_fdc.zip`, `ti99_hfdc.zip`, `ti99_tipi.zip`) in a folder the user chooses. The app doesn't bundle them.
 ///
 /// Each ROM is identified by the SHA1 of its contents, as MAME does, so a file is found whatever
 /// its name in the zip. The TI-99/4A console ROMs are required (the 4QI and 99/4 sets only add
@@ -23,7 +23,7 @@ final class BIOSStore {
 
     /// A MAME ROM set: one zip.
     enum ROMSet: CaseIterable {
-        case console, console4QI, console4, speech, hfdc, tipi
+        case console, console4QI, console4, speech, tiFDC, hfdc, tipi
 
         var zipName: String {
             switch self {
@@ -31,6 +31,7 @@ final class BIOSStore {
             case .console4QI: return "ti99_4qi.zip"
             case .console4: return "ti99_4.zip"
             case .speech:  return "ti99_speech.zip"
+            case .tiFDC:   return "ti99_fdc.zip"
             case .hfdc:    return "ti99_hfdc.zip"
             case .tipi:    return "ti99_tipi.zip"
             }
@@ -42,6 +43,7 @@ final class BIOSStore {
             case .console4QI: return "TI-99/4QI GROM 0"
             case .console4: return "TI-99/4 ROM and GROMs"
             case .speech:  return "Speech Synthesizer"
+            case .tiFDC:   return "TI Disk Controller"
             case .hfdc:    return "Myarc HFDC"
             case .tipi:    return "TIPI"
             }
@@ -58,6 +60,7 @@ final class BIOSStore {
         case grom0QI
         case console4High, console4Low, grom0_4, grom1_4, grom2_4
         case speechLow, speechHigh
+        case tiFDCDSRLow, tiFDCDSRHigh
         case hfdcDSR
         case tipiDSR
 
@@ -67,6 +70,7 @@ final class BIOSStore {
             case .grom0QI: return .console4QI
             case .console4High, .console4Low, .grom0_4, .grom1_4, .grom2_4: return .console4
             case .speechLow, .speechHigh: return .speech
+            case .tiFDCDSRLow, .tiFDCDSRHigh: return .tiFDC
             case .hfdcDSR: return .hfdc
             case .tipiDSR: return .tipi
             }
@@ -88,6 +92,8 @@ final class BIOSStore {
             case .grom2_4:     return "994_grom2.u502"
             case .speechLow:   return "cd2325a.vsm"
             case .speechHigh:  return "cd2326a.vsm"
+            case .tiFDCDSRLow:  return "fdc_dsr.u26"
+            case .tiFDCDSRHigh: return "fdc_dsr.u27"
             case .hfdcDSR:     return "hfdc_dsr.u34"
             case .tipiDSR:     return "tipidsr.u2"
             }
@@ -108,6 +114,8 @@ final class BIOSStore {
             case .grom2_4:     return ["725e3f26f8c819f356e4bb405b4102b5ae1e0e70"]
             case .speechLow:   return ["0ef4f178716b575a1c0c970c56af8a8d97561ffe"]
             case .speechHigh:  return ["a367242c2c96cebf0e2bf21862f3f6734b2b3020"]
+            case .tiFDCDSRLow:  return ["0c24fb4944843ad3f08b0b139244a6bb05e1c6c2"]
+            case .tiFDCDSRHigh: return ["3646c3bcd2dce16b918ee01ea65312f36ae811d2"]
             case .hfdcDSR:     return ["11df2ecef51de6f543e4eaf8b2529d3e65d0bd59"]
             case .tipiDSR:
                 return ["4863d07e112fc8f70582bf3167496c74239743be",     // 2024 build (not in MAME)
@@ -393,7 +401,7 @@ final class BIOSStore {
     static func runFolderPanel() -> URL? {
         let panel = NSOpenPanel()
         panel.title = "Choose the TI-99/4A ROM Folder"
-        panel.message = "Choose the folder with MAME's TI-99/4A ROM sets: ti99_4a.zip, and optionally ti99_4qi.zip, ti99_4.zip, ti99_speech.zip, ti99_hfdc.zip and ti99_tipi.zip, or ti99_complete.zip."
+        panel.message = "Choose the folder with MAME's TI-99/4A ROM sets: ti99_4a.zip, and optionally ti99_4qi.zip, ti99_4.zip, ti99_speech.zip, ti99_fdc.zip, ti99_hfdc.zip and ti99_tipi.zip, or ti99_complete.zip."
         panel.prompt = "Choose"
         panel.canChooseDirectories = true
         panel.canChooseFiles = false

@@ -20,10 +20,10 @@ struct SettingsView: View {
                     Image(systemName: "tv")
                     Text("Video")
                 }
-            HFDCSettingsView()
+            DiskSettingsView()
                 .tabItem {
                     Image(systemName: "internaldrive")
-                    Text("HFDC")
+                    Text("Disks")
                 }
             TIPISettingsView()
                 .tabItem {
@@ -211,7 +211,7 @@ struct BIOSSettingsView: View {
                         chooseFolder()
                     }
                 }
-                Text("MAME's ROM set zips. ti99_4a.zip is required; ti99_speech.zip, ti99_hfdc.zip and ti99_tipi.zip add the speech synthesizer, the HFDC and the TIPI. They can also come from ti99_complete.zip, which holds them all. Each ROM is checked by its SHA1. Choosing a folder resets the console.")
+                Text("MAME's ROM set zips. ti99_4a.zip is required; ti99_speech.zip, ti99_fdc.zip, ti99_hfdc.zip and ti99_tipi.zip add the speech synthesizer, the TI Disk Controller, the HFDC and the TIPI. They can also come from ti99_complete.zip, which holds them all. Each ROM is checked by its SHA1. Choosing a folder resets the console.")
                     .foregroundColor(.gray)
                     .fixedSize(horizontal: false, vertical: true)
 
@@ -443,17 +443,33 @@ struct VideoSettingsView: View {
 }
 
 
-struct HFDCSettingsView: View {
-    @AppStorage(SettingsModel.hfdcEnabled) var hfdcEnabled = true
+struct DiskSettingsView: View {
+    @AppStorage(DiskController.defaultsKey) var diskController = DiskController.saved
+
+    /// A new choice resets the console, so it's asked first; on Cancel the radio group stays put.
+    /// The alert runs after the click is handled, not inside the binding's setter.
+    private var diskControllerSelection: Binding<DiskController> {
+        Binding(get: { diskController }, set: { newValue in
+            guard newValue != diskController else { return }
+            DispatchQueue.main.async {
+                guard SettingsModel.confirmDiskControllerChange(newValue) else { return }
+                diskController = newValue
+                SettingsModel.setDiskController(newValue)
+            }
+        })
+    }
 
     var body: some View {
         HStack(alignment: .top) {
             VStack(alignment: .leading, content: {
-                Toggle("Enable Myarc Hard and Floppy Disk Controller", isOn: $hfdcEnabled)
-                    .onChange(of: hfdcEnabled) { oldValue, newValue in
-                        SettingsModel.setHFDCEnabled(newValue)
+                Picker("Disk Controller:", selection: diskControllerSelection) {
+                    ForEach(DiskController.allCases) { controller in
+                        Text(controller.title).tag(controller)
                     }
-                Text("The card sits at CRU >1100 with floppy drives DSK1–DSK4 and hard disks WDS1–WDS3. Changing this resets the console.")
+                }
+                .pickerStyle(.radioGroup)
+                .fixedSize()
+                Text("Both cards sit at CRU >1100, so only one is fitted. The TI Disk Controller (FD1771) has single-density drives DSK1–DSK3 and runs software that programs its chip directly, such as copy-protected disks. The Myarc HFDC has floppy drives DSK1–DSK4 and hard disks WDS1–WDS3. Changing this resets the console.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)

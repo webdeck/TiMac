@@ -32,11 +32,12 @@ struct DiskExplorerView: View {
 /// The drives and their lights; reads only the statuses.
 private struct DriveListView: View {
     @Bindable var model: DiskExplorerViewModel
+    @AppStorage(DiskController.defaultsKey) private var diskController = DiskController.saved
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Drives").bold()
-            ForEach(Array(DiskExplorerDrive.all.enumerated()), id: \.element) { index, drive in
+            ForEach(Array(DiskExplorerDrive.all.enumerated()).filter { $0.element.isShown(for: diskController) }, id: \.element) { index, drive in
                 DriveRowView(drive: drive, status: model.statuses[index], isSelected: model.selectedDrive == drive)
                     .equatable()
                     .contentShape(Rectangle())

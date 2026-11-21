@@ -2,19 +2,20 @@
 //  DiskCommands.swift
 //  TI994A
 //
-//  The Disks menu: the HFDC's floppy and hard disk drives.
+//  The Disks menu: the floppy drives of the TI Disk Controller or the HFDC, and the HFDC's hard
+//  disk drives.
 //
 
 import SwiftUI
 
 struct DiskCommands: Commands {
     private let disks = DiskDrivesModel.shared
-    @AppStorage(SettingsModel.hfdcEnabled) private var hfdcEnabled = true
+    @AppStorage(DiskController.defaultsKey) private var diskController = DiskController.saved
 
     var body: some Commands {
         CommandMenu("Disks") {
             Group {
-                ForEach(0..<MyarcHFDC.floppyCount, id: \.self) { index in
+                ForEach(0..<diskController.shownFloppyCount, id: \.self) { index in
                     Menu("DSK\(index + 1)") {
                         Text(disks.floppyNames[index] ?? "No disk")
                         Divider()
@@ -30,7 +31,7 @@ struct DiskCommands: Commands {
 
                 Divider()
 
-                ForEach(0..<MyarcHFDC.hardDiskCount, id: \.self) { index in
+                ForEach(0..<(diskController.showsHardDisks ? MyarcHFDC.hardDiskCount : 0), id: \.self) { index in
                     Menu("WDS\(index + 1)") {
                         Text(disks.hardDiskNames[index] ?? "No hard disk")
                         Divider()
@@ -44,17 +45,21 @@ struct DiskCommands: Commands {
                     }
                 }
 
-                Divider()
+                if (diskController.showsHardDisks) {
+                    Divider()
+                }
 
                 Button("New Floppy Image…") {
                     disks.newFloppyImage()
                 }
 
-                Button("New Hard Disk Image…") {
-                    disks.newHardDiskImage()
+                if (diskController.showsHardDisks) {
+                    Button("New Hard Disk Image…") {
+                        disks.newHardDiskImage()
+                    }
                 }
             }
-            .disabled(!hfdcEnabled)
+            .disabled(diskController == .none)
         }
     }
 }
@@ -74,12 +79,11 @@ final class DiskMenuLights: NSObject, NSMenuDelegate {
     static let shared = DiskMenuLights()
 
     private struct DriveLights: Equatable {
+        var isFloppy = true
         var isInserted = false
         var isReading = false
         var isWriting = false
     }
-
-    private static let driveCount = MyarcHFDC.floppyCount + MyarcHFDC.hardDiskCount
 
     // Layout, in points
     private static let iconSize = NSSize(width: 12, height: 13)
@@ -90,7 +94,8 @@ final class DiskMenuLights: NSObject, NSMenuDelegate {
     /// Opens the Disk Explorer window; set by the app, which has SwiftUI's openWindow.
     var openDiskExplorer: (() -> Void)? = nil
 
-    private var lights = [DriveLights](repeating: DriveLights(), count: driveCount)
+    /// The drives the controller has: DSK1-3 on the TI card, DSK1-4 and WDS1-3 otherwise
+    private var lights: [DriveLights] = []
     private var statusItem: NSStatusItem? = nil
     private var hasImage = false
 
@@ -104,14 +109,21 @@ final class DiskMenuLights: NSObject, NSMenuDelegate {
         let disks = DiskDrivesModel.shared
         let now = hfdc.scheduler.now
         let hold = DiskExplorerViewModel.activityHold
-        var newLights = lights
-        for i in 0..<Self.driveCount {
+        let controller = DiskController.saved
+        var newLights: [DriveLights] = []
+        for i in 0..<controller.shownFloppyCount {
             let activity = hfdc.driveActivity[i]
-            let isInserted = (i < MyarcHFDC.floppyCount) ? disks.floppyNames[i] != nil
-                                                          : disks.hardDiskNames[i - MyarcHFDC.floppyCount] != nil
-            newLights[i] = DriveLights(isInserted: isInserted,
-                                       isReading: now - activity.lastRead < hold,
-                                       isWriting: now - activity.lastWrite < hold)
+            newLights.append(DriveLights(isFloppy: true, isInserted: disks.floppyNames[i] != nil,
+                                         isReading: now - activity.lastRead < hold,
+                                         isWriting: now - activity.lastWrite < hold))
+        }
+        if (controller.showsHardDisks) {
+            for i in 0..<MyarcHFDC.hardDiskCount {
+                let activity = hfdc.driveActivity[MyarcHFDC.floppyCount + i]
+                newLights.append(DriveLights(isFloppy: false, isInserted: disks.hardDiskNames[i] != nil,
+                                             isReading: now - activity.lastRead < hold,
+                                             isWriting: now - activity.lastWrite < hold))
+            }
         }
 
         let item = statusItem ?? makeStatusItem()
@@ -133,16 +145,16 @@ final class DiskMenuLights: NSObject, NSMenuDelegate {
     }
 
     private func makeImage() -> NSImage {
-        let floppies = MyarcHFDC.floppyCount
-        let width = Self.slotWidth * CGFloat(Self.driveCount) + Self.groupGap - 3
         let lights = self.lights
+        let hasHardDisks = lights.contains { !$0.isFloppy }
+        let width = Self.slotWidth * CGFloat(lights.count) + (hasHardDisks ? Self.groupGap : 0) - 3
         // Drawn when the menu bar draws, in solid black or white to match it
         let image = NSImage(size: NSSize(width: width, height: Self.height), flipped: false) { _ in
             let isDark = NSAppearance.currentDrawing().bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
             let ink: NSColor = isDark ? .white : .black
             for (i, drive) in lights.enumerated() {
-                let x = Self.slotWidth * CGFloat(i) + ((i >= floppies) ? Self.groupGap : 0)
-                Self.drawDrive(drive, isFloppy: i < floppies, at: x, ink: ink)
+                let x = Self.slotWidth * CGFloat(i) + (drive.isFloppy ? 0 : Self.groupGap)
+                Self.drawDrive(drive, isFloppy: drive.isFloppy, at: x, ink: ink)
             }
             return true
         }
@@ -190,15 +202,17 @@ final class DiskMenuLights: NSObject, NSMenuDelegate {
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
         let disks = DiskDrivesModel.shared
-        let hfdcEnabled = SettingsModel.getHFDCEnabled()
-        for index in 0..<MyarcHFDC.floppyCount {
-            menu.addItem(driveItem("DSK\(index + 1)", media: disks.floppyNames[index], enabled: hfdcEnabled,
+        let controller = DiskController.saved
+        for index in 0..<controller.shownFloppyCount {
+            menu.addItem(driveItem("DSK\(index + 1)", media: disks.floppyNames[index], enabled: index < controller.floppyDriveCount,
                                    insertTitle: "Insert Disk…", insert: { disks.chooseFloppy(index) },
                                    eject: { disks.ejectFloppy(index) }))
         }
-        menu.addItem(.separator())
-        for index in 0..<MyarcHFDC.hardDiskCount {
-            menu.addItem(driveItem("WDS\(index + 1)", media: disks.hardDiskNames[index], enabled: hfdcEnabled,
+        for index in 0..<(controller.showsHardDisks ? MyarcHFDC.hardDiskCount : 0) {
+            if (index == 0) {
+                menu.addItem(.separator())
+            }
+            menu.addItem(driveItem("WDS\(index + 1)", media: disks.hardDiskNames[index], enabled: controller.hasHardDisks,
                                    insertTitle: "Insert Hard Disk…", insert: { disks.chooseHardDisk(index) },
                                    eject: { disks.ejectHardDisk(index) }))
         }

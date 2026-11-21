@@ -126,6 +126,31 @@ final class MyarcHFDC: DSRMemoryPool, HDC9234Host {
     }
 
 
+    /// Records activity on a floppy drive for the TI Disk Controller, which shares the drives
+    /// and their activity records.
+    func noteFloppyActivity(_ index: Int, kind: DriveActivity.Kind, id: (cylinder: Int, head: Int, sector: Int)?) {
+        let entry = driveActivity + index
+        let floppy = floppies[index]
+        entry.pointee.cylinder = floppy.cyl
+        entry.pointee.head = floppy.side
+        let now = scheduler.now
+        entry.pointee.lastAccess = now
+        switch (kind) {
+        case .seek:
+            break
+        case .read:
+            entry.pointee.lastRead = now
+        case .write:
+            entry.pointee.lastWrite = now
+        }
+        if let id = id {
+            entry.pointee.idCylinder = id.cylinder
+            entry.pointee.idHead = id.head
+            entry.pointee.sector = id.sector
+        }
+    }
+
+
     init() {
         dsrROM = UnsafeMutablePointer<UInt8>.allocate(capacity: Self.romSize)
         dsrROM.initialize(repeating: 0xff, count: Self.romSize)
@@ -151,7 +176,7 @@ final class MyarcHFDC: DSRMemoryPool, HDC9234Host {
         }
 
         deviceReset()
-        isEnabled = SettingsModel.getHFDCEnabled()
+        isEnabled = (DiskController.saved == .hfdc)
     }
 
     /// Loads the DSR ROM from the BIOS folder. Without it the ROM reads >FF and the console

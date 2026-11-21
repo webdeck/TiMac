@@ -187,10 +187,12 @@
 		BC59F6E130AD252C00622E48 /* PBXFileSystemSynchronizedBuildFileExceptionSet */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
+				FD1771.swift,
 				HDC9234.swift,
 				MFMHardDisk.swift,
 				MM58274C.swift,
 				MyarcHFDC.swift,
+				TIDiskController.swift,
 			);
 			target = BC59F6BE30AD252B00622E48 /* TIFilePreview */;
 		};

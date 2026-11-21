@@ -6,6 +6,7 @@
 //
 
 import Foundation
+import AppKit
 
 
 class SettingsModel {
@@ -121,14 +122,27 @@ class SettingsModel {
         MemoryBus.shared.setDSREnabled(cruAddress: TIPIDSR.cruAddress, isEnabled: newValue)
     }
     
+    /// The HFDC's on/off setting from before the disk controller choice; read only to migrate it.
     /// Defaults to enabled when the setting has never been changed.
     static func getHFDCEnabled() -> Bool {
         return UserDefaults.standard.object(forKey: Self.hfdcEnabled) as? Bool ?? true
     }
-    /// The console looks for cards' DSRs at power-up, so adding or removing the card resets it.
-    static func setHFDCEnabled(_ newValue: Bool) {
+
+    /// Asks before changing the disk controller, which resets the console. Returns true to go ahead.
+    static func confirmDiskControllerChange(_ newValue: DiskController) -> Bool {
+        guard !NSApp.isShowingModal else { return false }
+        let alert = NSAlert()
+        alert.messageText = (newValue == .none) ? "Remove the disk controller?" : "Change the disk controller to the \(newValue.title)?"
+        alert.informativeText = "This will reset the console, and the running program will be lost."
+        alert.addButton(withTitle: "Reset")
+        alert.addButton(withTitle: "Cancel")
+        return alert.runModal() == .alertFirstButtonReturn
+    }
+
+    /// The console looks for cards' DSRs at power-up, so changing the card resets it.
+    static func setDiskController(_ newValue: DiskController) {
         TMS9900CPU.shared.resetSystem {
-            MemoryBus.shared.setDSREnabled(cruAddress: MyarcHFDC.cruAddress, isEnabled: newValue)
+            MemoryBus.shared.selectDiskController(newValue)
         }
     }
     
@@ -224,5 +238,55 @@ class SettingsModel {
     }
     static func setDebugHFDC(_ newValue: Bool) {
         MyarcHFDC.debug = newValue
+    }
+}
+
+
+/// The disk controller card at CRU >1100 (Settings > Disks). The TI Disk Controller and the Myarc
+/// HFDC answer the same CRU address, so only one is fitted.
+enum DiskController: String, CaseIterable, Identifiable {
+    case none
+    case tiFDC
+    case hfdc
+
+    static let defaultsKey = "DiskController"
+
+    var id: Self { self }
+
+    var title: String {
+        switch self {
+        case .none: return "None"
+        case .tiFDC: return "TI Disk Controller"
+        case .hfdc: return "Myarc HFDC"
+        }
+    }
+
+    /// Floppy drives the card has: DSK1-DSK3 on the TI card, DSK1-DSK4 on the HFDC
+    var floppyDriveCount: Int {
+        switch self {
+        case .none: return 0
+        case .tiFDC: return TIDiskController.driveCount
+        case .hfdc: return MyarcHFDC.floppyCount
+        }
+    }
+
+    var hasHardDisks: Bool { return self == .hfdc }
+
+    /// Floppy drives the Disks menu, the Disk Explorer and the menu bar lights show: the TI card's
+    /// three, otherwise the HFDC's four (disabled with no card)
+    var shownFloppyCount: Int { return (self == .tiFDC) ? TIDiskController.driveCount : MyarcHFDC.floppyCount }
+
+    /// Whether WDS1-WDS3 are shown: not with the TI card, which has none
+    var showsHardDisks: Bool { return self != .tiFDC }
+
+    /// The saved choice. Before it existed, the HFDC's on/off setting chose between the HFDC and
+    /// no card; that becomes the saved choice the first time it's read.
+    static var saved: DiskController {
+        if let raw = UserDefaults.standard.string(forKey: defaultsKey), let controller = DiskController(rawValue: raw) {
+            return controller
+        }
+        let migrated: DiskController = SettingsModel.getHFDCEnabled() ? .hfdc : .none
+        UserDefaults.standard.set(migrated.rawValue, forKey: defaultsKey)
+        return migrated
     }
 }
