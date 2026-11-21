@@ -13,6 +13,7 @@ A TI-99/4A home computer emulator for macOS, written in Swift and SwiftUI.
 | TMS9901 CRU | `TMS9901CRU.swift` | Interrupts and timer match MAME `tms9901.cpp` |
 | Keyboard | `KeyboardMatrix.swift` | |
 | Joysticks | `GameControllerJoysticks.swift` | Game controllers via the GameController framework |
+| Mechatronic mouse | `MechatronicMouse.swift` | From MAME `mecmouse.cpp`, with the adapter's flip-flop instead of MAME's axis swap; see **Joysticks** |
 | TIPI DSR | `TIPIDSR.swift` | Talks to a TIPI over WebSocket |
 | 1 MB SuperAMS | `SAMSMemory.swift` | Follows MAME `samsmem.cpp`; CRU >1E00, bit 0 = mapper registers at >4000, bit 1 = mapping mode |
 | Memory map | `MemoryBus.swift` | Console ROM/GROM, 32K expansion, modules, and memory-mapped I/O at >8400–>9FFF |
@@ -170,6 +171,15 @@ These match MAME (`tms9901.cpp`, `ti99_4x.cpp`, `tms9928a.cpp`).
 - No sandbox entitlements were needed for the controllers tested. If one isn't detected, try the App Sandbox USB/Bluetooth hardware options.
 - Monitoring starts in `TI994AApp.init()`.
 
+### Mechatronic mouse
+
+- Settings > Emulator > Joystick Port: Joysticks (default) or Mechatronic Mouse (`MechatronicMouse.defaultsKey`, `JoystickPortMouse`). The mouse replaces both joysticks (keys and controllers); switching needs no reset. A system reset resets it.
+- **Protocol.** Motion comes back on the left/right/down lines as a 3-bit step, (step - 1) & 7 (+3 to -4, 7 = none); bigger motions are split over several reads. Fire is button 1 (Mac left click), up is button 2 (right click), both active low.
+- The 9901 calls `writePort` on every column-line change: 1 for stick 1, 2 for stick 2, 0 for any other column (MAME reports only joystick columns). Rows 0-4 of the joystick columns read `readPort()`, rows 5-7 read 1.
+- **Deviation from MAME.** MAME samples on stick 1 -> 2 and swaps axes on stick 2 -> 1. That broke TI-Artist's `MECHA` driver (source in the TI-Artist package: `IN` selects >06, then >07, then STCRs bits 4-7, twice per call, then LDCR 0): TI-Artist calls KSCAN between calls, which leaves stick 2 selected, so every `IN` swapped the axes again and the pointer only moved diagonally. Now, as on the adapter, only a direct stick 1 -> 2 pulse acts: it latches the current axis's step and flips to the other axis; deselecting resets to X.
+- **Capture** (`MouseCapture`, main thread): a click on the emulator screen hides the pointer and detaches it (`CGAssociateMouseAndMouseCursorPosition`), makes the emulator window key (the capturing click is swallowed, so it wouldn't be otherwise), and shows a subtitle. Escape in any window, or the window or app losing focus, releases it. Motion is the events' raw deltas at 0.5 counts per point (MAME's 50% sensitivity), accumulated under a lock and drained by the CPU thread.
+- Tested with TI-Artist 2.01 and `DSK1.MECHA` (from Extended BASIC, TIPI DSK1), and with a test cartridge that runs the driver's read sequence.
+
 ## UI refresh design
 
 - **Emulator window size.** View > Screen Size 1×/2×/4× (⌥⌘1/2/4) scales the screen and its border, 276×240 TI pixels (10 pixels each side, 24 lines above and below 192, so the F18A's 30 rows fit) (`EmulatorWindowScale` in `TI994AViewModel.swift`, saved as `EmulatorWindowScale`, default 2×). Scales whose window wouldn't fit the window's screen's visible area are disabled; if the saved scale doesn't fit, the largest that does is shown until it fits again. The screen is drawn with nearest-neighbor interpolation.
@@ -216,6 +226,7 @@ These match MAME (`tms9901.cpp`, `ti99_4x.cpp`, `tms9928a.cpp`).
 - Emulator:
   - master volume, with a 1397 Hz preview beep (the TI startup beep) mixed into the sound chip output;
   - Memory Expansion, a radio group: None, 32k (the default) or 1MB SuperAMS. It's stored as two settings, `Memory32kEnabled` and `SAMSEnabled`; with the SuperAMS chosen, the 32k one stays on but is unused. The SuperAMS replaces the 32K expansion: `MainMemoryPool` routes >2000–>3FFF and >A000–>FFFF to it, so the Memory Explorer shows the mapped pages. While it's on, the Memory Explorer also shows the mapper (mode, and the page in each RAM block; click a page to open it) and a SAMS Page view of any physical page (`MemoryPoolViewModel.source`, `SAMSMemory.physicalByte`), and its window grows to 470 pt;
+  - Joystick Port: Joysticks or Mechatronic Mouse;
   - Enable Speech Synthesizer, on by default;
   - CPU turbo mode;
 - Video: the VDP;
@@ -275,7 +286,6 @@ Parsec start sequence through the matrix: space (row 1, col 0), then "2" (row 4,
 
 ### Possible follow-ups
 
-- Add support for Mechatronics Mouse
 - Add support for RS232 card
 - Add support for P-Code card
 - Add support for GRAM Kracker

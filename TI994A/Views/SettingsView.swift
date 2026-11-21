@@ -57,6 +57,7 @@ struct EmulatorSettingsView: View {
     @AppStorage(SettingsModel.samsEnabled) var samsEnabled = false
     @AppStorage(SettingsModel.cpuTurboMode) var cpuTurboMode = false
     @AppStorage(SettingsModel.speechEnabled) var speechEnabled = true
+    @AppStorage(MechatronicMouse.defaultsKey) var joystickPortMouse = false
     @AppStorage(SettingsModel.masterVolume) var masterVolume = 1.0
     @AppStorage(ConsoleModel.defaultsKey) var consoleModel = ConsoleModel.defaultModel
     @State private var isDraggingVolume = false
@@ -152,6 +153,17 @@ struct EmulatorSettingsView: View {
                 }
                 .onChange(of: samsEnabled) { oldValue, newValue in
                     SettingsModel.setSAMSEnabled(newValue)
+                }
+
+                Picker("Joystick Port:", selection: $joystickPortMouse) {
+                    Text("Joysticks").tag(false)
+                    Text("Mechatronic Mouse").tag(true)
+                }
+                .pickerStyle(.radioGroup)
+                .horizontalRadioGroupLayout()
+                .fixedSize()
+                .onChange(of: joystickPortMouse) { oldValue, newValue in
+                    MechatronicMouse.shared.setAttached(newValue)
                 }
 
                 Toggle("Enable Speech Synthesizer", isOn: $speechEnabled)

@@ -373,6 +373,10 @@ class TMS9901CRU {
         }
         
         setRawBit(effectiveCruAddress, bit)
+        if ((effectiveCruAddress >= ConsoleCRUBit.keyboardColumnBit3.rawValue) &&
+            (effectiveCruAddress <= ConsoleCRUBit.keyboardColumnBit1.rawValue)) {
+            selectJoystickPortLines()
+        }
     }
     
     
@@ -391,6 +395,7 @@ class TMS9901CRU {
         for bit in UInt16(16)..<ConsoleCRUBit.count.rawValue {
             setRawBit(bit, !Self.cruBitsToInitializeToZero.contains(bit))
         }
+        selectJoystickPortLines()
     }
     
     private func enterClockMode() {
@@ -504,8 +509,40 @@ class TMS9901CRU {
                 col = col | 1
             }
         }
+        if ((col == 6) || (col == 7)) && MechatronicMouse.shared.isAttached {
+            // Joysticks have no lines after /INT7
+            return (row > 4) || ((MechatronicMouse.shared.readPort() >> row) & 1) != 0
+        }
         let result = !keyboard.isKeyPressed(row: row, col: col)
         return result
+    }
+
+    /// The column select lines P2-P4 (bits 18-20) as a number: 1 for bit 18, 2 for 19, 4 for 20.
+    private func keyboardColumn() -> Int {
+        var col = 0
+        if (getRawBit(ConsoleCRUBit.keyboardColumnBit1.rawValue, logging: false)) {
+            col = col | 4
+        }
+        if (getRawBit(ConsoleCRUBit.keyboardColumnBit2.rawValue, logging: false)) {
+            col = col | 2
+        }
+        if (getRawBit(ConsoleCRUBit.keyboardColumnBit3.rawValue, logging: false)) {
+            col = col | 1
+        }
+        return col
+    }
+
+    /// Each change of the select lines tells the joystick port which stick is selected: 1, 2,
+    /// or 0 for neither (MAME `set_keyboard_column` reports only the joystick columns). Only
+    /// the Mechatronic mouse listens.
+    private func selectJoystickPortLines() {
+        guard MechatronicMouse.shared.isAttached else {
+            return
+        }
+        let firstJoystickColumn = Console.current.hasFortyKeyKeyboard ? 5 : 6
+        let col = keyboardColumn()
+        let select = col - firstJoystickColumn + 1
+        MechatronicMouse.shared.writePort(((select == 1) || (select == 2)) ? select : 0)
     }
 
     /// The TI-99/4 (MAME `psi_input_4`): keys on columns 0-4 and joysticks 1 and 2 on columns
@@ -526,6 +563,9 @@ class TMS9901CRU {
             return !keyboard.isKeyPressed(row: row, col: col)
         case 5, 6:
             // Joysticks have no lines after /INT7
+            if (MechatronicMouse.shared.isAttached) {
+                return (row > 4) || ((MechatronicMouse.shared.readPort() >> row) & 1) != 0
+            }
             return (row > 4) || !keyboard.isKeyPressed(row: row, col: col + 1)
         default:
             return true

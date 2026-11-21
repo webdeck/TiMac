@@ -66,22 +66,43 @@ struct TI994AView: View {
             NSEvent.addLocalMonitorForEvents(matching: .flagsChanged) { event in
                 return self.handleKeyModifierEvent(event: event)
             }
+            // With the Mechatronic mouse plugged in, a click on the screen captures the pointer
+            NSEvent.addLocalMonitorForEvents(matching: [.mouseMoved, .leftMouseDown, .leftMouseUp, .rightMouseDown, .rightMouseUp,
+                                                        .leftMouseDragged, .rightMouseDragged, .otherMouseDragged]) { event in
+                guard (event.windowNumber == self.windowNumber), let window = event.window else {
+                    return event
+                }
+                return MouseCapture.shared.handle(event, in: window)
+            }
+            NotificationCenter.default.addObserver(forName: NSApplication.didResignActiveNotification, object: nil, queue: .main) { _ in
+                MouseCapture.shared.release()
+            }
             // Key-up events for keys held while the window loses focus go to another window
             // or app, so release them here. Caps Lock may change while away, so resync it.
             NotificationCenter.default.addObserver(forName: NSWindow.didResignKeyNotification, object: nil, queue: .main) { notification in
                 if ((notification.object as? NSWindow)?.windowNumber == self.windowNumber) {
                     self.keyboard.releaseAllKeys()
+                    MouseCapture.shared.release()
                 }
             }
             NotificationCenter.default.addObserver(forName: NSWindow.didBecomeKeyNotification, object: nil, queue: .main) { notification in
                 if ((notification.object as? NSWindow)?.windowNumber == self.windowNumber) {
                     self.keyboard.setAlphaLock(NSEvent.modifierFlags.contains(.capsLock))
+                    // Mouse motion events reach the window only when it asks for them
+                    (notification.object as? NSWindow)?.acceptsMouseMovedEvents = true
                 }
             }
         }
     }
     
     func handleKeyEvent(event: NSEvent) -> NSEvent? {
+        // Escape releases a captured mouse whichever window has the keyboard
+        if (event.keyCode == CGKeyCode.kVK_Escape) && MouseCapture.shared.isCaptured {
+            if (event.type == .keyDown) {
+                MouseCapture.shared.release()
+            }
+            return nil
+        }
         if (event.windowNumber != self.windowNumber) {
             return event // only capture events for this window
         }

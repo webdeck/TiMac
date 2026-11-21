@@ -52,6 +52,7 @@
 		BC99B3F030B13435003EE9BE /* ModuleExplorerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC99B3EF30B13435003EE9BE /* ModuleExplorerView.swift */; };
 		BC99B41A30B13D08003EE9BE /* TextPaster.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC99B41930B13D08003EE9BE /* TextPaster.swift */; };
 		BC99B41C30B13F57003EE9BE /* KeyboardTextInputView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC99B41B30B13F57003EE9BE /* KeyboardTextInputView.swift */; };
+		BC99B41E30B14CA2003EE9BE /* MechatronicMouse.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC99B41D30B14CA2003EE9BE /* MechatronicMouse.swift */; };
 		BC9AD9F72B5E31930087E044 /* TI994AApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC9AD9F62B5E31930087E044 /* TI994AApp.swift */; };
 		BC9AD9FB2B5E31940087E044 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = BC9AD9FA2B5E31940087E044 /* Assets.xcassets */; };
 		BC9AD9FE2B5E31940087E044 /* Preview Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = BC9AD9FD2B5E31940087E044 /* Preview Assets.xcassets */; };
@@ -145,6 +146,7 @@
 		BC99B3EF30B13435003EE9BE /* ModuleExplorerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ModuleExplorerView.swift; sourceTree = "<group>"; };
 		BC99B41930B13D08003EE9BE /* TextPaster.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TextPaster.swift; sourceTree = "<group>"; };
 		BC99B41B30B13F57003EE9BE /* KeyboardTextInputView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardTextInputView.swift; sourceTree = "<group>"; };
+		BC99B41D30B14CA2003EE9BE /* MechatronicMouse.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MechatronicMouse.swift; sourceTree = "<group>"; };
 		BC9AD9F32B5E31930087E044 /* TI994A.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = TI994A.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		BC9AD9F62B5E31930087E044 /* TI994AApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TI994AApp.swift; sourceTree = "<group>"; };
 		BC9AD9FA2B5E31940087E044 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
@@ -263,6 +265,7 @@
 				BC99B3E930B126FA003EE9BE /* ConsoleModel.swift */,
 				BC99B3EB30B13388003EE9BE /* CartridgeBank.swift */,
 				BC99B41930B13D08003EE9BE /* TextPaster.swift */,
+				BC99B41D30B14CA2003EE9BE /* MechatronicMouse.swift */,
 			);
 			path = Emulator;
 			sourceTree = "<group>";
@@ -537,6 +540,7 @@
 				BCB0A0E32B797F5600C1AA7E /* TMS9918AViewModel.swift in Sources */,
 				BC6A087030AC9B6900D20DA3 /* CartridgeBoards.swift in Sources */,
 				BC0371FC2C49FAFD00DA8006 /* TIPIDSR.swift in Sources */,
+				BC99B41E30B14CA2003EE9BE /* MechatronicMouse.swift in Sources */,
 				BC99B41C30B13F57003EE9BE /* KeyboardTextInputView.swift in Sources */,
 				BC99B3F030B13435003EE9BE /* ModuleExplorerView.swift in Sources */,
 				BC35BEFB30ABF0930070BB83 /* TMS5220Speech.swift in Sources */,
