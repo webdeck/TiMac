@@ -157,10 +157,23 @@ class SettingsModel {
     }
 
     /// The VDP fitted (`VDPType.defaultsKey`). Changing it resets the console, as a new chip
-    /// starts from power-on.
+    /// starts from power-on. A console that requires its own VDP (the TI-99/4) keeps it; the
+    /// choice applies when the console changes.
     static func setVDPType(_ newValue: VDPType) {
         TMS9900CPU.shared.resetSystem {
-            VDP.select(newValue)
+            let type = Console.current.requiredVDP ?? newValue
+            if (VDP.currentType != type) {
+                VDP.select(type)
+            }
+        }
+    }
+
+    /// The console emulated (`ConsoleModel.defaultsKey`). Changing it resets the console with
+    /// that model's ROMs and VDP.
+    static func setConsoleModel(_ newValue: ConsoleModel) {
+        let model = newValue.isAvailable ? newValue : .ti99_4a
+        TMS9900CPU.shared.resetSystem {
+            Console.select(model)
         }
     }
     

@@ -58,6 +58,7 @@ struct EmulatorSettingsView: View {
     @AppStorage(SettingsModel.cpuTurboMode) var cpuTurboMode = false
     @AppStorage(SettingsModel.speechEnabled) var speechEnabled = true
     @AppStorage(SettingsModel.masterVolume) var masterVolume = 1.0
+    @AppStorage(ConsoleModel.defaultsKey) var consoleModel = ConsoleModel.defaultModel
     @State private var isDraggingVolume = false
 
     /// The memory expansion as one choice. The SuperAMS replaces the 32k expansion, so with
@@ -76,6 +77,18 @@ struct EmulatorSettingsView: View {
         }
     }
 
+    /// What changing the console does, and which consoles lack their ROMs.
+    private var consoleCaption: String {
+        var lines = ["Changing this resets the console."]
+        if (!consoleModel.isAvailable) {
+            lines.append("\(consoleModel.title) ROMs not found, so the TI-99/4A is running.")
+        }
+        for model in ConsoleModel.allCases where !model.isAvailable {
+            lines.append("\(model.title) needs \(model.missingZipNames.joined(separator: " and ")) in the BIOS folder.")
+        }
+        return lines.joined(separator: "\n")
+    }
+
     private var memoryExpansion: Binding<MemoryExpansion> {
         Binding(
             get: { samsEnabled ? .sams : (memory32kEnabled ? .memory32k : .none) },
@@ -88,6 +101,23 @@ struct EmulatorSettingsView: View {
     var body: some View {
         HStack(alignment: .top) {
             VStack(alignment: .leading, content: {
+                Picker("Console:", selection: $consoleModel) {
+                    ForEach(ConsoleModel.allCases) { model in
+                        Text(model.title).tag(model)
+                            .selectionDisabled(!model.isAvailable)
+                    }
+                }
+                .fixedSize()
+                .onChange(of: consoleModel) { oldValue, newValue in
+                    SettingsModel.setConsoleModel(newValue)
+                }
+                Text(consoleCaption)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                Spacer().frame(height: 10)
+
                 HStack {
                     Text("Volume:")
                     Image(systemName: "speaker.fill")
@@ -229,21 +259,31 @@ struct FinalGROM99SettingsView: View {
     @State private var errorMessage = ""
 
     var body: some View {
+        let isInserted = CartridgeModel.shared.isFinalGROM99Inserted
         HStack(alignment: .top) {
             VStack(alignment: .leading, content: {
-                Text("Modules Folder:").bold()
-                HStack(alignment: .center) {
-                    if let path = folderPath {
-                        Text(path)
-                            .lineLimit(1)
-                            .truncationMode(.middle)
-                    } else {
-                        Text("None").italic()
-                    }
-                    Button("Choose Folder…") {
-                        showingImporter = true
+                if !isInserted {
+                    Text("To use the FinalGROM 99, open FinalGROM99.rpk with Emulator > Open Cartridge….")
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.bottom, 4)
+                }
+                Group {
+                    Text("Modules Folder:").bold()
+                    HStack(alignment: .center) {
+                        if let path = folderPath {
+                            Text(path)
+                                .lineLimit(1)
+                                .truncationMode(.middle)
+                        } else {
+                            Text("None").italic()
+                        }
+                        Button("Choose Folder…") {
+                            showingImporter = true
+                        }
                     }
                 }
+                .disabled(!isInserted)
+                .foregroundStyle(isInserted ? .primary : .secondary)
                 Text("The FinalGROM 99 lists the modules in this folder, like the cartridge's SD card. Choosing a folder resets the FinalGROM 99 and the console.")
                     .foregroundColor(.gray)
                     .fixedSize(horizontal: false, vertical: true)
@@ -332,22 +372,33 @@ struct TIPISettingsView: View {
 /// The VDP fitted to the console.
 struct VideoSettingsView: View {
     @AppStorage(VDPType.defaultsKey) var vdpType = VDPType.defaultType
+    // Read so the view follows the Emulator tab's console choice
+    @AppStorage(ConsoleModel.defaultsKey) var consoleModel = ConsoleModel.defaultModel
 
     var body: some View {
         HStack(alignment: .top) {
             VStack(alignment: .leading, content: {
-                Picker("VDP:", selection: $vdpType) {
-                    ForEach(VDPType.allCases) { type in
-                        Text(type.title).tag(type)
+                let model = consoleModel.isAvailable ? consoleModel : .ti99_4a
+                if let required = model.requiredVDP {
+                    // The saved choice is kept for when the console changes back
+                    Text("VDP: \(required.title)")
+                    Text("The \(model.title) has only a TMS9918 (no bitmap mode).")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                } else {
+                    Picker("VDP:", selection: $vdpType) {
+                        ForEach(VDPType.allCases) { type in
+                            Text(type.title).tag(type)
+                        }
                     }
+                    .fixedSize()
+                    .onChange(of: vdpType) { oldValue, newValue in
+                        SettingsModel.setVDPType(newValue)
+                    }
+                    Text("Changing this resets the console.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                 }
-                .fixedSize()
-                .onChange(of: vdpType) { oldValue, newValue in
-                    SettingsModel.setVDPType(newValue)
-                }
-                Text("Changing this resets the console.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
 
                 Spacer().frame(height: 10)
 

@@ -23,6 +23,7 @@ A TI-99/4A home computer emulator for macOS, written in Swift and SwiftUI.
   - First launch (no bookmark), or a saved folder that's gone or whose zips no longer check out: the emulator window's `onAppear` runs `BIOSStore.chooseFolderAtLaunch` (an `NSOpenPanel` opened at `~/.mame/roms`, then an alert to choose again or quit) before resuming the CPU. Settings > BIOS shows each set's status and changes the folder; `MemoryBus.loadBIOS()` then reloads every ROM inside a system reset's `prepare`.
   - The zips are read into memory with `ZipArchive`, and each ROM is found by the SHA1 of its contents, whatever its name in the zip. `ti99_4a.zip` is required; without the others, speech, the HFDC or the TIPI has no ROM (the DSRs read >00/>FF, so the console finds no card).
   - `ti99_complete.zip` (MAME's TI-99 sets, each a zip inside it) also works: a set's own zip in the folder is read first, and the complete zip's copy is used when that one is missing or lacks the ROMs. Settings then shows "Found in ti99_complete.zip".
+  - `ti99_4qi.zip`: `994qi_grom0.u29`, the 4QI's GROM 0 (its CPU ROM and GROMs 1–2 are the 4A's). `ti99_4.zip`: `994_rom_hb/lb.u610/611` and `994_grom0–2.u500–502`. Neither is required; without them Settings disables that console.
   - `ti99_4a.zip`: the console ROM as two 4K halves, `994a_rom_hb.u610` (even bytes) and `994a_rom_lb.u611` (odd), interleaved on load like ROM_LOAD16_BYTE; the 6K GROMs `994a_grom0.u500`–`994a_grom2.u502`. A 6K TMC0430 answers >1800–>1FFF with the OR of the bytes at >0800 and >1000 below, so the loader builds that part.
   - `ti99_speech.zip`: `cd2325a.vsm` and `cd2326a.vsm`, 16K each, joined into the 32K speech ROM. They're in chip bit order (first byte >55). `TMS5220Speech.loadROM()` swaps it under the SDL audio lock.
   - `ti99_hfdc.zip`: `hfdc_dsr.u34`.
@@ -68,6 +69,13 @@ A TI-99/4A home computer emulator for macOS, written in Swift and SwiftUI.
   - The Insert Disk…/Insert Hard Disk… choosers show the catalog in a disclosed accessory (`DiskCatalogPanelPreview`, kept 130 pt tall so the file list stays usable; the list takes the button row when the Allow button is hidden). The sandbox only allows reading a file before it's chosen if the app already has access, so when a read fails the pane offers "Allow Previews in This Folder…". That stores a read-only folder bookmark (`DiskPreviewFolderBookmarks`, resolved once per session). Quick Look inside the panel is blocked for the same reason.
   - Use the `TI994A` scheme. Running the extension target opens Xcode's "Choose an app to run" dialog, which hung Xcode; that scheme's autocreation is suppressed.
   - Licenses: `ti99_dsk.cpp` and `mfmhd.cpp`/`mfm_hd.cpp` are LGPL-2.1+; the other ported files are BSD-3-Clause. pico9918-core is MIT.
+- **Console model:** Settings > Emulator > Console: TI-99/4A (default), TI-99/4QI or TI-99/4 (`ConsoleModel` in `Emulator/ConsoleModel.swift`, saved as `ConsoleModel`). Changing it resets the console; `Console.select` runs as the reset's `prepare`, reloading the console ROM/GROMs (`ConsoleModel.consoleROMs`/`groms`) and fitting the VDP. `Console.current` is read without a lock on the CPU and main threads.
+  - A saved model whose ROM sets are missing falls back to the 4A (`Console.effectiveSaved`), at launch and in `MemoryBus.loadBIOS()` after a folder change.
+  - **4QI:** its GROM 0 drops the search for ROM-only cartridges (they're left out of the menu). CRU accesses don't reach the cartridge (`routesCRUToCartridge`), as in MAME's `cruread`/`cruwrite`.
+  - **99/4:** only the TMS9918 (`requiredVDP`); Settings > Video shows it instead of the picker and keeps the saved choice for the other consoles.
+    - 40-key keyboard (`keyMatrixMap994`, from MAME `INPUT_PORTS_START(ti99_4)`, checked against GROM 0's key tables at >1786/>17F6): columns 0–4, SHIFT at row 4 column 0, no FCTN, CTRL or Alpha Lock; SHIFT gives the symbols and the arrows (SHIFT-E/S/D/X). Mac symbol keys map to SHIFT combos; a combo presses SHIFT first and the key 40 ms later (`setFortyKeyCombo`), since pressing both at once sometimes gave the plain key.
+    - The 9901 ignores the Alpha Lock bit (21). Columns 5 and 6 are joysticks 1 and 2 (the console ROM's KSCAN at >0278 adds 5 to the joystick number), read from the matrix's joystick columns 6 and 7, so the keyboard joystick keys and game controllers are unchanged.
+    - No IR handset (a prototype): INT12/P10 (CRU bits 12 and 26) reads the line level, high, and P1 (bit 17) reads 1, as MAME's twin joysticks give. The level-1 ISR at >0A4C tests bit 26 and otherwise runs the handset handshake, which waits on P1 forever. The 4A mapping sends bit 26 to bit 18, so this is checked before the remap.
 - **VDP:** chosen in Settings > Video (`VDPType`, saved as `VDPType`, default TMS9918A from pico9918-core). Changing it resets the console.
   - Everything else uses `VDP.current` (`VideoDisplayProcessor` protocol). `VDP.select` runs as a `resetSystem` preparation on the CPU thread: the old VDP is `detach()`ed (render loop stopped, INT2 released), `MemoryBus.vdp` is replaced, and the new render loop starts if the CPU is running.
   - **pico9918-core** (visrealm, MIT) is the submodule `Packages/PICO9918Core/pico9918-core`, pinned to a commit (it has no releases). After cloning: `git submodule update --init`. The local Swift package `Packages/PICO9918Core` compiles its C sources (the portable TMS9900 GPU core, not the Pico's Thumb one). `include/` holds the module map, the umbrella header, symlinks to the core's headers, and the generated `pico9918_build_config.h`; `generated/overlay` holds the splash/font arrays. `tools/update-pico9918-core.sh` (cmake + python3) regenerates both after the submodule moves; keep the defines in `Package.swift` matching its output.
@@ -189,7 +197,7 @@ These match MAME (`tms9901.cpp`, `ti99_4x.cpp`, `tms9928a.cpp`).
 - Video: the VDP;
 - HFDC: enable/disable (on by default; resets the console);
 - TIPI;
-- FinalGROM99: the modules folder, stored as a security-scoped read-write bookmark (`FinalGROM99FolderBookmark`). Choosing a folder resets the FinalGROM 99 and the console;
+- FinalGROM99: the modules folder, stored as a security-scoped read-write bookmark (`FinalGROM99FolderBookmark`). Choosing a folder resets the FinalGROM 99 and the console; the tab is disabled, with a note to open `FinalGROM99.rpk`, while another cartridge (or none) is inserted;
 - BIOS: the folder of MAME ROM set zips and what was found in each;
 - Debugging: per-subsystem debug logging. Logs go to `~/Library/Logs`.
 
@@ -236,7 +244,6 @@ Parsec start sequence through the matrix: space (row 1, col 0), then "2" (row 4,
 
 ### Possible follow-ups
 
-- Check the sound chip and speech levels: overall volume seemed lower and speech louder than the sound chip (same with either VDP, so it predates the pico9918-core work; possibly misremembered). Log the sound chip's peak output and the speech output to compare real levels
 - Add support for Mechatronics Mouse
 - Add support for RS232 card
 - Add support for P-Code card
@@ -252,3 +259,4 @@ Parsec start sequence through the matrix: space (row 1, col 0), then "2" (row 4,
 - Add Bug99 debugger support
 - Expose the memory heatmap
 - Add cassette support
+- Check the sound chip and speech levels: overall volume seemed lower and speech louder than the sound chip (same with either VDP, so it predates the pico9918-core work; possibly misremembered). Log the sound chip's peak output and the speech output to compare real levels

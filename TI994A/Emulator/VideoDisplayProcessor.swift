@@ -123,8 +123,9 @@ enum VDPType: String, CaseIterable, Identifiable {
 /// The VDP in the console. It's changed only by `select(_:)`, inside a system reset.
 enum VDP {
     private static let lock = OSAllocatedUnfairLock()
-    private static var selected: VideoDisplayProcessor = make(VDPType.saved)
-    private static var selectedType = VDPType.saved
+    // The TI-99/4 has a TMS9918 whatever Settings says (`Console.vdpType(for:)`)
+    private static var selected: VideoDisplayProcessor = make(selectedType)
+    private static var selectedType = Console.vdpType(for: Console.current)
 
     /// Read from any thread (the UI reads it every refresh).
     static var current: VideoDisplayProcessor {

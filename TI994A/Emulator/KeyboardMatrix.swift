@@ -142,6 +142,115 @@ class KeyboardMatrix {
                                  KeyboardMatrixLocation(row: 5, col: 4)]
     ]
 
+    // The TI-99/4's 40-key keyboard (MAME INPUT_PORTS_START(ti99_4)): columns 0-4, upper case
+    // only, no FCTN, CTRL or Alpha Lock. SHIFT gives the symbols and the function keys
+    // (SHIFT-E/S/D/X are the arrows). Row corresponds to cru bit (row+3).
+    private static let keyMatrixMap994: [CGKeyCode: [KeyboardMatrixLocation]] = [
+        // Column 0
+        .kVK_Return:            [KeyboardMatrixLocation(row: 0, col: 0)],
+        .kVK_ANSI_L:            [KeyboardMatrixLocation(row: 1, col: 0)],
+        .kVK_ANSI_P:            [KeyboardMatrixLocation(row: 2, col: 0)],
+        .kVK_ANSI_0:            [KeyboardMatrixLocation(row: 3, col: 0)],
+        .kVK_Shift:             [KeyboardMatrixLocation(row: 4, col: 0)],
+        .kVK_Space:             [KeyboardMatrixLocation(row: 5, col: 0)],
+        .kVK_ANSI_Q:            [KeyboardMatrixLocation(row: 6, col: 0)],
+        .kVK_ANSI_1:            [KeyboardMatrixLocation(row: 7, col: 0)],
+
+        // Column 1
+        .kVK_ANSI_Period:       [KeyboardMatrixLocation(row: 0, col: 1)],
+        .kVK_ANSI_K:            [KeyboardMatrixLocation(row: 1, col: 1)],
+        .kVK_ANSI_O:            [KeyboardMatrixLocation(row: 2, col: 1)],
+        .kVK_ANSI_9:            [KeyboardMatrixLocation(row: 3, col: 1)],
+        .kVK_ANSI_Z:            [KeyboardMatrixLocation(row: 4, col: 1)],
+        .kVK_ANSI_A:            [KeyboardMatrixLocation(row: 5, col: 1)],
+        .kVK_ANSI_W:            [KeyboardMatrixLocation(row: 6, col: 1)],
+        .kVK_ANSI_2:            [KeyboardMatrixLocation(row: 7, col: 1)],
+
+        // Column 2
+        .kVK_ANSI_M:            [KeyboardMatrixLocation(row: 0, col: 2)],
+        .kVK_ANSI_J:            [KeyboardMatrixLocation(row: 1, col: 2)],
+        .kVK_ANSI_I:            [KeyboardMatrixLocation(row: 2, col: 2)],
+        .kVK_ANSI_8:            [KeyboardMatrixLocation(row: 3, col: 2)],
+        .kVK_ANSI_X:            [KeyboardMatrixLocation(row: 4, col: 2)],
+        .kVK_ANSI_S:            [KeyboardMatrixLocation(row: 5, col: 2)],
+        .kVK_ANSI_E:            [KeyboardMatrixLocation(row: 6, col: 2)],
+        .kVK_ANSI_3:            [KeyboardMatrixLocation(row: 7, col: 2)],
+
+        // Column 3
+        .kVK_ANSI_N:            [KeyboardMatrixLocation(row: 0, col: 3)],
+        .kVK_ANSI_H:            [KeyboardMatrixLocation(row: 1, col: 3)],
+        .kVK_ANSI_U:            [KeyboardMatrixLocation(row: 2, col: 3)],
+        .kVK_ANSI_7:            [KeyboardMatrixLocation(row: 3, col: 3)],
+        .kVK_ANSI_C:            [KeyboardMatrixLocation(row: 4, col: 3)],
+        .kVK_ANSI_D:            [KeyboardMatrixLocation(row: 5, col: 3)],
+        .kVK_ANSI_R:            [KeyboardMatrixLocation(row: 6, col: 3)],
+        .kVK_ANSI_4:            [KeyboardMatrixLocation(row: 7, col: 3)],
+
+        // Column 4
+        .kVK_ANSI_B:            [KeyboardMatrixLocation(row: 0, col: 4)],
+        .kVK_ANSI_G:            [KeyboardMatrixLocation(row: 1, col: 4)],
+        .kVK_ANSI_Y:            [KeyboardMatrixLocation(row: 2, col: 4)],
+        .kVK_ANSI_6:            [KeyboardMatrixLocation(row: 3, col: 4)],
+        .kVK_ANSI_V:            [KeyboardMatrixLocation(row: 4, col: 4)],
+        .kVK_ANSI_F:            [KeyboardMatrixLocation(row: 5, col: 4)],
+        .kVK_ANSI_T:            [KeyboardMatrixLocation(row: 6, col: 4)],
+        .kVK_ANSI_5:            [KeyboardMatrixLocation(row: 7, col: 4)],
+
+        // Joysticks: matrix columns 6 and 7, as on the 4A (the 9901 reads them as columns 5 and 6)
+        .kVK_Escape:            [KeyboardMatrixLocation(row: 0, col: 6)],   // Joy1 fire
+        .kVK_Tab:               [KeyboardMatrixLocation(row: 0, col: 7)],   // Joy2 fire
+        .kVK_ANSI_Keypad4:      [KeyboardMatrixLocation(row: 1, col: 7)],   // Joy2 left
+        .kVK_ANSI_Keypad6:      [KeyboardMatrixLocation(row: 2, col: 7)],   // Joy2 right
+        .kVK_ANSI_Keypad5:      [KeyboardMatrixLocation(row: 3, col: 7)],   // Joy2 down
+        .kVK_ANSI_Keypad8:      [KeyboardMatrixLocation(row: 4, col: 7)],   // Joy2 up
+        .kVK_LeftArrow:         [KeyboardMatrixLocation(row: 1, col: 6),
+                                  KeyboardMatrixLocation(row: 4, col: 0),
+                                  KeyboardMatrixLocation(row: 5, col: 2)],   // Joy1 left, Shift-S
+        .kVK_RightArrow:        [KeyboardMatrixLocation(row: 2, col: 6),
+                                  KeyboardMatrixLocation(row: 4, col: 0),
+                                  KeyboardMatrixLocation(row: 5, col: 3)],   // Joy1 right, Shift-D
+        .kVK_DownArrow:         [KeyboardMatrixLocation(row: 3, col: 6),
+                                  KeyboardMatrixLocation(row: 4, col: 0),
+                                  KeyboardMatrixLocation(row: 4, col: 2)],   // Joy1 down, Shift-X
+        .kVK_UpArrow:           [KeyboardMatrixLocation(row: 4, col: 6),
+                                  KeyboardMatrixLocation(row: 4, col: 0),
+                                  KeyboardMatrixLocation(row: 6, col: 2)],   // Joy1 up, Shift-E
+
+        // Mac symbol keys that are shifted keys on the TI-99/4
+        .kVK_ANSI_Comma:        [KeyboardMatrixLocation(row: 4, col: 0),
+                                  KeyboardMatrixLocation(row: 0, col: 1)],   // , = Shift-.
+        .kVK_ANSI_Equal:        [KeyboardMatrixLocation(row: 4, col: 0),
+                                  KeyboardMatrixLocation(row: 1, col: 0)],   // = = Shift-L
+        .kVK_ANSI_Slash:        [KeyboardMatrixLocation(row: 4, col: 0),
+                                  KeyboardMatrixLocation(row: 1, col: 1)],   // / = Shift-K
+        .kVK_ANSI_Minus:        [KeyboardMatrixLocation(row: 4, col: 0),
+                                  KeyboardMatrixLocation(row: 2, col: 2)],   // - = Shift-I
+        .kVK_ANSI_Semicolon:    [KeyboardMatrixLocation(row: 4, col: 0),
+                                  KeyboardMatrixLocation(row: 0, col: 2)],   // ; = Shift-M
+        .kVK_ANSI_Quote:        [KeyboardMatrixLocation(row: 4, col: 0),
+                                  KeyboardMatrixLocation(row: 3, col: 4)],   // ' = Shift-6
+    ]
+
+    // Shifted Mac keys on the TI-99/4. Mac Shift already holds the TI's SHIFT, so these add the key.
+    private static let keyShiftMatrixMap994: [CGKeyCode: [KeyboardMatrixLocation]] = [
+        .kVK_ANSI_Equal:        [KeyboardMatrixLocation(row: 2, col: 1)],   // + = Shift-O
+        .kVK_ANSI_Minus:        [KeyboardMatrixLocation(row: 2, col: 3)],   // _ = Shift-U
+        .kVK_ANSI_Semicolon:    [KeyboardMatrixLocation(row: 0, col: 3)],   // : = Shift-N
+        .kVK_ANSI_Quote:        [KeyboardMatrixLocation(row: 2, col: 0)],   // " = Shift-P
+        .kVK_ANSI_Comma:        [KeyboardMatrixLocation(row: 1, col: 3)],   // < = Shift-H
+        .kVK_ANSI_Period:       [KeyboardMatrixLocation(row: 2, col: 4)],   // > = Shift-Y
+        .kVK_ANSI_Slash:        [KeyboardMatrixLocation(row: 0, col: 4)],   // ? = Shift-B
+        .kVK_ANSI_6:            [KeyboardMatrixLocation(row: 1, col: 2)],   // ^ = Shift-J
+    ]
+
+    private var keyMap: [CGKeyCode: [KeyboardMatrixLocation]] {
+        Console.current.hasFortyKeyKeyboard ? Self.keyMatrixMap994 : Self.keyMatrixMap
+    }
+
+    private var keyShiftMap: [CGKeyCode: [KeyboardMatrixLocation]] {
+        Console.current.hasFortyKeyKeyboard ? Self.keyShiftMatrixMap994 : Self.keyShiftMatrixMap
+    }
+
     private init() {
     }
     
@@ -149,7 +258,7 @@ class KeyboardMatrix {
     // Returns false if key is not part of the emulated keyboard
     func setKeyPressed(keyCode: CGKeyCode, isPressed: Bool, modifierFlags: NSEvent.ModifierFlags) -> Bool {
         if (modifierFlags.contains(.shift)) {
-            if let locs = Self.keyShiftMatrixMap[keyCode] {
+            if let locs = keyShiftMap[keyCode] {
                 if (isPressed) {
                     // remember so we can un-press this combo
                     lastShiftedKey = keyCode
@@ -165,7 +274,7 @@ class KeyboardMatrix {
             if let lsk = lastShiftedKey {
                 // undo the shifted combo
                 lastShiftedKey = nil
-                if let locs = Self.keyShiftMatrixMap[lsk] {
+                if let locs = keyShiftMap[lsk] {
                     for loc in locs {
                         matrix[loc.row][loc.col] = isPressed
                     }
@@ -173,7 +282,11 @@ class KeyboardMatrix {
             }
         }
         
-        if let locs = Self.keyMatrixMap[keyCode] {
+        if let locs = keyMap[keyCode] {
+            if (Console.current.hasFortyKeyKeyboard) && (locs.count > 1) {
+                setFortyKeyCombo(keyCode: keyCode, locs: locs, isPressed: isPressed)
+                return true
+            }
             for loc in locs {
                 matrix[loc.row][loc.col] = isPressed
             }
@@ -181,6 +294,38 @@ class KeyboardMatrix {
         }
         
         return false
+    }
+
+    // The TI-99/4's SHIFT, as a key in combos
+    private static let shift994 = KeyboardMatrixLocation(row: 4, col: 0)
+    // Combos waiting for, or holding, their key after SHIFT
+    private var fortyKeyCombosHeld: Set<CGKeyCode> = []
+
+    /// A TI-99/4 combo (SHIFT plus a key) is pressed as a person would: SHIFT first, then the key
+    /// a little later. Its KSCAN reads SHIFT (column 0) before the key's column, so pressing both
+    /// at once sometimes gave the plain key. Joystick lines (columns 6-7) change at once.
+    private func setFortyKeyCombo(keyCode: CGKeyCode, locs: [KeyboardMatrixLocation], isPressed: Bool) {
+        let isShift = { (loc: KeyboardMatrixLocation) in (loc.row == Self.shift994.row) && (loc.col == Self.shift994.col) }
+        if (isPressed) {
+            fortyKeyCombosHeld.insert(keyCode)
+            for loc in locs where isShift(loc) || (loc.col >= 6) {
+                matrix[loc.row][loc.col] = true
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(40)) { [self] in
+                guard fortyKeyCombosHeld.contains(keyCode) else { return }
+                for loc in locs where !isShift(loc) && (loc.col < 6) {
+                    matrix[loc.row][loc.col] = true
+                }
+            }
+        } else {
+            fortyKeyCombosHeld.remove(keyCode)
+            for loc in locs where !isShift(loc) {
+                matrix[loc.row][loc.col] = false
+            }
+            for loc in locs where isShift(loc) {
+                matrix[loc.row][loc.col] = false
+            }
+        }
     }
     
     // Alpha Lock latches mechanically, like Caps Lock, so it follows Caps Lock's on/off state
@@ -191,6 +336,7 @@ class KeyboardMatrix {
     // element in place, so the CPU thread reading the matrix never sees it reallocated.
     func releaseAllKeys() {
         lastShiftedKey = nil
+        fortyKeyCombosHeld.removeAll()
         for row in 0..<matrix.count {
             for col in 0..<matrix[row].count
             where !((row == Self.alphaLock.row) && (col == Self.alphaLock.col)) {

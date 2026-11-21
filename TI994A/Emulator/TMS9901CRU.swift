@@ -166,6 +166,15 @@ class TMS9901CRU {
             return readClockModeBit(consoleAddr)
         }
 
+        // The TI-99/4's INT12/P10 pin (bits 12 and 26) is the IR handset's interrupt. Its ISR
+        // tests bit 26 and runs the handset handshake on a 0, which then waits forever on P1.
+        // As in MAME, the pin reads the line level (active low): high without a handset. The
+        // 4A's mapping sends bit 26 to bit 18, an output.
+        if (Console.current.hasFortyKeyKeyboard), let consoleAddr = getConsoleAddress(cruAddress),
+           (consoleAddr == 12) || (consoleAddr == 26) {
+            return !isInterruptLineAsserted(12)
+        }
+
         let cruAddr = getEffectiveAddress(cruAddress)
         if (isConsoleBit(cruAddr)) {
             return readConsoleBit(cruAddr)
@@ -300,6 +309,12 @@ class TMS9901CRU {
     }
     
     private func readConsoleBit(_ effectiveCruAddress: UInt16) -> Bool {
+        // The TI-99/4's P1 is the IR handset's input (MAME `psi_input_4`: joyport bit 5). With
+        // joysticks instead of a handset it reads 1. The console ROM's KSCAN waits for it.
+        if ((effectiveCruAddress == ConsoleCRUBit.notConnected17.rawValue) && Console.current.hasFortyKeyKeyboard) {
+            return true
+        }
+
         if let mode = Self.cruConsoleBitMode[effectiveCruAddress] {
             if ((mode != .input) && (mode != .inputOutput) && (mode != .interrupt)) {
                 if (isDebug) {
@@ -471,6 +486,9 @@ class TMS9901CRU {
     }
     
     private func readKeyboardRow(_ row: Int) -> Bool {
+        if (Console.current.hasFortyKeyKeyboard) {
+            return readFortyKeyKeyboardRow(row)
+        }
         var col: Int = 0
         if (!getRawBit(ConsoleCRUBit.keyboardColumnBit0.rawValue, logging: false)) {
             col = 8
@@ -488,5 +506,29 @@ class TMS9901CRU {
         }
         let result = !keyboard.isKeyPressed(row: row, col: col)
         return result
+    }
+
+    /// The TI-99/4 (MAME `psi_input_4`): keys on columns 0-4 and joysticks 1 and 2 on columns
+    /// 5 and 6, which are the matrix's joystick columns 6 and 7. There's no Alpha Lock line.
+    private func readFortyKeyKeyboardRow(_ row: Int) -> Bool {
+        var col = 0
+        if (getRawBit(ConsoleCRUBit.keyboardColumnBit1.rawValue, logging: false)) {
+            col = col | 4
+        }
+        if (getRawBit(ConsoleCRUBit.keyboardColumnBit2.rawValue, logging: false)) {
+            col = col | 2
+        }
+        if (getRawBit(ConsoleCRUBit.keyboardColumnBit3.rawValue, logging: false)) {
+            col = col | 1
+        }
+        switch col {
+        case 0...4:
+            return !keyboard.isKeyPressed(row: row, col: col)
+        case 5, 6:
+            // Joysticks have no lines after /INT7
+            return (row > 4) || !keyboard.isKeyPressed(row: row, col: col + 1)
+        default:
+            return true
+        }
     }
 }

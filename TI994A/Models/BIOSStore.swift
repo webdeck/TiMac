@@ -9,11 +9,12 @@ import AppKit
 import CryptoKit
 
 
-/// The system ROMs, from MAME's ROM set zips (`ti99_4a.zip`, `ti99_speech.zip`, `ti99_hfdc.zip`,
-/// `ti99_tipi.zip`) in a folder the user chooses. The app doesn't bundle them.
+/// The system ROMs, from MAME's ROM set zips (`ti99_4a.zip`, `ti99_4qi.zip`, `ti99_4.zip`,
+/// `ti99_speech.zip`, `ti99_hfdc.zip`, `ti99_tipi.zip`) in a folder the user chooses. The app doesn't bundle them.
 ///
 /// Each ROM is identified by the SHA1 of its contents, as MAME does, so a file is found whatever
-/// its name in the zip. The console ROMs are required; without speech, HFDC or TIPI ROMs that
+/// its name in the zip. The TI-99/4A console ROMs are required (the 4QI and 99/4 sets only add
+/// those consoles to Settings); without speech, HFDC or TIPI ROMs that
 /// device is left without its ROM. The folder is kept as a read-only security-scoped bookmark,
 /// and the ROMs are read into memory when it's chosen or resolved at launch.
 final class BIOSStore {
@@ -22,11 +23,13 @@ final class BIOSStore {
 
     /// A MAME ROM set: one zip.
     enum ROMSet: CaseIterable {
-        case console, speech, hfdc, tipi
+        case console, console4QI, console4, speech, hfdc, tipi
 
         var zipName: String {
             switch self {
             case .console: return "ti99_4a.zip"
+            case .console4QI: return "ti99_4qi.zip"
+            case .console4: return "ti99_4.zip"
             case .speech:  return "ti99_speech.zip"
             case .hfdc:    return "ti99_hfdc.zip"
             case .tipi:    return "ti99_tipi.zip"
@@ -36,6 +39,8 @@ final class BIOSStore {
         var title: String {
             switch self {
             case .console: return "Console ROM and GROMs"
+            case .console4QI: return "TI-99/4QI GROM 0"
+            case .console4: return "TI-99/4 ROM and GROMs"
             case .speech:  return "Speech Synthesizer"
             case .hfdc:    return "Myarc HFDC"
             case .tipi:    return "TIPI"
@@ -50,6 +55,8 @@ final class BIOSStore {
     /// One ROM image, with the SHA1s it's accepted with, most preferred first.
     enum ROM: CaseIterable {
         case consoleHigh, consoleLow, grom0, grom1, grom2
+        case grom0QI
+        case console4High, console4Low, grom0_4, grom1_4, grom2_4
         case speechLow, speechHigh
         case hfdcDSR
         case tipiDSR
@@ -57,6 +64,8 @@ final class BIOSStore {
         var set: ROMSet {
             switch self {
             case .consoleHigh, .consoleLow, .grom0, .grom1, .grom2: return .console
+            case .grom0QI: return .console4QI
+            case .console4High, .console4Low, .grom0_4, .grom1_4, .grom2_4: return .console4
             case .speechLow, .speechHigh: return .speech
             case .hfdcDSR: return .hfdc
             case .tipiDSR: return .tipi
@@ -71,6 +80,12 @@ final class BIOSStore {
             case .grom0:       return "994a_grom0.u500"
             case .grom1:       return "994a_grom1.u501"
             case .grom2:       return "994a_grom2.u502"
+            case .grom0QI:     return "994qi_grom0.u29"
+            case .console4High: return "994_rom_hb.u610"
+            case .console4Low: return "994_rom_lb.u611"
+            case .grom0_4:     return "994_grom0.u500"
+            case .grom1_4:     return "994_grom1.u501"
+            case .grom2_4:     return "994_grom2.u502"
             case .speechLow:   return "cd2325a.vsm"
             case .speechHigh:  return "cd2326a.vsm"
             case .hfdcDSR:     return "hfdc_dsr.u34"
@@ -85,6 +100,12 @@ final class BIOSStore {
             case .grom0:       return ["ea15d8b0ac52112dc0d5f4ab9a79ac8ca1cc1bbc"]
             case .grom1:       return ["3ecead4b83ec525084c70b6123d4053f8a80e1f7"]
             case .grom2:       return ["e255f0d65d69b927cecb8fcfac7a4c17d585ea96"]
+            case .grom0QI:     return ["95dcf5b7350ade65297eadd2d680c27561cc975c"]
+            case .console4High: return ["d085213c64701d429ae535f9a4ac8a50427a8343"]
+            case .console4Low: return ["7741ae9294c51a44a78033d1b77c01568a6bbfb9"]
+            case .grom0_4:     return ["4658d3d01c0131c283a30cebd12e76754d41a84a"]
+            case .grom1_4:     return ["6d849a76011273a069a98ed0c3feaf13831c942f"]
+            case .grom2_4:     return ["725e3f26f8c819f356e4bb405b4102b5ae1e0e70"]
             case .speechLow:   return ["0ef4f178716b575a1c0c970c56af8a8d97561ffe"]
             case .speechHigh:  return ["a367242c2c96cebf0e2bf21862f3f6734b2b3020"]
             case .hfdcDSR:     return ["11df2ecef51de6f543e4eaf8b2529d3e65d0bd59"]
@@ -372,7 +393,7 @@ final class BIOSStore {
     static func runFolderPanel() -> URL? {
         let panel = NSOpenPanel()
         panel.title = "Choose the TI-99/4A ROM Folder"
-        panel.message = "Choose the folder with MAME's TI-99/4A ROM sets: ti99_4a.zip, and optionally ti99_speech.zip, ti99_hfdc.zip and ti99_tipi.zip, or ti99_complete.zip."
+        panel.message = "Choose the folder with MAME's TI-99/4A ROM sets: ti99_4a.zip, and optionally ti99_4qi.zip, ti99_4.zip, ti99_speech.zip, ti99_hfdc.zip and ti99_tipi.zip, or ti99_complete.zip."
         panel.prompt = "Choose"
         panel.canChooseDirectories = true
         panel.canChooseFiles = false

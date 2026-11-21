@@ -289,11 +289,11 @@ class GromMemoryPool: OverlayedModuleMemoryPool {
         loadConsoleGROMs()
     }
 
-    /// Loads GROMs 0-2 from the BIOS folder.
+    /// Loads GROMs 0-2 of the console being emulated (`Console.current`) from the BIOS folder.
     func loadConsoleGROMs() {
         // MAME's console GROM dumps are the TMC0430's 6K. Reads from >1800->1FFF return the
         // OR of the bytes at >0800 and >1000 below, so that part is built here.
-        let groms: [BIOSStore.ROM] = [.grom0, .grom1, .grom2]
+        let groms = Console.current.groms
         for (gromMemoryBank, grom) in groms.enumerated() {
             let start = gromMemoryBank * Self.gromMemoryBankSize
             loadBIOSROM(grom, start: start, count: Self.gromSize)
@@ -361,9 +361,11 @@ class MainMemoryPool: OverlayedModuleMemoryPool {
         }
     }
     
-    /// Loads the console ROM (>0000->1FFF) from the BIOS folder.
+    /// Loads the console ROM (>0000->1FFF) of the console being emulated (`Console.current`)
+    /// from the BIOS folder.
     func loadConsoleROM() {
-        loadInterleavedBIOSROMs(high: .consoleHigh, low: .consoleLow, count: Self.mainMemoryBankSize / 2)
+        let roms = Console.current.consoleROMs
+        loadInterleavedBIOSROMs(high: roms.high, low: roms.low, count: Self.mainMemoryBankSize / 2)
     }
 
     private func isSAMSAddress(_ address: UInt16) -> Bool {
@@ -493,6 +495,8 @@ class MemoryBus {
     /// Reloads every ROM from the BIOS folder (`BIOSStore`), after the folder was chosen. Run it
     /// while the CPU is stopped or inside a system reset's `prepare`; a system reset should follow.
     func loadBIOS() {
+        // The new folder may add or lose the 4QI and 99/4 sets
+        Console.setCurrent(Console.effectiveSaved)
         mainMemory.loadConsoleROM()
         gromMemory.loadConsoleGROMs()
         (dsrMemory[TIPIDSR.cruAddress] as? TIPIDSR)?.loadDSR()
@@ -740,7 +744,8 @@ class MemoryBus {
     }
     
     func readDeviceCRUBit(cruAddress: UInt16) -> Bool? {
-        if let result = module?.readCRUBit(cruAddress) {
+        // The TI-99/4QI doesn't pass CRU accesses to the cartridge slot
+        if (Console.current.routesCRUToCartridge), let result = module?.readCRUBit(cruAddress) {
             return result
         }
         // Each card spans 128 CRU bits (R12 >1000, >1100, ...) and answers whether or not
@@ -752,7 +757,9 @@ class MemoryBus {
     }
     
     func writeDeviceCRUBit(cruAddress: UInt16, cruBit: Bool) {
-        module?.writeCRUBit(cruAddress, cruBit)
+        if (Console.current.routesCRUToCartridge) {
+            module?.writeCRUBit(cruAddress, cruBit)
+        }
         if (sams.isEnabled && (cruAddress & SAMSMemory.cruAddressMask) == SAMSMemory.cruAddress) {
             if (isDebug) {
                 MemoryBus.logger.info("MemoryBus: SAMS CRU bit \((cruAddress & 0x007f).hex()) = \(cruBit)")

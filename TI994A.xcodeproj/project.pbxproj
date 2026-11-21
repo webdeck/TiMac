@@ -46,6 +46,7 @@
 		BC6A088F30AD1A0300D20DA3 /* DiskCommands.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC6A088E30AD1A0300D20DA3 /* DiskCommands.swift */; };
 		BC6B07512C3C947C0015D90F /* StringExtensions.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC6B07502C3C947C0015D90F /* StringExtensions.swift */; };
 		BC8943502B816EC300C533F0 /* CartridgeModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC89434F2B816EC300C533F0 /* CartridgeModel.swift */; };
+		BC99B3EA30B126FA003EE9BE /* ConsoleModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC99B3E930B126FA003EE9BE /* ConsoleModel.swift */; };
 		BC9AD9F72B5E31930087E044 /* TI994AApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC9AD9F62B5E31930087E044 /* TI994AApp.swift */; };
 		BC9AD9FB2B5E31940087E044 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = BC9AD9FA2B5E31940087E044 /* Assets.xcassets */; };
 		BC9AD9FE2B5E31940087E044 /* Preview Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = BC9AD9FD2B5E31940087E044 /* Preview Assets.xcassets */; };
@@ -132,6 +133,7 @@
 		BC6A088E30AD1A0300D20DA3 /* DiskCommands.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiskCommands.swift; sourceTree = "<group>"; };
 		BC6B07502C3C947C0015D90F /* StringExtensions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StringExtensions.swift; sourceTree = "<group>"; };
 		BC89434F2B816EC300C533F0 /* CartridgeModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CartridgeModel.swift; sourceTree = "<group>"; };
+		BC99B3E930B126FA003EE9BE /* ConsoleModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConsoleModel.swift; sourceTree = "<group>"; };
 		BC9AD9F32B5E31930087E044 /* TI994A.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = TI994A.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		BC9AD9F62B5E31930087E044 /* TI994AApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TI994AApp.swift; sourceTree = "<group>"; };
 		BC9AD9FA2B5E31940087E044 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
@@ -246,6 +248,7 @@
 				BC59F6FD30AD5A1900622E48 /* HFDCSectorAccess.swift */,
 				BCACFB8C30AFC4A8005D1A77 /* VideoDisplayProcessor.swift */,
 				BCACFB8E30AFC505005D1A77 /* PICO9918VDP.swift */,
+				BC99B3E930B126FA003EE9BE /* ConsoleModel.swift */,
 			);
 			path = Emulator;
 			sourceTree = "<group>";
@@ -498,6 +501,7 @@
 				BC6A087230ACD57E00D20DA3 /* Module.swift in Sources */,
 				BC6A086830AC8D2000D20DA3 /* GameControllerJoysticks.swift in Sources */,
 				BC069C792C3B1CB5006698CE /* SlowOpcodeStatsViewModel.swift in Sources */,
+				BC99B3EA30B126FA003EE9BE /* ConsoleModel.swift in Sources */,
 				BCBABF432B6B4B7B0023DA5D /* TMS9901CRU.swift in Sources */,
 				BCBABF3F2B6B1BA90023DA5D /* TI994AView.swift in Sources */,
 				BC9ADA0B2B5E33310087E044 /* MemoryBus.swift in Sources */,
