@@ -85,13 +85,130 @@ struct TIDiskFile: Hashable {
     var fdr: [UInt8] = []
     /// The data sectors in file order, from the FDR's data chain
     var dataSectors: [Int] = []
+    /// HFDC hard disks: further FDRs that continue the data chain, in order
+    var continuationFDRs: [Int] = []
 }
 
 struct TIDiskDirectory: Hashable {
     let name: String
     let files: [TIDiskFile]
     let subdirectories: [TIDiskDirectory]
+    /// The directory's descriptor sector (the VIB for the root) and its file directory index
+    var ddrSector: Int = 0
+    var fdirSector: Int = 1
 }
+
+
+/// What a logical sector holds in the file system.
+enum TISectorRole: Hashable {
+    /// Volume information block (on a hard disk, also the root directory)
+    case vib
+    /// File descriptor index of `TIDiskMap.directories[directory]`
+    case fdir(directory: Int)
+    /// Directory descriptor record of a hard disk subdirectory
+    case ddr(directory: Int)
+    /// File descriptor record of `TIDiskMap.files[file]`; part > 0 is a continuation FDR
+    case fdr(file: Int, part: Int)
+    /// A hard disk allocation map sector, covering these AUs
+    case allocationMap(firstAU: Int, lastAU: Int)
+    /// Data sector `index` (0-based) of `TIDiskMap.files[file]`
+    case data(file: Int, index: Int)
+    /// Marked free in the allocation map
+    case free
+}
+
+
+/// Where the file system's structures are, sector by sector.
+struct TIDiskMap {
+    struct Directory {
+        let path: String
+        let ddrSector: Int
+        let fdirSector: Int
+    }
+
+    var isHardDisk = false
+    /// Sectors per allocation unit (1 on floppies)
+    var auSize = 1
+    /// Sectors on a floppy, AUs on a hard disk
+    var totalUnits = 0
+    var files: [TIDiskFile] = []
+    /// Each file's directory path ("" for the root)
+    var filePaths: [String] = []
+    var directories: [Directory] = []
+    var roles: [Int: TISectorRole] = [:]
+    /// Allocation map bits, one per sector (floppy) or AU (hard disk)
+    var used: [Bool] = []
+
+    func role(of sector: Int) -> TISectorRole? {
+        if let role = roles[sector] {
+            return role
+        }
+        let unit = sector / auSize
+        if (unit < used.count && !used[unit]) {
+            return .free
+        }
+        return nil
+    }
+
+    /// "DIR.NAME" for a file
+    func fullName(_ file: Int) -> String {
+        let path = filePaths[file]
+        return path.isEmpty ? files[file].name : "\(path).\(files[file].name)"
+    }
+
+    func file(atFDR sector: Int) -> Int? {
+        if case .fdr(let file, 0)? = roles[sector] {
+            return file
+        }
+        return nil
+    }
+
+    func directory(atDDR sector: Int) -> Int? {
+        return directories.firstIndex(where: { $0.ddrSector == sector })
+    }
+
+    init() {}
+
+    init(root: TIDiskDirectory, isHardDisk: Bool, auSize: Int, totalUnits: Int, used: [Bool]) {
+        self.isHardDisk = isHardDisk
+        self.auSize = auSize
+        self.totalUnits = totalUnits
+        self.used = used
+        if (isHardDisk) {
+            let mapSectors = min(31, (totalUnits + 2047) / 2048)
+            for sector in stride(from: mapSectors, through: 1, by: -1) {
+                roles[sector] = .allocationMap(firstAU: (sector - 1) * 2048, lastAU: min(sector * 2048, totalUnits) - 1)
+            }
+        }
+        add(root, path: "")
+        roles[0] = .vib
+    }
+
+    private mutating func add(_ directory: TIDiskDirectory, path: String) {
+        let index = directories.count
+        directories.append(Directory(path: path, ddrSector: directory.ddrSector, fdirSector: directory.fdirSector))
+        if (directory.ddrSector != 0) {
+            roles[directory.ddrSector] = .ddr(directory: index)
+        }
+        roles[directory.fdirSector] = .fdir(directory: index)
+        for file in directory.files {
+            let number = files.count
+            files.append(file)
+            filePaths.append(path)
+            for (i, sector) in file.dataSectors.enumerated() {
+                roles[sector] = .data(file: number, index: i)
+            }
+            for (i, sector) in file.continuationFDRs.enumerated() {
+                roles[sector] = .fdr(file: number, part: i + 1)
+            }
+            roles[file.fdrSector] = .fdr(file: number, part: 0)
+        }
+        for sub in directory.subdirectories {
+            add(sub, path: path.isEmpty ? sub.name : "\(path).\(sub.name)")
+        }
+    }
+}
+
 
 struct TIDiskCatalog {
     let volumeName: String
@@ -100,15 +217,17 @@ struct TIDiskCatalog {
     let usedSectors: Int
     let geometry: String
     let root: TIDiskDirectory
+    /// Each sector's role
+    var map = TIDiskMap()
 
     var freeSectors: Int { return max(0, totalSectors - usedSectors) }
 
-    private static func name(_ bytes: [UInt8], _ offset: Int) -> String {
+    static func name(_ bytes: [UInt8], _ offset: Int) -> String {
         let raw = bytes[offset..<(offset + 10)].map { ($0 >= 0x20 && $0 < 0x7f) ? Character(UnicodeScalar($0)) : "?" }
         return String(raw).trimmingCharacters(in: .whitespaces)
     }
 
-    private static func u16(_ bytes: [UInt8], _ offset: Int) -> Int {
+    static func u16(_ bytes: [UInt8], _ offset: Int) -> Int {
         return (Int(bytes[offset]) << 8) | Int(bytes[offset + 1])
     }
 
@@ -123,10 +242,17 @@ struct TIDiskCatalog {
         return "\(format)/\(length) \(fdr[17])"
     }
 
-    private static func file(_ fdr: [UInt8], sector: Int, auSize: Int? = nil) -> TIDiskFile {
-        let chain = (auSize == nil) ? floppyDataSectors(fdr) : hardDiskDataSectors(fdr, auSize: auSize!)
+    private static func file(_ fdr: [UInt8], sector: Int, auSize: Int? = nil, disk: TISectorReader? = nil) -> TIDiskFile {
+        var chain: [Int]
+        var continuations: [Int] = []
+        if let auSize = auSize {
+            (chain, continuations) = hardDiskDataSectors(fdr, sector: sector, auSize: auSize, disk: disk)
+        } else {
+            chain = floppyDataSectors(fdr)
+        }
         return TIDiskFile(name: name(fdr, 0), sectors: u16(fdr, 14) + 1, type: fileType(fdr),
-                          isProtected: (fdr[12] & 0x08) != 0, fdrSector: sector, fdr: fdr, dataSectors: chain)
+                          isProtected: (fdr[12] & 0x08) != 0, fdrSector: sector, fdr: fdr, dataSectors: chain,
+                          continuationFDRs: continuations)
     }
 
     /// A file in TIFILES format: a 128-byte header made from its FDR, then its data sectors. Nil
@@ -136,6 +262,18 @@ struct TIDiskCatalog {
         guard fdr.count == 256, file.dataSectors.count == u16(fdr, 14) else {
             return nil
         }
+        var bytes = tifilesHeader(fdr)
+        for sector in file.dataSectors {
+            guard let data = disk.readSector(sector), data.count == 256 else {
+                return nil
+            }
+            bytes += data
+        }
+        return bytes
+    }
+
+    /// The 128-byte TIFILES header for a file with this FDR.
+    static func tifilesHeader(_ fdr: [UInt8]) -> [UInt8] {
         var bytes = [UInt8](repeating: 0, count: 128)
         bytes[0] = 0x07
         for (i, c) in "TIFILES".utf8.enumerated() {
@@ -151,12 +289,6 @@ struct TIDiskCatalog {
         bytes[15] = fdr[19]
         for i in 0..<10 {
             bytes[16 + i] = fdr[i]
-        }
-        for sector in file.dataSectors {
-            guard let data = disk.readSector(sector), data.count == 256 else {
-                return nil
-            }
-            bytes += data
         }
         return bytes
     }
@@ -182,27 +314,68 @@ struct TIDiskCatalog {
     }
 
     /// An HFDC hard disk FDR's data chain: after the "FI" signature at >1C and the links at
-    /// >1E->27, 4-byte clusters from >28, each a start and end allocation unit. Files longer than
-    /// one FDR's 54 clusters continue in further FDRs, which aren't followed.
-    static func hardDiskDataSectors(_ fdr: [UInt8], auSize: Int) -> [Int] {
-        guard fdr[0x1c] == 0x46, fdr[0x1d] == 0x49 else {
-            return []
+    /// >1E->27, 4-byte clusters from >28, each a start and end allocation unit. A file longer than
+    /// one FDR's 54 clusters continues in a further FDR in the AU at >20, whose >1E points back.
+    static func hardDiskDataSectors(_ fdr: [UInt8], sector: Int, auSize: Int,
+                                    disk: TISectorReader?) -> (sectors: [Int], continuations: [Int]) {
+        guard isHardDiskFDR(fdr) else {
+            return ([], [])
         }
         let count = u16(fdr, 14)
         var sectors: [Int] = []
-        var offset = 0x28
-        while (sectors.count < count && offset + 3 < 256) {
-            let start = u16(fdr, offset)
-            let end = u16(fdr, offset + 2)
-            offset += 4
-            guard start != 0, end >= start else {
+        var continuations: [Int] = []
+        var current = fdr
+        var currentSector = sector
+        var visited: Set<Int> = [sector]
+        while (true) {
+            var offset = 0x28
+            while (sectors.count < count && offset + 3 < 256) {
+                let start = u16(current, offset)
+                let end = u16(current, offset + 2)
+                offset += 4
+                guard start != 0, end >= start else {
+                    break
+                }
+                for sector in (start * auSize)..<((end + 1) * auSize) {
+                    sectors.append(sector)
+                }
+            }
+            let nextAU = u16(current, 0x20)
+            guard sectors.count < count, nextAU != 0, visited.count < 64, let disk = disk,
+                  let (next, nextFDR) = continuationFDR(after: currentSector, inAU: nextAU, of: fdr, auSize: auSize,
+                                                        disk: disk, visited: visited) else {
                 break
             }
-            for sector in (start * auSize)..<((end + 1) * auSize) {
-                sectors.append(sector)
-            }
+            visited.insert(next)
+            continuations.append(next)
+            current = nextFDR
+            currentSector = next
         }
-        return Array(sectors.prefix(count))
+        return (Array(sectors.prefix(count)), continuations)
+    }
+
+    /// The FDR that continues a file in allocation unit `au` (the previous FDR's >20). The HFDC
+    /// DSR puts a continuation in the next free sector of the FDR's own AU when there is one (seen
+    /// on a disk it wrote: FRAGA's FDR at sector 2608 of AU 1304, its continuation at 2609, with
+    /// >20 = 1304), so every sector of the AU after the current FDR is tried. A continuation has
+    /// "FI", the file's name, the same FDIR (>24), and >1E naming the previous FDR's AU.
+    private static func continuationFDR(after current: Int, inAU au: Int, of first: [UInt8], auSize: Int,
+                                        disk: TISectorReader, visited: Set<Int>) -> (Int, [UInt8])? {
+        let start = au * auSize
+        for sector in start..<(start + auSize) where sector > current || au != current / auSize {
+            guard !visited.contains(sector), let candidate = disk.readSector(sector), isHardDiskFDR(candidate),
+                  candidate[0..<10] == first[0..<10], u16(candidate, 0x24) == u16(first, 0x24),
+                  u16(candidate, 0x1e) == current / auSize else {
+                continue
+            }
+            return (sector, candidate)
+        }
+        return nil
+    }
+
+    /// An HFDC hard disk FDR has "FI" at >1C.
+    static func isHardDiskFDR(_ fdr: [UInt8]) -> Bool {
+        return fdr.count == 256 && fdr[0x1c] == 0x46 && fdr[0x1d] == 0x49
     }
 
     /// Reads the catalog of a floppy (a VIB with "DSK") or an HFDC hard disk.
@@ -219,8 +392,13 @@ struct TIDiskCatalog {
     private static func readFloppy(_ disk: TISectorReader, _ vib: [UInt8]) -> TIDiskCatalog? {
         let total = u16(vib, 10)
         var used = 0
-        for sector in 0..<min(total, 1600) where (vib[0x38 + sector / 8] >> UInt8(sector % 8)) & 1 != 0 {
-            used += 1
+        var usedBits: [Bool] = []
+        for sector in 0..<min(total, 1600) {
+            let isUsed = (vib[0x38 + sector / 8] >> UInt8(sector % 8)) & 1 != 0
+            usedBits.append(isUsed)
+            if (isUsed) {
+                used += 1
+            }
         }
 
         var files: [TIDiskFile] = []
@@ -238,8 +416,11 @@ struct TIDiskCatalog {
 
         let density = (vib[19] < 2) ? "single" : ((vib[19] < 4) ? "double" : "high")
         let geometry = "\(vib[18]) side\(vib[18] == 1 ? "" : "s"), \(vib[17]) tracks, \(vib[12]) sectors/track, \(density) density"
-        return TIDiskCatalog(volumeName: name(vib, 0), isHardDisk: false, totalSectors: total, usedSectors: used,
-                             geometry: geometry, root: TIDiskDirectory(name: name(vib, 0), files: files, subdirectories: []))
+        let root = TIDiskDirectory(name: name(vib, 0), files: files, subdirectories: [])
+        var catalog = TIDiskCatalog(volumeName: name(vib, 0), isHardDisk: false, totalSectors: total, usedSectors: used,
+                                    geometry: geometry, root: root)
+        catalog.map = TIDiskMap(root: root, isHardDisk: false, auSize: 1, totalUnits: total, used: usedBits)
+        return catalog
     }
 
     private static func readHardDisk(_ disk: TISectorReader, _ vib: [UInt8]) -> TIDiskCatalog? {
@@ -251,12 +432,15 @@ struct TIDiskCatalog {
 
         // Allocation map, one bit per AU from sector 1, most significant bit first
         var usedAUs = 0
+        var usedBits: [Bool] = []
         var au = 0
         var mapSector = 1
         while (au < totalAUs && mapSector < 32), let map = disk.readSector(mapSector) {
             for byte in map {
                 for bit in 0..<8 where au < totalAUs {
-                    if ((byte << UInt8(bit)) & 0x80) != 0 {
+                    let isUsed = ((byte << UInt8(bit)) & 0x80) != 0
+                    usedBits.append(isUsed)
+                    if (isUsed) {
                         usedAUs += 1
                     }
                     au += 1
@@ -266,16 +450,17 @@ struct TIDiskCatalog {
         }
 
         var visited = Set<Int>()
-        func directory(_ ddr: [UInt8], depth: Int) -> TIDiskDirectory {
+        func directory(_ ddr: [UInt8], sector ddrSector: Int, depth: Int) -> TIDiskDirectory {
             var files: [TIDiskFile] = []
-            if let fdir = disk.readSector(u16(ddr, 0x18) * auSize) {
+            let fdirSector = u16(ddr, 0x18) * auSize
+            if let fdir = disk.readSector(fdirSector) {
                 for i in 0..<127 {
                     let pointer = u16(fdir, i * 2) * auSize
                     if (pointer == 0) {
                         break
                     }
                     if let fdr = disk.readSector(pointer) {
-                        files.append(file(fdr, sector: pointer, auSize: auSize))
+                        files.append(file(fdr, sector: pointer, auSize: auSize, disk: disk))
                     }
                 }
             }
@@ -288,16 +473,20 @@ struct TIDiskCatalog {
                     }
                     visited.insert(pointer)
                     if let sub = disk.readSector(pointer) {
-                        subdirectories.append(directory(sub, depth: depth + 1))
+                        subdirectories.append(directory(sub, sector: pointer, depth: depth + 1))
                     }
                 }
             }
-            return TIDiskDirectory(name: name(ddr, 0), files: files, subdirectories: subdirectories)
+            return TIDiskDirectory(name: name(ddr, 0), files: files, subdirectories: subdirectories,
+                                   ddrSector: ddrSector, fdirSector: fdirSector)
         }
 
         let geometry = "\(totalAUs) allocation units of \(auSize) sector\(auSize == 1 ? "" : "s")"
-        return TIDiskCatalog(volumeName: name(vib, 0), isHardDisk: true, totalSectors: totalAUs * auSize,
-                             usedSectors: usedAUs * auSize, geometry: geometry, root: directory(vib, depth: 0))
+        let root = directory(vib, sector: 0, depth: 0)
+        var catalog = TIDiskCatalog(volumeName: name(vib, 0), isHardDisk: true, totalSectors: totalAUs * auSize,
+                                    usedSectors: usedAUs * auSize, geometry: geometry, root: root)
+        catalog.map = TIDiskMap(root: root, isHardDisk: true, auSize: auSize, totalUnits: totalAUs, used: usedBits)
+        return catalog
     }
 
     /// Reads the catalog of an image file: a floppy (V9T9, PC99, HFE) or a CHD hard disk.

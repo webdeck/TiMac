@@ -150,7 +150,7 @@ struct TI994AApp: App {
 
         Window("Disk Explorer", id: AppWindowId.diskExplorer.rawValue) {
             DiskExplorerView()
-                .fixedWindowContentSize(width: 900, height: 700)
+                .fixedWindowContentSize(width: 1300, height: 700)
                 .onAppear {
                     handleWindowOnAppear(.diskExplorer)
                 }

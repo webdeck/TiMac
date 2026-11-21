@@ -182,6 +182,10 @@ private struct CatalogView: View {
                     Text(verbatim: row.file.type).monospaced()
                 }
                 .width(100)
+                TableColumn("Contents") { row in
+                    Text(verbatim: row.kind).help(row.kind)
+                }
+                .width(min: 90, ideal: 150)
                 TableColumn("P") { row in
                     Text(row.file.isProtected ? "P" : "")
                 }
@@ -200,6 +204,9 @@ private struct CatalogView: View {
             .contextMenu(forSelectionType: Int.self) { ids in
                 if let id = ids.first, id < model.catalogFiles.count {
                     let row = model.catalogFiles[id]
+                    Button("View Contents") { model.viewContents(row) }
+                        .disabled(row.file.dataSectors.isEmpty)
+                    Divider()
                     Button("Show Descriptor Record") { model.showSector(row.file.fdrSector) }
                     Button("Show First Data Sector") { model.showSector(row.file.dataSectors.first ?? row.file.fdrSector) }
                         .disabled(row.file.dataSectors.isEmpty)
@@ -209,11 +216,22 @@ private struct CatalogView: View {
             } primaryAction: { ids in
                 if let id = ids.first, id < model.catalogFiles.count {
                     let row = model.catalogFiles[id]
-                    model.showSector(row.file.dataSectors.first ?? row.file.fdrSector)
+                    if (row.file.dataSectors.isEmpty) {
+                        model.showSector(row.file.fdrSector)
+                    } else {
+                        model.viewContents(row)
+                    }
                 }
+            }
+            .sheet(item: Binding(get: { model.viewedFile }, set: { model.viewedFile = $0 })) { file in
+                FileContentsView(model: model, file: file)
             }
 
             HStack {
+                Button("View Contents") {
+                    if let row = selectedRow { model.viewContents(row) }
+                }
+                .disabled(selectedRow?.file.dataSectors.isEmpty ?? true)
                 Button("Show Descriptor Record") {
                     if let row = selectedRow { model.showSector(row.file.fdrSector) }
                 }
@@ -227,9 +245,175 @@ private struct CatalogView: View {
                 }
             }
             .disabled(selectedRow == nil)
-            Text("Double-click a file to open its first data sector. Orange data sectors don't cover the file's size.")
+            Text("Double-click a file to view its contents. Orange data sectors don't cover the file's size.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
+        }
+    }
+}
+
+
+/// A catalog file decoded: text, INT items, a BASIC listing, or a memory dump.
+private struct FileContentsView: View {
+    let model: DiskExplorerViewModel
+    let file: ViewedFile
+    @Environment(\.dismiss) private var dismiss
+    /// The selected file of an archive
+    @State private var selectedMember: Int? = nil
+
+    /// The file's GIF, drawn by ImageIO through NSImage
+    private var gifImage: NSImage? {
+        guard let bytes = file.contents.image else { return nil }
+        return NSImage(data: Data(bytes))
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                if (file.pages.count > 1) {
+                    Button {
+                        model.closeArchiveMember()
+                    } label: {
+                        Image(systemName: "chevron.left")
+                    }
+                    .help("Back to the archive")
+                }
+                Text(verbatim: file.name)
+                    .font(.headline)
+            }
+            Text(verbatim: file.contents.description)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .textSelection(.enabled)
+            if let image = gifImage {
+                // Whole multiples of the image's pixels where they fit, so pixels stay square
+                GeometryReader { geometry in
+                    let size = image.size
+                    let fit = min(geometry.size.width / max(1, size.width), geometry.size.height / max(1, size.height))
+                    let scale = fit >= 1 ? floor(fit) : fit
+                    Image(nsImage: image)
+                        .resizable()
+                        .interpolation(fit >= 1 ? .none : .high)
+                        .frame(width: size.width * scale, height: size.height * scale)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+                .background(Color.black)
+                .border(Color.secondary.opacity(0.3))
+                .frame(height: 410)
+            }
+            if let members = file.contents.members {
+                ArchiveMembersTable(model: model, members: members, selection: $selectedMember)
+            } else {
+                linesView
+            }
+            HStack {
+                if let members = file.contents.members {
+                    Button("View Contents") {
+                        if let index = selectedMember { model.openArchiveMember(index) }
+                    }
+                    .disabled(selectedMember == nil || selectedMember! >= members.count)
+                    Button("Export as TIFILES…") {
+                        if let index = selectedMember { model.exportArchiveMember(index) }
+                    }
+                    .disabled(selectedMember == nil || selectedMember! >= members.count)
+                } else {
+                    Text("\(file.contents.lines.count) line\(file.contents.lines.count == 1 ? "" : "s")")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                Button("Copy") {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(file.contents.lines.joined(separator: "\n"), forType: .string)
+                }
+                Button("Save as Text…") {
+                    model.saveViewedFileText()
+                }
+                if (file.contents.image != nil) {
+                    Button("Save as GIF…") {
+                        model.saveViewedFileImage()
+                    }
+                }
+                Button("Done") {
+                    dismiss()
+                }
+                .keyboardShortcut(.defaultAction)
+            }
+        }
+        .padding(16)
+        .frame(width: 900, height: 600)
+        .onChange(of: file.pages.count) {
+            selectedMember = nil
+        }
+    }
+
+    private var linesView: some View {
+            ScrollView([.vertical, .horizontal]) {
+                LazyVStack(alignment: .leading, spacing: 1) {
+                    ForEach(Array(file.contents.lines.enumerated()), id: \.offset) { _, line in
+                        Text(verbatim: line.isEmpty ? " " : line)
+                            .fixedSize()
+                    }
+                }
+                .font(.body.monospaced())
+                .textSelection(.enabled)
+                .padding(8)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .background(Color(nsColor: .textBackgroundColor))
+            .border(Color.secondary.opacity(0.3))
+            .overlay {
+                if (file.contents.lines.isEmpty) {
+                    Text("Empty").foregroundStyle(.secondary)
+                }
+            }
+    }
+}
+
+
+/// The files in an archive, opened with a double-click.
+private struct ArchiveMembersTable: View {
+    let model: DiskExplorerViewModel
+    let members: [TIArchive.Member]
+    @Binding var selection: Int?
+
+    private struct Row: Identifiable {
+        let id: Int
+        let member: TIArchive.Member
+    }
+
+    var body: some View {
+        Table(members.enumerated().map { Row(id: $0.offset, member: $0.element) }, selection: $selection) {
+            TableColumn("Name") { row in
+                Text(verbatim: row.member.file.name).monospaced()
+            }
+            .width(min: 90, ideal: 120)
+            TableColumn("Sectors") { row in
+                Text(verbatim: "\(row.member.file.sectors - 1)").monospaced()
+            }
+            .width(56)
+            TableColumn("Type") { row in
+                Text(verbatim: row.member.file.type).monospaced()
+            }
+            .width(110)
+            TableColumn("Contents") { row in
+                Text(verbatim: row.member.kind).help(row.member.kind)
+            }
+            .width(min: 120, ideal: 200)
+            TableColumn("P") { row in
+                Text(row.member.file.isProtected ? "P" : "")
+            }
+            .width(14)
+        }
+        .contextMenu(forSelectionType: Int.self) { ids in
+            if let id = ids.first {
+                Button("View Contents") { model.openArchiveMember(id) }
+                Button("Export as TIFILES…") { model.exportArchiveMember(id) }
+            }
+        } primaryAction: { ids in
+            if let id = ids.first {
+                model.openArchiveMember(id)
+            }
         }
     }
 }
@@ -242,6 +426,13 @@ private struct SectorEditorView: View {
         VStack(alignment: .leading, spacing: 8) {
 
             HStack {
+                Button {
+                    model.goBack()
+                } label: {
+                    Image(systemName: "chevron.left")
+                }
+                .help("Back to the sector the last link was followed from")
+                .disabled(!model.canGoBack)
                 Text("Sector:")
                 TextField("", value: $model.sector, format: .number.grouping(.never))
                     .frame(width: 60)
@@ -259,17 +450,159 @@ private struct SectorEditorView: View {
             }
             .disabled(model.sectorCount == 0)
 
-            VStack(alignment: .leading, spacing: 2) {
-                ForEach(model.rows) { row in
-                    SectorRowView(model: model, row: row, isEditable: !model.isRunning)
+            Text(verbatim: model.sectorDescription.title)
+                .font(.headline)
+                .lineLimit(1)
+                .truncationMode(.middle)
+
+            HStack(alignment: .top, spacing: 16) {
+                VStack(alignment: .leading, spacing: 8) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        ForEach(model.rows) { row in
+                            SectorRowView(model: model, row: row, isEditable: !model.isRunning)
+                        }
+                    }
+                    .font(.body.monospaced())
+
+                    Text(model.isRunning ? "Pause the CPU, then click a row to edit it." : (model.message.isEmpty ? "Click a row to edit it." : model.message))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                }
+                .fixedSize(horizontal: true, vertical: false)
+
+                SectorDetailsView(model: model)
+            }
+        }
+    }
+}
+
+
+/// Colors for a sector field's bytes and its row in the details.
+private enum SectorFieldColors {
+    static func color(_ kind: TISectorFieldKind) -> Color {
+        switch (kind) {
+        case .name: return .blue
+        case .signature: return .purple
+        case .number: return .teal
+        case .flags: return .orange
+        case .date: return .brown
+        case .pointer: return .green
+        case .bitmap: return .indigo
+        case .record: return .cyan
+        case .length: return .pink
+        case .unused: return .gray
+        }
+    }
+
+    /// Neighboring fields alternate shades; the selected or hovered field stands out.
+    static func background(_ field: TISectorField?, isHighlighted: Bool) -> Color {
+        guard let field = field else { return .clear }
+        if (isHighlighted) {
+            return Color.accentColor.opacity(0.55)
+        }
+        if (field.kind == .unused) {
+            return Color.gray.opacity(field.id % 2 == 0 ? 0.06 : 0.12)
+        }
+        return color(field.kind).opacity(field.id % 2 == 0 ? 0.16 : 0.30)
+    }
+}
+
+
+/// The shown sector's fields: offsets, names, values, links, and records' raw bytes.
+private struct SectorDetailsView: View {
+    let model: DiskExplorerViewModel
+
+    var body: some View {
+        let fields = model.sectorDescription.fields
+        ScrollViewReader { proxy in
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 2) {
+                    ForEach(fields) { field in
+                        SectorFieldRow(model: model, field: field,
+                                       isHighlighted: field.id == model.selectedSectorField || field.id == model.hoveredSectorField)
+                            .id(field.id)
+                    }
+                }
+                .padding(4)
+            }
+            .id(model.sector)
+            .background(Color(nsColor: .textBackgroundColor))
+            .border(Color.secondary.opacity(0.3))
+            .onChange(of: model.selectedSectorField) { _, newValue in
+                if let id = newValue {
+                    withAnimation { proxy.scrollTo(id, anchor: .center) }
                 }
             }
-            .font(.body.monospaced())
+        }
+        .overlay {
+            if (fields.isEmpty) {
+                Text(model.sectorCount == 0 ? "No disk" : "Nothing decoded")
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+}
 
-            Text(model.isRunning ? "Pause the CPU to edit sectors." : model.message)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            Spacer()
+
+private struct SectorFieldRow: View {
+    let model: DiskExplorerViewModel
+    let field: TISectorField
+    let isHighlighted: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 1) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                RoundedRectangle(cornerRadius: 2)
+                    .fill(SectorFieldColors.color(field.kind))
+                    .frame(width: 8, height: 8)
+                Text(verbatim: field.offsetText)
+                    .font(.caption.monospaced())
+                    .foregroundStyle(.secondary)
+                    .frame(width: 64, alignment: .leading)
+                Text(verbatim: field.name)
+                    .bold()
+                Spacer(minLength: 4)
+                if let link = field.link, link < model.sectorCount, link != model.sector {
+                    Button("→ " + String(link)) {
+                        model.openLink(link)
+                    }
+                    .buttonStyle(.link)
+                    .help("Open sector \(link)")
+                }
+            }
+            if (!field.value.isEmpty) {
+                Text(verbatim: field.value)
+                    .textSelection(.enabled)
+                    .padding(.leading, 78)
+            }
+            if (field.showsRaw) {
+                Text(verbatim: field.hex)
+                    .font(.caption.monospaced())
+                    .foregroundStyle(.secondary)
+                    .textSelection(.enabled)
+                    .padding(.leading, 78)
+                Text(verbatim: field.ascii)
+                    .font(.caption.monospaced())
+                    .foregroundStyle(.secondary)
+                    .textSelection(.enabled)
+                    .padding(.leading, 78)
+            }
+        }
+        .padding(.vertical, 2)
+        .padding(.horizontal, 4)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(isHighlighted ? Color.accentColor.opacity(0.25) : Color.clear, in: RoundedRectangle(cornerRadius: 4))
+        .contentShape(Rectangle())
+        .onTapGesture {
+            model.selectedSectorField = (model.selectedSectorField == field.id) ? nil : field.id
+        }
+        .onHover { inside in
+            if (inside) {
+                model.hoveredSectorField = field.id
+            } else if (model.hoveredSectorField == field.id) {
+                model.hoveredSectorField = nil
+            }
         }
     }
 }
@@ -607,23 +940,85 @@ private struct SectorRowView: View {
     let row: SectorRow
     let isEditable: Bool
     @State private var text = ""
+    @FocusState private var isFocused: Bool
 
     var body: some View {
         HStack(spacing: 8) {
             Text(verbatim: row.offset).bold()
-            if (isEditable) {
+            if (isEditable && model.editingRow == row.id) {
                 TextField("", text: $text)
-                    .frame(width: 400)
+                    .frame(width: 16 * Self.cellWidth)
+                    .focused($isFocused)
                     .onSubmit {
                         model.editRow(row.id, hex: text)
+                        model.editingRow = nil
                     }
-                    .onAppear { text = row.hex }
+                    .onExitCommand {
+                        model.editingRow = nil
+                    }
+                    .onAppear {
+                        text = row.hex
+                        isFocused = true
+                    }
                     .onChange(of: row.hex) { _, newValue in text = newValue }
+                    .onChange(of: isFocused) { _, focused in
+                        // Leaving the field applies it, as the old always-editable rows did
+                        if (!focused && model.editingRow == row.id) {
+                            model.editRow(row.id, hex: text)
+                            model.editingRow = nil
+                        }
+                    }
             } else {
-                Text(verbatim: row.hex)
-                    .frame(width: 400, alignment: .leading)
+                HStack(spacing: 0) {
+                    ForEach(0..<16, id: \.self) { column in
+                        byteCell(column, text: String(format: "%02X", model.byte(at: row.id * 16 + column)), width: Self.cellWidth)
+                    }
+                }
             }
-            Text(verbatim: row.ascii)
+            HStack(spacing: 0) {
+                ForEach(0..<16, id: \.self) { column in
+                    byteCell(column, text: String(asciiCharacter(row.id * 16 + column)), width: Self.asciiWidth)
+                }
+            }
         }
+    }
+
+    static let cellWidth: CGFloat = 25
+    static let asciiWidth: CGFloat = 9
+
+    private func asciiCharacter(_ offset: Int) -> Character {
+        let byte = model.byte(at: offset)
+        return (byte >= 0x20 && byte < 0x7f) ? Character(UnicodeScalar(byte)) : "."
+    }
+
+    private func field(_ offset: Int) -> TISectorField? {
+        let map = model.fieldOfByte
+        guard offset < map.count, map[offset] >= 0 else { return nil }
+        let fields = model.sectorDescription.fields
+        return (map[offset] < fields.count) ? fields[map[offset]] : nil
+    }
+
+    private func byteCell(_ column: Int, text: String, width: CGFloat) -> some View {
+        let offset = row.id * 16 + column
+        let field = field(offset)
+        let isHighlighted = field != nil && (field?.id == model.selectedSectorField || field?.id == model.hoveredSectorField)
+        return Text(verbatim: text)
+            .frame(width: width)
+            .background(SectorFieldColors.background(field, isHighlighted: isHighlighted))
+            .contentShape(Rectangle())
+            .help(field.map { "\($0.offsetText) \($0.name)" + ($0.value.isEmpty ? "" : ": \($0.value)") } ?? "")
+            .onHover { inside in
+                if (inside) {
+                    model.hoveredSectorField = field?.id
+                } else if (model.hoveredSectorField == field?.id) {
+                    model.hoveredSectorField = nil
+                }
+            }
+            .onTapGesture {
+                model.selectedSectorField = field?.id
+                if (isEditable) {
+                    model.editingRow = row.id
+                }
+            }
     }
 }

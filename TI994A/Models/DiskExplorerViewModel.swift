@@ -67,6 +67,8 @@ struct CatalogFileRow: Identifiable, Equatable {
     /// Directory path on a hard disk ("" for the root)
     let directory: String
     let file: TIDiskFile
+    /// What the file holds, from its data ("TI BASIC", "E/A 5 at >A000", "E/A 3 object"…)
+    var kind: String = ""
 
     /// The data chain as sector ranges ("34-39, 52")
     var chainText: String {
@@ -88,6 +90,27 @@ struct CatalogFileRow: Identifiable, Equatable {
         }
         return parts.joined(separator: ", ")
     }
+}
+
+
+/// A catalog file decoded for the contents sheet, and the archived files opened from it.
+struct ViewedFile: Identifiable, Equatable {
+    struct Page: Equatable {
+        let name: String
+        let contents: TIFileContents
+    }
+
+    let id = UUID()
+    /// The catalog file, then each archived file opened inside the one before
+    var pages: [Page]
+
+    init(name: String, contents: TIFileContents) {
+        pages = [Page(name: name, contents: contents)]
+    }
+
+    /// The file shown
+    var name: String { return pages[pages.count - 1].name }
+    var contents: TIFileContents { return pages[pages.count - 1].contents }
 }
 
 
@@ -120,6 +143,8 @@ final class DiskExplorerViewModel: RefreshableViewModel {
     var selectedDrive: DiskExplorerDrive = .floppy(0) {
         didSet {
             if (!isRefreshing && oldValue != selectedDrive) {
+                sectorHistory = []
+                update(\.canGoBack, to: false)
                 sector = 0
                 loadDisk()
             }
@@ -150,6 +175,24 @@ final class DiskExplorerViewModel: RefreshableViewModel {
     private(set) var isModified = false
     private(set) var message = ""
     private(set) var catalog = ""
+
+    /// What the shown sector holds, decoded into fields
+    private(set) var sectorDescription = TISectorDescription()
+    /// The field index of each byte (-1 for none)
+    private(set) var fieldOfByte: [Int] = []
+    /// The field selected in the details or the dump
+    var selectedSectorField: Int? = nil
+    /// The field under the pointer, in the details or the dump
+    var hoveredSectorField: Int? = nil
+    /// The dump row being edited (CPU paused only)
+    var editingRow: Int? = nil
+    private(set) var canGoBack = false
+    /// Sectors left by following links, for Back
+    @ObservationIgnored private var sectorHistory: [Int] = []
+    /// The selected disk's file system map, from its catalog
+    @ObservationIgnored private var diskMap: TIDiskMap? = nil
+    /// The sector whose bytes are shown, so a reload of it keeps the selected field
+    @ObservationIgnored private var loadedSector = -1
 
     // MARK: Track tab
 
@@ -204,6 +247,8 @@ final class DiskExplorerViewModel: RefreshableViewModel {
 
     private(set) var catalogHeader = ""
     private(set) var catalogFiles: [CatalogFileRow] = []
+    /// The file shown in the contents sheet
+    var viewedFile: ViewedFile? = nil
     @ObservationIgnored private var catalogIsHardDisk = false
 
     // MARK: Log tab
@@ -244,6 +289,9 @@ final class DiskExplorerViewModel: RefreshableViewModel {
 
         let cpu = TMS9900CPU.shared
         update(\.isRunning, to: cpu.isRunning)
+        if (cpu.isRunning && editingRow != nil) {
+            editingRow = nil
+        }
 
         let now = hfdc.scheduler.now
         let disks = DiskDrivesModel.shared
@@ -459,6 +507,21 @@ final class DiskExplorerViewModel: RefreshableViewModel {
         self.sector = sector
     }
 
+    /// Follows a field's link, remembering the current sector for Back.
+    func openLink(_ target: Int) {
+        guard target >= 0, target < sectorCount, target != sector else { return }
+        sectorHistory.append(sector)
+        update(\.canGoBack, to: true)
+        showSector(target)
+    }
+
+    /// Returns to the sector a link was followed from.
+    func goBack() {
+        guard let previous = sectorHistory.popLast() else { return }
+        update(\.canGoBack, to: !sectorHistory.isEmpty)
+        showSector(min(previous, max(0, sectorCount - 1)))
+    }
+
     private func updateFieldRows() {
         guard let id = selectedFieldID, let fields = trackDump?.fields, id < fields.count else {
             fieldRows = []
@@ -539,6 +602,12 @@ final class DiskExplorerViewModel: RefreshableViewModel {
     func loadSector() {
         message = ""
         isModified = false
+        update(\.editingRow, to: nil)
+        if (sectorDescription.title.isEmpty || loadedSector != sector) {
+            update(\.selectedSectorField, to: nil)
+            update(\.hoveredSectorField, to: nil)
+        }
+        loadedSector = sector
         guard sectorCount > 0 else {
             setBytes([])
             return
@@ -637,13 +706,16 @@ final class DiskExplorerViewModel: RefreshableViewModel {
         let catalog = TIDiskCatalog.read(reader)
         update(\.catalog, to: catalog?.listing() ?? "No TI-99 file system found")
         catalogIsHardDisk = catalog?.isHardDisk ?? false
+        diskMap = catalog?.map
+        describeSector()
         var rows: [CatalogFileRow] = []
         var header = "No TI-99 file system found"
         if let catalog = catalog {
             header = "Volume \(catalog.volumeName): \(catalog.freeSectors) free, \(catalog.usedSectors) used of \(catalog.totalSectors) sectors. \(catalog.geometry)"
             func add(_ directory: TIDiskDirectory, path: String) {
                 for file in directory.files {
-                    rows.append(CatalogFileRow(id: rows.count, directory: path, file: file))
+                    let kind = TIFileDecoder.identify(file) { count in Self.readData(file, reader, limit: count).data }
+                    rows.append(CatalogFileRow(id: rows.count, directory: path, file: file, kind: kind))
                 }
                 for sub in directory.subdirectories {
                     add(sub, path: path.isEmpty ? sub.name : "\(path).\(sub.name)")
@@ -658,6 +730,21 @@ final class DiskExplorerViewModel: RefreshableViewModel {
     private func clearCatalogRows(_ header: String) {
         update(\.catalogHeader, to: header)
         update(\.catalogFiles, to: [])
+        diskMap = nil
+        describeSector()
+    }
+
+    /// Decodes the shown bytes as the structure the disk map says the sector holds.
+    private func describeSector() {
+        let description = TISectorDecoder.describe(sector: sector, bytes: bytes, map: diskMap)
+        update(\.sectorDescription, to: description)
+        update(\.fieldOfByte, to: description.fieldOfByte)
+        if let selected = selectedSectorField, selected >= description.fields.count {
+            update(\.selectedSectorField, to: nil)
+        }
+        if let hovered = hoveredSectorField, hovered >= description.fields.count {
+            update(\.hoveredSectorField, to: nil)
+        }
     }
 
     // MARK: Export
@@ -702,6 +789,86 @@ final class DiskExplorerViewModel: RefreshableViewModel {
         save(bytes, name: row.file.name, title: "Export \(row.file.name) as TIFILES")
     }
 
+    /// Reads a catalog file's data sectors and decodes them for the contents sheet.
+    func viewContents(_ row: CatalogFileRow) {
+        guard let reader = sectorReader() else { return }
+        let (data, unreadable) = Self.readData(row.file, reader)
+        // The other files of the same directory, for an option 5 chain
+        let siblings = catalogFiles.filter { $0.directory == row.directory }
+        var contents = TIFileDecoder.decode(row.file, data: data) { name in
+            guard let other = siblings.first(where: { $0.file.name == name }) else { return nil }
+            return (other.file, Self.readData(other.file, reader).data)
+        }
+        var notes: [String] = []
+        if (row.file.dataSectors.count != row.file.sectors - 1) {
+            notes.append("the data chain has \(row.file.dataSectors.count) of \(row.file.sectors - 1) sectors")
+        }
+        if (unreadable > 0) {
+            notes.append("\(unreadable) sector\(unreadable == 1 ? "" : "s") couldn't be read (shown as zeros)")
+        }
+        if (!notes.isEmpty) {
+            contents.description += ". Note: " + notes.joined(separator: "; ")
+        }
+        let name = row.directory.isEmpty ? row.file.name : "\(row.directory).\(row.file.name)"
+        viewedFile = ViewedFile(name: "\(selectedDrive.name).\(name)", contents: contents)
+    }
+
+    /// A file's data sectors, the first `limit` of them, in file order; unreadable ones are zeros.
+    private static func readData(_ file: TIDiskFile, _ reader: TISectorReader, limit: Int = Int.max) -> (data: [UInt8], unreadable: Int) {
+        var data: [UInt8] = []
+        var unreadable = 0
+        for sector in file.dataSectors.prefix(limit) {
+            if let bytes = reader.readSector(sector), bytes.count == 256 {
+                data += bytes
+            } else {
+                data += [UInt8](repeating: 0, count: 256)
+                unreadable += 1
+            }
+        }
+        return (data, unreadable)
+    }
+
+    /// Opens a file of the viewed archive in the contents sheet, over the archive.
+    func openArchiveMember(_ index: Int) {
+        guard var file = viewedFile, let members = file.contents.members, index < members.count else { return }
+        let member = members[index]
+        let contents = TIFileDecoder.decode(member.file, data: member.data) { name in
+            guard let other = members.first(where: { $0.file.name == name }) else { return nil }
+            return (other.file, other.data)
+        }
+        file.pages.append(ViewedFile.Page(name: "\(file.name) › \(member.file.name)", contents: contents))
+        viewedFile = file
+    }
+
+    /// Goes back from an archived file to its archive.
+    func closeArchiveMember() {
+        guard var file = viewedFile, file.pages.count > 1 else { return }
+        file.pages.removeLast()
+        viewedFile = file
+    }
+
+    /// Saves a file of the viewed archive in TIFILES format.
+    func exportArchiveMember(_ index: Int) {
+        guard !NSApp.isShowingModal, let members = viewedFile?.contents.members, index < members.count else { return }
+        let member = members[index]
+        save(TIDiskCatalog.tifilesHeader(member.file.fdr) + member.data,
+             name: member.file.name.replacingOccurrences(of: "/", with: "_"), title: "Export \(member.file.name) as TIFILES")
+    }
+
+    /// Saves the viewed file's GIF image, without its record padding.
+    func saveViewedFileImage() {
+        guard !NSApp.isShowingModal, let file = viewedFile, let image = file.contents.image else { return }
+        save(image, name: file.name.replacingOccurrences(of: "/", with: "_") + ".gif", title: "Save \(file.name) as GIF")
+    }
+
+    /// Saves the viewed file's lines as a text file.
+    func saveViewedFileText() {
+        guard !NSApp.isShowingModal, let file = viewedFile else { return }
+        let text = file.contents.lines.joined(separator: "\n") + "\n"
+        save(Array(text.utf8), name: file.name.replacingOccurrences(of: "/", with: "_") + ".txt",
+             title: "Save \(file.name) as Text")
+    }
+
     /// Whether the selected disk can be saved as a sector dump
     var canExportDisk: Bool {
         if case .floppy = selectedDrive { return sectorCount > 0 }
@@ -741,6 +908,12 @@ final class DiskExplorerViewModel: RefreshableViewModel {
     private func setBytes(_ newBytes: [UInt8]) {
         bytes = newBytes
         rows = Self.dumpRows(newBytes)
+        describeSector()
+    }
+
+    /// The shown sector's byte at an offset (0 when there isn't one)
+    func byte(at offset: Int) -> UInt8 {
+        return (offset < bytes.count) ? bytes[offset] : 0
     }
 
     /// Hex and ASCII lines of 16 bytes (a short last line is padded out).
