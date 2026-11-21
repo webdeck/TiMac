@@ -47,6 +47,9 @@ final class TMS9900CPU: @unchecked Sendable {
     private var isInterruptRequested: Bool = false  // INTREQ* from the TMS9901, held until the device clears it
     private var skipInterruptCheck: Bool = false
     private var stopRunning: Bool = false
+    // A resume that arrived while the run thread was still stopping (isRunning stays true
+    // until its exit block runs on the main thread); that block resumes. Main thread only.
+    private var resumeAfterStop: Bool = false
     // Work queued by other threads for the next instruction boundary; guarded by lock
     private var pendingActions: [() -> Void] = []
     private var hasPendingActions: Bool = false
@@ -67,12 +70,20 @@ final class TMS9900CPU: @unchecked Sendable {
     
     
     func pause() {
+        resumeAfterStop = false
         if (isRunning) {
             stopRunning = true
         }
     }
-    
+
     func resume()  {
+        if (isRunning && stopRunning) {
+            // A pause is still taking effect (for example the emulator window's
+            // onDisappear then onAppear): starting nothing here left the CPU stopped
+            // while the UI showed it running
+            resumeAfterStop = true
+            return
+        }
         if (!isRunning && currentInstruction != nil) {
             stopRunning = false
             isRunning = true
@@ -114,6 +125,10 @@ final class TMS9900CPU: @unchecked Sendable {
                     }
                     AppModel.shared.stopRefreshing()
                     AppModel.shared.refreshAllModels(force: true)
+                    if (self.resumeAfterStop) {
+                        self.resumeAfterStop = false
+                        self.resume()
+                    }
                 }
             }
             runThread.qualityOfService = QualityOfService.userInteractive
