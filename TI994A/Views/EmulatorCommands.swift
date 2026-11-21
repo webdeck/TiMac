@@ -12,8 +12,25 @@ struct EmulatorCommands: Commands {
     private let cartridge = CartridgeModel.shared
 
     private let windowScale = EmulatorWindowScale.shared
+    private let paster = TextPaster.shared
 
     var body: some Commands {
+        CommandGroup(after: .pasteboard) {
+            Divider()
+            if (paster.isPasting) {
+                Button("Stop Pasting") {
+                    paster.stop()
+                }
+                .keyboardShortcut(".")
+            } else {
+                // ⌘V also pastes into the TI while the emulator window is key
+                Button("Paste to TI Keyboard") {
+                    paster.pasteClipboard()
+                }
+                .keyboardShortcut("v", modifiers: [.command, .shift])
+                .disabled(!model.isRunning)
+            }
+        }
         CommandGroup(before: .toolbar) {
             ForEach(EmulatorWindowScale.scales, id: \.self) { scale in
                 Toggle("Screen Size \(scale)×", isOn: Binding(

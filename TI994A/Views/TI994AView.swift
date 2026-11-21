@@ -51,6 +51,10 @@ struct TI994AView: View {
                            height: (model.screenIncludesBorder ? EmulatorWindowScale.baseHeight : 192) * scale)
             }
         }
+        // The screen is hidden from accessibility, so hit tests find the keyboard text input.
+        // Text written to it through accessibility is typed on the TI keyboard.
+        .accessibilityHidden(true)
+        .overlay(KeyboardTextInputView())
         .frame(width: EmulatorWindowScale.baseWidth * scale, height: EmulatorWindowScale.baseHeight * scale)
         .onAppear{
             NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
@@ -82,6 +86,12 @@ struct TI994AView: View {
             return event // only capture events for this window
         }
         if event.modifierFlags.contains(.command) {
+            // ⌘V types the clipboard into the TI (the Edit menu's Paste has no target here)
+            if (event.type == .keyDown) && (event.charactersIgnoringModifiers == "v")
+                && event.modifierFlags.intersection([.shift, .option, .control]).isEmpty {
+                TextPaster.shared.pasteClipboard()
+                return nil
+            }
             return event // let command keys be handled for menu options, etc...
         }
         
@@ -93,8 +103,9 @@ struct TI994AView: View {
             return nil
         }
         // Use the event's own state, not the live hardware state: that can already have changed
-        // by the time a quick tap is handled, and synthetic events never show up in it
-        if (keyboard.setKeyPressed(keyCode: keyCode, isPressed: (event.type == .keyDown), modifierFlags: event.modifierFlags)) {
+        // by the time a quick tap is handled, and synthetic events never show up in it.
+        // Taps too quick for KSCAN are held a little longer.
+        if (keyboard.applyKeyEvent(keyCode: keyCode, isPressed: (event.type == .keyDown), modifierFlags: event.modifierFlags)) {
             return nil
         }
         return event
@@ -117,7 +128,7 @@ struct TI994AView: View {
                 // The modifier flags cover both left and right keys. Caps Lock's flag is its
                 // latched state, which matches the TI's mechanically latching Alpha Lock key.
                 if let flag = Self.modifierFlag(for: modifier),
-                   keyboard.setKeyPressed(keyCode: modifier, isPressed: event.modifierFlags.contains(flag), modifierFlags: event.modifierFlags) {
+                   keyboard.applyKeyEvent(keyCode: modifier, isPressed: event.modifierFlags.contains(flag), modifierFlags: event.modifierFlags, isModifier: (modifier != .kVK_CapsLock)) {
                     return nil
                 }
             }

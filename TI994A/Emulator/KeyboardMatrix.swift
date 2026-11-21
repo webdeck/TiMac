@@ -296,6 +296,74 @@ class KeyboardMatrix {
         return false
     }
 
+    /// Whether the Mac key, with Mac Shift held, has its own TI combo (so TI SHIFT isn't added)
+    func hasShiftedMapping(_ keyCode: CGKeyCode) -> Bool {
+        keyShiftMap[keyCode] != nil
+    }
+
+    /// Whether the Mac key reaches the emulated keyboard on its own
+    func hasMapping(_ keyCode: CGKeyCode) -> Bool {
+        keyMap[keyCode] != nil
+    }
+
+    /// Whether the key is a TI-99/4 SHIFT combo, which presses its key 40 ms after SHIFT
+    func isDelayedCombo(_ keyCode: CGKeyCode) -> Bool {
+        Console.current.hasFortyKeyKeyboard && ((keyMap[keyCode]?.count ?? 0) > 1)
+    }
+
+    // MARK: - Key event pacing
+
+    // A key must be held this long for KSCAN to see it, and stay up this long before the next
+    // paced press. Programs scan the keyboard as rarely as once a frame.
+    static let minimumHoldNanoseconds: UInt64 = 60_000_000
+    static let minimumGapNanoseconds: UInt64 = 30_000_000
+    // A modifier goes up this long after the last key it was held for
+    private static let modifierReleaseLagNanoseconds: UInt64 = 10_000_000
+
+    private var pacingEpoch = 0
+    private var keyPressStart: [CGKeyCode: UInt64] = [:]   // when each key's press took effect
+    private var keyAvailable: [CGKeyCode: UInt64] = [:]    // when each key may be pressed again
+    private var nextPressTime: UInt64 = 0                  // presses wait for paced releases
+    private var latestReleaseTime: UInt64 = 0              // latest release, applied or scheduled
+
+    /// Applies a key event from the Mac keyboard (main thread). Taps shorter than the minimum hold,
+    /// such as synthetic events whose key-up arrives with the key-down, are stretched: the release
+    /// waits until the key has been held long enough, and later presses wait until it's up, so
+    /// a burst of events is typed one key at a time and in order. Ordinary typing isn't delayed.
+    /// Returns false if the key isn't part of the emulated keyboard.
+    func applyKeyEvent(keyCode: CGKeyCode, isPressed: Bool, modifierFlags: NSEvent.ModifierFlags, isModifier: Bool = false) -> Bool {
+        let isMapped = (keyMap[keyCode] != nil) || (modifierFlags.contains(.shift) && (keyShiftMap[keyCode] != nil))
+        guard isMapped else {
+            return setKeyPressed(keyCode: keyCode, isPressed: isPressed, modifierFlags: modifierFlags)
+        }
+        let now = DispatchTime.now().uptimeNanoseconds
+        var time: UInt64
+        if (isPressed) {
+            time = max(now, nextPressTime, keyAvailable[keyCode] ?? 0)
+            keyPressStart[keyCode] = time
+        } else {
+            time = max(now, (keyPressStart[keyCode] ?? 0) + Self.minimumHoldNanoseconds)
+            if (isModifier) && (latestReleaseTime > now) {
+                time = max(time, latestReleaseTime + Self.modifierReleaseLagNanoseconds)
+            }
+            latestReleaseTime = max(latestReleaseTime, time)
+            if (time > now) {
+                // A paced release: nothing is pressed until it's up
+                nextPressTime = max(nextPressTime, time + Self.minimumGapNanoseconds)
+            }
+            keyAvailable[keyCode] = time + Self.minimumGapNanoseconds
+        }
+        if (time <= now) {
+            return setKeyPressed(keyCode: keyCode, isPressed: isPressed, modifierFlags: modifierFlags)
+        }
+        let epoch = pacingEpoch
+        DispatchQueue.main.asyncAfter(deadline: DispatchTime(uptimeNanoseconds: time)) { [self] in
+            guard epoch == pacingEpoch else { return }
+            _ = setKeyPressed(keyCode: keyCode, isPressed: isPressed, modifierFlags: modifierFlags)
+        }
+        return true
+    }
+
     // The TI-99/4's SHIFT, as a key in combos
     private static let shift994 = KeyboardMatrixLocation(row: 4, col: 0)
     // Combos waiting for, or holding, their key after SHIFT
@@ -336,6 +404,11 @@ class KeyboardMatrix {
     // element in place, so the CPU thread reading the matrix never sees it reallocated.
     func releaseAllKeys() {
         lastShiftedKey = nil
+        pacingEpoch += 1
+        keyPressStart.removeAll()
+        keyAvailable.removeAll()
+        nextPressTime = 0
+        latestReleaseTime = 0
         fortyKeyCombosHeld.removeAll()
         for row in 0..<matrix.count {
             for col in 0..<matrix[row].count

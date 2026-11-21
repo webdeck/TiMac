@@ -143,6 +143,21 @@ These match MAME (`tms9901.cpp`, `ti99_4x.cpp`, `tms9928a.cpp`).
   - While running, the reset is applied on the CPU thread at the next instruction boundary. A module swap is passed as `prepare` and runs inside that same reset, so the CPU never executes the new cartridge from the old program's state.
   - Pending preparations are chained, so a quick Reset after loading a module doesn't drop the swap.
 
+## Pasting text
+
+- **Edit > Paste to TI Keyboard** (⇧⌘V; ⌘V while the emulator window is key, caught in its key monitor) types the clipboard through `TextPaster` (`Emulator/TextPaster.swift`). While pasting, the item becomes Stop Pasting (⌘.).
+- Each character becomes a Mac key (US layout) plus Shift, sent through `KeyboardMatrix.setKeyPressed`, so it follows the same maps as typing: FCTN symbols come from the shift maps, and other shifted characters press TI SHIFT 30 ms before the key. Characters with no TI key are skipped; CR, LF and CR LF are Enter; tab is a space.
+- Real-time pacing: 60 ms held (100 ms for the 99/4's delayed SHIFT combos), 60 ms released, 400 ms after Enter. Case is kept (Alpha Lock still applies); on the 99/4, letters are typed unshifted, since SHIFT makes them symbols there.
+- Tested in TI BASIC on the 4A with every printable ASCII character.
+- **Keyboard text input** (`Views/KeyboardTextInputView.swift`): a transparent accessibility text area over the emulator screen (the screen itself is `accessibilityHidden`, so hit tests find it). It takes no mouse or key events. Text written to its value or selected text goes to `TextPaster.typeText`, which queues after anything still typing. Its value is a transcript of what it has typed (last 4096 characters), so writers can read it back; a value that starts with the transcript types only what follows.
+- `typeText` (not clipboard paste) understands an escape notation, case-insensitive: `{FCTN+X}`, `{CTRL+M}`, `{SHIFT+E}`, `{CTRL+FCTN+1}` (modifiers down first, then one key: a letter, digit, unshifted symbol, ENTER or SPACE; no FCTN or CTRL on the 99/4), `{ENTER}`, `{SPACE}`, `{WAIT ms}` (up to 60000), `{ALPHA ON}`/`{ALPHA OFF}` (until the window next becomes key), and `{{` for `{`. Anything else in braces is typed literally.
+- **Automated testing:** computer-use `app_type` into that AXTextArea types anything, in the background, with no hook. For example, `{WAIT 1500} {WAIT 1500}1{WAIT 3000}` reaches TI BASIC from power-on. Tested: SHIFT, FCTN-3, FCTN-= (QUIT), `{{`, ALPHA ON, WAIT. The computer-use tools refuse menu items that read the clipboard, so they can't use Paste to TI Keyboard.
+
+## Key event pacing
+
+- Mac key events go through `KeyboardMatrix.applyKeyEvent`, which stretches taps too short for KSCAN: a key is held at least 60 ms, a later press waits until a stretched key has been up 30 ms, and a modifier's release waits 10 ms past the last key released under it. Bursts of events (synthetic ones send key-down and key-up together) are typed one key at a time, in order. Ordinary typing is never delayed. `releaseAllKeys()` cancels anything scheduled.
+- Background key events from the computer-use `app_key` tool reach the emulator window this way: letters (always unshifted), digits, space, Return, and the arrows/Escape/Tab (joystick 1). The tool won't send punctuation or Shift in the background; for those, use `app_type` into the keyboard text input (see **Pasting text**).
+
 ## Joysticks
 
 - TI joysticks are read through the keyboard matrix: joystick 1 is column 6, joystick 2 is column 7, with rows 0–4 for fire, left, right, down and up.
@@ -210,6 +225,7 @@ These match MAME (`tms9901.cpp`, `ti99_4x.cpp`, `tms9928a.cpp`).
 
 These don't work:
 - Device-interaction tools don't support macOS, and AppleScript and screencapture are blocked.
+- The computer-use tools refuse menu items that read the clipboard (Paste to TI Keyboard), and `app_key` sends only some keys in the background. Type into the emulator with `app_type` on its keyboard text input instead (see **Pasting text**); hooks are needed only for things the UI can't reach, like the open panel.
 - The scheme builds Release, so RunCodeSnippet fails and lldb Swift expressions can't see app types.
 - The sandbox blocks `/tmp`, the app container, and `defaults write`, so external trigger files and preference keys don't work.
 
@@ -263,7 +279,6 @@ Parsec start sequence through the matrix: space (row 1, col 0), then "2" (row 4,
 - Add support for PPEB
 - Add support for the >1B00 DSR debugger built into the console ROM, like the PC99 Emulator (may require LOAD interrupt support)
 - Add support to emulate the Geneve 9640 (TMS9995 + V9938) (with or without GenMod + 2MB MEMEX card)
-- Add support to paste text
 - Add Bug99 debugger support
 - Expose the memory heatmap
 - Add cassette support
