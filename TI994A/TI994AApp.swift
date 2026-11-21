@@ -15,10 +15,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSWindow.allowsAutomaticWindowTabbing = false
     }
+
+    /// Cartridges and disk images opened from Finder or `open -a TI994A file…`, at launch or later.
+    /// Unlike SwiftUI's onOpenURL, which gets only the first, this gets every file opened at once;
+    /// each one's alert waits for the one before it.
+    func application(_ application: NSApplication, open urls: [URL]) {
+        for url in urls {
+            if (DiskDrivesModel.isDiskImage(url)) {
+                DiskDrivesModel.shared.openDiskImageURL(url)
+            } else {
+                CartridgeModel.shared.openCartridgeURL(url)
+            }
+        }
+    }
 }
 
 @main
 struct TI994AApp: App {
+    // Opens files handed to the app (see AppDelegate.application(_:open:))
+    @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @Environment(\.openWindow) private var openWindow
     @Environment(\.dismissWindow) private var dismissWindow
     private let model = AppModel.shared
@@ -64,10 +79,6 @@ struct TI994AApp: App {
                 }
                 .onDisappear() {
                     model.cpuViewModel.pause()
-                }
-                // An .rpk opened from Finder or `open -a TI994A cart.rpk`, at launch or later
-                .onOpenURL { url in
-                    CartridgeModel.shared.openCartridgeURL(url)
                 }
         }
         .windowResizability(.contentSize)

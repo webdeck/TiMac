@@ -96,17 +96,13 @@ final class CartridgeModel {
             return
         }
         let isLaunching = (ProcessInfo.processInfo.systemUptime - Self.launchUptime) < 5
-        openCartridgeFile(url, confirm: !isLaunching, waitingForModal: true)
+        NSApp.performWhenNoModal { [self] in
+            openCartridgeFile(url, confirm: !isLaunching)
+        }
     }
 
     /// Reads, optionally confirms, and inserts an .rpk (resetting the console), showing an alert if it can't be read
-    private func openCartridgeFile(_ url: URL, confirm: Bool, waitingForModal: Bool = false) {
-        if (waitingForModal && NSApp.isShowingModal) {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [self] in
-                openCartridgeFile(url, confirm: confirm, waitingForModal: true)
-            }
-            return
-        }
+    private func openCartridgeFile(_ url: URL, confirm: Bool) {
         let module: Module
         do {
             // Read first, so the confirmation shows the cartridge's name and bad files fail here
@@ -297,5 +293,17 @@ extension NSApplication {
     /// alert closes) would otherwise stack a second alert on the first.
     var isShowingModal: Bool {
         modalWindow != nil
+    }
+
+    /// Runs the action now, or once no modal alert or panel is up (checked every half second).
+    /// Files opened from Finder use it, so each one's alert waits for the one before it.
+    func performWhenNoModal(_ action: @escaping () -> Void) {
+        if (isShowingModal) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [self] in
+                performWhenNoModal(action)
+            }
+        } else {
+            action()
+        }
     }
 }

@@ -16,6 +16,20 @@
 				<string>com.webdeck.ti994a.rpk-cartridge</string>
 			</array>
 		</dict>
+		<dict>
+			<key>CFBundleTypeName</key>
+			<string>TI-99/4A Disk Image</string>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>LSHandlerRank</key>
+			<string>Default</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>com.webdeck.ti994a.floppy-image</string>
+				<string>com.webdeck.ti994a.hfe-image</string>
+				<string>com.webdeck.ti994a.chd-image</string>
+			</array>
+		</dict>
 	</array>
 	<key>UTImportedTypeDeclarations</key>
 	<array>

@@ -120,6 +120,52 @@ final class DiskDrivesModel {
     }
 
 
+    // MARK: Opened from Finder
+
+    static let floppyExtensions: Set<String> = ["dsk", "tdf", "dtk", "hfe"]
+    static let hardDiskExtensions: Set<String> = ["chd"]
+
+    /// Whether the URL is a disk image this model opens
+    static func isDiskImage(_ url: URL) -> Bool {
+        let fileExtension = url.pathExtension.lowercased()
+        return url.isFileURL && (floppyExtensions.contains(fileExtension) || hardDiskExtensions.contains(fileExtension))
+    }
+
+    /// Inserts a disk image handed to the app by the system (Finder, `open -a TI994A disk.dsk`),
+    /// which also grants the sandbox access to it, after asking which drive gets it (the alert lists
+    /// what each drive holds). Floppy images go to DSK1-4, CHD hard disks to WDS1-3. It waits for
+    /// any alert or panel already up.
+    func openDiskImageURL(_ url: URL) {
+        guard Self.isDiskImage(url) else {
+            return
+        }
+        NSApp.performWhenNoModal { [self] in
+            guard SettingsModel.getHFDCEnabled() else {
+                Self.showError("Unable to insert \(url.lastPathComponent)",
+                               "The disk drives are on the Myarc HFDC, which is turned off. Turn it on in Settings > HFDC.")
+                return
+            }
+            let isHardDisk = Self.hardDiskExtensions.contains(url.pathExtension.lowercased())
+            let prefix = isHardDisk ? "WDS" : "DSK"
+            let names = isHardDisk ? hardDiskNames : floppyNames
+            let contents = names.enumerated()
+                .map { "\(prefix)\($0.offset + 1): \($0.element ?? "empty")" }
+                .joined(separator: "\n")
+            guard let index = Self.askDrive(message: "Insert \(url.lastPathComponent)?",
+                                            detail: contents,
+                                            drives: names.indices.map { "\(prefix)\($0 + 1)" },
+                                            noDefault: true) else {
+                return
+            }
+            if (isHardDisk) {
+                insertHardDisk(index, url: url, showErrors: true)
+            } else {
+                insertFloppy(index, url: url, showErrors: true)
+            }
+        }
+    }
+
+
     // MARK: Floppies
 
     func chooseFloppy(_ index: Int) {
@@ -421,8 +467,10 @@ final class DiskDrivesModel {
         return stack
     }
 
-    /// Asks which drive gets a new image; nil for none.
-    private static func askDrive(message: String, detail: String, drives: [String]) -> Int? {
+    /// Asks which drive gets an image; nil for none. With `noDefault`, Return picks no drive (an
+    /// alert lists its Return button first, which would put the drives out of order) and Escape
+    /// is Don't Insert.
+    private static func askDrive(message: String, detail: String, drives: [String], noDefault: Bool = false) -> Int? {
         let alert = NSAlert()
         alert.messageText = message
         alert.informativeText = detail
@@ -430,6 +478,10 @@ final class DiskDrivesModel {
             alert.addButton(withTitle: "Insert in \(drive)")
         }
         alert.addButton(withTitle: "Don't Insert")
+        if (noDefault) {
+            alert.buttons[0].keyEquivalent = ""
+            alert.buttons[drives.count].keyEquivalent = "\u{1b}"
+        }
         let response = alert.runModal().rawValue - NSApplication.ModalResponse.alertFirstButtonReturn.rawValue
         return (response >= 0 && response < drives.count) ? response : nil
     }
