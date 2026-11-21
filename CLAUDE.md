@@ -303,6 +303,7 @@ Parsec start sequence through the matrix: space (row 1, col 0), then "2" (row 4,
 | `00597aa` | CPU resumes when a resume arrives while a pause is still stopping it (the CPU stayed stopped while the UI showed it running; Disk Explorer showed empty drives); FD1771 format/writes, Advanced Diagnostics and DISkASSEMBLER tested |
 | `06df816` | Disk Explorer tabs: Catalog (FDR and data sectors, TIFILES export), Track (decoded fields, timeline, raw track, floppies and hard disks), Log (FD1771/HDC9234 commands); Export Disk… as V9T9 |
 | `adbe510` | Disk Explorer decodes the viewed sector (details pane, colored fields, links with Back); HFDC continuation FDRs; Catalog Contents column and View Contents: text, INT items, BASIC/XB listings, E/A 5 chains, E/A 3 object files, GIFs, Archiver archives |
+| `989223b` | TI Disk Controller warns about MFM and 80-track disks (insert, controller switch, Disk Explorer); Show in Finder for disk images; Open TIPI Web Page in the TIPI light; free space percentage and archive compression ratio; damaged INT/VAR 254 sectors tolerated |
 
 ### Possible follow-ups
 
