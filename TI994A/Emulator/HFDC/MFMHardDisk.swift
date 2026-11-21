@@ -754,6 +754,21 @@ final class MFMHardDisk {
         }
     }
 
+    /// The encoded words of a track, for the Disk Explorer: the cached copy if there is one (it may
+    /// hold changes not yet written back), else one built from the CHD. Leaves the cache as it was.
+    func inspectTrack(_ cylinder: Int, _ head: Int) -> [UInt16]? {
+        if let cached = cache.peekTrackImage(cylinder, head) {
+            return Array(UnsafeBufferPointer(start: cached, count: trackimageSize))
+        }
+        let buffer = UnsafeMutablePointer<UInt16>.allocate(capacity: trackimageSize)
+        defer { buffer.deallocate() }
+        buffer.initialize(repeating: 0, count: trackimageSize)
+        guard loadTrack(buffer, cylinder, head) else {
+            return nil
+        }
+        return Array(UnsafeBufferPointer(start: buffer, count: trackimageSize))
+    }
+
     /// Reloads the cached tracks from the image, after sectors were written to it directly.
     func reloadCache() {
         cache.cleanup()
@@ -1052,6 +1067,11 @@ private final class TrackImageCache {
 
     /// The track image for a cylinder and head, moved to the front; the least recently used
     /// line is written back and reloaded when it isn't cached.
+    /// A cached track, without moving it in the cache or loading it.
+    func peekTrackImage(_ cylinder: Int, _ head: Int) -> UnsafeMutablePointer<UInt16>? {
+        return tracks.first(where: { $0.cylinder == cylinder && $0.head == head })?.encdata
+    }
+
     func getTrackImage(_ cylinder: Int, _ head: Int) -> UnsafeMutablePointer<UInt16>? {
         guard !tracks.isEmpty else {
             return nil

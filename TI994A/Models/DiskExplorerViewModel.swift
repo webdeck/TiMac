@@ -8,6 +8,8 @@
 
 import Foundation
 import Observation
+import AppKit
+import UniformTypeIdentifiers
 
 
 /// A floppy or hard disk drive (the HFDC's; the TI Disk Controller uses DSK1-3 of them).
@@ -48,6 +50,55 @@ struct DriveStatus: Equatable {
 }
 
 
+/// The Disk Explorer's tabs.
+enum DiskExplorerTab: String, CaseIterable, Identifiable {
+    case catalog = "Catalog"
+    case sectors = "Sectors"
+    case track = "Track"
+    case log = "Log"
+
+    var id: String { return rawValue }
+}
+
+
+/// A file in the catalog, with where it is on the disk.
+struct CatalogFileRow: Identifiable, Equatable {
+    let id: Int
+    /// Directory path on a hard disk ("" for the root)
+    let directory: String
+    let file: TIDiskFile
+
+    /// The data chain as sector ranges ("34-39, 52")
+    var chainText: String {
+        var parts: [String] = []
+        var start = -1, last = -1
+        for sector in file.dataSectors {
+            if (sector == last + 1 && start >= 0) {
+                last = sector
+                continue
+            }
+            if (start >= 0) {
+                parts.append(start == last ? "\(start)" : "\(start)-\(last)")
+            }
+            start = sector
+            last = sector
+        }
+        if (start >= 0) {
+            parts.append(start == last ? "\(start)" : "\(start)-\(last)")
+        }
+        return parts.joined(separator: ", ")
+    }
+}
+
+
+/// One line of the raw track dump, with which bytes are address marks.
+struct RawTrackRow: Identifiable, Equatable {
+    let id: Int
+    let bytes: [UInt8]
+    let marks: [Bool]
+}
+
+
 /// One line of a sector dump.
 struct SectorRow: Identifiable, Equatable {
     let id: Int
@@ -83,12 +134,90 @@ final class DiskExplorerViewModel: RefreshableViewModel {
         }
     }
 
+    var tab: DiskExplorerTab = .sectors {
+        didSet {
+            if (oldValue != tab && tab == .track) {
+                loadTrack()
+            } else if (oldValue != tab && tab == .log) {
+                loadLog()
+            }
+        }
+    }
+
     private(set) var sectorCount = 0
     private(set) var diskDescription = ""
     private(set) var rows: [SectorRow] = []
     private(set) var isModified = false
     private(set) var message = ""
     private(set) var catalog = ""
+
+    // MARK: Track tab
+
+    /// Physical cylinder and head shown in the Track tab
+    var trackCylinder = 0 {
+        didSet {
+            if (!isRefreshing && oldValue != trackCylinder) {
+                loadTrack()
+            }
+        }
+    }
+    var trackHead = 0 {
+        didSet {
+            if (!isRefreshing && oldValue != trackHead) {
+                loadTrack()
+            }
+        }
+    }
+    /// The Track tab moves with the drive's head
+    var followsHead = true {
+        didSet {
+            if (followsHead && !oldValue) {
+                followHead()
+            }
+        }
+    }
+    private(set) var trackCylinderCount = 0
+    private(set) var trackHeadCount = 0
+    private(set) var trackDump: FloppyTrackDump? = nil
+    private(set) var trackMessage = ""
+    var selectedFieldID: Int? = nil {
+        didSet {
+            if (oldValue != selectedFieldID) {
+                updateFieldRows()
+            }
+        }
+    }
+    /// The field whose ID the controller read or wrote last
+    private(set) var activeFieldID: Int? = nil
+    private(set) var fieldRows: [SectorRow] = []
+    /// Show the whole track's bytes instead of the selected field's data
+    var trackShowsRaw = false {
+        didSet {
+            if (oldValue != trackShowsRaw) {
+                updateRawRows()
+            }
+        }
+    }
+    private(set) var rawRows: [RawTrackRow] = []
+
+    // MARK: Catalog tab
+
+    private(set) var catalogHeader = ""
+    private(set) var catalogFiles: [CatalogFileRow] = []
+    @ObservationIgnored private var catalogIsHardDisk = false
+
+    // MARK: Log tab
+
+    private(set) var logEntries: [DiskCommandLog.Entry] = []
+    /// Show only the selected drive's commands
+    var logSelectedDriveOnly = false {
+        didSet {
+            if (oldValue != logSelectedDriveOnly) {
+                loadLog()
+            }
+        }
+    }
+    @ObservationIgnored private var logVersion = -1
 
     @ObservationIgnored private var bytes: [UInt8] = []
     @ObservationIgnored private var layout: FloppySectorLayout? = nil
@@ -99,6 +228,8 @@ final class DiskExplorerViewModel: RefreshableViewModel {
     /// The selected drive's last read or write that the sector display followed
     @ObservationIgnored private var followedTransferTime: EmuTime = -.infinity
     @ObservationIgnored private var needsSectorReload = false
+    /// The selected drive's last write when its track was decoded
+    @ObservationIgnored private var trackWriteTime: EmuTime = -.infinity
     @ObservationIgnored private var hardDiskGeometry: (cylinders: Int, heads: Int, sectors: Int)? = nil
     @ObservationIgnored private var hfdc: MyarcHFDC { return MemoryBus.shared.hfdc }
 
@@ -171,6 +302,169 @@ final class DiskExplorerViewModel: RefreshableViewModel {
         if (activity.lastWrite != catalogWriteTime && isQuiet) {
             readCatalog()
         }
+
+        if (tab == .track) {
+            refreshTrack(activity, isQuiet: isQuiet)
+        } else if (tab == .log) {
+            loadLog(force: false)
+        }
+    }
+
+    private func refreshTrack(_ activity: DriveActivity, isQuiet: Bool) {
+        if (followsHead && (activity.cylinder != trackCylinder || activity.head != trackHead)) {
+            followHead()
+            return
+        }
+        if (activity.lastWrite != trackWriteTime && isQuiet) {
+            loadTrack()
+            return
+        }
+        // Point at the field of the last ID the controller read or wrote
+        let active = activeField(activity)
+        if (active != activeFieldID) {
+            activeFieldID = active
+            if (followsHead && active != nil) {
+                selectedFieldID = active
+            }
+        }
+    }
+
+    private func activeField(_ activity: DriveActivity) -> Int? {
+        guard activity.sector >= 0, activity.cylinder == trackCylinder, activity.head == trackHead else {
+            return nil
+        }
+        return trackDump?.fields.last(where: {
+            $0.cylinder == activity.idCylinder && $0.head == activity.idHead && Int($0.sector) == activity.sector
+        })?.id
+    }
+
+    /// Moves the Track tab to the drive's head.
+    private func followHead() {
+        guard let index = DiskExplorerDrive.all.firstIndex(of: selectedDrive) else { return }
+        let activity = hfdc.driveActivity[index]
+        let wasRefreshing = isRefreshing
+        isRefreshing = true
+        trackCylinder = activity.cylinder
+        trackHead = activity.head
+        isRefreshing = wasRefreshing
+        loadTrack()
+    }
+
+    /// Decodes the physical track shown in the Track tab.
+    func loadTrack() {
+        guard let driveIndex = DiskExplorerDrive.all.firstIndex(of: selectedDrive) else { return }
+        let hfdc = self.hfdc
+        let activity = hfdc.driveActivity[driveIndex]
+        trackWriteTime = activity.lastWrite
+        let cylinder = trackCylinder
+        let head = trackHead
+        let preferred = layout?.cellSize
+        let dump: FloppyTrackDump?
+        let tracks: Int, heads: Int
+        switch (selectedDrive) {
+        case .floppy(let index):
+            (dump, tracks, heads) = TMS9900CPU.shared.synchronized { () -> (FloppyTrackDump?, Int, Int) in
+                guard let image = hfdc.floppies[index].image else {
+                    return (nil, 0, 0)
+                }
+                return (FloppyTrackDecoder.decode(image, cylinder: cylinder, head: head, preferredCellSize: preferred),
+                        image.tracks, image.heads)
+            }
+        case .hardDisk(let index):
+            // Copy the track's words under the lock, decode them outside it
+            let (words, geometry) = TMS9900CPU.shared.synchronized { () -> ([UInt16]?, (cylinders: Int, heads: Int, sectors: Int)?) in
+                guard let disk = hfdc.harddisks[index], let geometry = hfdc.hardDiskGeometry(index),
+                      cylinder < geometry.cylinders, head < geometry.heads else {
+                    return (nil, hfdc.hardDiskGeometry(index))
+                }
+                return (disk.inspectTrack(cylinder, head), geometry)
+            }
+            tracks = geometry?.cylinders ?? 0
+            heads = geometry?.heads ?? 0
+            dump = words.map { Self.decodeHardDiskTrack($0) }
+        }
+        trackCylinderCount = tracks
+        trackHeadCount = heads
+        let previous = selectedFieldID
+        trackDump = dump
+        if (tracks == 0) {
+            trackMessage = "No disk"
+        } else if (dump == nil) {
+            trackMessage = "The disk has no cylinder \(cylinder), head \(head)."
+        } else if (dump!.isUnformatted) {
+            trackMessage = "Unformatted track"
+        } else {
+            trackMessage = ""
+        }
+        activeFieldID = activeField(activity)
+        let fields = dump?.fields ?? []
+        if let active = activeFieldID, followsHead {
+            selectedFieldID = active
+        } else if let previous = previous, previous < fields.count {
+            selectedFieldID = previous
+        } else {
+            selectedFieldID = fields.first?.id
+        }
+        updateFieldRows()
+        updateRawRows()
+    }
+
+    /// Hard disk track words hold one byte's 16 cells each, clock cell first.
+    private static func decodeHardDiskTrack(_ words: [UInt16]) -> FloppyTrackDump {
+        var cells = [Bool](repeating: false, count: words.count * 16)
+        for (i, word) in words.enumerated() {
+            for bit in 0..<16 {
+                cells[i * 16 + bit] = (word & (0x8000 >> UInt16(bit))) != 0
+            }
+        }
+        return FloppyTrackDecoder.decode(cells, isMFM: true, cellSize: 100, isHardDisk: true)
+    }
+
+    private func updateRawRows() {
+        guard trackShowsRaw, let dump = trackDump else {
+            if (!rawRows.isEmpty) {
+                rawRows = []
+            }
+            return
+        }
+        var rows: [RawTrackRow] = []
+        rows.reserveCapacity(dump.raw.count / 16 + 1)
+        var start = 0
+        while (start < dump.raw.count) {
+            let end = min(start + 16, dump.raw.count)
+            rows.append(RawTrackRow(id: start, bytes: Array(dump.raw[start..<end]), marks: Array(dump.rawMarks[start..<end])))
+            start = end
+        }
+        rawRows = rows
+    }
+
+    /// The logical sector a track field's ID names, if it fits the disk's layout.
+    func logicalSector(of field: FloppyTrackField) -> Int? {
+        switch (selectedDrive) {
+        case .floppy:
+            return layout?.logicalSector(track: field.cylinder, head: field.head, id: Int(field.sector))
+        case .hardDisk:
+            guard let geometry = hardDiskGeometry, field.cylinder < geometry.cylinders, field.head < geometry.heads,
+                  Int(field.sector) < geometry.sectors else {
+                return nil
+            }
+            return (field.cylinder * geometry.heads + field.head) * geometry.sectors + Int(field.sector)
+        }
+    }
+
+    /// Shows a sector in the Sectors tab.
+    func showSector(_ sector: Int) {
+        guard sector >= 0, sector < sectorCount else { return }
+        tab = .sectors
+        self.sector = sector
+    }
+
+    private func updateFieldRows() {
+        guard let id = selectedFieldID, let fields = trackDump?.fields, id < fields.count else {
+            fieldRows = []
+            return
+        }
+        fieldRows = Self.dumpRows(fields[id].data)
     }
 
     /// The logical sector of the drive's last read or write, from its ID field.
@@ -229,6 +523,16 @@ final class DiskExplorerViewModel: RefreshableViewModel {
         }
         loadSector()
         readCatalog()
+        if (tab == .log) {
+            loadLog()
+        }
+        if (tab == .track) {
+            if (followsHead) {
+                followHead()
+            } else {
+                loadTrack()
+            }
+        }
     }
 
     /// Reads the current sector from the disk, dropping unsaved changes.
@@ -317,6 +621,7 @@ final class DiskExplorerViewModel: RefreshableViewModel {
         case .floppy(let index):
             guard let layout = layout else {
                 update(\.catalog, to: (loadedMedia == nil) ? "" : "No catalog")
+                clearCatalogRows((loadedMedia == nil) ? "No disk" : "No catalog")
                 return
             }
             reader = LiveFloppyReader(hfdc: hfdc, index: index, layout: layout)
@@ -324,23 +629,130 @@ final class DiskExplorerViewModel: RefreshableViewModel {
             let count = TMS9900CPU.shared.synchronized { hfdc.hardDiskSectorCount(index) }
             guard count > 0 else {
                 update(\.catalog, to: "")
+                clearCatalogRows("No disk")
                 return
             }
             reader = LiveHardDiskReader(hfdc: hfdc, index: index, sectorCount: count)
         }
-        update(\.catalog, to: TIDiskCatalog.read(reader)?.listing() ?? "No TI-99 file system found")
+        let catalog = TIDiskCatalog.read(reader)
+        update(\.catalog, to: catalog?.listing() ?? "No TI-99 file system found")
+        catalogIsHardDisk = catalog?.isHardDisk ?? false
+        var rows: [CatalogFileRow] = []
+        var header = "No TI-99 file system found"
+        if let catalog = catalog {
+            header = "Volume \(catalog.volumeName): \(catalog.freeSectors) free, \(catalog.usedSectors) used of \(catalog.totalSectors) sectors. \(catalog.geometry)"
+            func add(_ directory: TIDiskDirectory, path: String) {
+                for file in directory.files {
+                    rows.append(CatalogFileRow(id: rows.count, directory: path, file: file))
+                }
+                for sub in directory.subdirectories {
+                    add(sub, path: path.isEmpty ? sub.name : "\(path).\(sub.name)")
+                }
+            }
+            add(catalog.root, path: "")
+        }
+        update(\.catalogHeader, to: header)
+        update(\.catalogFiles, to: rows)
+    }
+
+    private func clearCatalogRows(_ header: String) {
+        update(\.catalogHeader, to: header)
+        update(\.catalogFiles, to: [])
+    }
+
+    // MARK: Export
+
+    private func sectorReader() -> TISectorReader? {
+        let hfdc = self.hfdc
+        switch (selectedDrive) {
+        case .floppy(let index):
+            return layout.map { LiveFloppyReader(hfdc: hfdc, index: index, layout: $0) }
+        case .hardDisk(let index):
+            let count = TMS9900CPU.shared.synchronized { hfdc.hardDiskSectorCount(index) }
+            return (count > 0) ? LiveHardDiskReader(hfdc: hfdc, index: index, sectorCount: count) : nil
+        }
+    }
+
+    private func save(_ bytes: [UInt8], name: String, title: String) {
+        let panel = NSSavePanel()
+        panel.title = title
+        panel.nameFieldStringValue = name
+        panel.canCreateDirectories = true
+        guard panel.runModal() == .OK, let url = panel.url else {
+            return
+        }
+        do {
+            try Data(bytes).write(to: url)
+        } catch {
+            let alert = NSAlert(error: error)
+            alert.runModal()
+        }
+    }
+
+    /// Saves a file from the catalog in TIFILES format (a 128-byte header, then its sectors).
+    func exportFile(_ row: CatalogFileRow) {
+        guard !NSApp.isShowingModal, let reader = sectorReader() else { return }
+        guard let bytes = TIDiskCatalog.tifiles(row.file, reader) else {
+            let alert = NSAlert()
+            alert.messageText = "\(row.file.name) can't be read."
+            alert.informativeText = "Its data chain doesn't match its size, or one of its sectors can't be read."
+            alert.runModal()
+            return
+        }
+        save(bytes, name: row.file.name, title: "Export \(row.file.name) as TIFILES")
+    }
+
+    /// Whether the selected disk can be saved as a sector dump
+    var canExportDisk: Bool {
+        if case .floppy = selectedDrive { return sectorCount > 0 }
+        return false
+    }
+
+    /// Saves the selected floppy as a V9T9 sector dump (missing sectors are zeros).
+    func exportDisk() {
+        guard !NSApp.isShowingModal, case .floppy(let index) = selectedDrive, let layout = layout else { return }
+        let hfdc = self.hfdc
+        let bytes = TMS9900CPU.shared.synchronized { hfdc.readFloppyDump(index, layout: layout) }
+        let base = (loadedMedia as NSString?)?.deletingPathExtension ?? selectedDrive.name
+        save(bytes, name: base + ".dsk", title: "Export \(selectedDrive.name) as a Sector Dump")
+    }
+
+    // MARK: Log
+
+    /// Reads the command log again if it changed.
+    func loadLog(force: Bool = true) {
+        let log = DiskCommandLog.shared
+        let version = log.version
+        guard force || version != logVersion else { return }
+        logVersion = version
+        var entries = log.snapshot()
+        if (logSelectedDriveOnly) {
+            let name = selectedDrive.name
+            entries = entries.filter { $0.source.contains(name) }
+        }
+        update(\.logEntries, to: entries)
+    }
+
+    func clearLog() {
+        DiskCommandLog.shared.clear()
+        loadLog()
     }
 
     private func setBytes(_ newBytes: [UInt8]) {
         bytes = newBytes
+        rows = Self.dumpRows(newBytes)
+    }
+
+    /// Hex and ASCII lines of 16 bytes (a short last line is padded out).
+    static func dumpRows(_ newBytes: [UInt8]) -> [SectorRow] {
         var newRows: [SectorRow] = []
-        for row in 0..<(newBytes.count / 16) {
-            let slice = newBytes[(row * 16)..<(row * 16 + 16)]
+        for row in 0..<((newBytes.count + 15) / 16) {
+            let slice = newBytes[(row * 16)..<min(row * 16 + 16, newBytes.count)]
             let hex = slice.map { String(format: "%02X", $0) }.joined(separator: " ")
             let ascii = String(slice.map { ($0 >= 0x20 && $0 < 0x7f) ? Character(UnicodeScalar($0)) : "." })
-            newRows.append(SectorRow(id: row, offset: String(format: "%02X", row * 16), hex: hex, ascii: ascii))
+            newRows.append(SectorRow(id: row, offset: String(format: newBytes.count > 256 ? "%03X" : "%02X", row * 16), hex: hex, ascii: ascii))
         }
-        rows = newRows
+        return newRows
     }
 }
 

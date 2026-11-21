@@ -80,6 +80,11 @@ struct TIDiskFile: Hashable {
     let sectors: Int          // including the descriptor record
     let type: String
     let isProtected: Bool
+    /// The file descriptor record's sector, and its bytes
+    var fdrSector: Int = 0
+    var fdr: [UInt8] = []
+    /// The data sectors in file order, from the FDR's data chain
+    var dataSectors: [Int] = []
 }
 
 struct TIDiskDirectory: Hashable {
@@ -118,9 +123,86 @@ struct TIDiskCatalog {
         return "\(format)/\(length) \(fdr[17])"
     }
 
-    private static func file(_ fdr: [UInt8]) -> TIDiskFile {
+    private static func file(_ fdr: [UInt8], sector: Int, auSize: Int? = nil) -> TIDiskFile {
+        let chain = (auSize == nil) ? floppyDataSectors(fdr) : hardDiskDataSectors(fdr, auSize: auSize!)
         return TIDiskFile(name: name(fdr, 0), sectors: u16(fdr, 14) + 1, type: fileType(fdr),
-                          isProtected: (fdr[12] & 0x08) != 0)
+                          isProtected: (fdr[12] & 0x08) != 0, fdrSector: sector, fdr: fdr, dataSectors: chain)
+    }
+
+    /// A file in TIFILES format: a 128-byte header made from its FDR, then its data sectors. Nil
+    /// when the data chain doesn't cover the file or a sector can't be read.
+    static func tifiles(_ file: TIDiskFile, _ disk: TISectorReader) -> [UInt8]? {
+        let fdr = file.fdr
+        guard fdr.count == 256, file.dataSectors.count == u16(fdr, 14) else {
+            return nil
+        }
+        var bytes = [UInt8](repeating: 0, count: 128)
+        bytes[0] = 0x07
+        for (i, c) in "TIFILES".utf8.enumerated() {
+            bytes[1 + i] = c
+        }
+        bytes[8] = fdr[14]      // sectors
+        bytes[9] = fdr[15]
+        bytes[10] = fdr[12]     // flags
+        bytes[11] = fdr[13]     // records per sector
+        bytes[12] = fdr[16]     // EOF offset
+        bytes[13] = fdr[17]     // record length
+        bytes[14] = fdr[18]     // level 3 records, as stored in the FDR
+        bytes[15] = fdr[19]
+        for i in 0..<10 {
+            bytes[16 + i] = fdr[i]
+        }
+        for sector in file.dataSectors {
+            guard let data = disk.readSector(sector), data.count == 256 else {
+                return nil
+            }
+            bytes += data
+        }
+        return bytes
+    }
+
+    /// A floppy FDR's data chain: 3-byte clusters from >1C, each a 12-bit start sector and the
+    /// 12-bit file offset of its last sector.
+    static func floppyDataSectors(_ fdr: [UInt8]) -> [Int] {
+        let count = u16(fdr, 14)
+        var sectors: [Int] = []
+        var offset = 0x1c
+        while (sectors.count < count && offset + 2 < 256) {
+            let start = Int(fdr[offset]) | (Int(fdr[offset + 1] & 0x0f) << 8)
+            let last = (Int(fdr[offset + 1]) >> 4) | (Int(fdr[offset + 2]) << 4)
+            offset += 3
+            guard (start != 0 || last != 0), last >= sectors.count else {
+                break
+            }
+            for i in 0...(last - sectors.count) {
+                sectors.append(start + i)
+            }
+        }
+        return Array(sectors.prefix(count))
+    }
+
+    /// An HFDC hard disk FDR's data chain: after the "FI" signature at >1C and the links at
+    /// >1E->27, 4-byte clusters from >28, each a start and end allocation unit. Files longer than
+    /// one FDR's 54 clusters continue in further FDRs, which aren't followed.
+    static func hardDiskDataSectors(_ fdr: [UInt8], auSize: Int) -> [Int] {
+        guard fdr[0x1c] == 0x46, fdr[0x1d] == 0x49 else {
+            return []
+        }
+        let count = u16(fdr, 14)
+        var sectors: [Int] = []
+        var offset = 0x28
+        while (sectors.count < count && offset + 3 < 256) {
+            let start = u16(fdr, offset)
+            let end = u16(fdr, offset + 2)
+            offset += 4
+            guard start != 0, end >= start else {
+                break
+            }
+            for sector in (start * auSize)..<((end + 1) * auSize) {
+                sectors.append(sector)
+            }
+        }
+        return Array(sectors.prefix(count))
     }
 
     /// Reads the catalog of a floppy (a VIB with "DSK") or an HFDC hard disk.
@@ -149,7 +231,7 @@ struct TIDiskCatalog {
                     break
                 }
                 if let fdr = disk.readSector(pointer) {
-                    files.append(file(fdr))
+                    files.append(file(fdr, sector: pointer))
                 }
             }
         }
@@ -193,7 +275,7 @@ struct TIDiskCatalog {
                         break
                     }
                     if let fdr = disk.readSector(pointer) {
-                        files.append(file(fdr))
+                        files.append(file(fdr, sector: pointer, auSize: auSize))
                     }
                 }
             }

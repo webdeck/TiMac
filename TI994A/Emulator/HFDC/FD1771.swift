@@ -141,6 +141,8 @@ final class FD1771 {
     private var subState: State = .idle
     private(set) var command: UInt8 = 0
     private(set) var status: UInt8 = 0
+    /// Told each command as it starts and its status as it ends (text, is an error), for the Disk Explorer's log
+    var commandLogger: ((String, Bool) -> Void)? = nil
     private(set) var track: UInt8 = 0
     private(set) var sector: UInt8 = 0
     private(set) var data: UInt8 = 0
@@ -293,7 +295,61 @@ final class FD1771 {
             }
             intrq = true
             intrqCallback?(intrq)
+            if let logger = commandLogger {
+                let (text, isError) = describeStatus()
+                logger(text, isError)
+            }
         }
+    }
+
+    /// The command register's command, with the registers it uses.
+    private func describeCommand() -> String {
+        let flags = String(format: ">%02X", command)
+        switch (command & 0xf0) {
+        case 0x00: return "Restore (\(flags))"
+        case 0x10: return "Seek from track \(track) to \(data) (\(flags))"
+        case 0x20, 0x30: return "Step (\(flags)), track \(track)"
+        case 0x40, 0x50: return "Step In (\(flags)), track \(track)"
+        case 0x60, 0x70: return "Step Out (\(flags)), track \(track)"
+        case 0x80, 0x90:
+            return "Read Sector\((command & 0x10) != 0 ? "s" : "") track \(track) sector \(sector) (\(flags))"
+        case 0xa0, 0xb0:
+            let mark = [0xfb, 0xfa, 0xf9, 0xf8][Int(command & 0x03)]
+            return "Write Sector\((command & 0x10) != 0 ? "s" : "") track \(track) sector \(sector), mark >\(String(format: "%02X", mark)) (\(flags))"
+        case 0xc0: return "Read Address (\(flags))"
+        case 0xd0: return "Force Interrupt (\(flags))"
+        case 0xe0: return "Read Track (\(flags))"
+        default: return "Write Track \(track) (\(flags))"
+        }
+    }
+
+    /// The status at the end of a command, decoded for its command type.
+    private func describeStatus() -> (String, Bool) {
+        var parts: [String] = []
+        var isError = false
+        if ((status & Self.sNRDY) != 0) { parts.append("not ready"); isError = true }
+        if (statusType1) {
+            if ((status & Self.sWP) != 0) { parts.append("write protected") }
+            if ((status & Self.sRNF) != 0) { parts.append("seek error"); isError = true }
+            if ((status & Self.sCRC) != 0) { parts.append("ID CRC error"); isError = true }
+            if ((status & Self.sTR00) != 0) { parts.append("track 0") }
+        } else {
+            let kind = command & 0xf0
+            if ((kind == 0xa0 || kind == 0xb0 || kind == 0xf0) && (status & Self.sWP) != 0) {
+                parts.append("write protected"); isError = true
+            }
+            if (kind == 0x80 || kind == 0x90) {
+                // FD1771 record type bits 6-5: the data mark read
+                let mark = [0xfb, 0xfa, 0xf9, 0xf8][Int((status >> 5) & 0x03)]
+                parts.append(String(format: "mark >%02X", mark))
+            }
+            if ((status & Self.sRNF) != 0) { parts.append("record not found"); isError = true }
+            if ((status & Self.sCRC) != 0) { parts.append("CRC error"); isError = true }
+            if ((status & Self.sLost) != 0) { parts.append("lost data"); isError = true }
+        }
+        let text = String(format: "  done, status >%02X", status) + (parts.isEmpty ? "" : ": " + parts.joined(separator: ", ")) +
+            ", track \(track) sector \(sector)"
+        return (text, isError)
     }
 
     private func seekStart(_ state: State) {
@@ -866,6 +922,7 @@ final class FD1771 {
         }
         command = UInt8(cmdBuffer)
         cmdBuffer = -1
+        commandLogger?(describeCommand(), false)
 
         switch (command & 0xf0) {
         case 0x00:

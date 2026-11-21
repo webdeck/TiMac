@@ -64,6 +64,10 @@ final class TIDiskController: DSRMemoryPool {
         fdc.drqCallback = { [unowned self] state in self.drqLine = state }
         fdc.hldCallback = { [unowned self] state in self.hldLine = state }
         fdc.transferCallback = { [unowned self] isRead in self.noteTransfer(isRead) }
+        fdc.commandLogger = { [unowned self] text, isError in
+            let drive = (self.selectedFloppy > 0) ? "DSK\(self.selectedFloppy) side \(self.hfdc.floppies[self.selectedFloppy - 1].side)" : "no drive"
+            DiskCommandLog.shared.add(time: self.scheduler.now, source: "FD1771 " + drive, text, isError: isError)
+        }
 
         deviceReset()
         fdc.deviceReset()

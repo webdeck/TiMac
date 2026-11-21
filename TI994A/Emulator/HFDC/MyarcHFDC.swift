@@ -163,6 +163,18 @@ final class MyarcHFDC: DSRMemoryPool, HDC9234Host {
         loadDSR()
 
         hdc = HDC9234(host: self, scheduler: scheduler)
+        hdc.commandLogger = { [unowned self] text, isError in
+            // The controller's drive type picks the floppy or hard disk the board connected to it
+            var drive = "no drive"
+            if (self.hdc.isUsingFloppy) {
+                if let floppy = self.hdc.floppy, let index = self.floppies.firstIndex(where: { $0 === floppy }) {
+                    drive = "DSK\(index + 1)"
+                }
+            } else if let disk = self.hdc.harddisk, let index = self.harddisks.firstIndex(where: { $0 === disk }) {
+                drive = "WDS\(index + 1)"
+            }
+            DiskCommandLog.shared.add(time: self.scheduler.now, source: "HDC9234 " + drive, text, isError: isError)
+        }
         clock = MM58274C(scheduler: scheduler, mode24: 1, day1: 0)     // 24h, sunday
         motorOnTimer = scheduler.makeTimer { [unowned self] in self.setFloppyMotorsRunning(false) }
 

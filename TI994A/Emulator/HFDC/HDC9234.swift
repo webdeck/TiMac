@@ -374,6 +374,9 @@ final class HDC9234 {
     private var registerW = [UInt8](repeating: 0, count: 12)
     private var registerR = [UInt8](repeating: 0, count: 15)
 
+    /// Told each command as it starts and its result as it ends (text, is an error), for the Disk Explorer's log
+    var commandLogger: ((String, Bool) -> Void)? = nil
+
     private(set) var floppy: FloppyDrive? = nil
     private(set) var harddisk: MFMHardDisk? = nil
 
@@ -487,6 +490,9 @@ final class HDC9234 {
     }
 
     private func currentCommand() -> UInt8 { return registerW[Self.COMMAND] }
+
+    /// The selected drive type is a floppy (for the command log)
+    var isUsingFloppy: Bool { return usingFloppy() }
 
     private func usingFloppy() -> Bool {
         return selectedDriveType == Self.TYPE_FLOPPY5 || selectedDriveType == Self.TYPE_FLOPPY8
@@ -2675,6 +2681,9 @@ final class HDC9234 {
                 substate = Self.UNDEF
                 executing = true
                 command = entry.command
+                if let logger = commandLogger, entry.command != .setRegisterPointer {
+                    logger(describeCommand(entry.command), false)
+                }
                 runCommand(entry.command)
                 break
             }
@@ -2715,8 +2724,77 @@ final class HDC9234 {
         // [1], p. 6
         setInterrupt(true)
 
+        if let logger = commandLogger, command != .setRegisterPointer {
+            let (text, isError) = describeResult()
+            logger(text, isError)
+        }
+
         substate = Self.UNDEF
         executing = false
+    }
+
+    /// The command register's command, with the registers it uses.
+    private func describeCommand(_ command: Command) -> String {
+        let value = registerW[Self.COMMAND]
+        let flags = String(format: ">%02X", value)
+        let head = Int(registerW[Self.DESIRED_HEAD] & 0x0f)
+        let cylinder = Int(registerW[Self.DESIRED_CYLINDER]) | (Int(registerW[Self.DESIRED_HEAD] & 0x70) << 4)
+        let place = "cylinder \(cylinder) head \(head) sector \(registerW[Self.DESIRED_SECTOR])"
+        let count = Int(registerW[Self.SECTOR_COUNT])
+        switch (command) {
+        case .resetController: return "Reset (\(flags))"
+        case .driveDeselect: return "Drive Deselect (\(flags))"
+        case .restoreDrive: return "Restore (\(flags))"
+        case .stepDrive: return "Step (\(flags))"
+        case .tapeBackup: return "Tape Backup (\(flags))"
+        case .pollDrives: return "Poll Drives (\(flags))"
+        case .driveSelect:
+            let types = ["AT", "hard disk", "8\" floppy", "5.25\" floppy"]
+            return "Drive Select \(value & 0x03), \(types[Int((value >> 2) & 0x03)]) (\(flags))"
+        case .setRegisterPointer: return "Set Register Pointer \(value & 0x0f) (\(flags))"
+        case .seekReadID: return "Seek/Read ID (\(flags))"
+        case .readSectors:
+            let kind = ((value & 0xfe) == 0x58) ? "Read Physical" : "Read Logical"
+            return "\(kind) \(place), \(count) sector\(count == 1 ? "" : "s") (\(flags))"
+        case .readTrack: return "Read Track \(head) (\(flags))"
+        case .formatTrack: return "Format Track cylinder \(cylinder) head \(head), \(count) sectors (\(flags))"
+        case .writeSectors:
+            return "Write \(place), \(count) sector\(count == 1 ? "" : "s") (\(flags))"
+        }
+    }
+
+    /// The interrupt and chip status at the end of a command.
+    private func describeResult() -> (String, Bool) {
+        let status = registerR[Self.INT_STATUS]
+        let chip = registerR[Self.CHIP_STATUS]
+        var parts: [String] = []
+        switch (status & Self.ST_TERMCOD) {
+        case Self.TC_RDIDERR: parts.append("ID not found")
+        case Self.TC_VRFYERR: parts.append("verify error")
+        case Self.TC_DATAERR: parts.append("data error")
+        default: break
+        }
+        if ((status & Self.ST_OVRUN) != 0) { parts.append("overrun") }
+        if ((status & Self.ST_BADSECT) != 0) { parts.append("bad sector") }
+        // The chip status is left over from the last disk access; it means something only after one
+        var showsChip = false
+        switch (command) {
+        case .seekReadID, .readSectors, .readTrack, .formatTrack, .writeSectors: showsChip = true
+        default: break
+        }
+        // Successful reads leave chip status bits set, so they're explained only when the command failed
+        if (showsChip && (status & Self.ST_TERMCOD) != 0) {
+            if ((chip & Self.CS_CRCERR) != 0) { parts.append("CRC error") }
+            if ((chip & Self.CS_DELDATA) != 0) { parts.append("deleted mark") }
+            if ((chip & Self.CS_SYNCERR) != 0) { parts.append("sync error") }
+            if ((chip & Self.CS_COMPERR) != 0) { parts.append("compare error") }
+        }
+        let isError = (status & (Self.ST_TERMCOD | Self.ST_OVRUN | Self.ST_BADSECT)) != 0
+        let head = Int(registerR[Self.CURRENT_HEAD] & 0x0f)
+        let cylinder = Int(registerR[Self.CURRENT_CYLINDER]) | (Int(registerR[Self.CURRENT_HEAD] & 0x70) << 4)
+        let text = (showsChip ? String(format: "  done, status >%02X, chip >%02X", status, chip) : String(format: "  done, status >%02X", status)) + (parts.isEmpty ? "" : ": " + parts.joined(separator: ", ")) +
+            ", at cylinder \(cylinder) head \(head) sector \(registerR[Self.CURRENT_SECTOR])"
+        return (text, isError)
     }
 
 
