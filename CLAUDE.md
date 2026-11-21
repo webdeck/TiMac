@@ -269,6 +269,7 @@ Parsec start sequence through the matrix: space (row 1, col 0), then "2" (row 4,
 | `a7d30d2` | Console model setting: TI-99/4A, 4QI, 99/4 (40-key keyboard, TMS9918 only); FinalGROM99 Settings tab disabled without its cartridge |
 | `00f64ef` | Module Explorer (⌘9): .rpk description, board state, ROM/GROM/RAM banks with headers, RAM editable while paused; FinalGROM99.rpk bundled with the app; Insert FinalGROM99 (⇧⌘O); Settings Insert/Reset FinalGROM99 buttons |
 | `b66c2f7` | Paste to TI Keyboard (⇧⌘V); quick key taps held for KSCAN; accessibility keyboard text input with `{FCTN+X}`-style escapes, so tools can type in the background |
+| `69e45d2` | .rpk opened from Finder or `open -a` (`onOpenURL`); no stacked confirmation dialogs (`NSApp.isShowingModal`) |
 
 ### Possible follow-ups
 
