@@ -186,8 +186,11 @@ final class DiskExplorerViewModel: RefreshableViewModel {
     private var allCatalogRows: [CatalogFileRow] = []
     /// Whether the selected disk has a file system to import into
     private(set) var canImportFiles = false
-    /// The last import's result, shown under the catalog
-    private(set) var importMessage = ""
+    /// Whether a directory can be made in the shown one: any hard disk directory; on a floppy, the
+    /// root while it has fewer than three (Myarc HFDC)
+    private(set) var canCreateDirectory = false
+    /// The last import's or change's result, shown under the catalog
+    private(set) var catalogMessage = ""
     private(set) var catalog = ""
 
     /// What the shown sector holds, decoded into fields
@@ -782,6 +785,8 @@ final class DiskExplorerViewModel: RefreshableViewModel {
         }
         update(\.catalogPath, to: path)
         update(\.catalogFiles, to: rows)
+        let directories = rows.filter { $0.isDirectory }.count
+        update(\.canCreateDirectory, to: canImportFiles && (catalogIsHardDisk ? directories < 114 : (path.isEmpty && directories < 3)))
     }
 
     /// Opens a subdirectory row of the catalog.
@@ -792,6 +797,7 @@ final class DiskExplorerViewModel: RefreshableViewModel {
 
     private func clearCatalogRows(_ header: String) {
         update(\.canImportFiles, to: false)
+        update(\.canCreateDirectory, to: false)
         update(\.catalogHeader, to: header)
         allCatalogRows = []
         update(\.catalogFiles, to: [])
@@ -873,10 +879,14 @@ final class DiskExplorerViewModel: RefreshableViewModel {
             var name = image.name ?? TIFilesImage.nameFromFileName(fileName)
             var replacing = false
             let existing = TIDiskWriter.names(in: directory)
+            let directoryNames = Set(directory.subdirectories.map { $0.name })
             var note: String? = nil
-            while (existing.contains(name) && !replacing) || !TIDiskWriter.isValidName(name) {
+            while (existing.contains(name) && !replacing) || !TIDiskWriter.isValidName(name) || directoryNames.contains(name) {
+                if (directoryNames.contains(name)) {
+                    note = "\(target) has a directory named \(name): use another name."
+                }
                 switch (Self.askName(name, fileName: fileName, target: target, clashes: existing.contains(name),
-                                     existing: existing, note: note)) {
+                                     existing: existing.union(directoryNames), note: note)) {
                 case .replace:
                     replacing = true
                 case .rename(let newName):
@@ -907,7 +917,7 @@ final class DiskExplorerViewModel: RefreshableViewModel {
         }
         let summary = imported.isEmpty ? "No files imported."
             : "Imported into \(target): " + imported.joined(separator: ", ") + "."
-        update(\.importMessage, to: summary)
+        update(\.catalogMessage, to: summary)
         if (!problems.isEmpty) {
             let alert = NSAlert()
             alert.alertStyle = .warning
@@ -981,6 +991,178 @@ final class DiskExplorerViewModel: RefreshableViewModel {
             return TMS9900CPU.shared.synchronized { hfdc.writeFloppySectors(index, changes, layout: layout) }
         case .hardDisk(let index):
             return TMS9900CPU.shared.synchronized { hfdc.writeHardDiskSectors(index, changes) }
+        }
+    }
+
+    // MARK: New directory, rename and delete
+
+    /// The selected disk's catalog, read again, and the directory the catalog shows; nil, after
+    /// saying why, while the CPU runs or without a file system.
+    private func editableCatalog() -> (reader: TISectorReader, catalog: TIDiskCatalog, directory: TIDiskDirectory)? {
+        guard !NSApp.isShowingModal else { return nil }
+        guard !TMS9900CPU.shared.isRunning else {
+            let alert = NSAlert()
+            alert.messageText = "Pause the CPU to change files."
+            alert.informativeText = "Files and directories are only changed while the emulated computer is paused, so a running program doesn't see the disk change under it."
+            alert.runModal()
+            return nil
+        }
+        guard let reader = sectorReader(), let catalog = TIDiskCatalog.read(reader) else {
+            Self.showProblem("\(selectedDrive.name) has no TI file system.", nil)
+            return nil
+        }
+        var directory = catalog.root
+        for component in catalogPath {
+            guard let sub = directory.subdirectories.first(where: { $0.name == component }) else { break }
+            directory = sub
+        }
+        return (reader, catalog, directory)
+    }
+
+    /// Writes a change made by `change`, then rereads the sector and the catalog.
+    private func applyCatalogChange(_ failure: String, done summary: String, _ change: () throws -> TIDiskWriter.Changes) {
+        do {
+            let changes = try change()
+            guard writeSectors(changes) else {
+                Self.showProblem(failure, "\(selectedDrive.name) can't be written (it may be write-protected or read-only).")
+                return
+            }
+            loadSector()
+            readCatalog()
+            update(\.catalogMessage, to: summary)
+        } catch let error as TIDiskWriteError {
+            Self.showProblem(failure, error.message)
+        } catch {
+            Self.showProblem(failure, error.localizedDescription)
+        }
+    }
+
+    private static func showProblem(_ message: String, _ detail: String?) {
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = message
+        alert.informativeText = detail ?? ""
+        alert.runModal()
+    }
+
+    /// Asks for a new TI name until it's valid and not taken in the directory, or nil when
+    /// cancelled (or left unchanged).
+    private static func askNewName(_ title: String, info: String, initial: String, button: String, taken: Set<String>) -> String? {
+        var name = initial
+        var note: String? = nil
+        while (true) {
+            let alert = NSAlert()
+            alert.messageText = title
+            alert.informativeText = info + (note.map { "\n\n" + $0 } ?? "")
+            let field = NSTextField(string: name)
+            field.frame = NSRect(x: 0, y: 0, width: 260, height: 24)
+            alert.accessoryView = field
+            alert.addButton(withTitle: button)
+            let cancel = alert.addButton(withTitle: "Cancel")
+            cancel.keyEquivalent = "\u{1b}"
+            alert.window.initialFirstResponder = field
+            guard alert.runModal() == .alertFirstButtonReturn else { return nil }
+            name = field.stringValue.trimmingCharacters(in: .whitespaces)
+            if (!initial.isEmpty && name == initial) {
+                return nil
+            }
+            if (!TIDiskWriter.isValidName(name)) {
+                note = "\"\(name)\" isn't a valid TI name: use 1 to 10 characters, without spaces or periods."
+            } else if (taken.contains(name)) {
+                note = "\(name) is already used in this directory."
+            } else {
+                return name
+            }
+        }
+    }
+
+    private static func takenNames(_ directory: TIDiskDirectory) -> Set<String> {
+        return TIDiskWriter.names(in: directory).union(directory.subdirectories.map { $0.name })
+    }
+
+    /// Makes a directory in the one the catalog shows.
+    func createDirectory() {
+        guard let target = editableCatalog() else { return }
+        let place = importTargetName
+        guard let name = Self.askNewName("New directory in \(place)", info: "Type a name of 1 to 10 characters, without spaces or periods.",
+                                         initial: "", button: "Create", taken: Self.takenNames(target.directory)) else { return }
+        applyCatalogChange("\(name) wasn't created.", done: "Created directory \(place).\(name).") {
+            try TIDiskWriter.createDirectory(named: name, in: target.directory, disk: target.reader, catalog: target.catalog)
+        }
+    }
+
+    /// Renames a catalog row's file or directory.
+    func renameCatalogRow(_ row: CatalogFileRow) {
+        guard let target = editableCatalog() else { return }
+        let place = importTargetName
+        let kind = row.isDirectory ? "directory" : "file"
+        guard let name = Self.askNewName("Rename the \(kind) \(place).\(row.file.name)", info: "Type its new name: 1 to 10 characters, without spaces or periods.",
+                                         initial: row.file.name, button: "Rename",
+                                         taken: Self.takenNames(target.directory).subtracting([row.file.name])) else { return }
+        applyCatalogChange("\(row.file.name) wasn't renamed.", done: "Renamed \(place).\(row.file.name) to \(name).") {
+            if (row.isDirectory) {
+                guard let directory = target.directory.subdirectories.first(where: { $0.name == row.file.name }) else {
+                    throw TIDiskWriteError(message: "\(row.file.name) isn't in \(place) any more.")
+                }
+                return try TIDiskWriter.renameDirectory(directory, to: name, in: target.directory, disk: target.reader, catalog: target.catalog)
+            }
+            guard let file = target.directory.files.first(where: { $0.fdrSector == row.file.fdrSector }) else {
+                throw TIDiskWriteError(message: "\(row.file.name) isn't in \(place) any more.")
+            }
+            return try TIDiskWriter.renameFile(file, to: name, in: target.directory, disk: target.reader, catalog: target.catalog)
+        }
+    }
+
+    /// Deletes a catalog row's file, or its directory with everything in it, after asking.
+    func deleteCatalogRow(_ row: CatalogFileRow) {
+        guard let target = editableCatalog() else { return }
+        let place = importTargetName
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        var directory: TIDiskDirectory? = nil
+        var file: TIDiskFile? = nil
+        if (row.isDirectory) {
+            directory = target.directory.subdirectories.first { $0.name == row.file.name }
+            guard let directory = directory else {
+                Self.showProblem("\(row.file.name) wasn't deleted.", "It isn't in \(place) any more.")
+                return
+            }
+            func count(_ directory: TIDiskDirectory) -> (files: Int, directories: Int) {
+                return directory.subdirectories.map(count).reduce((directory.files.count, directory.subdirectories.count)) {
+                    ($0.files + $1.files, $0.directories + $1.directories)
+                }
+            }
+            let contents = count(directory)
+            alert.messageText = "Delete the directory \(place).\(row.file.name)?"
+            if (contents.files + contents.directories == 0) {
+                alert.informativeText = "It's empty. This can't be undone."
+            } else {
+                var parts = ["\(contents.files) file\(contents.files == 1 ? "" : "s")"]
+                if (contents.directories > 0) {
+                    parts.append("\(contents.directories) director\(contents.directories == 1 ? "y" : "ies")")
+                }
+                alert.informativeText = "Everything in it is deleted too: \(parts.joined(separator: " and ")). This can't be undone."
+            }
+        } else {
+            file = target.directory.files.first { $0.fdrSector == row.file.fdrSector }
+            guard let file = file else {
+                Self.showProblem("\(row.file.name) wasn't deleted.", "It isn't in \(place) any more.")
+                return
+            }
+            alert.messageText = "Delete \(place).\(row.file.name)?"
+            alert.informativeText = "Its \(file.sectors) sector\(file.sectors == 1 ? " is" : "s are") freed."
+                + (file.isProtected ? " The file is protected." : "") + " This can't be undone."
+        }
+        let delete = alert.addButton(withTitle: "Delete")
+        delete.hasDestructiveAction = true
+        let cancel = alert.addButton(withTitle: "Cancel")
+        cancel.keyEquivalent = "\u{1b}"
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        applyCatalogChange("\(row.file.name) wasn't deleted.", done: "Deleted \(place).\(row.file.name).") {
+            if let directory = directory {
+                return try TIDiskWriter.deleteDirectory(directory, in: target.directory, disk: target.reader, catalog: target.catalog)
+            }
+            return try TIDiskWriter.deleteFile(file!, in: target.directory, disk: target.reader, catalog: target.catalog)
         }
     }
 

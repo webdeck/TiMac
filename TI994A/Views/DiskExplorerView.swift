@@ -218,10 +218,17 @@ private struct CatalogView: View {
                     .textSelection(.enabled)
                 Spacer()
                 if (model.canImportFiles && model.isRunning) {
-                    Text("Pause the CPU to import files.")
+                    Text("Pause the CPU to import or change files.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
+                Button("New Directory…") {
+                    model.createDirectory()
+                }
+                .disabled(!model.canCreateDirectory || model.isRunning)
+                .help(model.isRunning ? "Pause the CPU to change files"
+                      : (model.canCreateDirectory ? "Make a directory in \(([model.selectedDrive.name] + model.catalogPath).joined(separator: "."))"
+                         : "A floppy holds up to three directories, in its root (Myarc HFDC)"))
                 Button("Import TIFILES…") {
                     model.chooseImportFiles()
                 }
@@ -289,6 +296,11 @@ private struct CatalogView: View {
                         Divider()
                         Button("Export as TIFILES…") { model.exportFile(row) }
                     }
+                    Divider()
+                    Button("Rename…") { model.renameCatalogRow(row) }
+                        .disabled(model.isRunning)
+                    Button("Delete…") { model.deleteCatalogRow(row) }
+                        .disabled(model.isRunning)
                 }
             } primaryAction: { ids in
                 if let id = ids.first, id < model.catalogFiles.count {
@@ -307,6 +319,9 @@ private struct CatalogView: View {
                 // After the drop finishes, since importing may ask about names
                 DispatchQueue.main.async { model.importFiles(urls) }
                 return true
+            }
+            .onDeleteCommand {
+                if let row = selectedRow, !model.isRunning { model.deleteCatalogRow(row) }
             }
             .onChange(of: model.catalogPath) {
                 selection = nil
@@ -328,6 +343,16 @@ private struct CatalogView: View {
                 }
                 .disabled(selectedRow?.file.dataSectors.isEmpty ?? true)
                 Spacer()
+                Button("Rename…") {
+                    if let row = selectedRow { model.renameCatalogRow(row) }
+                }
+                .disabled(model.isRunning)
+                .help(model.isRunning ? "Pause the CPU to change files" : "Rename the selected file or directory")
+                Button("Delete…") {
+                    if let row = selectedRow { model.deleteCatalogRow(row) }
+                }
+                .disabled(model.isRunning)
+                .help(model.isRunning ? "Pause the CPU to change files" : "Delete the selected file, or directory with everything in it")
                 Button("Export as TIFILES…") {
                     if let row = selectedRow { model.exportFile(row) }
                 }
@@ -336,7 +361,7 @@ private struct CatalogView: View {
             .disabled(selectedRow == nil)
             Text((model.catalogHasDirectories ? "Double-click a directory to open it, or a file to view its contents." : "Double-click a file to view its contents.")
                  + " Orange data sectors don't cover the file's size."
-                 + (model.importMessage.isEmpty ? "" : "  " + model.importMessage))
+                 + (model.catalogMessage.isEmpty ? "" : "  " + model.catalogMessage))
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
