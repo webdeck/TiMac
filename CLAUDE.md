@@ -283,6 +283,7 @@ Parsec start sequence through the matrix: space (row 1, col 0), then "2" (row 4,
 | `b66c2f7` | Paste to TI Keyboard (⇧⌘V); quick key taps held for KSCAN; accessibility keyboard text input with `{FCTN+X}`-style escapes, so tools can type in the background |
 | `69e45d2` | .rpk opened from Finder or `open -a` (`onOpenURL`); no stacked confirmation dialogs (`NSApp.isShowingModal`) |
 | `47cc57c` | Disk images opened from Finder or `open -a` (drive prompt); opened files handled by the app delegate, all of a multi-file open |
+| `fabc5ca` | Mechatronic mouse on the joystick port (Settings > Emulator), with pointer capture; adapter flip-flop sampling so TI-Artist's MECHA driver works |
 
 ### Possible follow-ups
 
