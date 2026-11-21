@@ -141,7 +141,17 @@ struct TI994AApp: App {
         }
         .windowResizability(.contentSize)
         .keyboardShortcut("8")
-        
+
+        Window("Module Explorer", id: AppWindowId.moduleExplorer.rawValue) {
+            ModuleExplorerView()
+                .fixedWindowContentSize(width: 1000, height: 640)
+                .onAppear {
+                    handleWindowOnAppear(.moduleExplorer)
+                }
+        }
+        .windowResizability(.contentSize)
+        .keyboardShortcut("9")
+
         Settings {
             SettingsView()
         }

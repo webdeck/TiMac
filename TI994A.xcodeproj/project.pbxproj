@@ -47,7 +47,11 @@
 		BC6B07512C3C947C0015D90F /* StringExtensions.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC6B07502C3C947C0015D90F /* StringExtensions.swift */; };
 		BC8943502B816EC300C533F0 /* CartridgeModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC89434F2B816EC300C533F0 /* CartridgeModel.swift */; };
 		BC99B3EA30B126FA003EE9BE /* ConsoleModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC99B3E930B126FA003EE9BE /* ConsoleModel.swift */; };
+		BC99B3EC30B13388003EE9BE /* CartridgeBank.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC99B3EB30B13388003EE9BE /* CartridgeBank.swift */; };
+		BC99B3EE30B1341A003EE9BE /* ModuleExplorerViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC99B3ED30B1341A003EE9BE /* ModuleExplorerViewModel.swift */; };
+		BC99B3F030B13435003EE9BE /* ModuleExplorerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC99B3EF30B13435003EE9BE /* ModuleExplorerView.swift */; };
 		BC9AD9F72B5E31930087E044 /* TI994AApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC9AD9F62B5E31930087E044 /* TI994AApp.swift */; };
+		BCF0F99A0000000000000002 /* FinalGROM99.rpk in Resources */ = {isa = PBXBuildFile; fileRef = BCF0F99A0000000000000001 /* FinalGROM99.rpk */; };
 		BC9AD9FB2B5E31940087E044 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = BC9AD9FA2B5E31940087E044 /* Assets.xcassets */; };
 		BC9AD9FE2B5E31940087E044 /* Preview Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = BC9AD9FD2B5E31940087E044 /* Preview Assets.xcassets */; };
 		BC9ADA0B2B5E33310087E044 /* MemoryBus.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC9ADA0A2B5E33310087E044 /* MemoryBus.swift */; };
@@ -134,8 +138,12 @@
 		BC6B07502C3C947C0015D90F /* StringExtensions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StringExtensions.swift; sourceTree = "<group>"; };
 		BC89434F2B816EC300C533F0 /* CartridgeModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CartridgeModel.swift; sourceTree = "<group>"; };
 		BC99B3E930B126FA003EE9BE /* ConsoleModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConsoleModel.swift; sourceTree = "<group>"; };
+		BC99B3EB30B13388003EE9BE /* CartridgeBank.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CartridgeBank.swift; sourceTree = "<group>"; };
+		BC99B3ED30B1341A003EE9BE /* ModuleExplorerViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ModuleExplorerViewModel.swift; sourceTree = "<group>"; };
+		BC99B3EF30B13435003EE9BE /* ModuleExplorerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ModuleExplorerView.swift; sourceTree = "<group>"; };
 		BC9AD9F32B5E31930087E044 /* TI994A.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = TI994A.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		BC9AD9F62B5E31930087E044 /* TI994AApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TI994AApp.swift; sourceTree = "<group>"; };
+		BCF0F99A0000000000000001 /* FinalGROM99.rpk */ = {isa = PBXFileReference; lastKnownFileType = file; path = FinalGROM99.rpk; sourceTree = "<group>"; };
 		BC9AD9FA2B5E31940087E044 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		BC9AD9FD2B5E31940087E044 /* Preview Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = "Preview Assets.xcassets"; sourceTree = "<group>"; };
 		BC9AD9FF2B5E31940087E044 /* TI994A.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = TI994A.entitlements; sourceTree = "<group>"; };
@@ -249,6 +257,7 @@
 				BCACFB8C30AFC4A8005D1A77 /* VideoDisplayProcessor.swift */,
 				BCACFB8E30AFC505005D1A77 /* PICO9918VDP.swift */,
 				BC99B3E930B126FA003EE9BE /* ConsoleModel.swift */,
+				BC99B3EB30B13388003EE9BE /* CartridgeBank.swift */,
 			);
 			path = Emulator;
 			sourceTree = "<group>";
@@ -280,6 +289,14 @@
 			name = Products;
 			sourceTree = "<group>";
 		};
+		BCF0F99A0000000000000003 /* Resources */ = {
+			isa = PBXGroup;
+			children = (
+				BCF0F99A0000000000000001 /* FinalGROM99.rpk */,
+			);
+			path = Resources;
+			sourceTree = "<group>";
+		};
 		BC9AD9F52B5E31930087E044 /* TI994A */ = {
 			isa = PBXGroup;
 			children = (
@@ -289,6 +306,7 @@
 				BC9ADA062B5E31B20087E044 /* Models */,
 				BC55927E2B6F4E1200EDC0F8 /* Emulator */,
 				BC06B9A92B88770400457702 /* Utilities */,
+				BCF0F99A0000000000000003 /* Resources */,
 				BC9AD9FA2B5E31940087E044 /* Assets.xcassets */,
 				BC9AD9FF2B5E31940087E044 /* TI994A.entitlements */,
 				BC9AD9FC2B5E31940087E044 /* Preview Content */,
@@ -319,6 +337,7 @@
 				BC6A088E30AD1A0300D20DA3 /* DiskCommands.swift */,
 				BC59F70130AD5A5500622E48 /* DiskExplorerView.swift */,
 				BCDA5D2630AD5DEC00646F21 /* DiskCatalogPanelPreview.swift */,
+				BC99B3EF30B13435003EE9BE /* ModuleExplorerView.swift */,
 			);
 			path = Views;
 			sourceTree = "<group>";
@@ -341,6 +360,7 @@
 				BC6A088C30AD19F900D20DA3 /* DiskDrivesModel.swift */,
 				BC59F6FF30AD5A3B00622E48 /* DiskExplorerViewModel.swift */,
 				BCACFB6230AFBBF2005D1A77 /* BIOSStore.swift */,
+				BC99B3ED30B1341A003EE9BE /* ModuleExplorerViewModel.swift */,
 			);
 			path = Models;
 			sourceTree = "<group>";
@@ -462,6 +482,7 @@
 			files = (
 				BC9AD9FE2B5E31940087E044 /* Preview Assets.xcassets in Resources */,
 				BC9AD9FB2B5E31940087E044 /* Assets.xcassets in Resources */,
+				BCF0F99A0000000000000002 /* FinalGROM99.rpk in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -496,6 +517,7 @@
 				BC6A087230AC99C000D20DA3 /* RPKCatalog.swift in Sources */,
 				BC07ABCC2B623A5B00BF8AA9 /* HexTextFieldExtensions.swift in Sources */,
 				BC069C772C3B1C89006698CE /* SlowOpcodeStatsView.swift in Sources */,
+				BC99B3EE30B1341A003EE9BE /* ModuleExplorerViewModel.swift in Sources */,
 				BC6A086E30AC99FF00D20DA3 /* RPKModule.swift in Sources */,
 				BCACFB8F30AFC505005D1A77 /* PICO9918VDP.swift in Sources */,
 				BC6A087230ACD57E00D20DA3 /* Module.swift in Sources */,
@@ -509,6 +531,7 @@
 				BCB0A0E32B797F5600C1AA7E /* TMS9918AViewModel.swift in Sources */,
 				BC6A087030AC9B6900D20DA3 /* CartridgeBoards.swift in Sources */,
 				BC0371FC2C49FAFD00DA8006 /* TIPIDSR.swift in Sources */,
+				BC99B3F030B13435003EE9BE /* ModuleExplorerView.swift in Sources */,
 				BC35BEFB30ABF0930070BB83 /* TMS5220Speech.swift in Sources */,
 				BC5592802B6F4EDD00EDC0F8 /* TMS9900ViewModel.swift in Sources */,
 				BC6A086A30AC95F800D20DA3 /* SAMSMemory.swift in Sources */,
@@ -526,6 +549,7 @@
 				BC6B07512C3C947C0015D90F /* StringExtensions.swift in Sources */,
 				BCEABDAA2B72DC810008214F /* TimingStatsView.swift in Sources */,
 				BCBABF412B6B2CB00023DA5D /* KeyboardMatrix.swift in Sources */,
+				BC99B3EC30B13388003EE9BE /* CartridgeBank.swift in Sources */,
 				BC069C732C3AFD53006698CE /* Timing.swift in Sources */,
 				BC59F6FE30AD5A1900622E48 /* HFDCSectorAccess.swift in Sources */,
 				BC9ADA1A2B5E3D590087E044 /* MemoryPoolView.swift in Sources */,

@@ -30,9 +30,12 @@ class CartridgeBoard {
     private let romMask: Int
     private(set) var romPage = 0
     var ramPage = 0
+    /// The size of a ROM bank, as the board pages it.
+    let bankSize: Int
 
     /// `rom` should already be a power of two in size (at least 8K), as MAME rounds it.
     init(rom: Data?, ram: CartridgeRAM?, bankSize: Int, maxBanks: Int) {
+        self.bankSize = bankSize
         if let rom = rom {
             let pool = MemoryPool(capacity: max(rom.count, Module.bankSize), readOnly: true)
             rom.copyBytes(to: UnsafeMutableBufferPointer(rebasing: pool.bytes[0..<rom.count]), count: rom.count)
@@ -109,6 +112,65 @@ class CartridgeBoard {
         }
     }
 
+    // MARK: - Module Explorer
+
+    /// The number of ROM banks in the image.
+    var romBankCount: Int {
+        return (rom?.capacity ?? 0) / bankSize
+    }
+
+    /// The RAM's size from the .rpk (the pool is always 32K).
+    var ramLength: Int {
+        return ram == nil ? 0 : (ramInfo?.length ?? 0)
+    }
+
+    /// The board's ROM banks at >6000, then its RAM. Boards with split windows override this.
+    func inspectionBanks() -> [CartridgeBank] {
+        let count = romBankCount
+        var banks = (0..<count).map { bank in
+            CartridgeBank(storage: .boardROM, offset: bank * bankSize, size: bankSize,
+                          title: count > 1 ? "ROM bank \(bank)" : "ROM", address: 0x6000, isGROM: false, isWritable: false)
+        }
+        if (ramLength > 0) {
+            banks.append(CartridgeBank(storage: .boardRAM, offset: 0, size: ramLength, title: "RAM",
+                                       address: 0x6000, isGROM: false, isWritable: true))
+        }
+        return banks
+    }
+
+    /// Whether the bank is selected in its window. Call with the CPU lock held.
+    func isMapped(_ bank: CartridgeBank) -> Bool {
+        return bank.storage == .boardROM && romBankCount > 1 && (bank.offset / bankSize) == romPage
+    }
+
+    /// Reads a bank's byte without side effects.
+    func inspectByte(_ bank: CartridgeBank, _ index: Int) -> UInt8 {
+        switch bank.storage {
+        case .boardROM:
+            return romByte(bank.offset + index)
+        case .boardRAM:
+            return ram?.getByte(bank.offset + index) ?? 0
+        default:
+            return 0
+        }
+    }
+
+    /// Writes a RAM bank's byte, without side effects. Call with the CPU lock held.
+    func inspectWrite(_ bank: CartridgeBank, _ index: Int, _ value: UInt8) {
+        if (bank.storage == .boardRAM) {
+            ram?.setByte(bank.offset + index, value)
+        }
+    }
+
+    /// The board's paging state. Call with the CPU lock held.
+    func inspectionStateRows() -> [ModuleInfoRow] {
+        let count = romBankCount
+        guard (count > 1) else {
+            return []
+        }
+        return [ModuleInfoRow(label: "ROM bank", value: "\(romPage) of \(count)")]
+    }
+
     fileprivate func romByte(_ index: Int) -> UInt8 {
         guard let rom = rom else {
             return 0
@@ -136,6 +198,22 @@ final class Paged12kBoard: CartridgeBoard {
     override func writeByte(_ offset: Int, _ value: UInt8) {
         setRomPage(offset >> 1)
     }
+
+    override func inspectionBanks() -> [CartridgeBank] {
+        return [
+            CartridgeBank(storage: .boardROM, offset: 0, size: 0x1000, title: "ROM", address: 0x6000, isGROM: false, isWritable: false),
+            CartridgeBank(storage: .boardROM, offset: 0x2000, size: 0x1000, title: "ROM bank 0", address: 0x7000, isGROM: false, isWritable: false),
+            CartridgeBank(storage: .boardROM, offset: 0x3000, size: 0x1000, title: "ROM bank 1", address: 0x7000, isGROM: false, isWritable: false),
+        ]
+    }
+
+    override func isMapped(_ bank: CartridgeBank) -> Bool {
+        return bank.offset >= 0x2000 && ((bank.offset - 0x2000) >> 12) == romPage
+    }
+
+    override func inspectionStateRows() -> [ModuleInfoRow] {
+        return [ModuleInfoRow(label: "ROM bank at >7000", value: "\(romPage) of 2")]
+    }
 }
 
 
@@ -156,6 +234,16 @@ final class MiniMemoryBoard: CartridgeBoard {
         if ((offset & 0x1000) != 0) {
             ram?.setByte(offset & 0x0fff, value)
         }
+    }
+
+    override func inspectionBanks() -> [CartridgeBank] {
+        var banks = [CartridgeBank(storage: .boardROM, offset: 0, size: 0x1000, title: "ROM", address: 0x6000,
+                                   isGROM: false, isWritable: false)]
+        if (ramLength > 0) {
+            banks.append(CartridgeBank(storage: .boardRAM, offset: 0, size: min(ramLength, 0x1000), title: "RAM",
+                                       address: 0x7000, isGROM: false, isWritable: true))
+        }
+        return banks
     }
 }
 
@@ -190,6 +278,25 @@ final class SuperSpaceBoard: CartridgeBoard {
             ramPage = (index - 1) >> 1
         }
     }
+
+    private var ramBankCount: Int {
+        return min(4, max(1, ramLength / 0x2000))
+    }
+
+    override func inspectionBanks() -> [CartridgeBank] {
+        return (0..<ramBankCount).map { bank in
+            CartridgeBank(storage: .boardRAM, offset: bank << 13, size: 0x2000, title: "RAM bank \(bank)",
+                          address: 0x6000, isGROM: false, isWritable: true)
+        }
+    }
+
+    override func isMapped(_ bank: CartridgeBank) -> Bool {
+        return (bank.offset >> 13) == ramPage
+    }
+
+    override func inspectionStateRows() -> [ModuleInfoRow] {
+        return [ModuleInfoRow(label: "RAM bank", value: "\(ramPage) of \(ramBankCount) (CRU >0800)")]
+    }
 }
 
 
@@ -220,6 +327,32 @@ final class MBXBoard: CartridgeBoard {
         }
         ram?.setByte(offset & 0x03ff, value)
     }
+
+    override func inspectionBanks() -> [CartridgeBank] {
+        var banks = fourKBanks(self)
+        if (ramLength > 0) {
+            banks.append(CartridgeBank(storage: .boardRAM, offset: 0, size: min(ramLength, 0x400), title: "RAM",
+                                       address: 0x6c00, isGROM: false, isWritable: true))
+        }
+        return banks
+    }
+
+    override func isMapped(_ bank: CartridgeBank) -> Bool {
+        return bank.storage == .boardROM && (bank.offset >> 12) == romPage
+    }
+
+    override func inspectionStateRows() -> [ModuleInfoRow] {
+        return [ModuleInfoRow(label: "ROM bank at >7000", value: "\(romPage) of \(romBankCount)")]
+    }
+}
+
+
+/// MBX and paged7 ROM: bank 0 is always at >6000, and any bank can be selected at >7000.
+private func fourKBanks(_ board: CartridgeBoard) -> [CartridgeBank] {
+    return (0..<board.romBankCount).map { bank in
+        CartridgeBank(storage: .boardROM, offset: bank << 12, size: 0x1000, title: "ROM bank \(bank)",
+                      address: bank == 0 ? 0x6000 : 0x7000, isGROM: false, isWritable: false)
+    }
 }
 
 
@@ -240,6 +373,18 @@ final class Paged7Board: CartridgeBoard {
         if ((offset & 0x1ff9) == 0x1000) {
             setRomPage(offset >> 1)
         }
+    }
+
+    override func inspectionBanks() -> [CartridgeBank] {
+        return fourKBanks(self)
+    }
+
+    override func isMapped(_ bank: CartridgeBank) -> Bool {
+        return (bank.offset >> 12) == romPage
+    }
+
+    override func inspectionStateRows() -> [ModuleInfoRow] {
+        return [ModuleInfoRow(label: "ROM bank at >7000", value: "\(romPage) of \(romBankCount)")]
     }
 }
 

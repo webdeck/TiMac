@@ -5,7 +5,7 @@
 # The emulator's "finalgrom99" board (FinalGROM99Board.swift) supplies the rest of the cartridge.
 #
 # Usage: tools/make-finalgrom99-rpk.sh <empty scratch directory>
-# Writes FinalGROM99.rpk to the repository root.
+# Writes TI994A/Resources/FinalGROM99.rpk, which the app bundles.
 
 set -e
 
@@ -86,7 +86,7 @@ Assembled with xdt99 (https://github.com/endlos99/xdt99) commit $XDT99_COMMIT,
 with the VDP library from xdt99 $XDT99_LIB_TAG. Built by tools/make-finalgrom99-rpk.sh.
 TXT
 
-rm -f "$REPO/FinalGROM99.rpk"
+rm -f "$REPO/TI994A/Resources/FinalGROM99.rpk"
 cd rpk
-zip -q -X "$REPO/FinalGROM99.rpk" layout.xml meta-inf.xml fg99menu.bin fg99grom.bin fg99help.bin README.txt COPYING
-echo "Wrote $REPO/FinalGROM99.rpk"
+zip -q -X "$REPO/TI994A/Resources/FinalGROM99.rpk" layout.xml meta-inf.xml fg99menu.bin fg99grom.bin fg99help.bin README.txt COPYING
+echo "Wrote $REPO/TI994A/Resources/FinalGROM99.rpk"

@@ -17,6 +17,7 @@ enum AppWindowId: String {
     case timingStats = "timingStats"
     case slowOpcodeStats = "slowOpcodeStats"
     case diskExplorer = "diskExplorer"
+    case moduleExplorer = "moduleExplorer"
 }
 
 
@@ -65,6 +66,8 @@ final class AppModel: NSObject {
         register(SlowOpcodeStatsViewModel(), for: .slowOpcodeStats)
     private(set) lazy var diskExplorerViewModel =
         register(DiskExplorerViewModel(), for: .diskExplorer)
+    private(set) lazy var moduleExplorerViewModel =
+        register(ModuleExplorerViewModel(), for: .moduleExplorer)
 
     private func register<Model: RefreshableViewModel>(_ model: Model, for windowId: AppWindowId) -> Model {
         refreshableModels[windowId, default: []].append(model)
@@ -193,6 +196,9 @@ final class AppModel: NSObject {
 
         DiskMenuLights.shared.refresh()
         TIPIMenuLight.shared.refresh()
+        if (CartridgeModel.isInitialized) {
+            CartridgeModel.shared.refreshFinalGROM99State()
+        }
 
         for (windowId, models) in refreshableModels where isWindowOpen(windowId) {
             if (windowId != .emulator && !force) {

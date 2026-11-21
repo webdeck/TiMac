@@ -259,13 +259,27 @@ struct FinalGROM99SettingsView: View {
     @State private var errorMessage = ""
 
     var body: some View {
-        let isInserted = CartridgeModel.shared.isFinalGROM99Inserted
+        let cartridge = CartridgeModel.shared
+        let isInserted = cartridge.isFinalGROM99Inserted
         HStack(alignment: .top) {
             VStack(alignment: .leading, content: {
                 if !isInserted {
-                    Text("To use the FinalGROM 99, open FinalGROM99.rpk with Emulator > Open Cartridge….")
+                    Text("To use the FinalGROM 99, insert it (Emulator > Insert FinalGROM99).")
                         .fixedSize(horizontal: false, vertical: true)
-                        .padding(.bottom, 4)
+                    Button("Insert FinalGROM99") {
+                        cartridge.insertFinalGROM99()
+                    }
+                    .padding(.bottom, 8)
+                } else {
+                    Button("Reset FinalGROM99") {
+                        if (cartridge.confirmReset(CartridgeModel.resetFinalGROM99Message,
+                                                   detail: CartridgeModel.resetFinalGROM99Detail)) {
+                            cartridge.resetFinalGROM99()
+                        }
+                    }
+                    .disabled(!cartridge.isFinalGROM99ImageLoaded)
+                    .help("Returns to the FinalGROM 99's image browser. Enabled while an image is running.")
+                    .padding(.bottom, 8)
                 }
                 Group {
                     Text("Modules Folder:").bold()

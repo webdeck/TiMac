@@ -16,14 +16,26 @@ import UniformTypeIdentifiers
 @Observable
 final class CartridgeModel {
     static let shared = CartridgeModel()
+    /// False until `shared` exists: restoring the cartridge in `init` resets the system, which
+    /// refreshes the UI, and that refresh mustn't reach back for `shared`.
+    private(set) static var isInitialized = false
 
     private(set) var loadedModuleName: String?
     private(set) var isFinalGROM99Inserted = false
+    /// The FinalGROM 99 is running an image (not its browser). Updated by `refreshFinalGROM99State()`.
+    private(set) var isFinalGROM99ImageLoaded = false
     
-    private var loadedModule: Module? = nil
+    private(set) var loadedModule: Module? = nil
     
     // Security-scoped bookmark for the inserted .rpk file
     private static let loadedModuleBookmarkKey = "loadedModuleBookmark"
+    // Set instead of the bookmark while the app's own FinalGROM99.rpk is inserted (the bundle moves with updates)
+    private static let loadedModuleIsBundledFinalGROM99Key = "LoadedModuleIsBundledFinalGROM99"
+
+    /// The FinalGROM 99 cartridge's .rpk, built into the app.
+    static var bundledFinalGROM99URL: URL? {
+        return Bundle.main.url(forResource: "FinalGROM99", withExtension: "rpk")
+    }
     
     // Look up the extension without a conformance requirement. That returns the exact type macOS
     // assigns to .rpk files (a dynamic type conforming only to public.data, unless an app declares one).
@@ -40,9 +52,12 @@ final class CartridgeModel {
             }
         }
 
-        if let bookmark = UserDefaults.standard.data(forKey: Self.loadedModuleBookmarkKey) {
+        if UserDefaults.standard.bool(forKey: Self.loadedModuleIsBundledFinalGROM99Key) {
+            restoreBundledFinalGROM99()
+        } else if let bookmark = UserDefaults.standard.data(forKey: Self.loadedModuleBookmarkKey) {
             restoreModuleFile(bookmark: bookmark)
         }
+        Self.isInitialized = true
     }
     
     /// Shows the file picker, confirms, and inserts the chosen .rpk (resetting the console).
@@ -79,13 +94,73 @@ final class CartridgeModel {
             return
         }
         
+        if (confirmLoad(module)) {
+            insertModuleFile(module, url: url)
+        }
+    }
+
+    /// Inserts the FinalGROM 99 built into the app, after confirming (it resets the console).
+    func insertFinalGROM99() {
+        guard let url = Self.bundledFinalGROM99URL else {
+            print("CartridgeModel: FinalGROM99.rpk is missing from the app bundle")
+            return
+        }
+        let module: Module
+        do {
+            module = try readModuleFile(url: url)
+        } catch {
+            let alert = NSAlert()
+            alert.alertStyle = .warning
+            alert.messageText = "Unable to load the FinalGROM 99"
+            alert.informativeText = error.localizedDescription
+            alert.runModal()
+            return
+        }
+        if (confirmLoad(module)) {
+            insertBundledFinalGROM99(module)
+        }
+    }
+
+    private func confirmLoad(_ module: Module) -> Bool {
         let alert = NSAlert()
         alert.messageText = "Load module \(module.displayName)?"
         alert.informativeText = "This will reset the console"
         alert.addButton(withTitle: "OK")
         alert.addButton(withTitle: "Cancel")
-        if (alert.runModal() == .alertFirstButtonReturn) {
-            insertModuleFile(module, url: url)
+        return alert.runModal() == .alertFirstButtonReturn
+    }
+
+    static let resetFinalGROM99Message = "Reset the FinalGROM99?"
+    static let resetFinalGROM99Detail = "This will reset the console and return to the FinalGROM99 menu"
+
+    /// Asks before a reset that loses the running program (a stray ⌘R would otherwise throw it away).
+    /// Returns true to go ahead.
+    func confirmReset(_ message: String, detail: String) -> Bool {
+        let alert = NSAlert()
+        alert.messageText = message
+        alert.informativeText = detail
+        alert.addButton(withTitle: "Reset")
+        alert.addButton(withTitle: "Cancel")
+        return alert.runModal() == .alertFirstButtonReturn
+    }
+
+    private func insertBundledFinalGROM99(_ module: Module) {
+        loadModule(module: module)
+        UserDefaults.standard.removeObject(forKey: Self.loadedModuleBookmarkKey)
+        UserDefaults.standard.set(true, forKey: Self.loadedModuleIsBundledFinalGROM99Key)
+    }
+
+    private func restoreBundledFinalGROM99() {
+        do {
+            guard let url = Self.bundledFinalGROM99URL else {
+                throw RPKError.invalidLayout("FinalGROM99.rpk is missing from the app bundle")
+            }
+            let module = try readModuleFile(url: url)
+            (module.board as? FinalGROM99Board)?.restoresLastSelection = true
+            insertBundledFinalGROM99(module)
+        } catch {
+            print("CartridgeModel: Unable to restore the FinalGROM 99: \(error.localizedDescription)")
+            loadModule(module: nil)
         }
     }
     
@@ -97,7 +172,9 @@ final class CartridgeModel {
                 url.stopAccessingSecurityScopedResource()
             }
         }
-        return try RPKModule.load(url: url)
+        let module = try RPKModule.load(url: url)
+        module.catalog = try? RPKCatalog.read(url: url)
+        return module
     }
     
     /// Inserts a cartridge read by `readModuleFile` (resetting the console) and remembers it for the next launch.
@@ -116,6 +193,7 @@ final class CartridgeModel {
         }
         loadModule(module: module)
         UserDefaults.standard.set(bookmark, forKey: Self.loadedModuleBookmarkKey)
+        UserDefaults.standard.removeObject(forKey: Self.loadedModuleIsBundledFinalGROM99Key)
     }
     
     private func restoreModuleFile(bookmark: Data) {
@@ -123,11 +201,21 @@ final class CartridgeModel {
             var isStale = false
             let url = try URL(resolvingBookmarkData: bookmark, options: [.withSecurityScope],
                               relativeTo: nil, bookmarkDataIsStale: &isStale)
-            let module = try readModuleFile(url: url)
+            var module = try readModuleFile(url: url)
+            let isFinalGROM99 = module.board is FinalGROM99Board
+            // A FinalGROM 99 .rpk from elsewhere (it used to live in the repository) becomes the built-in one
+            if isFinalGROM99, let bundledURL = Self.bundledFinalGROM99URL,
+               let bundled = try? readModuleFile(url: bundledURL) {
+                module = bundled
+            }
             // A FinalGROM 99 picks up the image it was running when the app quit
             (module.board as? FinalGROM99Board)?.restoresLastSelection = true
-            // Saves a fresh bookmark, which also replaces a stale one
-            insertModuleFile(module, url: url)
+            if (isFinalGROM99 && module.getURL() == Self.bundledFinalGROM99URL) {
+                insertBundledFinalGROM99(module)
+            } else {
+                // Saves a fresh bookmark, which also replaces a stale one
+                insertModuleFile(module, url: url)
+            }
         } catch {
             print("CartridgeModel: Unable to restore module file: \(error.localizedDescription)")
             loadModule(module: nil)
@@ -137,6 +225,7 @@ final class CartridgeModel {
     private func loadModule(module: Module?) {
         loadedModuleName = module?.displayName
         isFinalGROM99Inserted = module?.board is FinalGROM99Board
+        isFinalGROM99ImageLoaded = false
         
         loadedModule?.saveRAM()
         loadedModule = module
@@ -160,6 +249,15 @@ final class CartridgeModel {
                 board.folderURL = folderURL
             }
             board.resetCartridge()
+        }
+    }
+
+    /// Follows whether the FinalGROM 99 is running an image. Called on every UI refresh; the state
+    /// is read without the CPU lock, like the other values the UI polls.
+    func refreshFinalGROM99State() {
+        let isLoaded = (loadedModule?.board as? FinalGROM99Board)?.isImageLoaded ?? false
+        if (isLoaded != isFinalGROM99ImageLoaded) {
+            isFinalGROM99ImageLoaded = isLoaded
         }
     }
 }

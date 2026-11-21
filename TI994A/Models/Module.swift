@@ -44,6 +44,9 @@ class Module {
     
     // Boards with RAM, data- or CRU-latched paging, or split ROM windows decode ROM space themselves
     private(set) var board: CartridgeBoard? = nil
+
+    /// The .rpk's description (board type, meta-inf.xml, sockets), for the Module Explorer.
+    var catalog: RPKCatalog? = nil
     
     private static let logger = Logger(label: "ti-module")
 
@@ -278,5 +281,79 @@ class Module {
         if let pool = rom {
             pool.pool.heatmap.logAnnotations(to: to, withBanking: true)
         }
+    }
+}
+
+
+// MARK: - Module Explorer
+
+extension Module {
+    /// The cartridge's ROM, GROM and RAM areas. Call with the CPU lock held.
+    func inspectionBanks() -> [CartridgeBank] {
+        var banks: [CartridgeBank] = []
+        if let rom = rom {
+            banks += (0..<rom.numBanks).map { bank in
+                CartridgeBank(storage: .moduleROM, offset: bank * Module.bankSize, size: Module.bankSize,
+                              title: rom.numBanks > 1 ? "ROM bank \(bank)" : "ROM", address: 0x6000,
+                              isGROM: false, isWritable: false)
+            }
+        }
+        if let board = board {
+            banks += board.inspectionBanks()
+        }
+        if let grom = grom {
+            banks += (0..<grom.numBanks).map { bank in
+                CartridgeBank(storage: .moduleGROM, offset: bank * Module.bankSize, size: Module.bankSize,
+                              title: "GROM \(bank + 3)", address: 0x6000 + bank * Module.bankSize,
+                              isGROM: true, isWritable: false)
+            }
+        }
+        return banks
+    }
+
+    /// Whether a banked area is the one selected in its window. Call with the CPU lock held.
+    func isMapped(_ bank: CartridgeBank) -> Bool {
+        switch bank.storage {
+        case .moduleROM:
+            guard let rom = rom, rom.numBanks > 1 else {
+                return false
+            }
+            return bank.offset / Module.bankSize == rom.currentBank
+        case .moduleGROM:
+            return false
+        default:
+            return board?.isMapped(bank) ?? false
+        }
+    }
+
+    /// Reads a bank's byte without side effects.
+    func inspectByte(_ bank: CartridgeBank, _ index: Int) -> UInt8 {
+        switch bank.storage {
+        case .moduleROM:
+            return rom?.pool.getByte(bank.offset + index) ?? 0
+        case .moduleGROM:
+            return grom?.pool.getByte(bank.offset + index) ?? 0
+        default:
+            return board?.inspectByte(bank, index) ?? 0
+        }
+    }
+
+    /// Writes a RAM bank's byte without side effects. Call with the CPU lock held.
+    func inspectWrite(_ bank: CartridgeBank, _ index: Int, _ value: UInt8) {
+        if (bank.isWritable) {
+            board?.inspectWrite(bank, index, value)
+        }
+    }
+
+    /// The cartridge's paging state. Call with the CPU lock held.
+    func inspectionStateRows() -> [ModuleInfoRow] {
+        if let board = board {
+            return board.inspectionStateRows()
+        }
+        guard let rom = rom, rom.numBanks > 1 else {
+            return []
+        }
+        let inverted = rom.invertedBanks ? " (inverted: >6000 selects the last bank)" : ""
+        return [ModuleInfoRow(label: "ROM bank", value: "\(rom.currentBank) of \(rom.numBanks)\(inverted)")]
     }
 }

@@ -101,6 +101,11 @@ final class FinalGROM99Board: CartridgeBoard {
     private var gromDumpURL: URL?
     private var imageSize = 0
 
+    // The running image, for the Module Explorer: its files (the Mac's names) and sizes
+    private var loadedFileNames: [String] = []
+    private var loadedGromSize = 0
+    private var loadedRomSize = 0
+
     private var waitCycles = 0
 
 
@@ -177,6 +182,136 @@ final class FinalGROM99Board: CartridgeBoard {
         if (isGRAMMode) {
             sram.bytes[Self.gromBase | Int(address)] = value
         }
+    }
+
+    // MARK: - Module Explorer
+
+    /// Whether an image (not the browser or help viewer) is running.
+    var isImageLoaded: Bool {
+        return state == .image
+    }
+
+    override func inspectionBanks() -> [CartridgeBank] {
+        var banks: [CartridgeBank] = []
+        // The SRAM's ROM banks, as the CPLD pages them
+        for bank in 0...bankMask {
+            let title: String
+            switch state {
+            case .menu:
+                title = "Image browser"
+            case .help:
+                title = "Help viewer"
+            case .image, .halted:
+                title = (bankMask > 0) ? "ROM bank \(bank)" : "ROM"
+            }
+            if (state == .image && isRAMMode) {
+                // RAM mode splits each bank: a ROM half-bank at >6000, switched at >60xx, and a
+                // RAM half-bank at >7000, switched on its own at >68xx
+                banks.append(CartridgeBank(storage: .boardRAM, offset: bank << 13, size: 0x1000,
+                                           title: "ROM half-bank \(bank)", address: 0x6000, isGROM: false, isWritable: false))
+                banks.append(CartridgeBank(storage: .boardRAM, offset: (bank << 13) | 0x1000, size: 0x1000,
+                                           title: "RAM half-bank \(bank)", address: 0x7000, isGROM: false, isWritable: true))
+            } else {
+                banks.append(CartridgeBank(storage: .boardRAM, offset: bank << 13, size: 0x2000, title: title,
+                                           address: 0x6000, isGROM: false, isWritable: false))
+            }
+        }
+        for grom in 0..<5 where ((gromMask >> grom) & 1) != 0 {
+            let title = (state == .menu) ? "GROM 3 wrapper" : "GROM \(grom + 3)"
+            banks.append(CartridgeBank(storage: .boardRAM, offset: Self.gromBase + 0x6000 + (grom << 13), size: 0x2000,
+                                       title: title, address: 0x6000 + (grom << 13), isGROM: true,
+                                       isWritable: state == .image && isGRAMMode))
+        }
+        if (state == .menu) {
+            banks.append(CartridgeBank(storage: .boardData(0), offset: 0, size: helpViewer.count,
+                                       title: "Help viewer (from the .rpk)", address: 0x6000, isGROM: false, isWritable: false))
+        }
+        return banks
+    }
+
+    override func isMapped(_ bank: CartridgeBank) -> Bool {
+        guard (bank.storage == .boardRAM), (bank.offset < Self.gromBase), (bankMask > 0) else {
+            return false
+        }
+        let page = bank.offset >> 13
+        if (isRAMMode && bank.address == 0x7000) {
+            return page == ramBank
+        }
+        return page == self.bank
+    }
+
+    override func inspectByte(_ bank: CartridgeBank, _ index: Int) -> UInt8 {
+        switch bank.storage {
+        case .boardRAM:
+            let address = bank.offset + index
+            return (address < sram.capacity) ? sram.bytes[address] : 0
+        case .boardData(0):
+            return (index < helpViewer.count) ? helpViewer[helpViewer.startIndex + index] : 0
+        default:
+            return 0
+        }
+    }
+
+    override func inspectWrite(_ bank: CartridgeBank, _ index: Int, _ value: UInt8) {
+        let address = bank.offset + index
+        if (bank.storage == .boardRAM), (address < sram.capacity) {
+            sram.bytes[address] = value
+        }
+    }
+
+    override func inspectionStateRows() -> [ModuleInfoRow] {
+        var rows: [ModuleInfoRow] = []
+        let stateText: String
+        switch state {
+        case .menu:
+            stateText = "Image browser"
+        case .help:
+            stateText = "Help viewer"
+        case .image:
+            stateText = "Running an image"
+        case .halted:
+            stateText = "Halted (error; reset the FinalGROM 99)"
+        }
+        rows.append(ModuleInfoRow(label: "State", value: stateText))
+        rows.append(ModuleInfoRow(label: "Modules folder", value: folderURL?.path ?? "None"))
+        rows.append(ModuleInfoRow(label: "Folder", value: "/" + folderStack.map { $0.name }.joined(separator: "/")))
+
+        switch state {
+        case .menu:
+            rows.append(ModuleInfoRow(label: "Entries", value: "\(totalEntries)"))
+        case .image:
+            rows.append(ModuleInfoRow(label: "Image", value: selectionName()))
+            rows.append(ModuleInfoRow(label: "Files", value: loadedFileNames.joined(separator: ", ")))
+            if (loadedRomSize > 0) {
+                rows.append(ModuleInfoRow(label: "ROM", value: "\(Self.sizeText(loadedRomSize)) in \(bankMask + 1) bank\(bankMask > 0 ? "s" : "")"))
+            }
+            if (loadedGromSize > 0) {
+                let groms = (0..<5).filter { ((gromMask >> $0) & 1) != 0 }.map { "\($0 + 3)" }
+                rows.append(ModuleInfoRow(label: "GROM", value: "\(Self.sizeText(loadedGromSize)): GROM \(groms.joined(separator: ", "))"))
+            }
+            var modes: [String] = []
+            if (isRAMMode) {
+                modes.append("RAM (>7000 writable, bank switched at >68xx)")
+            }
+            if (isGRAMMode) {
+                modes.append("GRAM (GROMs writable)")
+            }
+            rows.append(ModuleInfoRow(label: "Mode", value: modes.isEmpty ? "ROM" : modes.joined(separator: "; ")))
+        case .help, .halted:
+            break
+        }
+
+        if (bankMask > 0) {
+            rows.append(ModuleInfoRow(label: isRAMMode ? "ROM bank at >6000" : "ROM bank", value: "\(bank) of \(bankMask + 1)"))
+        }
+        if (isRAMMode) {
+            rows.append(ModuleInfoRow(label: "RAM bank at >7000", value: "\(ramBank) of \(bankMask + 1)"))
+        }
+        return rows
+    }
+
+    private static func sizeText(_ size: Int) -> String {
+        return (size % 1024 == 0) ? "\(size / 1024)K" : "\(size) bytes"
     }
 
     override func takeWaitCycles() -> Int {
@@ -763,10 +898,14 @@ final class FinalGROM99Board: CartridgeBoard {
         bank = 0
         ramBank = 0
 
+        var fileNames: [String] = []
         var gromSize = 0
         if (name.last == "G") {
             let item = findFile(String(name), extension: "BIN")
             gromSize = loadFile(item, at: Self.gromBase + 0x6000, maxSize: Self.maxGromImageSize)
+            if (gromSize > 0), let item = item {
+                fileNames.append(item.name)
+            }
             if (gromSize > 0 && (config & Self.modeGRAM) != 0) {
                 gromDumpURL = item?.url
             }
@@ -786,6 +925,9 @@ final class FinalGROM99Board: CartridgeBoard {
             let size = loadFile(item, at: romSize, maxSize: Self.maxImageSize - romSize)
             if (size == 0) {
                 break
+            }
+            if let item = item {
+                fileNames.append(item.name)
             }
             romDumpURL = ((config & Self.modeRAM) != 0 && count == 0) ? item?.url : nil
             romSize += size
@@ -812,6 +954,9 @@ final class FinalGROM99Board: CartridgeBoard {
         ramBank = 0
 
         imageSize = gromSize + romSize
+        loadedFileNames = fileNames
+        loadedGromSize = gromSize
+        loadedRomSize = romSize
         if (imageSize == 0) {
             halt("Unable to load image \(String(name)) from \(currentFolderURL?.path ?? "(no folder)")")
             return

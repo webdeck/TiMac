@@ -51,7 +51,7 @@ struct RPKCatalog {
     ]
 
     private static let bankSize = 0x2000
-    private static let moduleBase = 0x6000
+    static let moduleBase = 0x6000
 
     static func boardDescription(_ type: String) -> String {
         return boardDescriptions[type] ?? "\(type) (unknown to this app)"
@@ -192,7 +192,8 @@ struct RPKCatalog {
         let programs: [String]
         let summary: String
 
-        init?(image: Data, at offset: Int) {
+        /// `base` is the address `image`'s first byte appears at (GROM 4 is at >8000, for example).
+        init?(image: Data, at offset: Int, base: Int = RPKCatalog.moduleBase) {
             let bytes = [UInt8](image)
             guard (offset + 12 <= bytes.count), (bytes[offset] == 0xaa) else {
                 return nil
@@ -205,7 +206,7 @@ struct RPKCatalog {
                 var result: [(String, Int)] = []
                 var next = pointer
                 while (next != 0), (result.count < 64) {
-                    let entry = next - RPKCatalog.moduleBase
+                    let entry = next - base
                     guard (entry >= 0), (entry + 5 <= bytes.count) else {
                         break
                     }

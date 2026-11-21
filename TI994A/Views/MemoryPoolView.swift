@@ -144,7 +144,7 @@ struct MemoryExplorerWindowContent: View {
 
 
 /// One line of a memory dump.
-private struct MemoryRowView: View, Equatable {
+struct MemoryRowView: View, Equatable {
     let row: MemoryRow
     let commit: (String) -> Void
 
