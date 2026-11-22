@@ -311,6 +311,7 @@ Parsec start sequence through the matrix: space (row 1, col 0), then "2" (row 4,
 | `5d2d27d` | Import TIFILES files into floppies and HFDC hard disks (button and Finder drops, CPU paused), with continuation FDRs for fragmented hard disk files; Catalog browses one directory at a time with a path bar; Myarc HFDC floppy directories |
 | `5bbcd3d` | Create, rename and delete files and directories in the Disk Explorer (hard disks and Myarc HFDC floppy directories), tested with the HFDC DSR |
 | `cc6419e` | `tools/tipi-to-chd.py`: a TIPI folder mirrored into an HFDC CHD (TIPI short names, native files converted, big directories split), plus .dsk copies of `.sectors` dumps |
+| `2ec7f3b` | TIPI WebSocket client adapted from NWWebSocket so empty messages reach the DSR (reading an empty DIS/VAR record hung) |
 
 ### Possible follow-ups
 
