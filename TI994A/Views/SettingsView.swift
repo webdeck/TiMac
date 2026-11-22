@@ -348,7 +348,32 @@ struct TIPISettingsView: View {
     @AppStorage(SettingsModel.tipiEnabled) var tipiEnabled = false
     @AppStorage(SettingsModel.tipiAddress) var tipiAddress = "tipi"
     @FocusState private var tipiAddressIsFocused
+    @State private var showingInvalidAddress = false
+    /// Set when the user starts a connection, so its failure is reported with an alert.
+    @State private var reportsConnectionFailure = false
     @Environment(\.openURL) private var openURL
+
+    private var isAddressValid: Bool {
+        SettingsModel.validTIPIHost(tipiAddress) != nil
+    }
+
+    /// Applies the address with surrounding spaces and newlines removed. An invalid one
+    /// leaves the TIPI on its previous address; on Return (`committed`) that's reported,
+    /// and a valid one reconnects even if unchanged.
+    private func applyAddress(committed: Bool) {
+        let trimmed = tipiAddress.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed != tipiAddress {
+            tipiAddress = trimmed
+        }
+        let previous = TIPIDSR.tipiAddress
+        if SettingsModel.setTIPIAddress(trimmed, force: committed) {
+            if committed || TIPIDSR.tipiAddress != previous {
+                reportsConnectionFailure = true
+            }
+        } else if committed {
+            showingInvalidAddress = true
+        }
+    }
 
     var body: some View {
         HStack(alignment: .top) {
@@ -356,6 +381,7 @@ struct TIPISettingsView: View {
                 Toggle("Enable TIPI", isOn: $tipiEnabled)
                     .onChange(of: tipiEnabled) { oldValue, newValue in
                         tipiAddressIsFocused = newValue
+                        reportsConnectionFailure = newValue
                         SettingsModel.setTIPIEnabled(newValue)
                     }
                 
@@ -366,31 +392,97 @@ struct TIPISettingsView: View {
                         "",
                         text: $tipiAddress,
                         onEditingChanged: { _ in
-                            SettingsModel.setTIPIAddress(tipiAddress)
+                            applyAddress(committed: false)
                         },
                         onCommit: {
-                            SettingsModel.setTIPIAddress(tipiAddress)
+                            applyAddress(committed: true)
                         }
                     )
                     .focused($tipiAddressIsFocused)
                     .disabled(!tipiEnabled)
                     .disableAutocorrection(true)
-                    .border(.secondary)
+                    .border(isAddressValid || !tipiEnabled ? Color.secondary : Color.red)
                 }
-                
+                if tipiEnabled && !isAddressValid {
+                    Text("Enter a host name or IP address, without a port. The TIPI stays on its previous address until then.")
+                        .foregroundColor(.red)
+                        .fixedSize(horizontal: false, vertical: true)
+                } else if tipiEnabled {
+                    TIPIConnectionStatusLine(reportsFailure: $reportsConnectionFailure)
+                }
+
                 HStack(alignment: .center) {
                     Button("Open TIPI Web Page") {
                         if let url = SettingsModel.tipiWebPageURL(address: tipiAddress) {
                             openURL(url)
                         }
                     }
-                    .disabled(!tipiEnabled)
+                    .disabled(!tipiEnabled || !isAddressValid)
                 }
-                
+
                 Spacer()
             })
-            
+
             Spacer()
+        }
+        .alert("Invalid TIPI address", isPresented: $showingInvalidAddress) {
+            Button("OK", role: .cancel) { }
+        } message: {
+            Text("“\(tipiAddress)” isn't a host name or IP address. Enter one without a port, such as tipi.local or 192.168.1.20. The TIPI stays on its previous address.")
+        }
+    }
+}
+
+
+/// The TIPI connection's state under the address. A failure of a connection the user started
+/// (a new address, Return, or turning the TIPI on) is also reported with an alert, once.
+private struct TIPIConnectionStatusLine: View {
+    @Binding var reportsFailure: Bool
+    @State private var status = TIPIDSR.status
+    @State private var host = TIPIDSR.hostDescription
+    @State private var failureMessage = ""
+    @State private var showingFailure = false
+
+    var body: some View {
+        Group {
+            switch status {
+            case .off:
+                EmptyView()
+            case .connecting:
+                Text("Connecting to \(host)…")
+                    .foregroundColor(.gray)
+            case .connected:
+                Text("Connected to \(host).")
+                    .foregroundColor(.green)
+            case .failed(let reason):
+                Text("Can't connect to \(host): \(reason) Retrying.")
+                    .foregroundColor(.red)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: TIPIDSR.statusDidChange)) { _ in
+            refresh()
+        }
+        .onAppear { refresh() }
+        .alert("Can't connect to the TIPI", isPresented: $showingFailure) {
+            Button("OK", role: .cancel) { }
+        } message: {
+            Text(failureMessage)
+        }
+    }
+
+    private func refresh() {
+        status = TIPIDSR.status
+        host = TIPIDSR.hostDescription
+        switch status {
+        case .connected:
+            reportsFailure = false
+        case .failed(let reason) where reportsFailure:
+            reportsFailure = false
+            failureMessage = "\(host): \(reason)\n\nThe emulator keeps trying, and connects when the TIPI is available."
+            showingFailure = true
+        default:
+            break
         }
     }
 }

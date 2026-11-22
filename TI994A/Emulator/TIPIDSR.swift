@@ -140,7 +140,21 @@ import DequeModule
 *****************************************************************************/
     
 
+/// What the TIPI's connection is doing, for Settings and the menu bar light.
+enum TIPIConnectionStatus: Equatable {
+    case off
+    case connecting
+    case connected
+    /// The last attempt failed, with the reason; retries continue.
+    case failed(String)
+}
+
+
 class TIPIDSR : DSRMemoryPool, WebSocketConnectionDelegate {
+    /// Posted on the main queue when `status` changes.
+    static let statusDidChange = Notification.Name("TIPIConnectionStatusDidChange")
+    /// An attempt with no answer by then is given up and retried.
+    private static let connectTimeoutSeconds = 10
     static let cruAddress: UInt16 = 0x0800
     static var tipiAddress: String = SettingsModel.getTIPIAddress()
     
@@ -163,7 +177,67 @@ class TIPIDSR : DSRMemoryPool, WebSocketConnectionDelegate {
     private var connected = false
     private var connectionViable = false
     private var connectionAttempts = 0
-    private let maxConnectionAttempts = 5
+    /// Retries wait one second longer each time, up to this many seconds; they never stop.
+    private let maxRetryDelaySeconds = 10
+    /// Bumped whenever the connection is dropped on purpose, so retries scheduled before then
+    /// do nothing.
+    private var connectionGeneration = 0
+    private var currentStatus: TIPIConnectionStatus = .off
+
+    /// The connection's state (taken under the lock).
+    var status: TIPIConnectionStatus {
+        return connectionLock.withLock { currentStatus }
+    }
+
+    /// The TIPI card's status, `.off` when it's disabled.
+    static var status: TIPIConnectionStatus {
+        guard let tipi = MemoryBus.shared.dsrMemory[cruAddress] as? TIPIDSR, tipi.isEnabled else {
+            return .off
+        }
+        return tipi.status
+    }
+
+    /// The host part of the address in use, as shown to the user.
+    static var hostDescription: String {
+        guard let url = URL(string: tipiAddress), let host = url.host else { return tipiAddress }
+        return host.contains(":") ? "[\(host)]" : host
+    }
+
+    private func setStatus(_ newStatus: TIPIConnectionStatus) {
+        let changed = connectionLock.withLock {
+            if (currentStatus == newStatus) { return false }
+            currentStatus = newStatus
+            return true
+        }
+        if (changed) {
+            DispatchQueue.main.async {
+                NotificationCenter.default.post(name: Self.statusDidChange, object: self)
+            }
+        }
+    }
+
+    /// A failed attempt in words, for Settings and the menu bar light.
+    private static func describe(_ error: NWError) -> String {
+        switch error {
+        case .dns:
+            return "The host name couldn't be found."
+        case .posix(let code):
+            switch code {
+            case .ECONNREFUSED:
+                return "Nothing is accepting connections on port 9901. Is the TIPI service running?"
+            case .ETIMEDOUT:
+                return "The host didn't answer."
+            case .EHOSTUNREACH, .EHOSTDOWN, .ENETUNREACH, .ENETDOWN:
+                return "The host can't be reached."
+            case .ECONNRESET, .ENOTCONN, .EPIPE:
+                return "The connection was closed."
+            default:
+                return error.localizedDescription
+            }
+        default:
+            return error.localizedDescription
+        }
+    }
     
     private static let portAddressMask: UInt16 =        0x1ff8
     private static let piControlSignalAddr: UInt16 =    0x1ff9  // RCIN -  RPi control signal input from Pi
@@ -205,24 +279,23 @@ class TIPIDSR : DSRMemoryPool, WebSocketConnectionDelegate {
     }
 
     override func enable() {
-        reconnectToTIPI()
         super.enable()
+        restartConnection()
     }
     
     override func disable() {
         disconnectTIPI()
+        setStatus(.off)
         super.disable()
     }
-    
-    static func setTIPIAddress(_ address: String) {
-        if (address != tipiAddress) {
+
+    /// Connects to a new address. `force` reconnects even when it's unchanged (Return in Settings).
+    static func setTIPIAddress(_ address: String, force: Bool = false) {
+        if (address != tipiAddress || force) {
             tipiAddress = address
-            if let dsr = MemoryBus.shared.getDSRfor(cruAddress: Self.cruAddress) {
-                if (dsr.isEnabled) {
-                    // Force a reconnect
-                    dsr.isEnabled = false
-                    dsr.isEnabled = true
-                }
+            // Not getDSRfor, which skips a disabled card
+            if let tipi = MemoryBus.shared.dsrMemory[Self.cruAddress] as? TIPIDSR, tipi.isEnabled {
+                tipi.restartConnection()
             }
         }
     }
@@ -310,34 +383,82 @@ class TIPIDSR : DSRMemoryPool, WebSocketConnectionDelegate {
 
     // MARK: Managing Connection to TIPI
     
+    // The card stays enabled while the TIPI can't be reached, as on hardware with the Pi down:
+    // the menu bar light shows it dimmed, and the connection is retried until it's back.
+
     private func connectToTIPI() {
-        connectionLock.withLock {
+        guard isEnabled else { return }
+        let shouldConnect = connectionLock.withLock {
             if (connected || connecting || connectionViable) {
-                return
+                return false
             }
-            
+
             connected = false
             connecting = true
             connectionViable = false
+            return true
         }
-        
+        guard shouldConnect else { return }
+
         if let tipiURL = URL(string: Self.tipiAddress) {
             print("TIPIDSR: connecting to \(tipiURL)")
-            let c = TIPIWebSocketConnection(url: tipiURL, connectAutomatically: true)
-            connection = c
+            // While retrying after a failure, keep showing why it failed
+            if case .failed = status {} else { setStatus(.connecting) }
+            // Connected after the delegate is set, so no early event is missed
+            let c = TIPIWebSocketConnection(url: tipiURL, connectAutomatically: false)
+            let generation = connectionLock.withLock {
+                connection = c
+                return connectionGeneration
+            }
             c.delegate = self
+            c.connect()
+
+            // A host that never answers can leave the attempt preparing for over a minute
+            DispatchQueue.main.asyncAfter(deadline: .now() + .seconds(Self.connectTimeoutSeconds)) {
+                let timedOut = self.connectionLock.withLock {
+                    self.connection === c && self.connectionGeneration == generation
+                        && self.connecting && !self.connected
+                }
+                if (timedOut) {
+                    print("TIPIDSR: no answer after \(Self.connectTimeoutSeconds) s")
+                    self.setStatus(.failed("The host didn't answer within \(Self.connectTimeoutSeconds) seconds."))
+                    self.connectionLock.withLock {
+                        self.connecting = false
+                    }
+                    self.reconnectToTIPI()
+                }
+            }
         }
         else {
+            // Settings rejects invalid addresses, so this is a saved one; wait for a new address.
             print("TIPIDSR: Invalid connection address: \(Self.tipiAddress)")
-            isEnabled = false
+            setStatus(.failed("The address isn't valid."))
+            connectionLock.withLock {
+                connecting = false
+            }
         }
     }
-    
+
+    /// Drops any connection and connects again now, with the retry count reset: on enabling
+    /// the card and on a new address.
+    private func restartConnection() {
+        disconnectTIPI()
+        connectionLock.withLock {
+            connectionAttempts = 0
+        }
+        setStatus(.connecting)
+        connectToTIPI()
+    }
+
     private func disconnectTIPI() {
         let oldConnection = connection
-        
+
         connectionLock.withLock {
             connection = nil
+            connected = false
+            connecting = false
+            connectionViable = false
+            connectionGeneration += 1
         }
         
         if let c = oldConnection {
@@ -348,33 +469,37 @@ class TIPIDSR : DSRMemoryPool, WebSocketConnectionDelegate {
         }
     }
     
+    /// After a failed or lost connection: tries again after a delay that grows to
+    /// `maxRetryDelaySeconds`, for as long as the card is enabled.
     private func reconnectToTIPI() {
+        guard isEnabled else { return }
         let oldConnection = connection
-        
-        connectionLock.withLock {
+
+        let retry: (delay: Int, generation: Int)? = connectionLock.withLock {
             if (connected || connecting) {
-                return
+                return nil
             }
-            if (connectionAttempts > maxConnectionAttempts) {
-                isEnabled = false
-                print("TIPIDSR: Too many connection failures - aborting")
-                return
-            }
-            
+
             connected = false
             connecting = false
             connectionViable = false
             connectionAttempts += 1
             connection = nil
+            return (min(connectionAttempts, maxRetryDelaySeconds), connectionGeneration)
         }
-        
+        guard let retry else { return }
+
         if let c = oldConnection {
             print("TIPIDSR: Closing connection")
             c.disconnect(closeCode: .protocolCode(.goingAway))
         }
-    
-        DispatchQueue.main.asyncAfter(deadline: .now() + DispatchTimeInterval.seconds(connectionAttempts)) {
-            self.connectToTIPI()
+
+        DispatchQueue.main.asyncAfter(deadline: .now() + DispatchTimeInterval.seconds(retry.delay)) {
+            // Skip it if the card was turned off or reconnected since
+            let current = self.connectionLock.withLock { self.connectionGeneration }
+            if (current == retry.generation) {
+                self.connectToTIPI()
+            }
         }
     }
     
@@ -513,6 +638,7 @@ class TIPIDSR : DSRMemoryPool, WebSocketConnectionDelegate {
                 connecting = false
                 connectionAttempts = 0
             }
+            setStatus(.connected)
         }
     }
 
@@ -526,6 +652,7 @@ class TIPIDSR : DSRMemoryPool, WebSocketConnectionDelegate {
                 connecting = false
                 connectionViable = false
             }
+            setStatus(.failed("The TIPI closed the connection."))
             reconnectToTIPI()
         }
     }
@@ -558,6 +685,7 @@ class TIPIDSR : DSRMemoryPool, WebSocketConnectionDelegate {
                 connecting = false
                 connectionViable = false
             }
+            setStatus(.failed(Self.describe(error)))
             reconnectToTIPI()
         }
     }

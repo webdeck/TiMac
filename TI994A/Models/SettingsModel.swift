@@ -162,15 +162,45 @@ class SettingsModel {
     /// The TIPI's own web page, at the address set in Settings
     static func tipiWebPageURL(address: String? = nil) -> URL? {
         let addr = address ?? UserDefaults.standard.string(forKey: Self.tipiAddress) ?? "tipi"
-        return URL(string: "http://\(addr):9900/")
+        guard let host = validTIPIHost(addr) else { return nil }
+        return URL(string: "http://\(host):9900/")
+    }
+
+    /// The TIPI address as a URL host (surrounding spaces and newlines removed), or nil when it
+    /// isn't a host name or IP address: empty, or with spaces, a port, a path or a scheme in it.
+    /// An IPv6 address may be given with or without brackets.
+    static func validTIPIHost(_ address: String) -> String? {
+        let trimmed = address.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        let bare = trimmed.hasPrefix("[") && trimmed.hasSuffix("]")
+            ? String(trimmed.dropFirst().dropLast()) : trimmed
+        // Only an IPv6 address (with an optional %zone) may contain colons: "host:port" is rejected.
+        var ipv6 = in6_addr()
+        let isIPv6 = bare.contains(":")
+            && inet_pton(AF_INET6, String(bare.prefix { $0 != "%" }), &ipv6) == 1
+        if bare.contains(":") && !isIPv6 { return nil }
+        let host = isIPv6 ? "[\(bare)]" : bare
+        guard let url = URL(string: "ws://\(host):9901/tipi"),
+              url.scheme == "ws", url.port == 9901, url.path == "/tipi",
+              url.user == nil, url.query == nil, url.fragment == nil,
+              let urlHost = url.host, urlHost.caseInsensitiveCompare(bare) == .orderedSame else {
+            return nil
+        }
+        return host
     }
 
     static func getTIPIAddress() -> String {
         let addr = UserDefaults.standard.string(forKey: Self.tipiAddress) ?? "tipi"
-        return "ws://\(addr):9901/tipi"
+        let host = validTIPIHost(addr) ?? addr.trimmingCharacters(in: .whitespacesAndNewlines)
+        return "ws://\(host):9901/tipi"
     }
-    static func setTIPIAddress(_ newValue: String) {
-        TIPIDSR.setTIPIAddress("ws://\(newValue):9901/tipi")
+    /// Connects the TIPI to a new address, or (with `force`) reconnects to the same one.
+    /// Returns false, changing nothing, when it isn't valid.
+    @discardableResult
+    static func setTIPIAddress(_ newValue: String, force: Bool = false) -> Bool {
+        guard let host = validTIPIHost(newValue) else { return false }
+        TIPIDSR.setTIPIAddress("ws://\(host):9901/tipi", force: force)
+        return true
     }
     
     

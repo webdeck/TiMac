@@ -361,10 +361,24 @@ final class TIPIMenuLight: NSObject, NSMenuDelegate {
     /// The connection state and address, rebuilt each time it opens.
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
-        let state = (tipi?.isConnected ?? false) ? "Connected" : "Not connected"
+        let state: String
+        var reason: String? = nil
+        switch TIPIDSR.status {
+        case .off: state = "Off"
+        case .connecting: state = "Connecting…"
+        case .connected: state = (tipi?.isConnected ?? false) ? "Connected" : "Not connected"
+        case .failed(let why):
+            state = "Not connected"
+            reason = why
+        }
         let stateItem = NSMenuItem(title: "TIPI: \(state)", action: nil, keyEquivalent: "")
         stateItem.isEnabled = false
         menu.addItem(stateItem)
+        if let reason {
+            let reasonItem = NSMenuItem(title: reason, action: nil, keyEquivalent: "")
+            reasonItem.isEnabled = false
+            menu.addItem(reasonItem)
+        }
         let addressItem = NSMenuItem(title: TIPIDSR.tipiAddress, action: nil, keyEquivalent: "")
         addressItem.isEnabled = false
         menu.addItem(addressItem)
