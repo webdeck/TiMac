@@ -611,11 +611,3 @@ class TIPIDSR : DSRMemoryPool, WebSocketConnectionDelegate {
     }
 }
 
-
-class TIPIWebSocketConnection: NWWebSocket, Equatable {
-    let uuid = UUID()
-
-    static func == (lhs: TIPIWebSocketConnection, rhs: TIPIWebSocketConnection) -> Bool {
-        return (lhs.uuid == rhs.uuid)
-    }
-}

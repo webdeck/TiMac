@@ -14,7 +14,7 @@ A TI-99/4A home computer emulator for macOS, written in Swift and SwiftUI.
 | Keyboard | `KeyboardMatrix.swift` | |
 | Joysticks | `GameControllerJoysticks.swift` | Game controllers via the GameController framework |
 | Mechatronic mouse | `MechatronicMouse.swift` | From MAME `mecmouse.cpp`, with the adapter's flip-flop instead of MAME's axis swap; see **Joysticks** |
-| TIPI DSR | `TIPIDSR.swift` | Talks to a TIPI over WebSocket |
+| TIPI DSR | `TIPIDSR.swift`, `TIPIWebSocketConnection.swift` | Talks to a TIPI over WebSocket. The client is NWWebSocket's, adapted (MIT): the package drops empty messages, and TIPI sends an empty DIS/VAR record as a zero-length binary message, so the TI hung waiting for it. The package still supplies the `WebSocketConnection` protocols |
 | 1 MB SuperAMS | `SAMSMemory.swift` | Follows MAME `samsmem.cpp`; CRU >1E00, bit 0 = mapper registers at >4000, bit 1 = mapping mode |
 | Memory map | `MemoryBus.swift` | Console ROM/GROM, 32K expansion, modules, and memory-mapped I/O at >8400–>9FFF |
 | TI Disk Controller | `HFDC/TIDiskController.swift`, `FD1771.swift` | Ported from MAME `ti_fdc.cpp` and `wd_fdc.cpp` (FD1771 only); shares the HFDC's drives, see below |
