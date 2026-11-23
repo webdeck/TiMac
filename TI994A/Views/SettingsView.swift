@@ -55,6 +55,7 @@ struct SettingsView: View {
 struct EmulatorSettingsView: View {
     @AppStorage(SettingsModel.memory32kEnabled) var memory32kEnabled = true
     @AppStorage(SettingsModel.samsEnabled) var samsEnabled = false
+    @AppStorage(SettingsModel.samsSize) var samsSize = 1
     @AppStorage(SettingsModel.cpuTurboMode) var cpuTurboMode = false
     @AppStorage(SettingsModel.speechEnabled) var speechEnabled = true
     @AppStorage(MechatronicMouse.defaultsKey) var joystickPortMouse = false
@@ -64,16 +65,20 @@ struct EmulatorSettingsView: View {
 
     /// The memory expansion as one choice. The SuperAMS replaces the 32k expansion, so with
     /// it chosen the 32k setting stays on and is simply unused.
-    private enum MemoryExpansion: CaseIterable, Identifiable {
-        case none, memory32k, sams
+    private enum MemoryExpansion: Hashable, Identifiable {
+        case none, memory32k
+        case sams(megabytes: Int)
+
+        static let allCases: [MemoryExpansion] =
+            [.none, .memory32k] + SAMSMemory.sizesInMB.map { .sams(megabytes: $0) }
 
         var id: Self { self }
 
         var title: String {
             switch self {
-            case .none:      return "None"
-            case .memory32k: return "32k"
-            case .sams:      return "1MB SuperAMS"
+            case .none:                  return "None"
+            case .memory32k:             return "32k"
+            case .sams(let megabytes):   return "\(megabytes)MB SuperAMS"
             }
         }
     }
@@ -92,10 +97,18 @@ struct EmulatorSettingsView: View {
 
     private var memoryExpansion: Binding<MemoryExpansion> {
         Binding(
-            get: { samsEnabled ? .sams : (memory32kEnabled ? .memory32k : .none) },
+            get: {
+                samsEnabled ? .sams(megabytes: SAMSMemory.sizesInMB.contains(samsSize) ? samsSize : 1)
+                    : (memory32kEnabled ? .memory32k : .none)
+            },
             set: { expansion in
                 memory32kEnabled = (expansion != .none)
-                samsEnabled = (expansion == .sams)
+                if case .sams(let megabytes) = expansion {
+                    samsSize = megabytes
+                    samsEnabled = true
+                } else {
+                    samsEnabled = false
+                }
             })
     }
 
@@ -145,11 +158,12 @@ struct EmulatorSettingsView: View {
                         Text(expansion.title).tag(expansion)
                     }
                 }
-                .pickerStyle(.radioGroup)
-                .horizontalRadioGroupLayout()
                 .fixedSize()
                 .onChange(of: memory32kEnabled) { oldValue, newValue in
                     SettingsModel.setMemory32kEnabled(newValue)
+                }
+                .onChange(of: samsSize) { oldValue, newValue in
+                    SettingsModel.setSAMSSize(newValue)
                 }
                 .onChange(of: samsEnabled) { oldValue, newValue in
                     SettingsModel.setSAMSEnabled(newValue)

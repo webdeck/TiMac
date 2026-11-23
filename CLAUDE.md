@@ -15,7 +15,7 @@ A TI-99/4A home computer emulator for macOS, written in Swift and SwiftUI.
 | Joysticks | `GameControllerJoysticks.swift` | Game controllers via the GameController framework |
 | Mechatronic mouse | `MechatronicMouse.swift` | From MAME `mecmouse.cpp`, with the adapter's flip-flop instead of MAME's axis swap; see **Joysticks** |
 | TIPI DSR | `TIPIDSR.swift`, `TIPIWebSocketConnection.swift` | Talks to a TIPI over WebSocket. The client is NWWebSocket's, adapted (MIT): the package drops empty messages, and TIPI sends an empty DIS/VAR record as a zero-length binary message, so the TI hung waiting for it. The package still supplies the `WebSocketConnection` protocols |
-| 1 MB SuperAMS | `SAMSMemory.swift` | Follows MAME `samsmem.cpp`; CRU >1E00, bit 0 = mapper registers at >4000, bit 1 = mapping mode |
+| SuperAMS (1, 2, 4 or 8 MB) | `SAMSMemory.swift` | Follows MAME `samsmem.cpp`; CRU >1E00, bit 0 = mapper registers at >4000, bit 1 = mapping mode. Over 1 MB, as Classic99 and js99er: see **Settings** |
 | Memory map | `MemoryBus.swift` | Console ROM/GROM, 32K expansion, modules, and memory-mapped I/O at >8400–>9FFF |
 | TI Disk Controller | `HFDC/TIDiskController.swift`, `FD1771.swift` | Ported from MAME `ti_fdc.cpp` and `wd_fdc.cpp` (FD1771 only); shares the HFDC's drives, see below |
 | Myarc HFDC | `HFDC/MyarcHFDC.swift`, `HDC9234.swift`, `MM58274C.swift` | Ported from MAME `hfdc.cpp`, `hdc92x4.cpp`, `fdc_pll.cpp`, `mm58274c.cpp`; drives and formats below |
@@ -250,7 +250,9 @@ These match MAME (`tms9901.cpp`, `ti99_4x.cpp`, `tms9928a.cpp`).
 `SettingsModel` and `SettingsView` cover, tab by tab:
 - Emulator:
   - master volume, with a 1397 Hz preview beep (the TI startup beep) mixed into the sound chip output;
-  - Memory Expansion, a radio group: None, 32k (the default) or 1MB SuperAMS. It's stored as two settings, `Memory32kEnabled` and `SAMSEnabled`; with the SuperAMS chosen, the 32k one stays on but is unused. The SuperAMS replaces the 32K expansion: `MainMemoryPool` routes >2000–>3FFF and >A000–>FFFF to it, so the Memory Explorer shows the mapped pages. While it's on, the Memory Explorer also shows the mapper (mode, and the page in each RAM block; click a page to open it) and a SAMS Page view of any physical page (`MemoryPoolViewModel.source`, `SAMSMemory.physicalByte`), and its window grows to 470 pt;
+  - Memory Expansion, a pop-up menu: None, 32k (the default), or a 1, 2, 4 or 8 MB SuperAMS. It's stored as three settings, `Memory32kEnabled`, `SAMSEnabled` and `SAMSSize` (megabytes, 1 when unset); with the SuperAMS chosen, the 32k one stays on but is unused. None of them resets the console, so software that sized the card at start-up keeps its old idea of the size.
+    - **Mapper over 1 MB.** The 1 MB card keeps MAME's 8-bit mapper (a read returns the page in both bytes; either byte written sets it, so a word's even byte wins). Larger cards latch the odd byte separately, as Classic99 and js99er do: page = ((odd byte << 8) | even byte) & (pages - 1), so software writes page >102 as the word >0201; a read returns the even byte high and the odd byte low. Changing the size keeps the RAM (allocated at 8 MB) and the registers; pages past the new size wrap.
+    - Tested: a standalone `swiftc` test of each size (word and byte writes, read-back, the top page, wrapping, back to 1 MB); in the app at 8 MB, an Extended BASIC `CALL LOAD`/`CALL LINK` routine that maps page >7FF at >A000 and stores >5AA5: the register read back >FF07 and the Memory Explorer showed >7FF and the marker. No SAMS-aware program (RXB, a SAMS test) was run. The SuperAMS replaces the 32K expansion: `MainMemoryPool` routes >2000–>3FFF and >A000–>FFFF to it, so the Memory Explorer shows the mapped pages. While it's on, the Memory Explorer also shows the mapper (mode, and the page in each RAM block; click a page to open it) and a SAMS Page view of any physical page (`MemoryPoolViewModel.source`, `SAMSMemory.physicalByte`; page numbers have three hex digits above 1 MB), and its window grows to 470 pt;
   - Joystick Port: Joysticks or Mechatronic Mouse;
   - Enable Speech Synthesizer, on by default;
   - CPU turbo mode;
@@ -326,7 +328,6 @@ Parsec start sequence through the matrix: space (row 1, col 0), then "2" (row 4,
 
 ### Possible follow-ups
 
-- Support up to 8MB SAMS (1, 2, 4, or 8MB options)
 - Add dark mode support with light/dark/auto setting
 - Embed local TIPI support (with a bundled standalone python?  may require codesigning all the python binaries and libraries)
 - Address compile and runtime warnings

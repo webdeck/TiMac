@@ -48,8 +48,8 @@ struct MemoryPoolView: View {
                 HStack {
                     if (model.isShowingSAMSPage) {
                         Text("Page:").bold()
-                        TextField("", value: $model.samsPage, formatter: HexByteFormatter())
-                            .hexByteSize()
+                        TextField("", value: $model.samsPage, formatter: HexWordFormatter())
+                            .hexWordSize()
                             .fixedSize()
                         Text("Offset:").bold()
                         TextField("", value: $model.samsOffset, formatter: HexWordFormatter())
@@ -94,7 +94,7 @@ struct MemoryPoolView: View {
 /// the SAMS Page view.
 private struct SAMSMapperView: View, Equatable {
     let status: SAMSStatus
-    let showPage: (UInt8) -> Void
+    let showPage: (Int) -> Void
 
     nonisolated static func == (lhs: SAMSMapperView, rhs: SAMSMapperView) -> Bool {
         return lhs.status == rhs.status
@@ -119,11 +119,11 @@ private struct SAMSMapperView: View, Equatable {
                 GridRow {
                     Text("Page").bold()
                     ForEach(Array(status.pages.enumerated()), id: \.offset) { _, page in
-                        Button(String(format: ">%02X", page)) {
+                        Button(status.pageText(page)) {
                             showPage(page)
                         }
                         .buttonStyle(.link)
-                        .help("Show SAMS page >\(String(format: "%02X", page))")
+                        .help("Show SAMS page \(status.pageText(page))")
                     }
                 }
             }

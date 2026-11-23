@@ -12,6 +12,7 @@ import AppKit
 class SettingsModel {
     static let memory32kEnabled = "Memory32kEnabled"
     static let samsEnabled = "SAMSEnabled"
+    static let samsSize = "SAMSSize"
     static let cpuTurboMode = "CPUTurboMode"
     static let speechEnabled = "SpeechEnabled"
     static let masterVolume = "MasterVolume"
@@ -47,6 +48,15 @@ class SettingsModel {
     }
     static func setSAMSEnabled(_ newValue: Bool) {
         MemoryBus.shared.sams.isEnabled = newValue
+    }
+
+    /// The SuperAMS size in megabytes (1, 2, 4 or 8); 1 when never set.
+    static func getSAMSSize() -> Int {
+        let size = UserDefaults.standard.integer(forKey: Self.samsSize)
+        return SAMSMemory.sizesInMB.contains(size) ? size : 1
+    }
+    static func setSAMSSize(_ newValue: Int) {
+        MemoryBus.shared.sams.sizeInMB = newValue
     }
     
     static func getCPUTurboMode() -> Bool {

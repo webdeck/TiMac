@@ -39,8 +39,17 @@ struct MemoryEditor {
 struct SAMSStatus: Equatable {
     var isMappingEnabled = false
     var isMapperAccessEnabled = false
+    /// The card's page count: 256 per megabyte.
+    var pageCount = 256
     /// The page shown in each of `SAMSMemory.ramBlocks`.
-    var pages: [UInt8] = []
+    var pages: [Int] = []
+
+    /// Hex digits in a page number: 2 up to 1 MB, 3 above.
+    var pageDigits: Int { pageCount > 0x100 ? 3 : 2 }
+
+    func pageText(_ page: Int) -> String {
+        return String(format: ">%0\(pageDigits)X", page)
+    }
 }
 
 
@@ -89,8 +98,14 @@ final class MemoryPoolViewModel: RefreshableViewModel {
     }
 
     /// The SAMS page shown when `source` is `.samsPage`.
-    var samsPage: UInt8 = 0 {
-        didSet { if (!isRefreshing && samsPage != oldValue) { refresh(force: true) } }
+    var samsPage: UInt16 = 0 {
+        didSet {
+            guard !isRefreshing else { return }
+            isRefreshing = true
+            samsPage &= UInt16((samsStatus?.pageCount ?? SAMSMemory.maxMemorySize / SAMSMemory.pageSize) - 1)
+            isRefreshing = false
+            if (samsPage != oldValue) { refresh(force: true) }
+        }
     }
 
     /// First byte shown within `samsPage`, word aligned and below >1000.
@@ -125,9 +140,9 @@ final class MemoryPoolViewModel: RefreshableViewModel {
     }
 
     /// Shows a SAMS page from its start (from the mapper strip's block buttons).
-    func showSAMSPage(_ page: UInt8) {
+    func showSAMSPage(_ page: Int) {
         isRefreshing = true
-        samsPage = page
+        samsPage = UInt16(page)
         samsOffset = 0
         source = .samsPage
         isRefreshing = false
@@ -141,13 +156,17 @@ final class MemoryPoolViewModel: RefreshableViewModel {
         if let sams = sams, sams.isEnabled {
             newStatus = SAMSStatus(isMappingEnabled: sams.isMappingEnabled,
                                    isMapperAccessEnabled: sams.isMapperAccessEnabled,
+                                   pageCount: sams.pageCount,
                                    pages: SAMSMemory.ramBlocks.map { sams.page(forBlock: $0) })
         }
         let wasShowingSAMSPage = isShowingSAMSPage
+        let oldPageCount = samsStatus?.pageCount
         update(\.samsStatus, to: newStatus)
         let showsSAMSPage = isShowingSAMSPage
         let isPaused = !TMS9900CPU.shared.isRunning
+        // A new card size changes the page labels' width
         let modeChanged = (wasShowingSAMSPage != showsSAMSPage) || (isEditing != isPaused)
+            || (oldPageCount != samsStatus?.pageCount)
         isEditing = isPaused
 
         var newBytes = [UInt8](repeating: 0, count: Self.size)
@@ -218,12 +237,15 @@ final class MemoryPoolViewModel: RefreshableViewModel {
         let rowCount = Self.size / Self.bytesPerRow
         let showsSAMSPage = isShowingSAMSPage
         let physicalBase = self.physicalBase
+        let pageCount = samsStatus?.pageCount ?? 0x100
+        let pageDigits = samsStatus?.pageDigits ?? 2
         return (0..<rowCount).map { row in
             let rowOffset = row * Self.bytesPerRow
             let rowAddress = UInt16(truncatingIfNeeded: Int(startAddress) + rowOffset)
             // A SAMS row is labeled with its physical address, page and offset: >2A:F00
             let address = showsSAMSPage
-                ? String(format: ">%02X:%03X:", ((physicalBase + rowOffset) >> 12) & 0xff, (physicalBase + rowOffset) & 0xfff)
+                ? String(format: ">%0\(pageDigits)X:%03X:", ((physicalBase + rowOffset) >> 12) & (pageCount - 1),
+                         (physicalBase + rowOffset) & 0xfff)
                 : ">" + rowAddress.hex() + ":"
             let slice = bytes[rowOffset..<(rowOffset + Self.bytesPerRow)]
 
