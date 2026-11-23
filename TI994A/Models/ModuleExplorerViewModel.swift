@@ -96,7 +96,7 @@ final class ModuleExplorerViewModel: RefreshableViewModel {
         // Board state changes on the CPU thread; read it in one go between instructions
         let (newBanks, mapped, state) = TMS9900CPU.shared.synchronized {
             let banks = module.inspectionBanks()
-            let mapped = Set(banks.filter { module.isMapped($0) }.map { $0.id })
+            let mapped = Set(module.mappedBanks(in: banks).map { $0.id })
             return (banks, mapped, module.inspectionStateRows())
         }
         update(\.stateRows, to: state)

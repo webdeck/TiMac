@@ -48,6 +48,9 @@ struct RPKCatalog {
         "paged7": "Paged 7 (TI-Calc style, banks at >7000)",
         "pagedcru": "Paged CRU (banks switched by CRU)",
         "finalgrom99": "FinalGROM 99 (images loaded from a folder)",
+        "gigacart-rom": "Gigacart (8K banks by write address and data, up to 8 GB)",
+        "gigacart-grom": "Gigacart with GROMs (8K banks by write address and data)",
+        "gigacart-cpld": "Gigacart CPLD (8K banks by write address and data, boot GROM in the last 256 bytes)",
     ]
 
     private static let bankSize = 0x2000
@@ -113,7 +116,13 @@ struct RPKCatalog {
             } else if (id == "rom_socket" || id == "rom2_socket") && pcbType != "finalgrom99" {
                 // Inverted boards start in the last bank
                 let lastBank = max(0, (data.count - 1) / bankSize)
-                let banks = (pcbType == "paged379i") ? [lastBank, 0] : [0, lastBank]
+                let banks = (pcbType == "paged379i" || pcbType.hasPrefix("gigacart")) ? [lastBank, 0] : [0, lastBank]
+                if (pcbType == "gigacart-cpld"), (data.count >= 256),
+                   let header = Header(image: data.subdata(in: (data.count - 256)..<data.count), at: 0, base: 0x8000) {
+                    // The CPLD shows the image's last 256 bytes as GROM 4
+                    headers.append("Boot GROM: \(header.summary)")
+                    programs += header.programs
+                }
                 for bank in banks {
                     let bankData = data.subdata(in: (bank * bankSize)..<min(data.count, (bank + 1) * bankSize))
                     if let header = Header(image: bankData, at: 0) {

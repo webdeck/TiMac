@@ -290,6 +290,10 @@ class Module {
 extension Module {
     /// The cartridge's ROM, GROM and RAM areas. Call with the CPU lock held.
     func inspectionBanks() -> [CartridgeBank] {
+        if (rom == nil), (grom == nil), let board = board {
+            // The board's own array, so an unchanged list compares by identity (a Gigacart has 16384 banks or more)
+            return board.inspectionBanks()
+        }
         var banks: [CartridgeBank] = []
         if let rom = rom {
             banks += (0..<rom.numBanks).map { bank in
@@ -309,6 +313,15 @@ extension Module {
             }
         }
         return banks
+    }
+
+    /// The banks selected in their windows. Call with the CPU lock held.
+    func mappedBanks(in banks: [CartridgeBank]) -> [CartridgeBank] {
+        // With a board, the module has no ROM of its own and its GROMs are never "mapped"
+        if let mapped = board?.mappedBanks() {
+            return mapped
+        }
+        return banks.filter { isMapped($0) }
     }
 
     /// Whether a banked area is the one selected in its window. Call with the CPU lock held.

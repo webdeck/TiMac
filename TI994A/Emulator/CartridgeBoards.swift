@@ -143,6 +143,11 @@ class CartridgeBoard {
         return bank.storage == .boardROM && romBankCount > 1 && (bank.offset / bankSize) == romPage
     }
 
+    /// The selected banks, for boards with too many to test one by one; nil to test each with `isMapped`.
+    func mappedBanks() -> [CartridgeBank]? {
+        return nil
+    }
+
     /// Reads a bank's byte without side effects.
     func inspectByte(_ bank: CartridgeBank, _ index: Int) -> UInt8 {
         switch bank.storage {
@@ -385,6 +390,85 @@ final class Paged7Board: CartridgeBoard {
 
     override func inspectionStateRows() -> [ModuleInfoRow] {
         return [ModuleInfoRow(label: "ROM bank at >7000", value: "\(romPage) of \(romBankCount)")]
+    }
+}
+
+
+/// Gigacart (Tursi's, github.com/tursilion/gigacart; MAME PR 16092's gigacart-rom/-grom/-cpld):
+/// 8K banks at >6000, numbered by the address of a ROM-space write (bits 0-11, (A3-A14))
+/// and 1-8 low bits of the written byte above them. Both bytes of a word write latch the bank;
+/// the TI writes the odd byte first, so the word's high byte wins. Images past the decoded range mirror.
+/// The CPLD variant (Dragon's Lair) answers GROM reads at >8000->9FFF with the image's last 256 bytes,
+/// whatever the ROM bank, so the console menu finds its boot program. The GROM variant's
+/// GROMs come from the .rpk's grom_socket, read by Module.
+final class GigacartBoard: CartridgeBoard {
+    let dataBits: Int
+    let initialBank: Int
+    let hasBootGROM: Bool
+    private var cachedBanks: [CartridgeBank]? = nil
+
+    static func bankCount(dataBits: Int) -> Int {
+        return 1 << (12 + dataBits)
+    }
+
+    init(rom: Data?, dataBits: Int, initialBank: Int, hasBootGROM: Bool) {
+        self.dataBits = dataBits
+        self.initialBank = initialBank
+        self.hasBootGROM = hasBootGROM
+        super.init(rom: rom, ram: nil, bankSize: Module.bankSize, maxBanks: Self.bankCount(dataBits: dataBits))
+        setRomPage(initialBank)
+    }
+
+    override func readByte(_ offset: Int) -> UInt8 {
+        return romByte((romPage << 13) | (offset & 0x1fff))
+    }
+
+    override func writeByte(_ offset: Int, _ value: UInt8) {
+        let high = Int(value) & ((1 << dataBits) - 1)
+        setRomPage((high << 12) | ((offset >> 1) & 0x0fff))
+    }
+
+    override func readGromByte(_ address: UInt16) -> UInt8? {
+        guard hasBootGROM, let rom = rom else {
+            return nil
+        }
+        // GROM 4 only (the CPLD decodes GROM address bits 15-13 = 100)
+        guard ((address & 0xe000) == 0x8000) else {
+            return nil
+        }
+        return rom.getByte(rom.capacity - 256 + Int(address & 0x00ff))
+    }
+
+    override func resetCartridge() {
+        setRomPage(initialBank)
+    }
+
+    override func inspectionBanks() -> [CartridgeBank] {
+        // Up to a million banks: build the list once
+        if let banks = cachedBanks {
+            return banks
+        }
+        var banks = super.inspectionBanks()
+        if hasBootGROM, let rom = rom {
+            banks.append(CartridgeBank(storage: .boardROM, offset: rom.capacity - 256, size: 256,
+                                       title: "Boot GROM (last 256 bytes)", address: 0x8000, isGROM: true, isWritable: false))
+        }
+        cachedBanks = banks
+        return banks
+    }
+
+    override func isMapped(_ bank: CartridgeBank) -> Bool {
+        return !bank.isGROM && super.isMapped(bank)
+    }
+
+    override func mappedBanks() -> [CartridgeBank]? {
+        let banks = inspectionBanks()
+        return (romBankCount > 1) ? [banks[romPage]] : []
+    }
+
+    override func inspectionStateRows() -> [ModuleInfoRow] {
+        return [ModuleInfoRow(label: "ROM bank", value: String(format: ">%04X of %d", romPage, romBankCount)),
+                ModuleInfoRow(label: "Bank data bits", value: "\(dataBits)")]
     }
 }
 

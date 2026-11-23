@@ -42,6 +42,7 @@ A TI-99/4A home computer emulator for macOS, written in Swift and SwiftUI.
   - The **Emulator** menu also has Pause/Resume (⌘P), Step, Reset Console (⌘R) and Reset FinalGROM99 (⌥⌘R). Both menu resets ask for confirmation first (an `NSAlert` in `EmulatorCommands`); Settings' folder change resets the FinalGROM 99 without asking.
   - All of MAME's RPK PCB types load. `standard`, `paged`, `paged378`, `paged377`, `paged379i` (inverted banks) and `gromemu` use `Module`'s address-latched banking.
   - `paged12k`, `minimem`, `super`, `mbx`, `paged7` and `pagedcru` decode >6000->7FFF themselves in `CartridgeBoards.swift`. `MainMemoryPool` passes ROM-space writes with their values, and `MemoryBus` passes CRU bits to the module (`super` and `pagedcru` use R12 >0800, bits >400 and up).
+  - **Gigacart** (`GigacartBoard`; Tursi's github.com/tursilion/gigacart; PCB types from MAME PR 16092, not yet merged: `gigacart-rom`, `gigacart-grom`, `gigacart-cpld`). `<pcb>` attributes: `bank_data_bits` 1–8 (required) and `initial_bank` (`first`, the default, `last`, or a decimal bank). A ROM-space write selects 8K bank `((data & mask) << 12) | ((offset >> 1) & >FFF)`; both bytes of a word write latch, odd first, so the word's high byte wins. The image is padded to a power of two (MAME rejects other sizes) and mirrors past it; up to 2^(12+bits) × 8K (ZIP64, past 4 GB, isn't read). `gigacart-cpld` (Dragon's Lair) answers GROM reads at >8000–>9FFF with the image's last 256 bytes, whatever the bank; `gigacart-grom` takes a `grom_socket` (40K at most); neither takes RAM or `rom2_socket`. `resetCartridge()` (insertion) restores the initial bank; a console reset doesn't. The Module Explorer gets its banks from a list the board builds once, and the selected bank from `mappedBanks()` instead of testing each of 16384. Checked: `carts/GIGACART_CINEMA_128MiB.rpk` (gigacart-cpld, 2 bits) boots from the menu and plays (bank >0088 after 15 s; the >1000+ banks weren't reached in the app); a standalone test of the board covered word-write order, all four 32 MiB regions, mirroring, `last`, 8 data bits and the boot GROM; a layout without `bank_data_bits` is refused with an alert. The catalog (Quick Look, Open panel) shows the boot GROM's program, but decompresses the whole ROM (about 320 MB peak for 128 MiB); Quick Look itself wasn't tried with it.
   - Cartridge RAM is only accepted on `minimem`, `super` and `mbx`. Persistent RAM is saved to `Application Support/NVRAM/<rpk name>/<file>` when the module changes and when the app quits.
 - **FinalGROM 99:** `FinalGROM99.rpk` (`TI994A/Resources/`, bundled with the app) uses the non-MAME PCB type `finalgrom99`. Its sockets hold the cartridge's own TI programs: `rom_socket` is the image browser, `grom_socket` the GROM 3 wrapper, and `help_socket` the help viewer. They're GPL v3, assembled from the FinalGROM's `ti/` sources by `tools/make-finalgrom99-rpk.sh`.
   - The modules folder chosen in Settings plays the SD card. The usual one is the repo's `FinalGROM99/` folder, which is git-ignored: cartridge images must never be committed (they were expunged from the history).
@@ -318,6 +319,14 @@ Parsec start sequence through the matrix: space (row 1, col 0), then "2" (row 4,
 
 ### Possible follow-ups
 
+- Do we need this TMS9901 fix? https://github.com/mamedev/mame/pull/16091
+- Support up to 8MB SAMS (1, 2, 4, or 8MB options)
+- Add full screen support
+- Add dark mode support with light/dark/auto setting
+- Embed local TIPI support (with a bundled standalone python?  may require codesigning all the python binaries and libraries)
+- Address compile and runtime warnings
+- Add load interrupt triggering via menu item and button on CPU explorer
+- Review Module Library support via alternative GROM bases (MAME -gromport multi)
 - Add support for RS232 card
 - Add support for P-Code card
 - Add support for GRAM Kracker
@@ -325,9 +334,11 @@ Parsec start sequence through the matrix: space (row 1, col 0), then "2" (row 4,
 - Add support for FORTi card
 - Add support for Grommy2 and TPphOS 9t9
 - Add support for MBX
-- Add support for PPEB
-- Add support for the >1B00 DSR debugger built into the console ROM, like the PC99 Emulator (may require LOAD interrupt support)
+- Add support for the >1B00 DSR debugger built into the console ROM and utilizing the E/A DEBUG (Single Step Card) - like the PC99 Emulator
+- Add support for PPEB features not already supported otherwise: Math Co-Processor, Digi-Port audio, MYARC 512k memory, Action-Replay save-state system
 - Add support to emulate the Geneve 9640 (TMS9995 + V9938) (with or without GenMod + 2MB MEMEX card)
 - Add Bug99 debugger support
 - Expose the memory heatmap
 - Add cassette support
+- Documentation
+- Licensing compliance

@@ -42,6 +42,8 @@ enum RPKModule {
         case addressPaged(invertedBanks: Bool)
         // Boards with their own decode, in CartridgeBoards.swift
         case paged12k, minimem, superSpace, mbx, paged7, pagedCRU
+        // Banks from the write address and data (MAME PR 16092); bootGROM: the CPLD's GROM at >8000
+        case gigacart(bootGROM: Bool, gromSocket: Bool)
         // The FinalGROM 99: its sockets hold the TI-side programs, and the images come from a folder
         case finalGROM99
     }
@@ -67,6 +69,10 @@ enum RPKModule {
         "paged7":    PCB(kind: .paged7, maxRomSize: 0x4000),
         "pagedcru":  PCB(kind: .pagedCRU, maxRomSize: 0x10000),
         "finalgrom99": PCB(kind: .finalGROM99, maxRomSize: 0x2000),  // Not a MAME type
+        // Not yet MAME types (PR 16092); the ROM's limit comes from bank_data_bits
+        "gigacart-rom":  PCB(kind: .gigacart(bootGROM: false, gromSocket: false), maxRomSize: 0),
+        "gigacart-grom": PCB(kind: .gigacart(bootGROM: false, gromSocket: true), maxRomSize: 0),
+        "gigacart-cpld": PCB(kind: .gigacart(bootGROM: true, gromSocket: false), maxRomSize: 0),
     ]
 
     private static let maxGromSize = 5 * Module.bankSize   // GROMs 3-7 at >6000->FFFF
@@ -115,8 +121,14 @@ enum RPKModule {
             throw RPKError.invalidLayout("no <pcb> element")
         }
         let pcbType = pcbElement.attribute(forName: "type")?.stringValue?.lowercased() ?? "standard"
-        guard let pcb = pcbs[pcbType] else {
+        guard var pcb = pcbs[pcbType] else {
             throw RPKError.unsupportedPCB(pcbType)
+        }
+        var gigacart: (dataBits: Int, initialBank: Int)? = nil
+        if case .gigacart = pcb.kind {
+            let config = try parseGigacart(pcbElement)
+            gigacart = config
+            pcb = PCB(kind: pcb.kind, maxRomSize: GigacartBoard.bankCount(dataBits: config.dataBits) * Module.bankSize)
         }
 
         // Sockets: <socket id="grom_socket|rom_socket|rom2_socket|ram_socket" uses="resource id"/>
@@ -141,8 +153,9 @@ enum RPKModule {
             guard let entry = archive.entry(named: file) else {
                 throw RPKError.missingFile(file)
             }
-            guard (entry.uncompressedSize <= maxEntrySize) else {
-                throw RPKError.imageTooLarge(socketId, maxEntrySize)
+            let maxSize = max(maxEntrySize, pcb.maxRomSize)
+            guard (entry.uncompressedSize <= maxSize) else {
+                throw RPKError.imageTooLarge(socketId, maxSize)
             }
             images[socketId] = try archive.contents(of: entry)
         }
@@ -206,6 +219,19 @@ enum RPKModule {
             board = Paged7Board(rom: romImage)
         case .pagedCRU:
             board = PagedCRUBoard(rom: romImage)
+        case .gigacart(let bootGROM, let gromSocket):
+            guard let config = gigacart, romImage != nil else {
+                throw RPKError.invalidLayout("a \(pcbType) board needs a rom_socket")
+            }
+            if (gromSocket != (gromImage != nil)) {
+                throw RPKError.invalidLayout(gromSocket ? "a gigacart-grom board needs a grom_socket"
+                                                        : "a \(pcbType) board has no GROM socket")
+            }
+            if (ram != nil || images["rom2_socket"] != nil) {
+                throw RPKError.invalidLayout("a Gigacart has no RAM or second ROM")
+            }
+            board = GigacartBoard(rom: romImage, dataBits: config.dataBits, initialBank: config.initialBank,
+                                  hasBootGROM: bootGROM)
         case .finalGROM99:
             board = nil  // Returned above
         }
@@ -216,6 +242,31 @@ enum RPKModule {
                       romImage: romImage,
                       invertedRomBanks: invertedBanks,
                       board: board)
+    }
+
+    /// The Gigacart's <pcb> attributes, as MAME PR 16092 reads them: bank_data_bits (1-8, required)
+    /// and initial_bank ("first", "last" or a decimal bank; "first" by default).
+    private static func parseGigacart(_ pcb: XMLElement) throws -> (dataBits: Int, initialBank: Int) {
+        guard let bitsText = pcb.attribute(forName: "bank_data_bits")?.stringValue,
+              bitsText.count == 1, let bits = Int(bitsText), (1...8).contains(bits) else {
+            throw RPKError.invalidLayout("a Gigacart needs bank_data_bits from 1 through 8")
+        }
+        let count = GigacartBoard.bankCount(dataBits: bits)
+        let initialText = pcb.attribute(forName: "initial_bank")?.stringValue ?? "first"
+        let initial: Int
+        switch initialText {
+        case "first":
+            initial = 0
+        case "last":
+            initial = count - 1
+        default:
+            guard !initialText.isEmpty, initialText.allSatisfy({ $0.isASCII && $0.isNumber }),
+                  let bank = Int(initialText), (bank < count) else {
+                throw RPKError.invalidLayout("a Gigacart's initial_bank must be first, last or a bank below \(count)")
+            }
+            initial = bank
+        }
+        return (bits, initial)
     }
 
     /// MAME's RAM length is decimal with an optional k or m suffix; it's capped at 32K.
