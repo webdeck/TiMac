@@ -325,6 +325,7 @@ Parsec start sequence through the matrix: space (row 1, col 0), then "2" (row 4,
 | `089a8ca` | TIPI address validated in Settings; the card keeps retrying instead of disabling itself after six failures; connection status and failure alerts in Settings, reasons in the TIPI light's menu |
 | `a8f6a5c` | Gigacart cartridges (`gigacart-rom`/`-grom`/`-cpld`, MAME PR 16092): banks from the write address and data, CPLD boot GROM; `tools/rpk_boards.py` |
 | `1e939de` | Full screen for the emulator window (⌃⌘F, green button); a window quit in full screen comes back as a window |
+| `5cc6aec` | SuperAMS in 1, 2, 4 or 8 MB (high page bits from the mapper's odd byte, as Classic99 and js99er); Memory Expansion as a pop-up menu |
 
 ### Possible follow-ups
 
