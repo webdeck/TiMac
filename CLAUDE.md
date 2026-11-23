@@ -322,6 +322,7 @@ Parsec start sequence through the matrix: space (row 1, col 0), then "2" (row 4,
 | `2ec7f3b` | TIPI WebSocket client adapted from NWWebSocket so empty messages reach the DSR (reading an empty DIS/VAR record hung) |
 | `089a8ca` | TIPI address validated in Settings; the card keeps retrying instead of disabling itself after six failures; connection status and failure alerts in Settings, reasons in the TIPI light's menu |
 | `a8f6a5c` | Gigacart cartridges (`gigacart-rom`/`-grom`/`-cpld`, MAME PR 16092): banks from the write address and data, CPLD boot GROM; `tools/rpk_boards.py` |
+| `1e939de` | Full screen for the emulator window (⌃⌘F, green button); a window quit in full screen comes back as a window |
 
 ### Possible follow-ups
 
