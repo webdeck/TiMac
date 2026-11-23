@@ -40,6 +40,11 @@ struct EmulatorCommands: Commands {
                 .keyboardShortcut(KeyEquivalent(Character("\(scale)")), modifiers: [.command, .option])
                 .disabled(!windowScale.fits(scale))
             }
+            Button(windowScale.isFullScreen ? "Exit Full Screen" : "Enter Full Screen") {
+                windowScale.toggleFullScreen()
+            }
+            .keyboardShortcut("f", modifiers: [.command, .control])
+            .disabled(!windowScale.hasWindow)
             Divider()
         }
         CommandMenu("Emulator") {

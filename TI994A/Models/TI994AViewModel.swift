@@ -114,13 +114,30 @@ final class EmulatorWindowScale {
     private(set) var preferredScale: Int
     /// The largest scale whose window fits on the window's screen.
     private(set) var largestFittingScale: Int = 4
+    /// In full screen the content fills the screen, and the TI screen is scaled to fit it.
+    private(set) var isFullScreen = false
+    /// The full-screen content size, in points.
+    private(set) var fullScreenSize: CGSize = .zero
+    /// Points per TI pixel in full screen: the largest that fits, in whole device pixels.
+    private(set) var fullScreenScale: CGFloat = 1
+    private var windowIsOpen = false
 
     @ObservationIgnored private weak var window: NSWindow?
     @ObservationIgnored private var observers: [NSObjectProtocol] = []
 
-    /// The scale actually shown.
+    /// The scale actually shown in a window.
     var scale: Int {
         Self.scales.last { $0 <= preferredScale && $0 <= largestFittingScale } ?? 1
+    }
+
+    /// Points per TI pixel for the screen as shown: the menu's scale, or the full-screen fit.
+    var displayScale: CGFloat {
+        isFullScreen ? fullScreenScale : CGFloat(scale)
+    }
+
+    /// The emulator view's size: the window's content, or the whole screen.
+    var contentSize: CGSize {
+        isFullScreen ? fullScreenSize : Self.contentSize(for: scale)
     }
 
     private init() {
@@ -133,7 +150,31 @@ final class EmulatorWindowScale {
     }
 
     func fits(_ scale: Int) -> Bool {
-        scale <= largestFittingScale
+        !isFullScreen && scale <= largestFittingScale
+    }
+
+    /// Whether the emulator window is open, for the Full Screen command.
+    var hasWindow: Bool {
+        windowIsOpen
+    }
+
+    /// Enters or leaves full screen with the emulator window, whichever window is key.
+    func toggleFullScreen() {
+        guard let window = window else { return }
+        allowFullScreen()
+        window.makeKeyAndOrderFront(nil)
+        window.toggleFullScreen(nil)
+    }
+
+    /// SwiftUI gives a `.contentSize` window `fullScreenNone`, no `.resizable` and a full-screen size
+    /// no bigger than the window, and AppKit refuses full screen for each. The content's fixed frame
+    /// still sets the window's minimum and maximum size, so the window can't be resized by hand.
+    private func allowFullScreen() {
+        guard let window = window else { return }
+        window.collectionBehavior.remove(.fullScreenNone)
+        window.collectionBehavior.insert(.fullScreenPrimary)
+        window.styleMask.insert(.resizable)
+        window.maxFullScreenContentSize = CGSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
     }
 
     func setScale(_ scale: Int) {
@@ -146,8 +187,31 @@ final class EmulatorWindowScale {
     func attach(to window: NSWindow) {
         guard window !== self.window else { return }
         self.window = window
+        windowIsOpen = true
+        allowFullScreen()
         observers.forEach { NotificationCenter.default.removeObserver($0) }
         observers = [
+            NotificationCenter.default.addObserver(forName: NSWindow.willEnterFullScreenNotification, object: window, queue: .main) { _ in
+                MainActor.assumeIsolated { self.setFullScreen(true) }
+            },
+            NotificationCenter.default.addObserver(forName: NSWindow.didExitFullScreenNotification, object: window, queue: .main) { _ in
+                MainActor.assumeIsolated {
+                    self.setFullScreen(false)
+                    // SwiftUI resets the window's flags as it resizes it back; after that, for the green button
+                    DispatchQueue.main.async { self.allowFullScreen() }
+                }
+            },
+            NotificationCenter.default.addObserver(forName: NSWindow.didBecomeKeyNotification, object: window, queue: .main) { _ in
+                MainActor.assumeIsolated { self.allowFullScreen() }
+            },
+            NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: window, queue: .main) { _ in
+                MainActor.assumeIsolated {
+                    // Reopening attaches the window again
+                    self.windowIsOpen = false
+                    self.window = nil
+                    self.isFullScreen = false
+                }
+            },
             NotificationCenter.default.addObserver(forName: NSWindow.didChangeScreenNotification, object: window, queue: .main) { _ in
                 MainActor.assumeIsolated { self.updateFit() }
             },
@@ -155,10 +219,40 @@ final class EmulatorWindowScale {
                 MainActor.assumeIsolated { self.updateFit() }
             },
         ]
+        // macOS restores a window that was in full screen when the app quit, in a Space it never shows
+        // and at its windowed size; bring it back as a window instead.
+        if (window.styleMask.contains(.fullScreen)) {
+            window.toggleFullScreen(nil)
+        }
         updateFit()
     }
 
+    private func setFullScreen(_ fullScreen: Bool) {
+        if (fullScreen) {
+            updateFullScreenFit()
+        }
+        isFullScreen = fullScreen
+        if (!fullScreen) {
+            updateFit()
+        }
+    }
+
+    /// The TI screen and border scaled as large as the screen allows, keeping its shape, in whole device pixels
+    /// so nearest-neighbor draws every TI pixel the same size.
+    private func updateFullScreenFit() {
+        guard let screen = window?.screen ?? NSScreen.main else { return }
+        let size = screen.frame.size
+        let backing = screen.backingScaleFactor
+        let fit = min(size.width / Self.baseWidth, size.height / Self.baseHeight)
+        fullScreenSize = size
+        fullScreenScale = max(1, (fit * backing).rounded(.down)) / backing
+    }
+
     private func updateFit() {
+        if (isFullScreen) {
+            updateFullScreenFit()
+            return
+        }
         guard let screen = window?.screen ?? NSScreen.main else { return }
         let available = screen.visibleFrame.size
         let styleMask = window?.styleMask ?? [.titled, .closable, .miniaturizable]
@@ -172,3 +266,4 @@ final class EmulatorWindowScale {
         }
     }
 }
+

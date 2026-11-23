@@ -20,7 +20,7 @@ struct TI994AView: View {
     }
     
     
-    private var scale: CGFloat { CGFloat(windowScale.scale) }
+    private var scale: CGFloat { windowScale.displayScale }
 
     var body: some View {
         ZStack {
@@ -55,7 +55,7 @@ struct TI994AView: View {
         // Text written to it through accessibility is typed on the TI keyboard.
         .accessibilityHidden(true)
         .overlay(KeyboardTextInputView())
-        .frame(width: EmulatorWindowScale.baseWidth * scale, height: EmulatorWindowScale.baseHeight * scale)
+        .frame(width: windowScale.contentSize.width, height: windowScale.contentSize.height)
         .onAppear{
             NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
                 return self.handleKeyEvent(event: event)
@@ -114,6 +114,10 @@ struct TI994AView: View {
                 return nil
             }
             return event // let command keys be handled for menu options, etc...
+        }
+        if (event.type == .keyDown) && windowScale.isFullScreen {
+            // The pointer stays out of the picture until the mouse moves
+            NSCursor.setHiddenUntilMouseMoves(true)
         }
         
         let keyCode = CGKeyCode(Int(event.keyCode))

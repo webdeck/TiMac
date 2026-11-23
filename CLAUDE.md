@@ -203,6 +203,11 @@ These match MAME (`tms9901.cpp`, `ti99_4x.cpp`, `tms9928a.cpp`).
 ## UI refresh design
 
 - **Emulator window size.** View > Screen Size 1×/2×/4× (⌥⌘1/2/4) scales the screen and its border, 276×240 TI pixels (10 pixels each side, 24 lines above and below 192, so the F18A's 30 rows fit) (`EmulatorWindowScale` in `TI994AViewModel.swift`, saved as `EmulatorWindowScale`, default 2×). Scales whose window wouldn't fit the window's screen's visible area are disabled; if the saved scale doesn't fit, the largest that does is shown until it fits again. The screen is drawn with nearest-neighbor interpolation.
+- **Full screen.** View > Enter/Exit Full Screen (⌃⌘F, `EmulatorWindowScale.toggleFullScreen`) acts on the emulator window whichever window is key; AppKit's own item (which acts on the key window) is turned off with the registered default `NSFullScreenMenuItemEverywhere = false`. In full screen the view fills the screen and the picture is scaled to fit its height or width in whole device pixels (`fullScreenScale`, 6 points per TI pixel on a 2560×1440 display), with black bars; the Screen Size items are disabled.
+  - SwiftUI gives a `.contentSize` window `fullScreenNone`, no `.resizable` and a full-screen size no bigger than the window, and AppKit refuses full screen for each. `allowFullScreen()` undoes them on attach, before each toggle, when the window becomes key and after it leaves full screen (SwiftUI resets them as it resizes the window); the content's fixed frame still keeps the window from being resized by hand.
+  - A window quit in full screen is restored by macOS into a Space that never becomes active, at its windowed size, so `attach` takes it out of full screen.
+  - Pressing keys in full screen hides the pointer until the mouse moves.
+  - Tested: entering and leaving from the menu with the emulator or the Module Explorer key, repeated cycles, typing into TI BASIC, quitting in full screen and relaunching. The green button works too.
 - **Refresh driver.** `AppModel` (`@MainActor`) drives all UI refresh from a `CADisplayLink` on the main run loop. The refresh is synchronous: no Tasks fan out per model.
   - The emulator window refreshes every tick.
   - Explorer windows refresh at 20 Hz (`explorerRefreshIntervalNanoseconds`), and only while their window is open.
@@ -320,9 +325,7 @@ Parsec start sequence through the matrix: space (row 1, col 0), then "2" (row 4,
 
 ### Possible follow-ups
 
-- Do we need this TMS9901 fix? https://github.com/mamedev/mame/pull/16091
 - Support up to 8MB SAMS (1, 2, 4, or 8MB options)
-- Add full screen support
 - Add dark mode support with light/dark/auto setting
 - Embed local TIPI support (with a bundled standalone python?  may require codesigning all the python binaries and libraries)
 - Address compile and runtime warnings

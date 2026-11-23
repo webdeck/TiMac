@@ -44,6 +44,9 @@ struct TI994AApp: App {
         let fileFactory = FileLogHandlerFactory(directory: DirectoryPath(logsUrl.path))
         LoggingSystem.bootstrap(fileFactory.makeFileLogHandler)
 
+        // View has its own Enter Full Screen for the emulator window (AppKit's acts only on the key window)
+        UserDefaults.standard.register(defaults: ["NSFullScreenMenuItemEverywhere": false])
+
         // Insert the previously selected cartridge now, before the console starts.
         // Creating the cartridge model is what loads it.
         _ = CartridgeModel.launchUptime
