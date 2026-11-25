@@ -1,0 +1,34 @@
+# UI refresh design
+
+- **Emulator window size.** View > Screen Size 1×/2×/4× (⌥⌘1/2/4) scales the screen and its border, 276×240 TI pixels (10 pixels each side, 24 lines above and below 192, so the F18A's 30 rows fit) (`EmulatorWindowScale` in `TI994AViewModel.swift`, saved as `EmulatorWindowScale`, default 2×). Scales whose window wouldn't fit the window's screen's visible area are disabled; if the saved scale doesn't fit, the largest that does is shown until it fits again. The screen is drawn with nearest-neighbor interpolation.
+- **Full screen.** View > Enter/Exit Full Screen (⌃⌘F, `EmulatorWindowScale.toggleFullScreen`) acts on the emulator window whichever window is key; AppKit's own item (which acts on the key window) is turned off with the registered default `NSFullScreenMenuItemEverywhere = false`. In full screen the view fills the screen and the picture is scaled to fit its height or width in whole device pixels (`fullScreenScale`, 6 points per TI pixel on a 2560×1440 display), with black bars; the Screen Size items are disabled.
+  - SwiftUI gives a `.contentSize` window `fullScreenNone`, no `.resizable` and a full-screen size no bigger than the window, and AppKit refuses full screen for each. `allowFullScreen()` undoes them on attach, before each toggle, when the window becomes key and after it leaves full screen (SwiftUI resets them as it resizes the window); the content's fixed frame still keeps the window from being resized by hand.
+  - A window quit in full screen is restored by macOS into a Space that never becomes active, at its windowed size, so `attach` takes it out of full screen.
+  - Pressing keys in full screen hides the pointer until the mouse moves.
+  - Tested: entering and leaving from the menu with the emulator or the Module Explorer key, repeated cycles, typing into TI BASIC, quitting in full screen and relaunching. The green button works too.
+- **Refresh driver.** `AppModel` (`@MainActor`) drives all UI refresh from a `CADisplayLink` on the main run loop. The refresh is synchronous: no Tasks fan out per model.
+  - The emulator window refreshes every tick.
+  - Explorer windows refresh at 20 Hz (`explorerRefreshIntervalNanoseconds`), and only while their window is open.
+- **View models** are `@MainActor @Observable final` classes conforming to the `RefreshableViewModel` protocol.
+  - `AppModel` owns exactly one instance per window, created lazily and registered once. Views reference these as `AppModel.shared.xViewModel`.
+  - Never create a view model in a view initializer. That leaked registrations in the past.
+- **Only publish real changes.** `@Observable` notifies on every assignment, even when the value is the same. Always write through `update(\.keyPath, to:)` in `RefreshableViewModel.swift`, which assigns only when the value differs.
+- **Keep refresh separate from user edits.** View models use an `isRefreshing` guard so refresh writes don't trigger the `didSet` handlers that forward edits to the emulator. Edits only take effect while the CPU is paused.
+- **Keep layout cheap.**
+  - Hex values use `HexField`, which shows read-only `Text` while the CPU runs and an editable `TextField` only when paused. Live-updating `TextField`s were the largest main-thread cost.
+  - **Memory edits.** While paused, the Memory, GROM and VRAM views show each editable row's hex in a `TextField` (Return or leaving the field applies it; values that aren't hex, or bytes that can't be edited, stay as they were). A `MemoryEditor` per view says what's editable and writes straight into the memory, without the bus's side effects:
+    - CPU: console ROM, scratchpad >8300->83FF, and the 32K expansion or SuperAMS RAM (`MemoryBus.canEditCPUByte`). Not DSR or cartridge space, the scratchpad mirrors, or the I/O ports. The SAMS Page view edits any physical byte.
+    - GROM: the console GROMs >0000->5FFF. Not cartridge GROMs.
+    - ROM and GROM edits patch the in-memory copy until the BIOS is next loaded.
+    - VRAM: `VDP.current.pokeVRAM`. The screen isn't redrawn: a pico9918-core scanline also runs its GPU and changes status, so the edit shows on the next Step or Resume.
+  - Split views so each part reads only the model properties it shows:
+    - `VDPRow` in `TMS9918AView`;
+    - `MemoryRowView` (`Equatable`) in `MemoryPoolView`;
+    - `TMS9900ResetButtons` in `TMS9900View`.
+  - Don't put alerts inside a view body that refreshes at 20 Hz. The old `Alert(...)` API rebuilds an alert that's already on screen, which left its buttons unresponsive. Use `.alert(_:isPresented:actions:message:)` in a subview that reads no changing state.
+  - Explorer windows have fixed content sizes (`fixedWindowContentSize`).
+- **Modal alerts and panels.** `runModal()` runs inside the action that opened it, so a second click (or an accessibility press, which doesn't return until the alert closes) could stack a second alert. Every command that opens one (Open Cartridge, Insert FinalGROM99, the reset confirmations, the disk choosers and New images, the BIOS folder) returns early while `NSApp.isShowingModal`. Nested modals inside one command (an alert after its panel, the launch BIOS chooser) are left alone.
+- **Measured cost.** Main-thread idle during Parsec gameplay:
+  - emulator window only: about 89%. After the window grew to 240 lines, at the title screen: about 81% with the built-in VDP and 79% with pico9918-core (its image includes the border);
+  - with the VDP Explorer open: about 76%. The remaining cost is SwiftUI's per-update overhead.
+  - Lowering that window's refresh rate is the next lever if it's ever needed.
