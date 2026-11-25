@@ -59,6 +59,7 @@ struct EmulatorSettingsView: View {
     @AppStorage(SettingsModel.cpuTurboMode) var cpuTurboMode = false
     @AppStorage(SettingsModel.speechEnabled) var speechEnabled = true
     @AppStorage(MechatronicMouse.defaultsKey) var joystickPortMouse = false
+    @AppStorage(TMS9901CRU.alphaLockBlocksJoystickUpKey) var alphaLockBlocksJoystickUp = false
     @AppStorage(SettingsModel.masterVolume) var masterVolume = 1.0
     @AppStorage(ConsoleModel.defaultsKey) var consoleModel = ConsoleModel.defaultModel
     @State private var isDraggingVolume = false
@@ -179,6 +180,11 @@ struct EmulatorSettingsView: View {
                 .onChange(of: joystickPortMouse) { oldValue, newValue in
                     MechatronicMouse.shared.setAttached(newValue)
                 }
+
+                Toggle("Alpha Lock Blocks Joystick Up (as on hardware)", isOn: $alphaLockBlocksJoystickUp)
+                    .onChange(of: alphaLockBlocksJoystickUp) { oldValue, newValue in
+                        TMS9901CRU.shared.alphaLockBlocksJoystickUp = newValue
+                    }
 
                 Toggle("Enable Speech Synthesizer", isOn: $speechEnabled)
                     .onChange(of: speechEnabled) { oldValue, newValue in

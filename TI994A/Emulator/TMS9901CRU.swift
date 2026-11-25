@@ -490,31 +490,38 @@ class TMS9901CRU {
                 effectiveCruAddress <= ConsoleCRUBit.keyboardRow7.rawValue)
     }
     
+    static let alphaLockBlocksJoystickUpKey = "AlphaLockBlocksJoystickUp"
+
+    /// Settings > Emulator. Read on the CPU thread without a lock, as the mouse setting is.
+    var alphaLockBlocksJoystickUp = UserDefaults.standard.bool(forKey: TMS9901CRU.alphaLockBlocksJoystickUpKey)
+
     private func readKeyboardRow(_ row: Int) -> Bool {
         if (Console.current.hasFortyKeyKeyboard) {
             return readFortyKeyKeyboardRow(row)
         }
-        var col: Int = 0
-        if (!getRawBit(ConsoleCRUBit.keyboardColumnBit0.rawValue, logging: false)) {
-            col = 8
-        }
-        else {
-            if (getRawBit(ConsoleCRUBit.keyboardColumnBit1.rawValue, logging: false)) {
-                col = col | 4
-            }
-            if (getRawBit(ConsoleCRUBit.keyboardColumnBit2.rawValue, logging: false)) {
-                col = col | 2
-            }
-            if (getRawBit(ConsoleCRUBit.keyboardColumnBit3.rawValue, logging: false)) {
-                col = col | 1
-            }
-        }
-        if ((col == 6) || (col == 7)) && MechatronicMouse.shared.isAttached {
+        // As MAME's psi_input_4a: P2-P4 select the column. P5 low (checking Alpha Lock) replaces
+        // only INT7 (row 4) on keyboard columns; the other rows still read the selected column.
+        let col = keyboardColumn()
+        let isAlphaLocked = keyboard.isKeyPressed(row: 4, col: 8)
+        if (col >= 6) {
             // Joysticks have no lines after /INT7
-            return (row > 4) || ((MechatronicMouse.shared.readPort() >> row) & 1) != 0
+            if (row > 4) {
+                return true
+            }
+            // The Alpha Lock bug (MAME's default, off here unless chosen in Settings): a locked
+            // Alpha Lock holds /INT7 high, so joystick up isn't seen
+            if (row == 4) && isAlphaLocked && alphaLockBlocksJoystickUp {
+                return true
+            }
+            if MechatronicMouse.shared.isAttached {
+                return ((MechatronicMouse.shared.readPort() >> row) & 1) != 0
+            }
+            return !keyboard.isKeyPressed(row: row, col: col)
         }
-        let result = !keyboard.isKeyPressed(row: row, col: col)
-        return result
+        if (row == 4) && !getRawBit(ConsoleCRUBit.keyboardColumnBit0.rawValue, logging: false) {
+            return !isAlphaLocked
+        }
+        return !keyboard.isKeyPressed(row: row, col: col)
     }
 
     /// The column select lines P2-P4 (bits 18-20) as a number: 1 for bit 18, 2 for 19, 4 for 20.
