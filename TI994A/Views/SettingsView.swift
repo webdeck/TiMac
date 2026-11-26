@@ -61,6 +61,7 @@ struct EmulatorSettingsView: View {
     @AppStorage(MechatronicMouse.defaultsKey) var joystickPortMouse = false
     @AppStorage(TMS9901CRU.alphaLockBlocksJoystickUpKey) var alphaLockBlocksJoystickUp = false
     @AppStorage(SettingsModel.masterVolume) var masterVolume = 1.0
+    @AppStorage(SettingsModel.appearance) var appearance = SettingsModel.Appearance.auto
     @AppStorage(ConsoleModel.defaultsKey) var consoleModel = ConsoleModel.defaultModel
     @State private var isDraggingVolume = false
 
@@ -154,6 +155,17 @@ struct EmulatorSettingsView: View {
                     Image(systemName: "speaker.wave.3.fill")
                 }
 
+                HStack(alignment: .top) {
+                    Text("Appearance:")
+                    AppearanceSelector(selection: $appearance)
+                }
+                .onChange(of: appearance) { oldValue, newValue in
+                    SettingsModel.setAppearance(newValue)
+                }
+
+                Divider()
+                    .padding(.vertical, 6)
+
                 Picker("Memory Expansion:", selection: memoryExpansion) {
                     ForEach(MemoryExpansion.allCases) { expansion in
                         Text(expansion.title).tag(expansion)
@@ -205,6 +217,97 @@ struct EmulatorSettingsView: View {
             })
             
             Spacer()
+        }
+    }
+}
+
+/// Light, Dark and Auto as window thumbnails with a label under each, like the system's
+/// Appearance setting. The selected one gets an accent ring and a bold label.
+struct AppearanceSelector: View {
+    @Binding var selection: SettingsModel.Appearance
+
+    var body: some View {
+        HStack(spacing: 14) {
+            ForEach(SettingsModel.Appearance.allCases) { appearance in
+                let isSelected = (appearance == selection)
+                Button {
+                    selection = appearance
+                } label: {
+                    VStack(spacing: 4) {
+                        AppearanceThumbnail(appearance: appearance)
+                            .padding(2)
+                            .overlay(RoundedRectangle(cornerRadius: 8)
+                                .strokeBorder(isSelected ? Color.accentColor : .clear, lineWidth: 3))
+                        Text(appearance.rawValue)
+                            .font(.caption)
+                            .fontWeight(isSelected ? .semibold : .regular)
+                            .foregroundStyle(isSelected ? .primary : .secondary)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(appearance.rawValue)
+                .accessibilityAddTraits(isSelected ? .isSelected : [])
+            }
+        }
+    }
+}
+
+/// A desktop with a menu bar and a small window, drawn in light or dark colors; Auto shows
+/// light on the left half and dark on the right.
+private struct AppearanceThumbnail: View {
+    let appearance: SettingsModel.Appearance
+    private static let size = CGSize(width: 64, height: 42)
+
+    var body: some View {
+        Group {
+            switch appearance {
+            case .light: Desktop(isDark: false)
+            case .dark: Desktop(isDark: true)
+            case .auto:
+                Desktop(isDark: false)
+                    .overlay(alignment: .trailing) {
+                        Desktop(isDark: true)
+                            .frame(width: Self.size.width / 2, alignment: .trailing)
+                            .clipped()
+                    }
+            }
+        }
+        .frame(width: Self.size.width, height: Self.size.height)
+        .clipShape(RoundedRectangle(cornerRadius: 6))
+    }
+
+    private struct Desktop: View {
+        let isDark: Bool
+
+        var body: some View {
+            ZStack(alignment: .topLeading) {
+                LinearGradient(colors: isDark ? [Color(red: 0.15, green: 0.15, blue: 0.45), Color(red: 0.05, green: 0.05, blue: 0.2)]
+                                              : [Color(red: 0.65, green: 0.8, blue: 1.0), Color(red: 0.25, green: 0.5, blue: 0.95)],
+                               startPoint: .topLeading, endPoint: .bottomTrailing)
+                // Menu bar
+                Rectangle()
+                    .fill(isDark ? Color.black.opacity(0.5) : Color.white.opacity(0.7))
+                    .frame(height: 5)
+                // Window: title bar with traffic lights over a content area
+                VStack(alignment: .leading, spacing: 0) {
+                    HStack(spacing: 2) {
+                        Circle().fill(Color.red)
+                        Circle().fill(Color.yellow)
+                        Circle().fill(Color.green)
+                    }
+                    .frame(height: 4)
+                    .padding(3)
+                    Rectangle()
+                        .fill(isDark ? Color(white: 0.22) : Color.white)
+                }
+                .background(isDark ? Color(white: 0.3) : Color(white: 0.92))
+                .clipShape(RoundedRectangle(cornerRadius: 3))
+                .frame(width: 40, height: 28)
+                .offset(x: 14, y: 10)
+                .shadow(radius: 1)
+            }
+            .frame(width: AppearanceThumbnail.size.width, height: AppearanceThumbnail.size.height)
         }
     }
 }

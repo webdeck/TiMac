@@ -16,7 +16,8 @@ class SettingsModel {
     static let cpuTurboMode = "CPUTurboMode"
     static let speechEnabled = "SpeechEnabled"
     static let masterVolume = "MasterVolume"
-    
+    static let appearance = "Appearance"
+
     static let finalGROM99FolderBookmark = "FinalGROM99FolderBookmark"
     
     static let tipiEnabled = "TIPIEnabled"
@@ -85,6 +86,29 @@ class SettingsModel {
         TMS5220Speech.shared.isEnabled = newValue
     }
     
+    /// Light, dark, or following the system (the default, also for an unknown saved value).
+    enum Appearance: String, CaseIterable, Identifiable {
+        // In the order Settings shows them, as the system's Appearance setting does
+        case light = "Light"
+        case dark = "Dark"
+        case auto = "Auto"
+
+        var id: Self { self }
+    }
+
+    static func getAppearance() -> Appearance {
+        return Appearance(rawValue: UserDefaults.standard.string(forKey: Self.appearance) ?? "") ?? .auto
+    }
+    /// Applies to every window, menu and alert; nil follows the system setting.
+    @MainActor
+    static func setAppearance(_ newValue: Appearance) {
+        switch newValue {
+        case .auto: NSApp.appearance = nil
+        case .light: NSApp.appearance = NSAppearance(named: .aqua)
+        case .dark: NSApp.appearance = NSAppearance(named: .darkAqua)
+        }
+    }
+
     // Resolved once, with security-scoped access kept open for the rest of the session
     private static var finalGROM99FolderURL: URL? = nil
     private static var isFinalGROM99FolderResolved = false

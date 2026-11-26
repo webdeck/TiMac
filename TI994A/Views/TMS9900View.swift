@@ -55,7 +55,7 @@ struct TMS9900View: View {
                         HStack(spacing: 0.0) {
                             Text("Idle").bold()
                             Image(systemName: model.isIdling ? "circle.fill": "circle")
-                                .foregroundColor(model.isIdling ? .green : .black)
+                                .foregroundColor(model.isIdling ? .green : .primary)
                         }
 
                         TMS9900ResetButtons(model: model)
@@ -204,7 +204,7 @@ struct TMS9900StatusBitView: View {
             Text(label)
                 .bold()
             Image(systemName: isSet ? "circle.fill" : "circle")
-                .foregroundColor(isSet ? .green : .black)
+                .foregroundColor(isSet ? .green : .primary)
         }
     }
 }

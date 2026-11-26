@@ -208,7 +208,7 @@ struct BitView: View {
             Text(label)
                 .bold()
             Image(systemName: isSet ? "circle.fill" : "circle")
-                .foregroundColor(isSet ? .green : .black)
+                .foregroundColor(isSet ? .green : .primary)
         }
     }
 }
