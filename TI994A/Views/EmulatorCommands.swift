@@ -72,6 +72,12 @@ struct EmulatorCommands: Commands {
             }
             .keyboardShortcut("r")
 
+            Button("LOAD Interrupt") {
+                if (cartridge.confirmReset("Issue a LOAD interrupt?", detail: "The CPU jumps through the vector at >FFFC", button: "Load")) {
+                    model.loadInterrupt()
+                }
+            }
+
             Button("Reset FinalGROM99") {
                 if (cartridge.confirmReset(CartridgeModel.resetFinalGROM99Message, detail: CartridgeModel.resetFinalGROM99Detail)) {
                     cartridge.resetFinalGROM99()

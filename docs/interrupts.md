@@ -26,3 +26,4 @@ These match MAME (`tms9901.cpp`, `ti99_4x.cpp`, `tms9928a.cpp`).
 - **Reset.** The Reset button, Reset Console (⌘R) and inserting a cartridge all do a full system reset (`TMS9900CPU.resetSystem(prepare:)`), as the RESET line does on hardware and as MAME does: CPU, 9901, VDP, sound, speech and SAMS.
   - While running, the reset is applied on the CPU thread at the next instruction boundary. A module swap is passed as `prepare` and runs inside that same reset, so the CPU never executes the new cartridge from the old program's state.
   - Pending preparations are chained, so a quick Reset after loading a module doesn't drop the swap.
+- **LOAD.** Emulator > LOAD Interrupt and the debugger's Load Int button call `TMS9900CPU.loadInterrupt()`, after a confirmation: BLWP through the vector at >FFFC, taken at the next instruction boundary (or at once while paused).

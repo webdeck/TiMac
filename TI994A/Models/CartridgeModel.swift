@@ -158,12 +158,12 @@ final class CartridgeModel {
 
     /// Asks before a reset that loses the running program (a stray ⌘R would otherwise throw it away).
     /// Returns true to go ahead.
-    func confirmReset(_ message: String, detail: String) -> Bool {
+    func confirmReset(_ message: String, detail: String, button: String = "Reset") -> Bool {
         guard !NSApp.isShowingModal else { return false }
         let alert = NSAlert()
         alert.messageText = message
         alert.informativeText = detail
-        alert.addButton(withTitle: "Reset")
+        alert.addButton(withTitle: button)
         alert.addButton(withTitle: "Cancel")
         return alert.runModal() == .alertFirstButtonReturn
     }
