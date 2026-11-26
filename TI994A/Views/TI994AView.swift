@@ -75,14 +75,15 @@ struct TI994AView: View {
                 return MouseCapture.shared.handle(event, in: window)
             }
             NotificationCenter.default.addObserver(forName: NSApplication.didResignActiveNotification, object: nil, queue: .main) { _ in
-                MouseCapture.shared.release()
+                // queue: .main runs this on the main thread, which the compiler can't see
+                MainActor.assumeIsolated { MouseCapture.shared.release() }
             }
             // Key-up events for keys held while the window loses focus go to another window
             // or app, so release them here. Caps Lock may change while away, so resync it.
             NotificationCenter.default.addObserver(forName: NSWindow.didResignKeyNotification, object: nil, queue: .main) { notification in
                 if ((notification.object as? NSWindow)?.windowNumber == self.windowNumber) {
                     self.keyboard.releaseAllKeys()
-                    MouseCapture.shared.release()
+                    MainActor.assumeIsolated { MouseCapture.shared.release() }
                 }
             }
             NotificationCenter.default.addObserver(forName: NSWindow.didBecomeKeyNotification, object: nil, queue: .main) { notification in

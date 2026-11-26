@@ -2,7 +2,6 @@
 
 - Add dark mode support with light/dark/auto setting
 - Embed local TIPI support (with a bundled standalone python?  may require codesigning all the python binaries and libraries)
-- Address compile and runtime warnings
 - Review Module Library support via alternative GROM bases (MAME -gromport multi)
 - Add support for RS232 card
 - Add support for P-Code card
