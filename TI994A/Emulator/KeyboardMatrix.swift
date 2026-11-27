@@ -8,7 +8,7 @@
 import SwiftUI
 import CoreGraphics
 
-struct KeyboardMatrixLocation {
+struct KeyboardMatrixLocation: Equatable {
     var row: Int
     var col: Int
 }
@@ -91,7 +91,8 @@ class KeyboardMatrix {
         .kVK_ANSI_E:            [KeyboardMatrixLocation(row: 6, col: 2)],
         .kVK_ANSI_R:            [KeyboardMatrixLocation(row: 6, col: 3)],
         .kVK_ANSI_T:            [KeyboardMatrixLocation(row: 6, col: 4)],
-        .kVK_ANSI_Q:            [KeyboardMatrixLocation(row: 6, col: 5)],
+        .kVK_ANSI_Q:            [KeyboardMatrixLocation(row: 6, col: 5),
+                                 KeyboardMatrixLocation(row: 0, col: 6)],   // Joy1 fire
         // nothing              [KeyboardMatrixLocation(row: 6, col: 6)],
         // nothing              [KeyboardMatrixLocation(row: 6, col: 7)],
         
@@ -153,7 +154,8 @@ class KeyboardMatrix {
         .kVK_ANSI_0:            [KeyboardMatrixLocation(row: 3, col: 0)],
         .kVK_Shift:             [KeyboardMatrixLocation(row: 4, col: 0)],
         .kVK_Space:             [KeyboardMatrixLocation(row: 5, col: 0)],
-        .kVK_ANSI_Q:            [KeyboardMatrixLocation(row: 6, col: 0)],
+        .kVK_ANSI_Q:            [KeyboardMatrixLocation(row: 6, col: 0),
+                                  KeyboardMatrixLocation(row: 0, col: 6)],   // Joy1 fire
         .kVK_ANSI_1:            [KeyboardMatrixLocation(row: 7, col: 0)],
 
         // Column 1
@@ -282,6 +284,15 @@ class KeyboardMatrix {
             }
         }
         
+        if let key = Self.joystickKeys.firstIndex(of: keyCode), let locs = keyMap[keyCode] {
+            // The joystick line goes in the matrix; the key's own cells are read through joystickKeyPressTime
+            for loc in locs where loc.col >= 6 {
+                matrix[loc.row][loc.col] = isPressed
+            }
+            joystickKeyPressTime[key] = isPressed ? max(DispatchTime.now().uptimeNanoseconds, 1) : 0
+            return true
+        }
+
         if let locs = keyMap[keyCode] {
             if (Console.current.hasFortyKeyKeyboard) && (locs.count > 1) {
                 setFortyKeyCombo(keyCode: keyCode, locs: locs, isPressed: isPressed)
@@ -308,7 +319,7 @@ class KeyboardMatrix {
 
     /// Whether the key is a TI-99/4 SHIFT combo, which presses its key 40 ms after SHIFT
     func isDelayedCombo(_ keyCode: CGKeyCode) -> Bool {
-        Console.current.hasFortyKeyKeyboard && ((keyMap[keyCode]?.count ?? 0) > 1)
+        Console.current.hasFortyKeyKeyboard && (keyMap[keyCode]?.contains(Self.shift994) ?? false)
     }
 
     // MARK: - Key event pacing
@@ -410,6 +421,9 @@ class KeyboardMatrix {
         nextPressTime = 0
         latestReleaseTime = 0
         fortyKeyCombosHeld.removeAll()
+        for i in joystickKeyPressTime.indices {
+            joystickKeyPressTime[i] = 0
+        }
         for row in 0..<matrix.count {
             for col in 0..<matrix[row].count
             where !((row == Self.alphaLock.row) && (col == Self.alphaLock.col)) {
@@ -422,9 +436,51 @@ class KeyboardMatrix {
         matrix[Self.alphaLock.row][Self.alphaLock.col] = isLocked
     }
 
+    // MARK: - Joystick keys
+
+    // The arrows are joystick 1 and also the cursor keys (FCTN-E/S/D/X, SHIFT on the 99/4); Q is
+    // joystick 1 fire and Q. A program that reads both, like Hunt the Wumpus, moved twice per
+    // press, so while software scans joystick 1 (in the last joystickScanWindow) these keys are
+    // the joystick alone.
+    private static let joystickKeys: [CGKeyCode] = [.kVK_LeftArrow, .kVK_RightArrow, .kVK_DownArrow, .kVK_UpArrow, .kVK_ANSI_Q]
+    private static let joystickKeyCells = joystickKeys.map { key in keyMatrixMap[key]!.filter { $0.col < 6 } }
+    private static let joystickKeyCells994 = joystickKeys.map { key in keyMatrixMap994[key]!.filter { $0.col < 6 } }
+    private static let joystickScanWindowNanoseconds: UInt64 = 500_000_000
+    // The 99/4's KSCAN reads SHIFT before the key's column, so the key follows SHIFT (as setFortyKeyCombo)
+    private static let fortyKeyComboDelayNanoseconds: UInt64 = 40_000_000
+
+    // When each joystick key went down (main thread), 0 while up; fixed storage read by the CPU thread
+    private var joystickKeyPressTime: [UInt64] = Array(repeating: 0, count: joystickKeys.count)
+    // When software last read joystick 1's column (CPU thread)
+    private var lastJoystickScanTime: UInt64 = 0
+
+    private func isJoystickKeyCellPressed(row: Int, col: Int) -> Bool {
+        guard joystickKeyPressTime.contains(where: { $0 != 0 }) else {
+            return false
+        }
+        let now = DispatchTime.now().uptimeNanoseconds
+        if (now &- lastJoystickScanTime < Self.joystickScanWindowNanoseconds) {
+            return false
+        }
+        let fortyKey = Console.current.hasFortyKeyKeyboard
+        let cells = fortyKey ? Self.joystickKeyCells994 : Self.joystickKeyCells
+        for (key, pressTime) in joystickKeyPressTime.enumerated() where pressTime != 0 {
+            let isShiftCombo = fortyKey && cells[key].contains(Self.shift994)
+            for loc in cells[key] where (loc.row == row) && (loc.col == col) {
+                if !isShiftCombo || (loc == Self.shift994) || (now >= pressTime + Self.fortyKeyComboDelayNanoseconds) {
+                    return true
+                }
+            }
+        }
+        return false
+    }
+
     // Columns 6 and 7 are joysticks 1 and 2; game controllers add to the keyboard's joystick keys
     func isKeyPressed(row: Int, col: Int) -> Bool {
-        if (matrix[row][col]) {
+        if (col == 6) {
+            lastJoystickScanTime = DispatchTime.now().uptimeNanoseconds
+        }
+        if (matrix[row][col]) || ((col < 6) && isJoystickKeyCellPressed(row: row, col: col)) {
             return true
         }
         let joystick = col - 6
