@@ -30,8 +30,6 @@ class KeyboardMatrix {
                                  KeyboardMatrixLocation(row: 3, col: 7)],   // Joy2 down
         .kVK_ANSI_N:            [KeyboardMatrixLocation(row: 0, col: 4)],
         .kVK_ANSI_Slash:        [KeyboardMatrixLocation(row: 0, col: 5)],
-        .kVK_Escape:            [KeyboardMatrixLocation(row: 0, col: 6)],   // Joy1 fire
-        .kVK_Tab:               [KeyboardMatrixLocation(row: 0, col: 7)],   // Joy2 fire
 
         .kVK_Space:             [KeyboardMatrixLocation(row: 1, col: 0)],
         .kVK_ANSI_L:            [KeyboardMatrixLocation(row: 1, col: 1)],
@@ -44,7 +42,6 @@ class KeyboardMatrix {
         .kVK_LeftArrow:         [KeyboardMatrixLocation(row: 1, col: 6),    // Joy1 left
                                  KeyboardMatrixLocation(row: 4, col: 0),    // Function
                                  KeyboardMatrixLocation(row: 5, col: 1)],   // S
-        .kVK_ANSI_Keypad4:      [KeyboardMatrixLocation(row: 1, col: 7)],   // Joy2 left
 
         .kVK_Return:            [KeyboardMatrixLocation(row: 2, col: 0)],
         .kVK_ANSI_O:            [KeyboardMatrixLocation(row: 2, col: 1)],
@@ -57,7 +54,6 @@ class KeyboardMatrix {
         .kVK_RightArrow:        [KeyboardMatrixLocation(row: 2, col: 6),    // Joy1 right
                                  KeyboardMatrixLocation(row: 4, col: 0),    // Function
                                  KeyboardMatrixLocation(row: 5, col: 2)],   // D
-        .kVK_ANSI_Keypad6:      [KeyboardMatrixLocation(row: 2, col: 7)],   // Joy2 right
 
         // nothing              [KeyboardMatrixLocation(row: 3, col: 0)],
         .kVK_ANSI_9:            [KeyboardMatrixLocation(row: 3, col: 1)],
@@ -68,7 +64,6 @@ class KeyboardMatrix {
         .kVK_DownArrow:         [KeyboardMatrixLocation(row: 3, col: 6),    // Joy1 down
                                  KeyboardMatrixLocation(row: 4, col: 0),    // Function
                                  KeyboardMatrixLocation(row: 7, col: 1)],   // X
-        .kVK_ANSI_Keypad5:      [KeyboardMatrixLocation(row: 3, col: 7)],   // Joy2 down
 
         .kVK_Option:            [KeyboardMatrixLocation(row: 4, col: 0)],
         .kVK_ANSI_2:            [KeyboardMatrixLocation(row: 4, col: 1)],
@@ -79,12 +74,13 @@ class KeyboardMatrix {
         .kVK_UpArrow:           [KeyboardMatrixLocation(row: 4, col: 6),    // Joy1 up
                                  KeyboardMatrixLocation(row: 4, col: 0),    // Function
                                  KeyboardMatrixLocation(row: 6, col: 2)],   // E
-        .kVK_ANSI_Keypad8:      [KeyboardMatrixLocation(row: 4, col: 7)],   // Joy2 up
         .kVK_CapsLock:          [KeyboardMatrixLocation(row: 4, col: 8)],
 
         .kVK_Shift:             [KeyboardMatrixLocation(row: 5, col: 0)],
-        .kVK_ANSI_S:            [KeyboardMatrixLocation(row: 5, col: 1)],
-        .kVK_ANSI_D:            [KeyboardMatrixLocation(row: 5, col: 2)],
+        .kVK_ANSI_S:            [KeyboardMatrixLocation(row: 5, col: 1),
+                                 KeyboardMatrixLocation(row: 1, col: 6)],   // Joy1 left
+        .kVK_ANSI_D:            [KeyboardMatrixLocation(row: 5, col: 2),
+                                 KeyboardMatrixLocation(row: 2, col: 6)],   // Joy1 right
         .kVK_ANSI_F:            [KeyboardMatrixLocation(row: 5, col: 3)],
         .kVK_ANSI_G:            [KeyboardMatrixLocation(row: 5, col: 4)],
         .kVK_ANSI_A:            [KeyboardMatrixLocation(row: 5, col: 5)],
@@ -93,7 +89,8 @@ class KeyboardMatrix {
         
         .kVK_Control:           [KeyboardMatrixLocation(row: 6, col: 0)],
         .kVK_ANSI_W:            [KeyboardMatrixLocation(row: 6, col: 1)],
-        .kVK_ANSI_E:            [KeyboardMatrixLocation(row: 6, col: 2)],
+        .kVK_ANSI_E:            [KeyboardMatrixLocation(row: 6, col: 2),
+                                 KeyboardMatrixLocation(row: 4, col: 6)],   // Joy1 up
         .kVK_ANSI_R:            [KeyboardMatrixLocation(row: 6, col: 3)],
         .kVK_ANSI_T:            [KeyboardMatrixLocation(row: 6, col: 4)],
         .kVK_ANSI_Q:            [KeyboardMatrixLocation(row: 6, col: 5),
@@ -102,7 +99,8 @@ class KeyboardMatrix {
         // nothing              [KeyboardMatrixLocation(row: 6, col: 7)],
         
         // nothing              [KeyboardMatrixLocation(row: 7, col: 0)],
-        .kVK_ANSI_X:            [KeyboardMatrixLocation(row: 7, col: 1)],
+        .kVK_ANSI_X:            [KeyboardMatrixLocation(row: 7, col: 1),
+                                 KeyboardMatrixLocation(row: 3, col: 6)],   // Joy1 down
         .kVK_ANSI_C:            [KeyboardMatrixLocation(row: 7, col: 2)],
         .kVK_ANSI_V:            [KeyboardMatrixLocation(row: 7, col: 3)],
         .kVK_ANSI_B:            [KeyboardMatrixLocation(row: 7, col: 4)],
@@ -182,9 +180,12 @@ class KeyboardMatrix {
         .kVK_ANSI_I:            [KeyboardMatrixLocation(row: 2, col: 2),
                                  KeyboardMatrixLocation(row: 4, col: 7)],   // Joy2 up
         .kVK_ANSI_8:            [KeyboardMatrixLocation(row: 3, col: 2)],
-        .kVK_ANSI_X:            [KeyboardMatrixLocation(row: 4, col: 2)],
-        .kVK_ANSI_S:            [KeyboardMatrixLocation(row: 5, col: 2)],
-        .kVK_ANSI_E:            [KeyboardMatrixLocation(row: 6, col: 2)],
+        .kVK_ANSI_X:            [KeyboardMatrixLocation(row: 4, col: 2),
+                                 KeyboardMatrixLocation(row: 3, col: 6)],   // Joy1 down
+        .kVK_ANSI_S:            [KeyboardMatrixLocation(row: 5, col: 2),
+                                 KeyboardMatrixLocation(row: 1, col: 6)],   // Joy1 left
+        .kVK_ANSI_E:            [KeyboardMatrixLocation(row: 6, col: 2),
+                                 KeyboardMatrixLocation(row: 4, col: 6)],   // Joy1 up
         .kVK_ANSI_3:            [KeyboardMatrixLocation(row: 7, col: 2)],
 
         // Column 3
@@ -193,7 +194,8 @@ class KeyboardMatrix {
         .kVK_ANSI_U:            [KeyboardMatrixLocation(row: 2, col: 3)],
         .kVK_ANSI_7:            [KeyboardMatrixLocation(row: 3, col: 3)],
         .kVK_ANSI_C:            [KeyboardMatrixLocation(row: 4, col: 3)],
-        .kVK_ANSI_D:            [KeyboardMatrixLocation(row: 5, col: 3)],
+        .kVK_ANSI_D:            [KeyboardMatrixLocation(row: 5, col: 3),
+                                 KeyboardMatrixLocation(row: 2, col: 6)],   // Joy1 right
         .kVK_ANSI_R:            [KeyboardMatrixLocation(row: 6, col: 3)],
         .kVK_ANSI_4:            [KeyboardMatrixLocation(row: 7, col: 3)],
 
@@ -209,12 +211,6 @@ class KeyboardMatrix {
         .kVK_ANSI_5:            [KeyboardMatrixLocation(row: 7, col: 4)],
 
         // Joysticks: matrix columns 6 and 7, as on the 4A (the 9901 reads them as columns 5 and 6)
-        .kVK_Escape:            [KeyboardMatrixLocation(row: 0, col: 6)],   // Joy1 fire
-        .kVK_Tab:               [KeyboardMatrixLocation(row: 0, col: 7)],   // Joy2 fire
-        .kVK_ANSI_Keypad4:      [KeyboardMatrixLocation(row: 1, col: 7)],   // Joy2 left
-        .kVK_ANSI_Keypad6:      [KeyboardMatrixLocation(row: 2, col: 7)],   // Joy2 right
-        .kVK_ANSI_Keypad5:      [KeyboardMatrixLocation(row: 3, col: 7)],   // Joy2 down
-        .kVK_ANSI_Keypad8:      [KeyboardMatrixLocation(row: 4, col: 7)],   // Joy2 up
         .kVK_LeftArrow:         [KeyboardMatrixLocation(row: 1, col: 6),
                                   KeyboardMatrixLocation(row: 4, col: 0),
                                   KeyboardMatrixLocation(row: 5, col: 2)],   // Joy1 left, Shift-S
@@ -449,10 +445,12 @@ class KeyboardMatrix {
     // MARK: - Joystick keys
 
     // The arrows are joystick 1 and also the cursor keys (FCTN-E/S/D/X, SHIFT on the 99/4); Q is
-    // joystick 1 fire and Q. I/J/K/M are joystick 2 and Y its fire, as in the split keyboard.
+    // joystick 1 fire and Q, and E/S/D/X joystick 1 up/left/right/down. I/J/K/M are joystick 2
+    // and Y its fire, as in the split keyboard.
     // A program that reads both, like Hunt the Wumpus, moved twice per press, so while software
     // scans a key's joystick (in the last joystickScanWindow) the key is that joystick alone.
     private static let joystickKeys: [CGKeyCode] = [.kVK_LeftArrow, .kVK_RightArrow, .kVK_DownArrow, .kVK_UpArrow, .kVK_ANSI_Q,
+                                                    .kVK_ANSI_E, .kVK_ANSI_S, .kVK_ANSI_D, .kVK_ANSI_X,
                                                     .kVK_ANSI_I, .kVK_ANSI_J, .kVK_ANSI_K, .kVK_ANSI_M, .kVK_ANSI_Y]
     private static let joystickKeyCells = joystickKeys.map { key in keyMatrixMap[key]!.filter { $0.col < 6 } }
     private static let joystickKeyCells994 = joystickKeys.map { key in keyMatrixMap994[key]!.filter { $0.col < 6 } }
