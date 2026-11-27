@@ -39,7 +39,7 @@ import DequeModule
 
     CRU map
     -------
-    1x00: Activate the card and its ROM  (x=0...f)
+    1x00: Activate the card and its ROM  (x=0...f, set in Settings > TIPI)
     1x02: Send RESET to Raspberry Pi
 
     TI-TIPI protocol [2]
@@ -155,7 +155,8 @@ class TIPIDSR : DSRMemoryPool, WebSocketConnectionDelegate {
     static let statusDidChange = Notification.Name("TIPIConnectionStatusDidChange")
     /// An attempt with no answer by then is given up and retried.
     private static let connectTimeoutSeconds = 10
-    static let cruAddress: UInt16 = 0x0800
+    /// CRU bit address (R12 / 2); moved only by `MemoryBus.moveTIPI` during a system reset
+    static var cruAddress: UInt16 = SettingsModel.getTIPICRUAddress() / 2
     static var tipiAddress: String = SettingsModel.getTIPIAddress()
     
     static var debug: Bool = SettingsModel.getDebugTIPI()

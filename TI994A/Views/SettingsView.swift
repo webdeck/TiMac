@@ -485,6 +485,7 @@ struct TIPISettingsView: View {
     @AppStorage(SettingsModel.tipiEnabled) var tipiEnabled = false
     @AppStorage(SettingsModel.tipiAddress) var tipiAddress = "tipi"
     @AppStorage(SettingsModel.tipiBuiltIn) var tipiBuiltIn = false
+    @AppStorage(SettingsModel.tipiCRUAddress) var tipiCRUAddress = Int(SettingsModel.getTIPICRUAddress())
     @State private var tipiFolderPath = SettingsModel.getTIPIFolderURL()?.path
     @State private var showingFolderImporter = false
     @State private var folderError: String?
@@ -495,6 +496,18 @@ struct TIPISettingsView: View {
     @Environment(\.openURL) private var openURL
 
     private var isBuiltIn: Bool { tipiBuiltIn && TIPILocalServer.isAvailable }
+
+    /// A new address resets the console, so it's asked first; on Cancel the picker stays put.
+    private var tipiCRUSelection: Binding<Int> {
+        Binding(get: { tipiCRUAddress }, set: { newValue in
+            guard newValue != tipiCRUAddress else { return }
+            DispatchQueue.main.async {
+                guard SettingsModel.confirmTIPICRUChange(UInt16(newValue)) else { return }
+                tipiCRUAddress = newValue
+                SettingsModel.setTIPICRUAddress(UInt16(newValue))
+            }
+        })
+    }
 
     private var isAddressValid: Bool {
         isBuiltIn || SettingsModel.validTIPIHost(tipiAddress) != nil
@@ -538,6 +551,15 @@ struct TIPISettingsView: View {
                     .help(TIPILocalServer.isAvailable
                           ? "Runs TIPI's services inside the app, on this Mac, instead of on a Raspberry Pi."
                           : "This build doesn't include the TIPI runtime (tools/build-tipi-runtime.sh), or this Mac isn't Apple silicon.")
+
+                Picker("CRU Address:", selection: tipiCRUSelection) {
+                    ForEach(SettingsModel.tipiCRUChoices, id: \.self) { address in
+                        Text(">" + String(format: "%04X", address) + (address == 0x1100 ? " (replaces the disk controller)" : ""))
+                            .tag(Int(address))
+                    }
+                }
+                .fixedSize()
+                .help("At >1100 the TIPI stands in for the disk controller: it handles CALL FILES and sets up disk buffers. Changing this resets the console.")
 
                 if isBuiltIn {
                     HStack(alignment: .center) {
@@ -733,6 +755,7 @@ struct VideoSettingsView: View {
 
 struct DiskSettingsView: View {
     @AppStorage(DiskController.defaultsKey) var diskController = DiskController.saved
+    @AppStorage(SettingsModel.tipiCRUAddress) var tipiCRUAddress = Int(SettingsModel.getTIPICRUAddress())
 
     /// A new choice resets the console, so it's asked first; on Cancel the radio group stays put.
     /// The alert runs after the click is handled, not inside the binding's setter.
@@ -757,6 +780,13 @@ struct DiskSettingsView: View {
                 }
                 .pickerStyle(.radioGroup)
                 .fixedSize()
+                // .disabled on single radio items has no effect, so the whole group is locked (on None)
+                .disabled(tipiCRUAddress == 0x1100)
+                if (tipiCRUAddress == 0x1100) {
+                    Text("The TIPI is at CRU >1100 (Settings > TIPI), in the disk controller's place.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
                 Text("Both cards sit at CRU >1100, so only one is fitted. The TI Disk Controller (FD1771) has single-density drives DSK1–DSK3 and runs software that programs its chip directly, such as copy-protected disks. The Myarc HFDC has floppy drives DSK1–DSK4 and hard disks WDS1–WDS3. Changing this resets the console.")
                     .font(.caption)
                     .foregroundStyle(.secondary)

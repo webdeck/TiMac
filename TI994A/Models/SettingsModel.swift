@@ -23,6 +23,7 @@ class SettingsModel {
     static let tipiEnabled = "TIPIEnabled"
     static let tipiAddress = "TIPIAddress"
     static let tipiBuiltIn = "TIPIBuiltIn"
+    static let tipiCRUAddress = "TIPICRUAddress"
     static let tipiFolderBookmark = "TIPIFolderBookmark"
     
     static let hfdcEnabled = "HFDCEnabled"
@@ -162,6 +163,43 @@ class SettingsModel {
     static func setTIPIEnabled(_ newValue: Bool) {
         MemoryBus.shared.setDSREnabled(cruAddress: TIPIDSR.cruAddress, isEnabled: newValue)
         TIPILocalServer.shared.update()
+    }
+
+    /// The TIPI card's CRU base as R12 holds it. >1E00 is left out: the SuperAMS is there.
+    static let tipiCRUChoices: [UInt16] = (0x10...0x1f).filter { $0 != 0x1e }.map { UInt16($0) << 8 }
+
+    static func getTIPICRUAddress() -> UInt16 {
+        let value = UInt16(truncatingIfNeeded: UserDefaults.standard.integer(forKey: Self.tipiCRUAddress))
+        return tipiCRUChoices.contains(value) ? value : 0x1000
+    }
+
+    /// Asks before moving the TIPI, which resets the console (and at >1100 removes the disk controller).
+    @MainActor static func confirmTIPICRUChange(_ newValue: UInt16) -> Bool {
+        guard !NSApp.isShowingModal else { return false }
+        let alert = NSAlert()
+        alert.messageText = "Move the TIPI to CRU >\(String(format: "%04X", newValue))?"
+        let removesController = (newValue == 0x1100 && DiskController.saved != .none)
+        alert.informativeText = (removesController ? "The TIPI takes the disk controller's place, so the \(DiskController.saved.title) is removed. " : "")
+            + "This will reset the console, and the running program will be lost."
+        alert.addButton(withTitle: "Reset")
+        alert.addButton(withTitle: "Cancel")
+        return alert.runModal() == .alertFirstButtonReturn
+    }
+
+    /// The console looks for cards' DSRs at power-up, so moving the TIPI resets it.
+    /// At >1100 it stands in for the disk controller, so the controller becomes None.
+    static func setTIPICRUAddress(_ newValue: UInt16) {
+        UserDefaults.standard.set(Int(newValue), forKey: Self.tipiCRUAddress)
+        let removesController = (newValue == 0x1100)
+        if (removesController) {
+            UserDefaults.standard.set(DiskController.none.rawValue, forKey: DiskController.defaultsKey)
+        }
+        TMS9900CPU.shared.resetSystem {
+            if (removesController) {
+                MemoryBus.shared.selectDiskController(.none)
+            }
+            MemoryBus.shared.moveTIPI(to: newValue / 2)
+        }
     }
 
     /// Whether the TIPI is the app's built-in one (TIPILocalServer) instead of one at an address.

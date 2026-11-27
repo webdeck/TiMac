@@ -498,8 +498,23 @@ class MemoryBus {
     }
     
     private func loadDSRs() {
-        dsrMemory[TIPIDSR.cruAddress] = TIPIDSR()
         dsrMemory[MyarcHFDC.cruAddress] = (DiskController.saved == .tiFDC) ? tiFDC : hfdc
+        // A TIPI at >1100 takes the disk controller's place (Settings keeps the controller None then)
+        dsrMemory[TIPIDSR.cruAddress] = TIPIDSR()
+    }
+
+    /// Moves the TIPI to another CRU bit address. Run it inside a system reset's `prepare`:
+    /// the console finds cards' DSRs at power-up.
+    func moveTIPI(to cruAddress: UInt16) {
+        guard let tipi = dsrMemory[TIPIDSR.cruAddress] as? TIPIDSR else { return }
+        dsrMemory[TIPIDSR.cruAddress] = nil
+        if (TIPIDSR.cruAddress == MyarcHFDC.cruAddress) {
+            dsrMemory[MyarcHFDC.cruAddress] = (DiskController.saved == .tiFDC) ? tiFDC : hfdc
+        }
+        TIPIDSR.cruAddress = cruAddress
+        tipi.cruAddress = cruAddress
+        dsrMemory[cruAddress] = tipi
+        activeDSRMemory = nil
     }
 
     /// Fits the chosen disk controller at >1100 (both cards answer it). Run it inside a system
@@ -509,7 +524,9 @@ class MemoryBus {
         tiFDC.resetCard()
         hfdc.isEnabled = (controller == .hfdc)
         tiFDC.isEnabled = (controller == .tiFDC)
-        dsrMemory[MyarcHFDC.cruAddress] = (controller == .tiFDC) ? tiFDC : hfdc
+        if (TIPIDSR.cruAddress != MyarcHFDC.cruAddress) {
+            dsrMemory[MyarcHFDC.cruAddress] = (controller == .tiFDC) ? tiFDC : hfdc
+        }
         activeDSRMemory = nil
     }
 
