@@ -26,7 +26,8 @@ class KeyboardMatrix {
         .kVK_ANSI_Equal:        [KeyboardMatrixLocation(row: 0, col: 0)],
         .kVK_ANSI_Period:       [KeyboardMatrixLocation(row: 0, col: 1)],
         .kVK_ANSI_Comma:        [KeyboardMatrixLocation(row: 0, col: 2)],
-        .kVK_ANSI_M:            [KeyboardMatrixLocation(row: 0, col: 3)],
+        .kVK_ANSI_M:            [KeyboardMatrixLocation(row: 0, col: 3),
+                                 KeyboardMatrixLocation(row: 3, col: 7)],   // Joy2 down
         .kVK_ANSI_N:            [KeyboardMatrixLocation(row: 0, col: 4)],
         .kVK_ANSI_Slash:        [KeyboardMatrixLocation(row: 0, col: 5)],
         .kVK_Escape:            [KeyboardMatrixLocation(row: 0, col: 6)],   // Joy1 fire
@@ -34,8 +35,10 @@ class KeyboardMatrix {
 
         .kVK_Space:             [KeyboardMatrixLocation(row: 1, col: 0)],
         .kVK_ANSI_L:            [KeyboardMatrixLocation(row: 1, col: 1)],
-        .kVK_ANSI_K:            [KeyboardMatrixLocation(row: 1, col: 2)],
-        .kVK_ANSI_J:            [KeyboardMatrixLocation(row: 1, col: 3)],
+        .kVK_ANSI_K:            [KeyboardMatrixLocation(row: 1, col: 2),
+                                 KeyboardMatrixLocation(row: 2, col: 7)],   // Joy2 right
+        .kVK_ANSI_J:            [KeyboardMatrixLocation(row: 1, col: 3),
+                                 KeyboardMatrixLocation(row: 1, col: 7)],   // Joy2 left
         .kVK_ANSI_H:            [KeyboardMatrixLocation(row: 1, col: 4)],
         .kVK_ANSI_Semicolon:    [KeyboardMatrixLocation(row: 1, col: 5)],
         .kVK_LeftArrow:         [KeyboardMatrixLocation(row: 1, col: 6),    // Joy1 left
@@ -45,9 +48,11 @@ class KeyboardMatrix {
 
         .kVK_Return:            [KeyboardMatrixLocation(row: 2, col: 0)],
         .kVK_ANSI_O:            [KeyboardMatrixLocation(row: 2, col: 1)],
-        .kVK_ANSI_I:            [KeyboardMatrixLocation(row: 2, col: 2)],
+        .kVK_ANSI_I:            [KeyboardMatrixLocation(row: 2, col: 2),
+                                 KeyboardMatrixLocation(row: 4, col: 7)],   // Joy2 up
         .kVK_ANSI_U:            [KeyboardMatrixLocation(row: 2, col: 3)],
-        .kVK_ANSI_Y:            [KeyboardMatrixLocation(row: 2, col: 4)],
+        .kVK_ANSI_Y:            [KeyboardMatrixLocation(row: 2, col: 4),
+                                 KeyboardMatrixLocation(row: 0, col: 7)],   // Joy2 fire
         .kVK_ANSI_P:            [KeyboardMatrixLocation(row: 2, col: 5)],
         .kVK_RightArrow:        [KeyboardMatrixLocation(row: 2, col: 6),    // Joy1 right
                                  KeyboardMatrixLocation(row: 4, col: 0),    // Function
@@ -160,7 +165,8 @@ class KeyboardMatrix {
 
         // Column 1
         .kVK_ANSI_Period:       [KeyboardMatrixLocation(row: 0, col: 1)],
-        .kVK_ANSI_K:            [KeyboardMatrixLocation(row: 1, col: 1)],
+        .kVK_ANSI_K:            [KeyboardMatrixLocation(row: 1, col: 1),
+                                 KeyboardMatrixLocation(row: 2, col: 7)],   // Joy2 right
         .kVK_ANSI_O:            [KeyboardMatrixLocation(row: 2, col: 1)],
         .kVK_ANSI_9:            [KeyboardMatrixLocation(row: 3, col: 1)],
         .kVK_ANSI_Z:            [KeyboardMatrixLocation(row: 4, col: 1)],
@@ -169,9 +175,12 @@ class KeyboardMatrix {
         .kVK_ANSI_2:            [KeyboardMatrixLocation(row: 7, col: 1)],
 
         // Column 2
-        .kVK_ANSI_M:            [KeyboardMatrixLocation(row: 0, col: 2)],
-        .kVK_ANSI_J:            [KeyboardMatrixLocation(row: 1, col: 2)],
-        .kVK_ANSI_I:            [KeyboardMatrixLocation(row: 2, col: 2)],
+        .kVK_ANSI_M:            [KeyboardMatrixLocation(row: 0, col: 2),
+                                 KeyboardMatrixLocation(row: 3, col: 7)],   // Joy2 down
+        .kVK_ANSI_J:            [KeyboardMatrixLocation(row: 1, col: 2),
+                                 KeyboardMatrixLocation(row: 1, col: 7)],   // Joy2 left
+        .kVK_ANSI_I:            [KeyboardMatrixLocation(row: 2, col: 2),
+                                 KeyboardMatrixLocation(row: 4, col: 7)],   // Joy2 up
         .kVK_ANSI_8:            [KeyboardMatrixLocation(row: 3, col: 2)],
         .kVK_ANSI_X:            [KeyboardMatrixLocation(row: 4, col: 2)],
         .kVK_ANSI_S:            [KeyboardMatrixLocation(row: 5, col: 2)],
@@ -191,7 +200,8 @@ class KeyboardMatrix {
         // Column 4
         .kVK_ANSI_B:            [KeyboardMatrixLocation(row: 0, col: 4)],
         .kVK_ANSI_G:            [KeyboardMatrixLocation(row: 1, col: 4)],
-        .kVK_ANSI_Y:            [KeyboardMatrixLocation(row: 2, col: 4)],
+        .kVK_ANSI_Y:            [KeyboardMatrixLocation(row: 2, col: 4),
+                                 KeyboardMatrixLocation(row: 0, col: 7)],   // Joy2 fire
         .kVK_ANSI_6:            [KeyboardMatrixLocation(row: 3, col: 4)],
         .kVK_ANSI_V:            [KeyboardMatrixLocation(row: 4, col: 4)],
         .kVK_ANSI_F:            [KeyboardMatrixLocation(row: 5, col: 4)],
@@ -439,32 +449,35 @@ class KeyboardMatrix {
     // MARK: - Joystick keys
 
     // The arrows are joystick 1 and also the cursor keys (FCTN-E/S/D/X, SHIFT on the 99/4); Q is
-    // joystick 1 fire and Q. A program that reads both, like Hunt the Wumpus, moved twice per
-    // press, so while software scans joystick 1 (in the last joystickScanWindow) these keys are
-    // the joystick alone.
-    private static let joystickKeys: [CGKeyCode] = [.kVK_LeftArrow, .kVK_RightArrow, .kVK_DownArrow, .kVK_UpArrow, .kVK_ANSI_Q]
+    // joystick 1 fire and Q. I/J/K/M are joystick 2 and Y its fire, as in the split keyboard.
+    // A program that reads both, like Hunt the Wumpus, moved twice per press, so while software
+    // scans a key's joystick (in the last joystickScanWindow) the key is that joystick alone.
+    private static let joystickKeys: [CGKeyCode] = [.kVK_LeftArrow, .kVK_RightArrow, .kVK_DownArrow, .kVK_UpArrow, .kVK_ANSI_Q,
+                                                    .kVK_ANSI_I, .kVK_ANSI_J, .kVK_ANSI_K, .kVK_ANSI_M, .kVK_ANSI_Y]
     private static let joystickKeyCells = joystickKeys.map { key in keyMatrixMap[key]!.filter { $0.col < 6 } }
     private static let joystickKeyCells994 = joystickKeys.map { key in keyMatrixMap994[key]!.filter { $0.col < 6 } }
+    // Each key's joystick, 0 or 1 (the same on both consoles)
+    private static let joystickKeyStick = joystickKeys.map { key in keyMatrixMap[key]!.first { $0.col >= 6 }!.col - 6 }
     private static let joystickScanWindowNanoseconds: UInt64 = 500_000_000
     // The 99/4's KSCAN reads SHIFT before the key's column, so the key follows SHIFT (as setFortyKeyCombo)
     private static let fortyKeyComboDelayNanoseconds: UInt64 = 40_000_000
 
     // When each joystick key went down (main thread), 0 while up; fixed storage read by the CPU thread
     private var joystickKeyPressTime: [UInt64] = Array(repeating: 0, count: joystickKeys.count)
-    // When software last read joystick 1's column (CPU thread)
-    private var lastJoystickScanTime: UInt64 = 0
+    // When software last read each joystick's column (CPU thread)
+    private var lastJoystickScanTime: [UInt64] = [0, 0]
 
     private func isJoystickKeyCellPressed(row: Int, col: Int) -> Bool {
         guard joystickKeyPressTime.contains(where: { $0 != 0 }) else {
             return false
         }
         let now = DispatchTime.now().uptimeNanoseconds
-        if (now &- lastJoystickScanTime < Self.joystickScanWindowNanoseconds) {
-            return false
-        }
         let fortyKey = Console.current.hasFortyKeyKeyboard
         let cells = fortyKey ? Self.joystickKeyCells994 : Self.joystickKeyCells
         for (key, pressTime) in joystickKeyPressTime.enumerated() where pressTime != 0 {
+            if (now &- lastJoystickScanTime[Self.joystickKeyStick[key]] < Self.joystickScanWindowNanoseconds) {
+                continue
+            }
             let isShiftCombo = fortyKey && cells[key].contains(Self.shift994)
             for loc in cells[key] where (loc.row == row) && (loc.col == col) {
                 if !isShiftCombo || (loc == Self.shift994) || (now >= pressTime + Self.fortyKeyComboDelayNanoseconds) {
@@ -477,8 +490,8 @@ class KeyboardMatrix {
 
     // Columns 6 and 7 are joysticks 1 and 2; game controllers add to the keyboard's joystick keys
     func isKeyPressed(row: Int, col: Int) -> Bool {
-        if (col == 6) {
-            lastJoystickScanTime = DispatchTime.now().uptimeNanoseconds
+        if (col >= 6) && (col <= 7) {
+            lastJoystickScanTime[col - 6] = DispatchTime.now().uptimeNanoseconds
         }
         if (matrix[row][col]) || ((col < 6) && isJoystickKeyCellPressed(row: row, col: col)) {
             return true

@@ -141,9 +141,10 @@ import Observation
             return
         }
         let flags: NSEvent.ModifierFlags = stroke.shift ? [.shift] : []
-        // A Mac-shifted key with its own TI combo (FCTN or the 99/4's SHIFT) presses it alone;
-        // otherwise Mac Shift means TI SHIFT, pressed a little before the key
-        let usesTIShift = stroke.shift && !keyboard.hasShiftedMapping(stroke.keyCode)
+        // A Mac-shifted key with its own 4A combo (FCTN) presses it alone; otherwise Mac Shift
+        // means TI SHIFT, pressed a little before the key. The 99/4's shifted combos rely on Mac
+        // Shift holding TI SHIFT, so they always press it.
+        let usesTIShift = stroke.shift && (Console.current.hasFortyKeyKeyboard || !keyboard.hasShiftedMapping(stroke.keyCode))
         let holdTime = keyboard.isDelayedCombo(stroke.keyCode) && !stroke.shift ? Self.fortyKeyComboHoldTime : Self.holdTime
         let releaseTime = (stroke.keyCode == .kVK_Return) ? Self.returnReleaseTime : Self.releaseTime
 
