@@ -320,6 +320,17 @@ class SettingsModel {
 
     /// The console emulated (`ConsoleModel.defaultsKey`). Changing it resets the console with
     /// that model's ROMs and VDP.
+    /// Asks before changing the console, which resets it. Returns true to go ahead.
+    @MainActor static func confirmConsoleModelChange(_ newValue: ConsoleModel) -> Bool {
+        guard !NSApp.isShowingModal else { return false }
+        let alert = NSAlert()
+        alert.messageText = "Change the console to the \(newValue.title)?"
+        alert.informativeText = "This will reset the console, and the running program will be lost."
+        alert.addButton(withTitle: "Reset")
+        alert.addButton(withTitle: "Cancel")
+        return alert.runModal() == .alertFirstButtonReturn
+    }
+
     static func setConsoleModel(_ newValue: ConsoleModel) {
         let model = newValue.isAvailable ? newValue : .ti99_4a
         TMS9900CPU.shared.resetSystem {

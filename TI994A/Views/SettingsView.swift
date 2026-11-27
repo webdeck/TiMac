@@ -85,9 +85,22 @@ struct EmulatorSettingsView: View {
         }
     }
 
-    /// What changing the console does, and which consoles lack their ROMs.
+    /// A new console resets it, so it's asked first; on Cancel the picker stays put.
+    /// The alert runs after the click is handled, not inside the binding's setter.
+    private var consoleSelection: Binding<ConsoleModel> {
+        Binding(get: { consoleModel }, set: { newValue in
+            guard newValue != consoleModel else { return }
+            DispatchQueue.main.async {
+                guard SettingsModel.confirmConsoleModelChange(newValue) else { return }
+                consoleModel = newValue
+                SettingsModel.setConsoleModel(newValue)
+            }
+        })
+    }
+
+    /// Which consoles lack their ROMs.
     private var consoleCaption: String {
-        var lines = ["Changing this resets the console."]
+        var lines: [String] = []
         if (!consoleModel.isAvailable) {
             lines.append("\(consoleModel.title) ROMs not found, so the TI-99/4A is running.")
         }
@@ -117,20 +130,19 @@ struct EmulatorSettingsView: View {
     var body: some View {
         HStack(alignment: .top) {
             VStack(alignment: .leading, content: {
-                Picker("Console:", selection: $consoleModel) {
+                Picker("Console:", selection: consoleSelection) {
                     ForEach(ConsoleModel.allCases) { model in
                         Text(model.title).tag(model)
                             .selectionDisabled(!model.isAvailable)
                     }
                 }
                 .fixedSize()
-                .onChange(of: consoleModel) { oldValue, newValue in
-                    SettingsModel.setConsoleModel(newValue)
+                if (!consoleCaption.isEmpty) {
+                    Text(consoleCaption)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
-                Text(consoleCaption)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
 
                 Spacer().frame(height: 10)
 
