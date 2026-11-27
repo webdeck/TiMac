@@ -470,14 +470,20 @@ struct FinalGROM99SettingsView: View {
 struct TIPISettingsView: View {
     @AppStorage(SettingsModel.tipiEnabled) var tipiEnabled = false
     @AppStorage(SettingsModel.tipiAddress) var tipiAddress = "tipi"
+    @AppStorage(SettingsModel.tipiBuiltIn) var tipiBuiltIn = false
+    @State private var tipiFolderPath = SettingsModel.getTIPIFolderURL()?.path
+    @State private var showingFolderImporter = false
+    @State private var folderError: String?
     @FocusState private var tipiAddressIsFocused
     @State private var showingInvalidAddress = false
     /// Set when the user starts a connection, so its failure is reported with an alert.
     @State private var reportsConnectionFailure = false
     @Environment(\.openURL) private var openURL
 
+    private var isBuiltIn: Bool { tipiBuiltIn && TIPILocalServer.isAvailable }
+
     private var isAddressValid: Bool {
-        SettingsModel.validTIPIHost(tipiAddress) != nil
+        isBuiltIn || SettingsModel.validTIPIHost(tipiAddress) != nil
     }
 
     /// Applies the address with surrounding spaces and newlines removed. An invalid one
@@ -503,14 +509,42 @@ struct TIPISettingsView: View {
             VStack(alignment: .leading, content: {
                 Toggle("Enable TIPI", isOn: $tipiEnabled)
                     .onChange(of: tipiEnabled) { oldValue, newValue in
-                        tipiAddressIsFocused = newValue
-                        reportsConnectionFailure = newValue
+                        tipiAddressIsFocused = newValue && !isBuiltIn
+                        // the built-in TIPI takes a moment to start, so its first attempts fail
+                        reportsConnectionFailure = newValue && !isBuiltIn
                         SettingsModel.setTIPIEnabled(newValue)
                     }
-                
+
+                Toggle("Use the built-in TIPI", isOn: $tipiBuiltIn)
+                    .onChange(of: tipiBuiltIn) { oldValue, newValue in
+                        reportsConnectionFailure = false
+                        SettingsModel.setTIPIBuiltIn(newValue)
+                    }
+                    .disabled(!tipiEnabled || !TIPILocalServer.isAvailable)
+                    .help(TIPILocalServer.isAvailable
+                          ? "Runs TIPI's services inside the app, on this Mac, instead of on a Raspberry Pi."
+                          : "This build doesn't include the TIPI runtime (tools/build-tipi-runtime.sh), or this Mac isn't Apple silicon.")
+
+                if isBuiltIn {
+                    HStack(alignment: .center) {
+                        Text("TIPI Folder:").bold()
+                            .foregroundColor(tipiEnabled ? .primary : .gray)
+                        Text(tipiFolderPath ?? "None")
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                        Button("Choose Folder…") {
+                            showingFolderImporter = true
+                        }
+                    }
+                    .disabled(!tipiEnabled)
+                    Text("Holds tipi_disk (TIPI.), tipi.config and the logs, as /home/tipi does on a Pi. Choosing a folder restarts the TIPI.")
+                        .foregroundColor(.gray)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
                 HStack(alignment: .center) {
                     Text("TIPI Address:").bold()
-                        .foregroundColor(tipiEnabled ? .black : .gray)
+                        .foregroundColor(tipiEnabled && !isBuiltIn ? .black : .gray)
                     TextField(
                         "",
                         text: $tipiAddress,
@@ -522,7 +556,7 @@ struct TIPISettingsView: View {
                         }
                     )
                     .focused($tipiAddressIsFocused)
-                    .disabled(!tipiEnabled)
+                    .disabled(!tipiEnabled || isBuiltIn)
                     .disableAutocorrection(true)
                     .border(isAddressValid || !tipiEnabled ? Color.secondary : Color.red)
                 }
@@ -547,6 +581,24 @@ struct TIPISettingsView: View {
             })
 
             Spacer()
+        }
+        .fileImporter(isPresented: $showingFolderImporter, allowedContentTypes: [.folder]) { result in
+            switch result {
+            case .success(let url):
+                do {
+                    try SettingsModel.setTIPIFolder(url)
+                    tipiFolderPath = url.path
+                } catch {
+                    folderError = "\(url.lastPathComponent): \(error.localizedDescription)"
+                }
+            case .failure(let error):
+                folderError = error.localizedDescription
+            }
+        }
+        .alert("Unable to use folder", isPresented: Binding(get: { folderError != nil }, set: { if !$0 { folderError = nil } })) {
+            Button("OK", role: .cancel) { }
+        } message: {
+            Text(folderError ?? "")
         }
         .alert("Invalid TIPI address", isPresented: $showingInvalidAddress) {
             Button("OK", role: .cancel) { }

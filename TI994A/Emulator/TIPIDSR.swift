@@ -165,6 +165,9 @@ class TIPIDSR : DSRMemoryPool, WebSocketConnectionDelegate {
     private var writeControl: UInt8 = 0x00
     private var writeData: UInt8 = 0x00
     private var pendingRead = false
+    /// The TI reset the interface with no TIPI connected; it waits, as it does for a Pi that's
+    /// restarting, until the next TIPI service greets us.
+    private var pendingReset = false
     private var syncMode = true
     private var messageIndex = 0
     private var messageLength = 0
@@ -563,11 +566,15 @@ class TIPIDSR : DSRMemoryPool, WebSocketConnectionDelegate {
                 if (Self.debug) {
                     print("TIPIDSR: RESET")
                 }
-                readControl = writeControl
                 writeControl = 0
                 messageIndex = -2
-                if (syncMode) {
-                    sendMessage(string: "SYNC")
+                if (connected && connectionViable) {
+                    readControl = Self.controlReset
+                    if (syncMode) {
+                        sendMessage(string: "SYNC")
+                    }
+                } else {
+                    pendingReset = true
                 }
             }
             else if (writeControl == Self.controlWriteByteA || writeControl == Self.controlWriteByteB) {
@@ -714,7 +721,11 @@ class TIPIDSR : DSRMemoryPool, WebSocketConnectionDelegate {
                     }
                 }
                 else if (string.starts(with: "ASYNC")) {
+                    // Sent by a TIPI service that has just started. Like one on a Pi, it clears
+                    // RC (TIPICFG waits for that after a reboot), or answers a waiting reset.
                     syncMode = false
+                    readControl = pendingReset ? Self.controlReset : 0
+                    pendingReset = false
                 }
             }
         }

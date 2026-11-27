@@ -1,0 +1,323 @@
+* Level 2 (subprogram >10..>1A) test of the TIPI DSR, for tools/test-tipi-xb.sh.
+* Extended BASIC: CALL INIT :: CALL LOAD("TIPI.TESTDIR.L2TEST") :: CALL LINK("L2")
+* Uses CPU buffers (unit number | >80). Drives: DSK1 = a folder with .sectors,
+* DSK2 = a plain folder (TIPI builds a sector image), DSK3 = a folder for file and
+* directory calls. Status of test n (0..15) is the byte at >3E00+n (0 = good, >FF = no DSR
+* answered, >EE = data mismatch, else the level 2 error byte); >3E40 holds DSK1's
+* volume name, >3E50 the first 16 bytes of DSK2's sector 0, >3E60 direct input info.
+
+       DEF  L2
+
+RES    EQU  >3E00
+UNITNO EQU  >834C
+READWR EQU  >834D
+WFILNM EQU  >834E
+L2STAT EQU  >8350
+INFO   EQU  >8330                ; direct I/O info block, offset >30 in >8350
+
+L2     MOV  R11,@SAVR11
+       STWP R11
+       MOV  R11,@SAVWP
+       LWPI MYWS
+       LIMI 0
+* save scratchpad
+       LI   R0,>8300
+       LI   R1,SAVPAD
+SAVL   MOV  *R0+,*R1+
+       CI   R0,>8400
+       JNE  SAVL
+* results: >77 = not run
+       LI   R0,RES
+       LI   R1,>7777
+CLRL   MOV  R1,*R0+
+       CI   R0,RES+>80
+       JNE  CLRL
+
+* 0: set DSK3's path to its mapped folder (TipiService keeps the last one set)
+       LI   R0,>8300
+       MOV  R0,@UNITNO
+       LI   R0,PATH0
+       MOV  R0,@WFILNM
+       LI   R0,>1700
+       BL   @CALLL2
+       MOVB @L2STAT,@RES
+
+* 1: read DSK1 sector 0 (.sectors)
+       LI   R0,>8100
+       LI   R1,>FF00
+       LI   R2,SECBUF
+       CLR  R3
+       BL   @SECTOR
+       MOVB @L2STAT,@RES+1
+       LI   R0,SECBUF
+       LI   R1,RES+>40
+       LI   R2,10
+       BL   @COPY
+* 2: write DSK1 sector 100
+       LI   R0,SECBUF
+       LI   R1,>A55A
+FILL   MOV  R1,*R0+
+       CI   R0,SECBUF+256
+       JNE  FILL
+       LI   R0,>8100
+       CLR  R1
+       LI   R2,SECBUF
+       LI   R3,100
+       BL   @SECTOR
+       MOVB @L2STAT,@RES+2
+* 3: read sector 100 back
+       LI   R0,SECBF2
+CLR2   CLR  *R0+
+       CI   R0,SECBF2+256
+       JNE  CLR2
+       LI   R0,>8100
+       LI   R1,>FF00
+       LI   R2,SECBF2
+       LI   R3,100
+       BL   @SECTOR
+       MOVB @L2STAT,@RES+3
+       LI   R0,SECBUF
+       LI   R1,SECBF2
+CMP3   C    *R0+,*R1+
+       JNE  BAD3
+       CI   R0,SECBUF+256
+       JNE  CMP3
+       JMP  T4
+BAD3   LI   R0,>EE00
+       MOVB R0,@RES+3
+* 4: read DSK2 sector 0 (image built from a plain folder)
+T4     LI   R0,>8200
+       LI   R1,>FF00
+       LI   R2,SECBUF
+       CLR  R3
+       BL   @SECTOR
+       MOVB @L2STAT,@RES+4
+       LI   R0,SECBUF
+       LI   R1,RES+>50
+       LI   R2,16
+       BL   @COPY
+* 5..7: create, rename, delete a directory on DSK3
+       LI   R0,NEWDIR
+       BL   @NAME1
+       LI   R0,>1800
+       BL   @CALLL2
+       MOVB @L2STAT,@RES+5
+       LI   R0,RENDIR
+       BL   @NAME1
+       LI   R0,NEWDIR
+       MOV  R0,@L2STAT
+       LI   R0,>1A00
+       BL   @CALLL2
+       MOVB @L2STAT,@RES+6
+       LI   R0,RENDIR
+       BL   @NAME1
+       LI   R0,>1900
+       BL   @CALLL2
+       MOVB @L2STAT,@RES+7
+* 8: direct output, create DOUT (DIS/FIX 128, 2 records, 1 sector)
+       LI   R0,DOUT
+       BL   @NAME1
+       LI   R0,>8300             ; unit 3, 0 blocks
+       MOV  R0,@UNITNO
+       BL   @SETINF
+       LI   R0,1                 ; with 0 blocks, the start block word is the file's size
+       MOV  R0,@INFO+2
+       LI   R0,>1500
+       BL   @CALLL2
+       MOVB @L2STAT,@RES+8
+* 9: direct output, 1 block of data
+       LI   R0,DATA9
+       LI   R1,SECBUF
+       LI   R2,10
+       BL   @COPY
+       LI   R0,DOUT
+       BL   @NAME1
+       LI   R0,>8301
+       MOV  R0,@UNITNO
+       BL   @SETINF
+       LI   R0,>1500
+       BL   @CALLL2
+       MOVB @L2STAT,@RES+9
+* 10: direct input, header only
+       LI   R0,DOUT
+       BL   @NAME1
+       LI   R0,>8300
+       MOV  R0,@UNITNO
+       BL   @SETINF
+       LI   R0,>1400
+       BL   @CALLL2
+       MOVB @L2STAT,@RES+10
+       LI   R0,INFO+2
+       LI   R1,RES+>60
+       LI   R2,8
+       BL   @COPY
+* 11: direct input, 1 block, compare
+       LI   R0,DOUT
+       BL   @NAME1
+       LI   R0,>8301
+       MOV  R0,@UNITNO
+       BL   @SETINF
+       LI   R0,SECBF2
+       MOV  R0,@INFO
+       LI   R0,>1400
+       BL   @CALLL2
+       MOVB @L2STAT,@RES+11
+       LI   R0,SECBF2
+       LI   R1,DATA9
+       LI   R2,5
+CMP11  C    *R0+,*R1+
+       JNE  BAD11
+       DEC  R2
+       JNE  CMP11
+       JMP  T12
+BAD11  LI   R0,>EE00
+       MOVB R0,@RES+11
+* 12: rename DOUT to DREN
+T12    LI   R0,DREN
+       BL   @NAME1
+       LI   R0,DOUT
+       MOV  R0,@L2STAT
+       LI   R0,>1300
+       BL   @CALLL2
+       MOVB @L2STAT,@RES+12
+* 13: protect DREN
+       LI   R0,DREN
+       BL   @NAME1
+       LI   R0,>83FF
+       MOV  R0,@UNITNO
+       LI   R0,>1200
+       BL   @CALLL2
+       MOVB @L2STAT,@RES+13
+* 14: set DSK3's path to TIPI.TESTDIR.L2FS.SUB.
+       LI   R0,>8300
+       MOV  R0,@UNITNO
+       LI   R0,PATH
+       MOV  R0,@WFILNM
+       LI   R0,>1700
+       BL   @CALLL2
+       MOVB @L2STAT,@RES+14
+* 15: direct input header of INSUB, found through that path
+       LI   R0,INSUB
+       BL   @NAME1
+       LI   R0,>8300
+       MOV  R0,@UNITNO
+       BL   @SETINF
+       LI   R0,>1400
+       BL   @CALLL2
+       MOVB @L2STAT,@RES+15
+
+* restore scratchpad and return to the caller's workspace
+       LI   R0,>8300
+       LI   R1,SAVPAD
+RESL   MOV  *R1+,*R0+
+       CI   R0,>8400
+       JNE  RESL
+       MOV  @SAVWP,R1
+       MOV  @SAVR11,@22(R1)      ; the caller's R11, overwritten by STWP
+       CLR  R0
+       MOVB R0,@>837C
+       MOV  @SAVWP,R13
+       MOV  @SAVR11,R14
+       CLR  R15
+       RTWP
+
+* SECTOR: R0 = unit|>80 in high byte, R1 = read flag, R2 = buffer, R3 = sector
+SECTOR MOV  R11,R10
+       MOVB R0,@UNITNO
+       MOVB R1,@READWR
+       MOV  R2,@WFILNM
+       MOV  R3,@L2STAT
+       LI   R0,>1000
+       BL   @CALLL2
+       B    *R10
+
+* NAME1: R0 = address of a 10-character name; unit 3, CPU buffer
+NAME1  MOV  R0,@WFILNM
+       LI   R0,>8300
+       MOV  R0,@UNITNO
+       RT
+
+* SETINF: info block for direct I/O at >8330 (buffer, block 0, DIS/FIX 128, 2 records)
+SETINF LI   R0,>3000
+       MOV  R0,@L2STAT
+       LI   R0,SECBUF
+       MOV  R0,@INFO
+       CLR  @INFO+2
+       LI   R0,>0002             ; flags DIS/FIX, 2 records per sector
+       MOV  R0,@INFO+4
+       LI   R0,>0080             ; EOF offset 0, record length 128
+       MOV  R0,@INFO+6
+       LI   R0,>0200             ; 2 records (byte swapped, as in a FDR)
+       MOV  R0,@INFO+8
+       RT
+
+* COPY: R2 bytes from R0 to R1
+COPY   MOVB *R0+,*R1+
+       DEC  R2
+       JNE  COPY
+       RT
+
+* CALLL2: R0 high byte = subprogram (>10..>1A). Runs it in the first DSR that has it,
+* as DSRLNK does, with GPLWS. Leaves >FF in >8350 when none answers.
+CALLL2 MOVB R0,@CODE
+       MOV  R11,@SAVRT
+       LWPI >83E0
+       LI   R12,>1000
+CARD   SBO  0
+       LI   R0,>AA00
+       CB   @>4000,R0
+       JNE  NXTCRD
+       MOV  @>400A,R9
+SUB    MOV  R9,R9
+       JEQ  NXTCRD
+       CB   @4(R9),@ONE
+       JNE  NXTSUB
+       CB   @5(R9),@CODE
+       JNE  NXTSUB
+       MOV  R12,@>83D0
+       MOV  R9,@>83D2
+       MOV  R9,@SAVR9
+       MOV  R12,@SAVR12
+       MOV  @2(R9),R2
+       BL   *R2
+       JMP  NOTMIN
+       MOV  @SAVR12,R12
+       SBZ  0
+       JMP  CDONE
+NOTMIN MOV  @SAVR9,R9
+       MOV  @SAVR12,R12
+NXTSUB MOV  *R9,R9
+       JMP  SUB
+NXTCRD SBZ  0
+       AI   R12,>100
+       CI   R12,>2000
+       JNE  CARD
+       LI   R0,>FF00
+       MOVB R0,@>8350
+CDONE  LWPI MYWS
+       MOV  @SAVRT,R11
+       RT
+
+ONE    BYTE 1
+CODE   BYTE 0
+NEWDIR TEXT 'NEWDIR    '
+RENDIR TEXT 'RENDIR    '
+DOUT   TEXT 'DOUT      '
+DREN   TEXT 'DREN      '
+INSUB  TEXT 'INSUB     '
+DATA9  TEXT 'DOUT DATA!'
+PATH0  BYTE 18
+       TEXT 'TIPI.TESTDIR.L2FS.'
+PATH   BYTE 22
+       TEXT 'TIPI.TESTDIR.L2FS.SUB.'
+       EVEN
+SAVR11 DATA 0
+SAVWP  DATA 0
+SAVRT  DATA 0
+SAVR9  DATA 0
+SAVR12 DATA 0
+MYWS   BSS  32
+SAVPAD BSS  256
+SECBUF BSS  256
+SECBF2 BSS  256
+       END

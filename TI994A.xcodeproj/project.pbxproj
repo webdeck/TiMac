@@ -59,6 +59,7 @@
 		BC9AD9FE2B5E31940087E044 /* Preview Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = BC9AD9FD2B5E31940087E044 /* Preview Assets.xcassets */; };
 		BC9ADA0B2B5E33310087E044 /* MemoryBus.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC9ADA0A2B5E33310087E044 /* MemoryBus.swift */; };
 		BC9ADA1A2B5E3D590087E044 /* MemoryPoolView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC9ADA192B5E3D590087E044 /* MemoryPoolView.swift */; };
+		BCA3482B30B8E2E400C23F6F /* TIPILocalServer.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCA3482A30B8E2E400C23F6F /* TIPILocalServer.swift */; };
 		BCACFB6330AFBBF2005D1A77 /* BIOSStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCACFB6230AFBBF2005D1A77 /* BIOSStore.swift */; };
 		BCACFB8D30AFC4A8005D1A77 /* VideoDisplayProcessor.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCACFB8C30AFC4A8005D1A77 /* VideoDisplayProcessor.swift */; };
 		BCACFB8F30AFC505005D1A77 /* PICO9918VDP.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCACFB8E30AFC505005D1A77 /* PICO9918VDP.swift */; };
@@ -140,7 +141,7 @@
 		BC6A088C30AD19F900D20DA3 /* DiskDrivesModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiskDrivesModel.swift; sourceTree = "<group>"; };
 		BC6A088E30AD1A0300D20DA3 /* DiskCommands.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiskCommands.swift; sourceTree = "<group>"; };
 		BC6B07502C3C947C0015D90F /* StringExtensions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StringExtensions.swift; sourceTree = "<group>"; };
-		BC6C5DC630B2B949000C1919 /* TIPIWebSocketConnection.swift */ = {isa = PBXFileReference; path = TIPIWebSocketConnection.swift; sourceTree = "<group>"; };
+		BC6C5DC630B2B949000C1919 /* TIPIWebSocketConnection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TIPIWebSocketConnection.swift; sourceTree = "<group>"; };
 		BC89434F2B816EC300C533F0 /* CartridgeModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CartridgeModel.swift; sourceTree = "<group>"; };
 		BC99B3E930B126FA003EE9BE /* ConsoleModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConsoleModel.swift; sourceTree = "<group>"; };
 		BC99B3EB30B13388003EE9BE /* CartridgeBank.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CartridgeBank.swift; sourceTree = "<group>"; };
@@ -156,6 +157,7 @@
 		BC9AD9FF2B5E31940087E044 /* TI994A.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = TI994A.entitlements; sourceTree = "<group>"; };
 		BC9ADA0A2B5E33310087E044 /* MemoryBus.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MemoryBus.swift; sourceTree = "<group>"; };
 		BC9ADA192B5E3D590087E044 /* MemoryPoolView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MemoryPoolView.swift; sourceTree = "<group>"; };
+		BCA3482A30B8E2E400C23F6F /* TIPILocalServer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TIPILocalServer.swift; sourceTree = "<group>"; };
 		BCACFB6230AFBBF2005D1A77 /* BIOSStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BIOSStore.swift; sourceTree = "<group>"; };
 		BCACFB8C30AFC4A8005D1A77 /* VideoDisplayProcessor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VideoDisplayProcessor.swift; sourceTree = "<group>"; };
 		BCACFB8E30AFC505005D1A77 /* PICO9918VDP.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PICO9918VDP.swift; sourceTree = "<group>"; };
@@ -271,6 +273,7 @@
 				BC99B41930B13D08003EE9BE /* TextPaster.swift */,
 				BC99B41D30B14CA2003EE9BE /* MechatronicMouse.swift */,
 				BC6C5DC630B2B949000C1919 /* TIPIWebSocketConnection.swift */,
+				BCA3482A30B8E2E400C23F6F /* TIPILocalServer.swift */,
 			);
 			path = Emulator;
 			sourceTree = "<group>";
@@ -413,6 +416,7 @@
 				BC9AD9F02B5E31930087E044 /* Frameworks */,
 				BC9AD9F12B5E31930087E044 /* Resources */,
 				BC59F6CF30AD252C00622E48 /* Embed Foundation Extensions */,
+				BCF0F99A0000000000000010 /* Embed TIPI Runtime */,
 			);
 			buildRules = (
 			);
@@ -502,6 +506,29 @@
 		};
 /* End PBXResourcesBuildPhase section */
 
+/* Begin PBXShellScriptBuildPhase section */
+		BCF0F99A0000000000000010 /* Embed TIPI Runtime */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+			);
+			name = "Embed TIPI Runtime";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "\"$SRCROOT/tools/embed-tipi-runtime.sh\"\n";
+			showEnvVarsInLog = 0;
+		};
+/* End PBXShellScriptBuildPhase section */
+
 /* Begin PBXSourcesBuildPhase section */
 		BC59F6BB30AD252B00622E48 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
@@ -539,6 +566,7 @@
 				BC6A086830AC8D2000D20DA3 /* GameControllerJoysticks.swift in Sources */,
 				BC069C792C3B1CB5006698CE /* SlowOpcodeStatsViewModel.swift in Sources */,
 				BC99B3EA30B126FA003EE9BE /* ConsoleModel.swift in Sources */,
+				BCA3482B30B8E2E400C23F6F /* TIPILocalServer.swift in Sources */,
 				BCBABF432B6B4B7B0023DA5D /* TMS9901CRU.swift in Sources */,
 				BCBABF3F2B6B1BA90023DA5D /* TI994AView.swift in Sources */,
 				BC9ADA0B2B5E33310087E044 /* MemoryBus.swift in Sources */,
@@ -786,6 +814,7 @@
 				DEVELOPMENT_TEAM = CAHG9S7557;
 				ENABLE_HARDENED_RUNTIME = YES;
 				ENABLE_PREVIEWS = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = TI994A/Info.plist;
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
@@ -817,6 +846,7 @@
 				DEVELOPMENT_TEAM = CAHG9S7557;
 				ENABLE_HARDENED_RUNTIME = YES;
 				ENABLE_PREVIEWS = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = TI994A/Info.plist;
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";

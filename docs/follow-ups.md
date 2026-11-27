@@ -1,6 +1,5 @@
 # Possible follow-ups
 
-- Embed local TIPI support (with a bundled standalone python?  may require codesigning all the python binaries and libraries)
 - Review Module Library support via alternative GROM bases (MAME -gromport multi)
 - Add support for RS232 card
 - Add support for P-Code card
@@ -17,3 +16,5 @@
 - Add cassette support
 - Documentation
 - Licensing compliance
+- TIPI mouse: send `MOUSE buttons dx dy` from `TIPIDSR` (see `docs/tipi.md`)
+- Make the TIPI CRU address configurable (>1000 now). The TIPI DSR handles `CALL FILES` and sets up disk buffers only at >1100, as a real TIPI standing in for the floppy controller (see `docs/tipi.md`)

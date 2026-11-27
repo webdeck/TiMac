@@ -19,6 +19,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSWindow.allowsAutomaticWindowTabbing = false
+        TIPILocalServer.shared.update()
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        TIPILocalServer.shared.stop()
     }
 
     /// Cartridges and disk images opened from Finder or `open -a TI994A file…`, at launch or later.

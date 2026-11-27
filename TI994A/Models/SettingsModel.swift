@@ -22,6 +22,8 @@ class SettingsModel {
     
     static let tipiEnabled = "TIPIEnabled"
     static let tipiAddress = "TIPIAddress"
+    static let tipiBuiltIn = "TIPIBuiltIn"
+    static let tipiFolderBookmark = "TIPIFolderBookmark"
     
     static let hfdcEnabled = "HFDCEnabled"
     
@@ -113,25 +115,30 @@ class SettingsModel {
     private static var finalGROM99FolderURL: URL? = nil
     private static var isFinalGROM99FolderResolved = false
     
+    /// Resolves a folder bookmark saved under `key` and starts security-scoped access to it.
+    private static func resolveFolderBookmark(_ key: String) -> URL? {
+        guard let bookmark = UserDefaults.standard.data(forKey: key) else { return nil }
+        do {
+            var isStale = false
+            let url = try URL(resolvingBookmarkData: bookmark, options: [.withSecurityScope],
+                              relativeTo: nil, bookmarkDataIsStale: &isStale)
+            _ = url.startAccessingSecurityScopedResource()
+            if (isStale), let fresh = try? url.bookmarkData(options: [.withSecurityScope],
+                                                            includingResourceValuesForKeys: nil, relativeTo: nil) {
+                UserDefaults.standard.set(fresh, forKey: key)
+            }
+            return url
+        } catch {
+            print("SettingsModel: Unable to resolve \(key): \(error.localizedDescription)")
+            return nil
+        }
+    }
+
     /// The folder the FinalGROM 99 reads images from (its SD card), or nil if none has been chosen.
     static func getFinalGROM99FolderURL() -> URL? {
         if (!isFinalGROM99FolderResolved) {
             isFinalGROM99FolderResolved = true
-            if let bookmark = UserDefaults.standard.data(forKey: Self.finalGROM99FolderBookmark) {
-                do {
-                    var isStale = false
-                    let url = try URL(resolvingBookmarkData: bookmark, options: [.withSecurityScope],
-                                      relativeTo: nil, bookmarkDataIsStale: &isStale)
-                    _ = url.startAccessingSecurityScopedResource()
-                    if (isStale), let fresh = try? url.bookmarkData(options: [.withSecurityScope],
-                                                                    includingResourceValuesForKeys: nil, relativeTo: nil) {
-                        UserDefaults.standard.set(fresh, forKey: Self.finalGROM99FolderBookmark)
-                    }
-                    finalGROM99FolderURL = url
-                } catch {
-                    print("SettingsModel: Unable to resolve the FinalGROM 99 folder: \(error.localizedDescription)")
-                }
-            }
+            finalGROM99FolderURL = resolveFolderBookmark(Self.finalGROM99FolderBookmark)
         }
         return finalGROM99FolderURL
     }
@@ -154,6 +161,45 @@ class SettingsModel {
     }
     static func setTIPIEnabled(_ newValue: Bool) {
         MemoryBus.shared.setDSREnabled(cruAddress: TIPIDSR.cruAddress, isEnabled: newValue)
+        TIPILocalServer.shared.update()
+    }
+
+    /// Whether the TIPI is the app's built-in one (TIPILocalServer) instead of one at an address.
+    static func getTIPIBuiltIn() -> Bool {
+        return TIPILocalServer.isAvailable && UserDefaults.standard.bool(forKey: Self.tipiBuiltIn)
+    }
+    static func setTIPIBuiltIn(_ newValue: Bool) {
+        TIPILocalServer.shared.update()
+        TIPIDSR.setTIPIAddress(getTIPIAddress(), force: true)
+    }
+
+    private static let tipiFolderLock = NSLock()
+    private static var tipiFolderURL: URL? = nil
+
+    /// The built-in TIPI's folder (TIPI_HOME: tipi_disk, tipi.config, logs). Until one is chosen,
+    /// TIPI in the app's container.
+    static func getTIPIFolderURL() -> URL? {
+        tipiFolderLock.lock()
+        defer { tipiFolderLock.unlock() }
+        if tipiFolderURL == nil {
+            tipiFolderURL = resolveFolderBookmark(Self.tipiFolderBookmark)
+                ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first?
+                    .appendingPathComponent("TIPI")
+        }
+        return tipiFolderURL
+    }
+    /// Remembers the folder and restarts the built-in TIPI on it.
+    static func setTIPIFolder(_ url: URL) throws {
+        _ = url.startAccessingSecurityScopedResource()
+        let bookmark = try url.bookmarkData(options: [.withSecurityScope], includingResourceValuesForKeys: nil, relativeTo: nil)
+        UserDefaults.standard.set(bookmark, forKey: Self.tipiFolderBookmark)
+        tipiFolderLock.lock()
+        if tipiFolderURL != url {
+            tipiFolderURL?.stopAccessingSecurityScopedResource()
+        }
+        tipiFolderURL = url
+        tipiFolderLock.unlock()
+        TIPILocalServer.shared.update(restart: true)
     }
     
     /// The HFDC's on/off setting from before the disk controller choice; read only to migrate it.
@@ -195,6 +241,9 @@ class SettingsModel {
     
     /// The TIPI's own web page, at the address set in Settings
     static func tipiWebPageURL(address: String? = nil) -> URL? {
+        if getTIPIBuiltIn() {
+            return URL(string: "http://127.0.0.1:9900/")
+        }
         let addr = address ?? UserDefaults.standard.string(forKey: Self.tipiAddress) ?? "tipi"
         guard let host = validTIPIHost(addr) else { return nil }
         return URL(string: "http://\(host):9900/")
@@ -224,6 +273,9 @@ class SettingsModel {
     }
 
     static func getTIPIAddress() -> String {
+        if getTIPIBuiltIn() {
+            return "ws://127.0.0.1:9901/tipi"
+        }
         let addr = UserDefaults.standard.string(forKey: Self.tipiAddress) ?? "tipi"
         let host = validTIPIHost(addr) ?? addr.trimmingCharacters(in: .whitespacesAndNewlines)
         return "ws://\(host):9901/tipi"
@@ -233,6 +285,7 @@ class SettingsModel {
     @discardableResult
     static func setTIPIAddress(_ newValue: String, force: Bool = false) -> Bool {
         guard let host = validTIPIHost(newValue) else { return false }
+        guard !getTIPIBuiltIn() else { return true }
         TIPIDSR.setTIPIAddress("ws://\(host):9901/tipi", force: force)
         return true
     }
