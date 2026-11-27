@@ -135,6 +135,7 @@ final class TIPILocalServer {
         env["TIPI_WEBSOCK"] = repo.appendingPathComponent("htdocs").path
         env["TIPI_NO_PDF"] = "true"
         env["TIPI_BIND_LOCAL"] = "1"
+        env["TIPI_NO_PI"] = "1"                 // PI.REBOOT and PI.UPGRADE restart the service
         env["TIPI_TMP"] = tmpURL.path
         env["TIPI_XDT99"] = runtime.appendingPathComponent("xdt99").path
         env["PYTHONDONTWRITEBYTECODE"] = "1"    // the app bundle is read-only
