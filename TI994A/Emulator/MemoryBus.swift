@@ -249,6 +249,12 @@ class DSRMemoryPool : MemoryPool {
         // no-op
     }
     
+    /// Whether a write to byte `address` (>0000->1FFF in the card's space) reaches a register or RAM,
+    /// for the write-to-ROM breakpoint check. ROM by default.
+    func isWritable(_ address: UInt16) -> Bool {
+        return false
+    }
+
     /// A read for the debugger and the Memory Explorer, without side effects on card registers.
     func peekWord(_ address: UInt16) -> UInt16 {
         return getWord(address)
@@ -479,8 +485,16 @@ class MemoryBus {
     private var speech: TMS5220Speech = TMS5220Speech.shared
     
     var gromAddress: UInt16 = UInt16(0x0000)
+    /// The CPU is fetching an instruction, or reading an operand whose value it discards (a
+    /// MOV's destination): not a data read for breakpoints
+    var isFetching = false
+    /// The first byte of a two-byte VDP address or register write, for register breakpoints.
+    /// Kept here, not in the VDP, so it works the same for every VDP.
+    private var vdpLatchedByte: UInt8? = nil
     private var gromAddressChanging: Bool = false
     private var gromCurrentByte: UInt8 = UInt8(0x00)
+    /// Where gromCurrentByte was prefetched from, for breakpoints
+    private var gromCurrentByteAddress: UInt16 = 0
         
     var isDebug = SettingsModel.getDebugMemoryBus()
     private static let logger = Logger(label: "ti-memorybus")
@@ -575,17 +589,36 @@ class MemoryBus {
     
     
     public func readByte(_ address: UInt16, instruction: TMS9900Instruction? = nil, ignoreSideEffects: Bool = false) -> UInt8 {
-        let word = readWord(address, instruction: instruction, ignoreSideEffects: ignoreSideEffects)
+        let word = readWordUnchecked(address, instruction: instruction, ignoreSideEffects: ignoreSideEffects)
+        let byte: UInt8
         if (address & UInt16(0x0001) != 0) {
             // Low byte
-            return UInt8(word & UInt16(0x00ff))
+            byte = UInt8(word & UInt16(0x00ff))
         } else {
             // High byte
-            return UInt8((word & UInt16(0xff00)) >> 8)
+            byte = UInt8((word & UInt16(0xff00)) >> 8)
         }
+        if (isBreakpointDataRead(instruction, ignoreSideEffects)) {
+            Breakpoints.shared.memoryRead(address, isByte: true, value: UInt16(byte))
+        }
+        return byte
     }
-    
+
     public func readWord(_ address: UInt16, instruction: TMS9900Instruction? = nil, ignoreSideEffects: Bool = false) -> UInt16 {
+        let word = readWordUnchecked(address, instruction: instruction, ignoreSideEffects: ignoreSideEffects)
+        if (isBreakpointDataRead(instruction, ignoreSideEffects)) {
+            Breakpoints.shared.memoryRead(address, isByte: false, value: word)
+        }
+        return word
+    }
+
+    /// Only the CPU's own data reads: the debugger peeks and read-before-write pass no instruction
+    private func isBreakpointDataRead(_ instruction: TMS9900Instruction?, _ ignoreSideEffects: Bool) -> Bool {
+        return Breakpoints.shared.isArmed && instruction != nil && !isFetching && !ignoreSideEffects
+    }
+
+    /// A read without breakpoint checks, which run once the value is known.
+    private func readWordUnchecked(_ address: UInt16, instruction: TMS9900Instruction?, ignoreSideEffects: Bool) -> UInt16 {
         var addr = UInt16(address & UInt16(0xfffe))
         
         if (addr >= UInt16(0x8000) && addr < UInt16(0x8400)) {
@@ -648,6 +681,10 @@ class MemoryBus {
             return
         }
         
+        if (Breakpoints.shared.isArmed && instruction != nil) {
+            Breakpoints.shared.memoryWrite(address, isByte: true, value: UInt16(value))
+        }
+
         // Implement read-before-write semantics
         var word: UInt16 = UInt16(0x0000)
         if (address < UInt16(0x8400) || address >= UInt16(0xa000)) {
@@ -662,11 +699,14 @@ class MemoryBus {
             // High byte
             word = (word & UInt16(0x00ff)) | (UInt16(value) << 8)
         }
-        writeWord(address, word, instruction: instruction)
+        writeWord(address, word, instruction: instruction, isByte: true)
     }
     
-    public func writeWord(_ address: UInt16, _ value: UInt16, instruction: TMS9900Instruction? = nil) {
+    public func writeWord(_ address: UInt16, _ value: UInt16, instruction: TMS9900Instruction? = nil, isByte: Bool = false) {
         var addr = UInt16(address & UInt16(0xfffe))
+        if (!isByte && Breakpoints.shared.isArmed && instruction != nil) {
+            Breakpoints.shared.memoryWrite(address, isByte: false, value: value)
+        }
         
         if (addr >= UInt16(0x8000) && addr < UInt16(0x8400)) {
             // Scratchpad - no wait states - 0x80xx, 0x81xx, and 0x82xx all mapped to 0x83xx
@@ -828,6 +868,14 @@ class MemoryBus {
             // Ignore
             return UInt8(0x00)
         case 0x8800: // VDP Read
+            vdpLatchedByte = nil
+            if (Breakpoints.shared.isArmed && (address & 0x0002) == 0) {
+                // The data port returns the byte prefetched behind the address register
+                let vramAddress = (vdp.address &- 1) & 0x3fff
+                let value = vdp.mappedRead(address, instruction: instruction)
+                Breakpoints.shared.vramRead(vramAddress, value)
+                return value
+            }
             return vdp.mappedRead(address, instruction: instruction)
         case 0x8c00: // VDP Write
             // Ignore
@@ -872,8 +920,12 @@ class MemoryBus {
         else {
             // Read GROM data
             let result: UInt8 = gromCurrentByte
+            if (Breakpoints.shared.isArmed) {
+                Breakpoints.shared.gromRead(gromCurrentByteAddress, result)
+            }
             // Pre-fetch next byte - GROM address is always one byte ahead of what's been read
             gromCurrentByte = gromMemory.getByte(gromAddress)
+            gromCurrentByteAddress = gromAddress
             let gromBank = gromAddress & UInt16(0xe000)
             gromAddress = gromBank | (gromAddress.addingReportingOverflow(UInt16(0x0001)).partialValue & UInt16(0x1fff))
             if let instr = instruction {
@@ -896,6 +948,19 @@ class MemoryBus {
             // Ignore
             break
         case 0x8c00: // VDP Write
+            if ((address & 0x0002) == 0) {
+                vdpLatchedByte = nil
+                if (Breakpoints.shared.isArmed) {
+                    Breakpoints.shared.vramWrite(vdp.address & 0x3fff, value)
+                }
+            } else if let first = vdpLatchedByte {
+                vdpLatchedByte = nil
+                if (Breakpoints.shared.isArmed && (value & 0x80) != 0) {
+                    Breakpoints.shared.vdpRegisterWrite(Int(value & (vdp.isUnlocked ? 0x3f : 0x07)), first)
+                }
+            } else {
+                vdpLatchedByte = value
+            }
             vdp.mappedWrite(address, value, instruction: instruction)
         case 0x9000: // Speech Read
             // Ignore
@@ -930,6 +995,7 @@ class MemoryBus {
             if (gromAddressChanging) {
                 // LSB being written - have full address now, so pre-fetch next byte - GROM address is always one byte ahead of what's been read
                 gromCurrentByte = gromMemory.getByte(gromAddress)
+                gromCurrentByteAddress = gromAddress
                 gromAddress = gromAddress.addingReportingOverflow(UInt16(0x0001)).partialValue
                 if let instr = instruction {
                     instr.cycles += 21  // second write is more expensive
@@ -952,6 +1018,9 @@ class MemoryBus {
             let writeAddress = gromBank | (gromAddress.subtractingReportingOverflow(UInt16(0x0001)).partialValue & UInt16(0x1fff))
             if (isDebug) {
                 MemoryBus.logger.info("MemoryBus: GROM Write Data: address=\(address.hex()) gromAddress=\(writeAddress.hex()) value=\(value.hex()) \(instructionToString(instruction))")
+            }
+            if (Breakpoints.shared.isArmed) {
+                Breakpoints.shared.gromWrite(writeAddress, value)
             }
             if (writeAddress >= 0x6000), let m = module {
                 m.writeGromByte(writeAddress, value)
@@ -995,6 +1064,7 @@ extension MemoryBus {
         guard canEditCPUByte(address) else { return }
         // MainMemoryPool sends SuperAMS addresses to the card's mapped page
         mainMemory.setByte(address, value)
+        Breakpoints.shared.markCPUByteEdited(address)
     }
 
     /// Whether the GROM Explorer can edit this byte: the console GROMs (>0000->5FFF), patched in

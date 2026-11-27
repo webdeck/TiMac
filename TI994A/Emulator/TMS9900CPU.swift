@@ -50,6 +50,8 @@ final class TMS9900CPU: @unchecked Sendable {
     // A resume that arrived while the run thread was still stopping (isRunning stays true
     // until its exit block runs on the main thread); that block resumes. Main thread only.
     private var resumeAfterStop: Bool = false
+    // Set by resume so a PC breakpoint at the resume address doesn't stop again at once
+    private var skipPCBreakpoint: Bool = false
     // Work queued by other threads for the next instruction boundary; guarded by lock
     private var pendingActions: [() -> Void] = []
     private var hasPendingActions: Bool = false
@@ -76,6 +78,11 @@ final class TMS9900CPU: @unchecked Sendable {
         }
     }
 
+    /// A breakpoint hit: stops after the current instruction. CPU thread, lock held.
+    func stopAtBreakpoint() {
+        stopRunning = true
+    }
+
     func resume()  {
         if (isRunning && stopRunning) {
             // A pause is still taking effect (for example the emulator window's
@@ -86,6 +93,8 @@ final class TMS9900CPU: @unchecked Sendable {
         }
         if (!isRunning && currentInstruction != nil) {
             stopRunning = false
+            skipPCBreakpoint = true
+            Breakpoints.shared.clearLastHit()
             isRunning = true
             Task { @MainActor in AppModel.shared.startRefreshing() }
 
@@ -105,6 +114,12 @@ final class TMS9900CPU: @unchecked Sendable {
                     if (self.isIdling) {
                         self.executeIdleStep()
                     } else {
+                        if (Breakpoints.shared.isArmed && !self.skipPCBreakpoint) {
+                            if (self.lock.withLock({ Breakpoints.shared.checkPC(self.pc) })) {
+                                break
+                            }
+                        }
+                        self.skipPCBreakpoint = false
                         self.executeCurrentInstruction()
                     }
                 }
@@ -116,15 +131,26 @@ final class TMS9900CPU: @unchecked Sendable {
                     self.isRunning = false
                     // A reset requested after the loop exited, but before isRunning cleared,
                     // would otherwise wait for the next resume
+                    var isBreakpointHit = false
                     self.lock.withLock {
                         if (self.resetPending) {
+                            // A reset outranks a hit in the same instruction
+                            _ = Breakpoints.shared.takePendingHit()
                             self.resetInternal()
+                            _ = self.decodeInstruction()
+                        } else if (Breakpoints.shared.takePendingHit()) {
+                            // Show the instruction about to run, with the one that hit as the previous
+                            isBreakpointHit = true
                             _ = self.decodeInstruction()
                         }
                         self.runPendingActions()
                     }
                     AppModel.shared.stopRefreshing()
                     AppModel.shared.refreshAllModels(force: true)
+                    if (isBreakpointHit) {
+                        self.resumeAfterStop = false
+                        AppModel.shared.showBreakpointHit()
+                    }
                     if (self.resumeAfterStop) {
                         self.resumeAfterStop = false
                         self.resume()
@@ -217,6 +243,7 @@ final class TMS9900CPU: @unchecked Sendable {
     
     private func resetInternal() {
         resetPending = false
+        Breakpoints.shared.resetHitCounts()
         let systemReset = systemResetPending
         if (systemResetPending) {
             systemResetPending = false
@@ -403,7 +430,9 @@ final class TMS9900CPU: @unchecked Sendable {
     
     // Returns word at PC and increments PC by 2
     internal func fetchAtPC(instruction: TMS9900Instruction? = nil) -> UInt16 {
+        memory.isFetching = true
         let value = readWord(pc, instruction: instruction)
+        memory.isFetching = false
         pc = pc.addingReportingOverflow(2).partialValue
         return value
     }
@@ -495,6 +524,10 @@ final class TMS9900CPU: @unchecked Sendable {
 
     internal func performBLWP(_ address: UInt16, xopArgumentAddress: UInt16? = nil, interruptMask: UInt16? = nil, instruction: TMS9900Instruction? = nil) {
         let addr: UInt16 = address & UInt16(0xfffe)
+        if (addr == 0x0000) {
+            // Reset, or software's BLWP @>0000 soft reset
+            Breakpoints.shared.softReset()
+        }
         let oldWP = wp
         setWP(readWord(addr), instruction: instruction)
         writeRegister(15, st.getRawBits(), instruction: instruction)

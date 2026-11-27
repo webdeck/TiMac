@@ -28,6 +28,8 @@ class SettingsModel {
     
     static let hfdcEnabled = "HFDCEnabled"
     
+    static let breakpoints = "Breakpoints"
+
     static let debugInstructions = "DebugInstructions"
     static let debugVDP = "DebugVDP"
     static let debugMemoryBus = "DebugMemoryBus"
@@ -329,6 +331,17 @@ class SettingsModel {
     }
     
     
+    static func getBreakpoints() -> BreakpointSettings {
+        guard let data = UserDefaults.standard.data(forKey: Self.breakpoints),
+              let settings = try? JSONDecoder().decode(BreakpointSettings.self, from: data) else {
+            return BreakpointSettings()
+        }
+        return settings
+    }
+    static func setBreakpoints(_ newValue: BreakpointSettings) {
+        UserDefaults.standard.set(try? JSONEncoder().encode(newValue), forKey: Self.breakpoints)
+    }
+
     static func getDebugInstructions() -> Bool {
         return UserDefaults.standard.bool(forKey: Self.debugInstructions)
     }

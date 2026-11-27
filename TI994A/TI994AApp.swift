@@ -76,6 +76,10 @@ struct TI994AApp: App {
                     model.setWindowOpen(.emulator, true)
                     let openWindow = self.openWindow
                     DiskMenuLights.shared.openDiskExplorer = { openWindow(id: AppWindowId.diskExplorer.rawValue) }
+                    model.openWindowAction = { id in
+                        openWindow(id: id.rawValue)
+                        model.setWindowOpen(id, true)
+                    }
                     // Go through the view model so the Emulator menu's enabled state
                     // tracks the CPU even when the CPU Explorer window is closed.
                     if (BIOSStore.shared.hasRequiredROMs) {
@@ -180,6 +184,15 @@ struct TI994AApp: App {
         }
         .windowResizability(.contentSize)
         .keyboardShortcut("9")
+
+        Window("Breakpoints", id: AppWindowId.breakpoints.rawValue) {
+            BreakpointsView()
+                .frame(minWidth: 640, minHeight: 560)
+                .onAppear {
+                    handleWindowOnAppear(.breakpoints)
+                }
+        }
+        .keyboardShortcut("b")
 
         Settings {
             SettingsView()

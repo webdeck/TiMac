@@ -228,6 +228,21 @@ class Module {
         return getBankedWord(address: address, pool: rom)
     }
     
+    /// The ROM bank at >6000, for bank-limited breakpoints.
+    var currentRomBank: Int {
+        return board?.currentRomBank ?? rom?.currentBank ?? 0
+    }
+
+    /// One ROM bank and no board: a write to ROM space changes nothing.
+    var isUnbankedROM: Bool {
+        return board == nil && (rom?.numBanks ?? 0) == 1
+    }
+
+    /// Whether GROM `address` is writable GRAM.
+    func isGRAM(_ address: UInt16) -> Bool {
+        return board?.isGRAM(address) ?? false
+    }
+
     /// A write to ROM space: cartridge RAM or a bank switch, depending on the board.
     func writeRomByte(_ address: UInt16, _ value: UInt8) {
         if let board = board {

@@ -23,6 +23,9 @@
 		BC2E9D572C3E550D0029B6B7 /* FileLogging in Frameworks */ = {isa = PBXBuildFile; productRef = BC2E9D562C3E550D0029B6B7 /* FileLogging */; };
 		BC2EC9612C14FC61000ED5E6 /* SDL in Frameworks */ = {isa = PBXBuildFile; productRef = BC2EC9602C14FC61000ED5E6 /* SDL */; };
 		BC35BEFB30ABF0930070BB83 /* TMS5220Speech.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC35BEFA30ABF0930070BB83 /* TMS5220Speech.swift */; };
+		BC51FDC330BA189700E613EA /* Breakpoints.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC51FDC230BA189700E613EA /* Breakpoints.swift */; };
+		BC51FDC530BA189700E613EA /* BreakpointsViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC51FDC430BA189700E613EA /* BreakpointsViewModel.swift */; };
+		BC51FDC730BA189700E613EA /* BreakpointsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC51FDC630BA189700E613EA /* BreakpointsView.swift */; };
 		BC5541042B6D5F9D001CF9C9 /* AppModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC5541032B6D5F9D001CF9C9 /* AppModel.swift */; };
 		BC5592802B6F4EDD00EDC0F8 /* TMS9900ViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC55927F2B6F4EDD00EDC0F8 /* TMS9900ViewModel.swift */; };
 		BC5592822B6F5C7F00EDC0F8 /* TI994AViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC5592812B6F5C7F00EDC0F8 /* TI994AViewModel.swift */; };
@@ -120,6 +123,9 @@
 		BC07ABCB2B623A5B00BF8AA9 /* HexTextFieldExtensions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HexTextFieldExtensions.swift; sourceTree = "<group>"; };
 		BC1386B92C5305E40070BF73 /* EmulatorCommands.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EmulatorCommands.swift; sourceTree = "<group>"; };
 		BC35BEFA30ABF0930070BB83 /* TMS5220Speech.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TMS5220Speech.swift; sourceTree = "<group>"; };
+		BC51FDC230BA189700E613EA /* Breakpoints.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Breakpoints.swift; sourceTree = "<group>"; };
+		BC51FDC430BA189700E613EA /* BreakpointsViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BreakpointsViewModel.swift; sourceTree = "<group>"; };
+		BC51FDC630BA189700E613EA /* BreakpointsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BreakpointsView.swift; sourceTree = "<group>"; };
 		BC5541032B6D5F9D001CF9C9 /* AppModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppModel.swift; sourceTree = "<group>"; };
 		BC55927F2B6F4EDD00EDC0F8 /* TMS9900ViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TMS9900ViewModel.swift; sourceTree = "<group>"; };
 		BC5592812B6F5C7F00EDC0F8 /* TI994AViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TI994AViewModel.swift; sourceTree = "<group>"; };
@@ -274,6 +280,7 @@
 				BC99B41D30B14CA2003EE9BE /* MechatronicMouse.swift */,
 				BC6C5DC630B2B949000C1919 /* TIPIWebSocketConnection.swift */,
 				BCA3482A30B8E2E400C23F6F /* TIPILocalServer.swift */,
+				BC51FDC230BA189700E613EA /* Breakpoints.swift */,
 			);
 			path = Emulator;
 			sourceTree = "<group>";
@@ -347,6 +354,7 @@
 				BCDA5D2630AD5DEC00646F21 /* DiskCatalogPanelPreview.swift */,
 				BC99B3EF30B13435003EE9BE /* ModuleExplorerView.swift */,
 				BC99B41B30B13F57003EE9BE /* KeyboardTextInputView.swift */,
+				BC51FDC630BA189700E613EA /* BreakpointsView.swift */,
 			);
 			path = Views;
 			sourceTree = "<group>";
@@ -370,6 +378,7 @@
 				BC59F6FF30AD5A3B00622E48 /* DiskExplorerViewModel.swift */,
 				BCACFB6230AFBBF2005D1A77 /* BIOSStore.swift */,
 				BC99B3ED30B1341A003EE9BE /* ModuleExplorerViewModel.swift */,
+				BC51FDC430BA189700E613EA /* BreakpointsViewModel.swift */,
 			);
 			path = Models;
 			sourceTree = "<group>";
@@ -570,6 +579,7 @@
 				BCBABF432B6B4B7B0023DA5D /* TMS9901CRU.swift in Sources */,
 				BCBABF3F2B6B1BA90023DA5D /* TI994AView.swift in Sources */,
 				BC9ADA0B2B5E33310087E044 /* MemoryBus.swift in Sources */,
+				BC51FDC730BA189700E613EA /* BreakpointsView.swift in Sources */,
 				BC06B9AB2B88772A00457702 /* UIntExtensions.swift in Sources */,
 				BCB0A0E32B797F5600C1AA7E /* TMS9918AViewModel.swift in Sources */,
 				BC6A087030AC9B6900D20DA3 /* CartridgeBoards.swift in Sources */,
@@ -577,12 +587,14 @@
 				BC99B41E30B14CA2003EE9BE /* MechatronicMouse.swift in Sources */,
 				BC99B41C30B13F57003EE9BE /* KeyboardTextInputView.swift in Sources */,
 				BC99B3F030B13435003EE9BE /* ModuleExplorerView.swift in Sources */,
+				BC51FDC530BA189700E613EA /* BreakpointsViewModel.swift in Sources */,
 				BC35BEFB30ABF0930070BB83 /* TMS5220Speech.swift in Sources */,
 				BC5592802B6F4EDD00EDC0F8 /* TMS9900ViewModel.swift in Sources */,
 				BC6A086A30AC95F800D20DA3 /* SAMSMemory.swift in Sources */,
 				BCDA5D2730AD5DEC00646F21 /* DiskCatalogPanelPreview.swift in Sources */,
 				BC5541042B6D5F9D001CF9C9 /* AppModel.swift in Sources */,
 				BC59F70030AD5A3B00622E48 /* DiskExplorerViewModel.swift in Sources */,
+				BC51FDC330BA189700E613EA /* Breakpoints.swift in Sources */,
 				BCEABDAC2B72DD220008214F /* TimingStatsViewModel.swift in Sources */,
 				BC6A088D30AD19F900D20DA3 /* DiskDrivesModel.swift in Sources */,
 				BCB0A0E52B79E24700C1AA7E /* TMS9918AView.swift in Sources */,
@@ -625,8 +637,8 @@
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = CAHG9S7557;
 				ENABLE_APP_SANDBOX = YES;
-				ENABLE_USER_SELECTED_FILES = readonly;
 				ENABLE_HARDENED_RUNTIME = YES;
+				ENABLE_USER_SELECTED_FILES = readonly;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = TIFilePreview/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = TIFilePreview;
@@ -656,8 +668,8 @@
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = CAHG9S7557;
 				ENABLE_APP_SANDBOX = YES;
-				ENABLE_USER_SELECTED_FILES = readonly;
 				ENABLE_HARDENED_RUNTIME = YES;
+				ENABLE_USER_SELECTED_FILES = readonly;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = TIFilePreview/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = TIFilePreview;

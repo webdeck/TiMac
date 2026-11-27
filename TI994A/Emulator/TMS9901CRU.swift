@@ -159,6 +159,15 @@ class TMS9901CRU {
     // MARK: Bit I/O
     
     func readBit(_ cruAddress: UInt16) -> Bool {
+        let bit = readBitUnchecked(cruAddress)
+        if (Breakpoints.shared.isArmed) {
+            Breakpoints.shared.cruRead(cruAddress, bit)
+        }
+        return bit
+    }
+
+    /// A read without breakpoint checks, which run once the bit is known.
+    private func readBitUnchecked(_ cruAddress: UInt16) -> Bool {
         // Clock mode is checked before mirrored-bit remapping: bits 1-15 address the 9901's
         // internal clock registers, not its shared INT/P pins. Bits 16-31 (the I/O pins)
         // stay accessible in clock mode.
@@ -187,6 +196,9 @@ class TMS9901CRU {
     }
     
     func writeBit(_ cruAddress: UInt16, _ bit: Bool) {
+        if (Breakpoints.shared.isArmed) {
+            Breakpoints.shared.cruWrite(cruAddress, bit)
+        }
         // See readBit for why clock mode is handled before remapping
         if (isTimerMode), let consoleAddr = getConsoleAddress(cruAddress), (consoleAddr >= 1), (consoleAddr <= 15) {
             writeClockModeBit(consoleAddr, bit)
@@ -247,6 +259,23 @@ class TMS9901CRU {
     
     
     // MARK: Address mapping
+
+    /// For breakpoints: whether a raw address reaches its console bit through a duplicate
+    /// (the 32 bits repeat up to >3FF, and some bits mirror others), and whether that bit is input-only.
+    func consoleBitAccess(_ cruAddress: UInt16) -> (isMirror: Bool, isInputOnly: Bool) {
+        guard let consoleAddr = getConsoleAddress(cruAddress) else {
+            return (false, false)
+        }
+        let isRepeat = (cruAddress & 0x0fff) >= 0x0020
+        if (isTimerMode && consoleAddr <= 15) {
+            // The clock registers, not pins
+            return (isRepeat, false)
+        }
+        let isMirror = isRepeat || Self.cruConsoleBitMode[consoleAddr] == .mirrored
+        let effective = Self.cruConsoleBitRemapper[consoleAddr] ?? consoleAddr
+        // Writes to bits 1-15 set interrupt masks, so only the P pins (16-31) can be input-only
+        return (isMirror, effective >= 16 && Self.cruConsoleBitMode[effective] == .input)
+    }
     
     // Returns the console bit (0-31) a raw address selects, before mirrored-bit remapping,
     // or nil if the address is outside the console's range

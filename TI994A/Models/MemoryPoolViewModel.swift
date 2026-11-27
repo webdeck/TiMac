@@ -27,7 +27,10 @@ struct MemoryEditor {
 
     /// VRAM, in whichever VDP is fitted.
     static let vram = MemoryEditor(canEdit: { _ in true },
-                                   write: { VDP.current.pokeVRAM(Int($0), $1) })
+                                   write: {
+                                       VDP.current.pokeVRAM(Int($0), $1)
+                                       Breakpoints.shared.markVRAMEdited(Int($0))
+                                   })
     static let cpu = MemoryEditor(canEdit: { MemoryBus.shared.canEditCPUByte($0) },
                                   write: { MemoryBus.shared.editCPUByte($0, $1) })
     static let grom = MemoryEditor(canEdit: { MemoryBus.shared.canEditGROMByte($0) },

@@ -293,6 +293,11 @@ final class TIDiskController: DSRMemoryPool {
         }
     }
 
+    override func isWritable(_ address: UInt16) -> Bool {
+        // The 1771's write ports, >5FF8, A, C and E
+        return (address & 0x1ff9) == 0x1ff8
+    }
+
     // The 8-bit bus sees each word access as two byte accesses, even address first
     override func getByte(_ address: UInt16) -> UInt8 {
         return readByte(address, sideEffects: true)

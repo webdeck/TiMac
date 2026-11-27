@@ -184,6 +184,14 @@ final class FinalGROM99Board: CartridgeBoard {
         }
     }
 
+    override func isGRAM(_ address: UInt16) -> Bool {
+        return isGRAMMode && address >= 0x6000
+    }
+
+    override var currentRomBank: Int {
+        return bank
+    }
+
     // MARK: - Module Explorer
 
     /// Whether an image (not the browser or help viewer) is running.

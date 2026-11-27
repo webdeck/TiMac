@@ -343,7 +343,7 @@ class TMS9900Instruction: CustomStringConvertible, NSCopying {
             executor = { instr in
                 let op1 = instr.readOperandByteValue(instr.operand1!)
                 // op2 is explicitly fetched and not used according to the TMS9900 docs
-                let _ = instr.readOperandByteValue(instr.operand2!)
+                instr.readUnusedOperand(instr.operand2!, byte: true)
                 instr.writeOperandByteResult(instr.operand2!, op1)
                 instr.stAfter.compareByteToZero(op1)
                 instr.stAfter.compareByteOddParity(op1)
@@ -415,7 +415,7 @@ class TMS9900Instruction: CustomStringConvertible, NSCopying {
             executor = { instr in
                 let op1 = instr.readOperandWordValue(instr.operand1!)
                 // op2 is explicitly fetched and not used according to the TMS9900 docs
-                let _ = instr.readOperandWordValue(instr.operand2!)
+                instr.readUnusedOperand(instr.operand2!)
                 instr.writeOperandWordResult(instr.operand2!, op1)
                 instr.stAfter.compareWordToZero(op1)
             }
@@ -695,7 +695,7 @@ class TMS9900Instruction: CustomStringConvertible, NSCopying {
                 cycles += 60
             }
             executor = { instr in
-                let _ = instr.readOperandWordValue(instr.operand1!) // operand value is fetched and not used
+                instr.readUnusedOperand(instr.operand1!) // operand value is fetched and not used
                 let count: UInt16 = instr.operand2!.value!
                 let cruBaseAddress: UInt16 = (instr.readRegister(12) >> 1) & UInt16(0x0fff)
                 if (instr.isByte) {
@@ -890,7 +890,7 @@ class TMS9900Instruction: CustomStringConvertible, NSCopying {
             opcodeName = "B"
             cycles += 8
             executor = { instr in
-                let _ = instr.readOperandWordValue(instr.operand1!) // operand value is fetched and not used
+                instr.readUnusedOperand(instr.operand1!) // operand value is fetched and not used
                 instr.setPC(instr.getEffectiveAddress(operand: instr.operand1!))
             }
         case 0x02:
@@ -910,7 +910,7 @@ class TMS9900Instruction: CustomStringConvertible, NSCopying {
             opcodeName = "CLR"
             cycles += 10
             executor = { instr in
-                let _ = instr.readOperandWordValue(instr.operand1!) // operand value is fetched and not used
+                instr.readUnusedOperand(instr.operand1!) // operand value is fetched and not used
                 instr.writeOperandWordResult(instr.operand1!, UInt16(0x0000))
             }
         case 0x04:
@@ -981,7 +981,7 @@ class TMS9900Instruction: CustomStringConvertible, NSCopying {
             opcodeName = "BL"
             cycles += 12
             executor = { instr in
-                let _ = instr.readOperandWordValue(instr.operand1!) // operand value is fetched and not used
+                instr.readUnusedOperand(instr.operand1!) // operand value is fetched and not used
                 let op1Address = instr.getEffectiveAddress(operand: instr.operand1!)
                 instr.writeRegister(11, instr.getPC())
                 instr.setPC(op1Address)
@@ -998,7 +998,7 @@ class TMS9900Instruction: CustomStringConvertible, NSCopying {
             opcodeName = "SETO"
             cycles += 10
             executor = { instr in
-                let _ = instr.readOperandWordValue(instr.operand1!) // operand value is fetched and not used
+                instr.readUnusedOperand(instr.operand1!) // operand value is fetched and not used
                 instr.writeOperandWordResult(instr.operand1!, UInt16(0xffff))
             }
         case 0x0d:
@@ -1151,6 +1151,9 @@ class TMS9900Instruction: CustomStringConvertible, NSCopying {
             opcodeName = "RSET"
             cycles += 12
             executor = { instr in
+                if (Breakpoints.shared.isArmed) {
+                    Breakpoints.shared.unsupportedInstruction()
+                }
                 if (instr.cpu.debugInstructions) {
                     TMS9900Instruction.logger.warning("Ignoring illegal RSET instruction at 0x\(instr.address.hex())")
                 }
@@ -1172,6 +1175,9 @@ class TMS9900Instruction: CustomStringConvertible, NSCopying {
             opcodeName = "CKON"
             cycles += 12
             executor = { instr in
+                if (Breakpoints.shared.isArmed) {
+                    Breakpoints.shared.unsupportedInstruction()
+                }
                 if (instr.cpu.debugInstructions) {
                     TMS9900Instruction.logger.warning("Ignoring illegal CKON instruction at 0x\(instr.address.hex())")
                 }
@@ -1181,6 +1187,9 @@ class TMS9900Instruction: CustomStringConvertible, NSCopying {
             opcodeName = "CKOF"
             cycles += 12
             executor = { instr in
+                if (Breakpoints.shared.isArmed) {
+                    Breakpoints.shared.unsupportedInstruction()
+                }
                 if (instr.cpu.debugInstructions) {
                     TMS9900Instruction.logger.warning("Ignoring illegal CKOF instruction at 0x\(instr.address.hex())")
                 }
@@ -1190,6 +1199,9 @@ class TMS9900Instruction: CustomStringConvertible, NSCopying {
             opcodeName = "LREX"
             cycles += 12
             executor = { instr in
+                if (Breakpoints.shared.isArmed) {
+                    Breakpoints.shared.unsupportedInstruction()
+                }
                 if (instr.cpu.debugInstructions) {
                     TMS9900Instruction.logger.warning("Ignoring illegal LREX instruction at 0x\(instr.address.hex())")
                 }
@@ -1204,6 +1216,9 @@ class TMS9900Instruction: CustomStringConvertible, NSCopying {
     private func invalidInstruction() {
         cycles += 6
         executor = { instr in
+            if (Breakpoints.shared.isArmed) {
+                Breakpoints.shared.invalidInstruction()
+            }
             if (instr.cpu.debugInstructions) {
                 TMS9900Instruction.logger.warning("Ignoring invalid instruction at 0x\(instr.address.hex()): \(instr.description)")
             }
@@ -1244,6 +1259,18 @@ class TMS9900Instruction: CustomStringConvertible, NSCopying {
         return value
     }
     
+    /// The TMS9900 reads this operand but doesn't use the value (a MOV's destination, a branch
+    /// target). Breakpoints don't count it as a data read.
+    private func readUnusedOperand(_ operand: TMS9900Operand, byte: Bool = false) {
+        cpu.memory.isFetching = true
+        if (byte) {
+            _ = readOperandByteValue(operand)
+        } else {
+            _ = readOperandWordValue(operand)
+        }
+        cpu.memory.isFetching = false
+    }
+
     // SIDE EFFECT: Auto-increment mode will increment the register the first time this is called for an operand
     private func readOperandByteValue(_ operand: TMS9900Operand) -> UInt8 {
         let addr = getEffectiveAddress(operand: operand)

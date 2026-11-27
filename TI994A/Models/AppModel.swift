@@ -18,6 +18,7 @@ enum AppWindowId: String {
     case slowOpcodeStats = "slowOpcodeStats"
     case diskExplorer = "diskExplorer"
     case moduleExplorer = "moduleExplorer"
+    case breakpoints = "breakpoints"
 }
 
 
@@ -68,6 +69,22 @@ final class AppModel: NSObject {
         register(DiskExplorerViewModel(), for: .diskExplorer)
     private(set) lazy var moduleExplorerViewModel =
         register(ModuleExplorerViewModel(), for: .moduleExplorer)
+    private(set) lazy var breakpointsViewModel =
+        register(BreakpointsViewModel(), for: .breakpoints)
+
+    /// SwiftUI's openWindow, set by the app.
+    var openWindowAction: ((AppWindowId) -> Void)?
+
+    /// A breakpoint stopped the CPU: show which one, then bring the CPU Explorer to the front.
+    func showBreakpointHit() {
+        // The menu's Pause/Resume follows the view model even while the CPU Explorer is closed
+        cpuViewModel.pause()
+        breakpointsViewModel.refresh()
+        NSApp.activate()
+        openWindowAction?(.breakpoints)
+        openWindowAction?(.cpuExplorer)
+        refreshAllModels(force: true)
+    }
 
     private func register<Model: RefreshableViewModel>(_ model: Model, for windowId: AppWindowId) -> Model {
         refreshableModels[windowId, default: []].append(model)

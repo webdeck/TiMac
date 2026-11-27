@@ -90,6 +90,16 @@ class CartridgeBoard {
     func writeGromByte(_ address: UInt16, _ value: UInt8) {
     }
 
+    /// Whether GROM `address` is writable GRAM.
+    func isGRAM(_ address: UInt16) -> Bool {
+        return false
+    }
+
+    /// The ROM bank at >6000, for bank-limited breakpoints.
+    var currentRomBank: Int {
+        return romPage
+    }
+
     /// The cartridge's own power-on reset, for boards with more state than their RAM.
     func resetCartridge() {
     }

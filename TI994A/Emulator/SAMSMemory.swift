@@ -157,7 +157,8 @@ class SAMSMemory {
 
     // MARK: RAM
 
-    private func ramOffset(_ address: UInt16) -> Int {
+    /// The physical RAM offset a CPU address maps to now.
+    func ramOffset(_ address: UInt16) -> Int {
         let block = Int(address >> 12)
         let page = isMappingEnabled ? mappedPage(block) : block
         return (page * Self.pageSize) | Int(address & UInt16(0x0fff))

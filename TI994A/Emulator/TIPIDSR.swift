@@ -374,6 +374,12 @@ class TIPIDSR : DSRMemoryPool, WebSocketConnectionDelegate {
         }
     }
     
+    override func isWritable(_ address: UInt16) -> Bool {
+        // The odd bytes of the ports at >5FF8->5FFF
+        let addr = address & 0x1fff
+        return ((addr & Self.portAddressMask) == Self.portAddressMask) && ((addr & 0x0001) != 0)
+    }
+
     override func setWord(_ address: UInt16, _ value: UInt16) {
         let addr = address & 0x1ffe
         if ((addr & Self.portAddressMask) == Self.portAddressMask) {

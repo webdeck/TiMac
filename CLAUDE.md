@@ -41,6 +41,7 @@ Details per area live in `docs/`. Read the file before working in that area, and
 | Interrupts (levels, INTREQ), 9901 timer, clock mode, IDLE, system reset | `docs/interrupts.md` |
 | Sound chip and speech output, mixing, speech ports, ROM bit order, FIFO | `docs/audio.md` |
 | Settings tabs, SuperAMS sizes | `docs/settings.md` |
+| Breakpoints window, hooks, checks | `docs/breakpoints.md` |
 | Possible follow-ups | `docs/follow-ups.md` |
 
 ## Rules that apply everywhere

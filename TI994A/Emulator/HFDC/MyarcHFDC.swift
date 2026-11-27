@@ -399,6 +399,13 @@ final class MyarcHFDC: DSRMemoryPool, HDC9234Host {
         // ROM: ignored
     }
 
+    override func isWritable(_ address: UInt16) -> Bool {
+        // Tape, HDC9234 and clock registers, and the buffer RAM at >5000->5FFF; see writeByte
+        let addr = address & 0x1fff
+        return ((addr & 0x1ff0) == Self.tapeAddr) || ((addr & 0x1ff3) == Self.hdcWriteAddr)
+            || ((addr & 0x1fe1) == Self.clockAddr) || ((addr & 0x1000) == Self.ramAddr)
+    }
+
     // The 8-bit bus sees each word access as two byte accesses, even address first (as MAME's datamux)
     override func getByte(_ address: UInt16) -> UInt8 {
         return readByte(address, sideEffects: true)
