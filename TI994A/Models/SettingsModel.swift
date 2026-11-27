@@ -320,11 +320,11 @@ class SettingsModel {
 
     /// The console emulated (`ConsoleModel.defaultsKey`). Changing it resets the console with
     /// that model's ROMs and VDP.
-    /// Asks before changing the console, which resets it. Returns true to go ahead.
-    @MainActor static func confirmConsoleModelChange(_ newValue: ConsoleModel) -> Bool {
+    /// Asks before a settings change that resets the console. Returns true to go ahead.
+    @MainActor static func confirmResettingChange(_ message: String) -> Bool {
         guard !NSApp.isShowingModal else { return false }
         let alert = NSAlert()
-        alert.messageText = "Change the console to the \(newValue.title)?"
+        alert.messageText = message
         alert.informativeText = "This will reset the console, and the running program will be lost."
         alert.addButton(withTitle: "Reset")
         alert.addButton(withTitle: "Cancel")

@@ -146,7 +146,7 @@ final class CartridgeModel {
 
     private func confirmLoad(_ module: Module) -> Bool {
         let alert = NSAlert()
-        alert.messageText = "Load module \(module.displayName)?"
+        alert.messageText = "Insert module \(module.displayName)?"
         alert.informativeText = "This will reset the console"
         alert.addButton(withTitle: "OK")
         alert.addButton(withTitle: "Cancel")

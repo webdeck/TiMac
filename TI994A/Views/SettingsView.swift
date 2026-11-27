@@ -91,7 +91,7 @@ struct EmulatorSettingsView: View {
         Binding(get: { consoleModel }, set: { newValue in
             guard newValue != consoleModel else { return }
             DispatchQueue.main.async {
-                guard SettingsModel.confirmConsoleModelChange(newValue) else { return }
+                guard SettingsModel.confirmResettingChange("Change the console to the \(newValue.title)?") else { return }
                 consoleModel = newValue
                 SettingsModel.setConsoleModel(newValue)
             }
@@ -117,12 +117,23 @@ struct EmulatorSettingsView: View {
                     : (memory32kEnabled ? .memory32k : .none)
             },
             set: { expansion in
-                memory32kEnabled = (expansion != .none)
-                if case .sams(let megabytes) = expansion {
-                    samsSize = megabytes
-                    samsEnabled = true
-                } else {
-                    samsEnabled = false
+                guard expansion != memoryExpansion.wrappedValue else { return }
+                // Asked after the click is handled; the reset lets software size the new card at start-up
+                DispatchQueue.main.async {
+                    guard SettingsModel.confirmResettingChange("Change the memory expansion to \(expansion.title)?") else { return }
+                    memory32kEnabled = (expansion != .none)
+                    if case .sams(let megabytes) = expansion {
+                        samsSize = megabytes
+                        samsEnabled = true
+                    } else {
+                        samsEnabled = false
+                    }
+                    let has32k = memory32kEnabled, sams = samsEnabled, size = samsSize
+                    TMS9900CPU.shared.resetSystem {
+                        SettingsModel.setMemory32kEnabled(has32k)
+                        SettingsModel.setSAMSSize(size)
+                        SettingsModel.setSAMSEnabled(sams)
+                    }
                 }
             })
     }
@@ -184,15 +195,6 @@ struct EmulatorSettingsView: View {
                     }
                 }
                 .fixedSize()
-                .onChange(of: memory32kEnabled) { oldValue, newValue in
-                    SettingsModel.setMemory32kEnabled(newValue)
-                }
-                .onChange(of: samsSize) { oldValue, newValue in
-                    SettingsModel.setSAMSSize(newValue)
-                }
-                .onChange(of: samsEnabled) { oldValue, newValue in
-                    SettingsModel.setSAMSEnabled(newValue)
-                }
 
                 Picker("Joystick Port:", selection: $joystickPortMouse) {
                     Text("Joysticks").tag(false)
@@ -681,6 +683,19 @@ struct VideoSettingsView: View {
     // Read so the view follows the Emulator tab's console choice
     @AppStorage(ConsoleModel.defaultsKey) var consoleModel = ConsoleModel.defaultModel
 
+    /// A new VDP resets the console, so it's asked first; on Cancel the picker stays put.
+    /// The alert runs after the click is handled, not inside the binding's setter.
+    private var vdpSelection: Binding<VDPType> {
+        Binding(get: { vdpType }, set: { newValue in
+            guard newValue != vdpType else { return }
+            DispatchQueue.main.async {
+                guard SettingsModel.confirmResettingChange("Change the VDP to the \(newValue.title)?") else { return }
+                vdpType = newValue
+                SettingsModel.setVDPType(newValue)
+            }
+        })
+    }
+
     var body: some View {
         HStack(alignment: .top) {
             VStack(alignment: .leading, content: {
@@ -692,18 +707,12 @@ struct VideoSettingsView: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 } else {
-                    Picker("VDP:", selection: $vdpType) {
+                    Picker("VDP:", selection: vdpSelection) {
                         ForEach(VDPType.allCases) { type in
                             Text(type.title).tag(type)
                         }
                     }
                     .fixedSize()
-                    .onChange(of: vdpType) { oldValue, newValue in
-                        SettingsModel.setVDPType(newValue)
-                    }
-                    Text("Changing this resets the console.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
                 }
 
                 Spacer().frame(height: 10)
