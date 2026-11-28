@@ -136,7 +136,8 @@ struct TI994AApp: App {
 
         Window("GROM Explorer", id: AppWindowId.gromExplorer.rawValue) {
             MemoryPoolView(model: model.gromMemoryViewModel, id: .gromExplorer, title: "GROM")
-                .fixedWindowContentSize(width: 670, height: 390)
+                .frame(width: 670, alignment: .topLeading)
+                .fixedSize(horizontal: false, vertical: true)   // as tall as its rows
                 .onAppear {
                     handleWindowOnAppear(.gromExplorer)
                 }
@@ -146,7 +147,8 @@ struct TI994AApp: App {
         
         Window("Timing Stats", id: AppWindowId.timingStats.rawValue) {
             TimingStatsView()
-                .fixedWindowContentSize(width: 320, height: 250)
+                .frame(width: 320, alignment: .topLeading)
+                .fixedSize(horizontal: false, vertical: true)   // as tall as its text
                 .onAppear {
                     handleWindowOnAppear(.timingStats)
                 }
@@ -156,7 +158,8 @@ struct TI994AApp: App {
         
         Window("Slow Opcode Stats", id: AppWindowId.slowOpcodeStats.rawValue) {
             SlowOpcodeStatsView()
-                .fixedWindowContentSize(width: 560, height: 420)
+                .frame(width: 560, alignment: .topLeading)
+                .fixedSize(horizontal: false, vertical: true)   // as tall as its text
                 .onAppear {
                     handleWindowOnAppear(.slowOpcodeStats)
                 }

@@ -96,6 +96,7 @@ final class TMS9900CPU: @unchecked Sendable {
             skipPCBreakpoint = true
             Breakpoints.shared.clearLastHit()
             isRunning = true
+            setAudioMuted(false)
             Task { @MainActor in AppModel.shared.startRefreshing() }
 
             // The VDP renders on its own thread so instructions keep executing while
@@ -126,6 +127,8 @@ final class TMS9900CPU: @unchecked Sendable {
 
                 ProcessInfo().endActivity(activity)
                 VDP.current.stopRenderLoop()
+                // Paused (or stopped at a breakpoint): silent until resume; step() leaves it muted
+                self.setAudioMuted(true)
 
                 DispatchQueue.main.async { @MainActor in
                     self.isRunning = false
@@ -162,6 +165,11 @@ final class TMS9900CPU: @unchecked Sendable {
         }
     }
     
+    private func setAudioMuted(_ muted: Bool) {
+        TMS9919Sound.shared.isMuted = muted
+        TMS5220Speech.shared.isMuted = muted
+    }
+
     func step() {
         if (!isRunning) {
             // Stepping always executes the next instruction, which leaves IDLE

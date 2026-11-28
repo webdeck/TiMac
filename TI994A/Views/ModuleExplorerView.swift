@@ -120,6 +120,7 @@ private struct ModuleBankList: View {
 /// The selected bank: its header and a 256-byte dump, editable for RAM while paused.
 private struct ModuleBankDump: View {
     @Bindable var model: ModuleExplorerViewModel
+    @State private var rowFocus = HexRowFocus()
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -143,7 +144,7 @@ private struct ModuleBankDump: View {
 
                 VStack(alignment: .leading) {
                     ForEach(model.rows) { row in
-                        MemoryRowView(row: row) { text in
+                        MemoryRowView(row: row, focus: rowFocus) { text in
                             model.edit(row: row.id, text: text)
                         }
                         .equatable()

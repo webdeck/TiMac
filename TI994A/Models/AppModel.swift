@@ -196,11 +196,13 @@ final class AppModel: NSObject {
         }
         link.add(to: .main, forMode: .common)
         displayLink = link
+        emulatorViewModel.isTimingFrames = true
     }
 
     func stopRefreshing() {
         displayLink?.invalidate()
         displayLink = nil
+        emulatorViewModel.isTimingFrames = false
     }
 
     @objc private func displayLinkDidFire(_ link: CADisplayLink) {

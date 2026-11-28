@@ -173,6 +173,15 @@ class TMS5220Speech {
 
     private var audioSpec: SDL_AudioSpec = SDL_AudioSpec()
     private var audioDeviceId: SDL_AudioDeviceID = 0
+
+    /// Stops the output device while the emulator is paused, so speech picks up where it left off
+    var isMuted = false {
+        didSet {
+            if (audioDeviceId > 0) {
+                SDL_PauseAudioDevice(audioDeviceId, isMuted ? 1 : 0)
+            }
+        }
+    }
     private var mixBuffer: [Int16] = Array()
 
     private let lock = NSLock()
@@ -289,7 +298,7 @@ class TMS5220Speech {
         }
 
         mixBuffer = Array(repeating: 0, count: Int(audioSpec.samples))
-        SDL_PauseAudioDevice(audioDeviceId, 0)
+        SDL_PauseAudioDevice(audioDeviceId, isMuted ? 1 : 0)
     }
 
 

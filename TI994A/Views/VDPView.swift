@@ -107,8 +107,12 @@ private struct VDPHeader: View {
                 Text("Active Sprites:").bold()
                 Text("\(model.numActiveSprites)")
                 Spacer()
-                Text(model.isCPURunning ? "Running" : "Paused, editable")
-                    .foregroundStyle(.secondary)
+                // Sized for the longer label, so the row doesn't shift on pause/resume
+                Text("Paused, editable").hidden()
+                    .overlay(alignment: .trailing) {
+                        Text(model.isCPURunning ? "Running" : "Paused, editable")
+                            .foregroundStyle(.secondary)
+                    }
                 Toggle(isOn: $model.debug) {
                     Text("Debug Output")
                 }
@@ -122,7 +126,7 @@ private struct VDPHeader: View {
                 Text(verbatim: model.statusReg.hex())
                 BitView(label: " Interrupt", value: model.statusReg, bitMask: 0x80)
                 BitView(label: " 5th Sprite", value: model.statusReg, bitMask: 0x40)
-                Text("\(model.fifthSpriteNumber)")
+                Text(verbatim: "\(model.fifthSpriteNumber)".leftPad(toLength: 2))
                     .disabled((model.statusReg & 0x40) == 0)
                 BitView(label: " Coincidence", value: model.statusReg, bitMask: 0x20)
             }

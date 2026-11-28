@@ -30,8 +30,6 @@ struct TimingStatsView: View {
                     Text("Slow Frame Renders:   \(model.slowFramePercentage)")
                     Spacer().frame(height: 20)
                     Text("Sleep Delta:          \(model.sleepDeltaAverage)ns")
-
-                    Spacer()
                 }
                 .padding(20.0)
                 .font(.body.monospaced())

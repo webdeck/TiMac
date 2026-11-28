@@ -16,7 +16,7 @@
 - **Keep refresh separate from user edits.** View models use an `isRefreshing` guard so refresh writes don't trigger the `didSet` handlers that forward edits to the emulator. Edits only take effect while the CPU is paused.
 - **Keep layout cheap.**
   - Hex values use `HexField`, which shows read-only `Text` while the CPU runs and an editable `TextField` only when paused. Live-updating `TextField`s were the largest main-thread cost.
-  - **Memory edits.** While paused, the Memory, GROM and VRAM views show each editable row's hex in a `TextField` (Return or leaving the field applies it; values that aren't hex, or bytes that can't be edited, stay as they were). A `MemoryEditor` per view says what's editable and writes straight into the memory, without the bus's side effects:
+  - **Memory edits.** While paused, the Memory, GROM and VRAM views show each editable row's hex in a `HexRowField` (Return or leaving the row applies it; values that aren't hex, or bytes that can't be edited, stay as they were). The Module Explorer's bank dump uses the same rows. A `MemoryEditor` per view says what's editable and writes straight into the memory, without the bus's side effects:
     - CPU: console ROM, scratchpad >8300->83FF, and the 32K expansion or SuperAMS RAM (`MemoryBus.canEditCPUByte`). Not DSR or cartridge space, the scratchpad mirrors, or the I/O ports. The SAMS Page view edits any physical byte.
     - GROM: the console GROMs >0000->5FFF. Not cartridge GROMs.
     - ROM and GROM edits patch the in-memory copy until the BIOS is next loaded.
@@ -26,7 +26,9 @@
     - `MemoryRowView` (`Equatable`) in `MemoryPoolView`;
     - `TMS9900ResetButtons` in `TMS9900View`.
   - Don't put alerts inside a view body that refreshes at 20 Hz. The old `Alert(...)` API rebuilds an alert that's already on screen, which left its buttons unresponsive. Use `.alert(_:isPresented:actions:message:)` in a subview that reads no changing state.
-  - Explorer windows have fixed content sizes (`fixedWindowContentSize`).
+  - Explorer windows have fixed content sizes (`fixedWindowContentSize`), except the Memory and GROM Explorers, Timing Stats and Slow Opcode Stats: fixed width, as tall as their content. Slow Opcode Stats reserves 18 lines (every opcode, four a line) so it doesn't grow as opcodes first run.
+  - **Hex rows** (`HexRowField`, `HexRowFocus` in `HexTextFieldExtensions.swift`; memory views and the Disk Explorer's sector) are edited a value at a time: a click selects the byte or word under it (or, in the ASCII column, the one holding that character), typing all its digits selects the next (the next row's first after the last), Tab and Shift-Tab move between values across rows, Return applies, Escape restores. Short values are zero-padded and emptied ones restored when left, so values keep their places. A custom field editor (`HexRowFieldEditor`) does this; the field's own `mouseDown` handles the click that starts editing, which AppKit answers by selecting all.
+  - Values editable while paused keep the same size while running (`HexField`, memory rows: the read-only text sits over a hidden field), so windows don't shift on pause/resume.
 - **Modal alerts and panels.** `runModal()` runs inside the action that opened it, so a second click (or an accessibility press, which doesn't return until the alert closes) could stack a second alert. Every command that opens one (Open Cartridge, Insert FinalGROM99, the reset confirmations, the disk choosers and New images, the BIOS folder) returns early while `NSApp.isShowingModal`. Nested modals inside one command (an alert after its panel, the launch BIOS chooser) are left alone.
 - **Measured cost.** Main-thread idle during Parsec gameplay:
   - emulator window only: about 89%. After the window grew to 240 lines, at the title screen: about 81% with the built-in VDP and 79% with pico9918-core (its image includes the border);

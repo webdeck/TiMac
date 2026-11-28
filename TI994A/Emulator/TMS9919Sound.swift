@@ -19,6 +19,9 @@ class TMS9919Sound {
     
     /// Shared by the sound chip and the speech synthesizer
     private var masterVolume: Float = Float(SettingsModel.getMasterVolume())
+
+    /// Silences the channels while the emulator is paused; the volume preview still plays
+    var isMuted = false
     
     private let numChannels =               4
     private let noiseChannelNumber =        3
@@ -299,7 +302,7 @@ class TMS9919Sound {
                 }
  
                 var amplitude = 0
-                for channel in 0..<numChannels {
+                for channel in 0..<numChannels where !isMuted {
                     if (channelBit[channel]) {
                         amplitude += Int(channelVolume[channel])
                     }

@@ -537,6 +537,8 @@ private struct ArchiveMembersTable: View {
 
 private struct SectorEditorView: View {
     @Bindable var model: DiskExplorerViewModel
+    /// Sector rows get a field only while edited; moving past a row's end opens the next
+    @State private var rowFocus = HexRowFocus(rowCount: 16)
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -575,7 +577,7 @@ private struct SectorEditorView: View {
                 VStack(alignment: .leading, spacing: 8) {
                     VStack(alignment: .leading, spacing: 2) {
                         ForEach(model.rows) { row in
-                            SectorRowView(model: model, row: row, isEditable: !model.isRunning)
+                            SectorRowView(model: model, row: row, isEditable: !model.isRunning, focus: rowFocus)
                         }
                     }
                     .font(.body.monospaced())
@@ -589,6 +591,9 @@ private struct SectorEditorView: View {
 
                 SectorDetailsView(model: model)
             }
+        }
+        .onAppear {
+            rowFocus.openRow = { [model] row in model.editingRow = row }
         }
     }
 }
@@ -1055,40 +1060,28 @@ private struct SectorRowView: View {
     let model: DiskExplorerViewModel
     let row: SectorRow
     let isEditable: Bool
-    @State private var text = ""
-    @FocusState private var isFocused: Bool
+    let focus: HexRowFocus
 
     var body: some View {
         HStack(spacing: 8) {
             Text(verbatim: row.offset).bold()
-            if (isEditable && model.editingRow == row.id) {
-                TextField("", text: $text)
-                    .frame(width: 16 * Self.cellWidth)
-                    .focused($isFocused)
-                    .onSubmit {
+            // The field lies over the cells, so the row keeps its height while edited
+            HStack(spacing: 0) {
+                ForEach(0..<16, id: \.self) { column in
+                    byteCell(column, text: String(format: "%02X", model.byte(at: row.id * 16 + column)), width: Self.cellWidth)
+                }
+            }
+            .overlay(alignment: .leading) {
+                if (isEditable && model.editingRow == row.id) {
+                    HexRowField(hex: row.hex, row: row.id, focus: focus) { text in
                         model.editRow(row.id, hex: text)
-                        model.editingRow = nil
-                    }
-                    .onExitCommand {
-                        model.editingRow = nil
-                    }
-                    .onAppear {
-                        text = row.hex
-                        isFocused = true
-                    }
-                    .onChange(of: row.hex) { _, newValue in text = newValue }
-                    .onChange(of: isFocused) { _, focused in
-                        // Leaving the field applies it, as the old always-editable rows did
-                        if (!focused && model.editingRow == row.id) {
-                            model.editRow(row.id, hex: text)
+                        if (model.editingRow == row.id) {
                             model.editingRow = nil
                         }
                     }
-            } else {
-                HStack(spacing: 0) {
-                    ForEach(0..<16, id: \.self) { column in
-                        byteCell(column, text: String(format: "%02X", model.byte(at: row.id * 16 + column)), width: Self.cellWidth)
-                    }
+                    .padding(.leading, Self.charWidth / 2 - Self.fieldInset)   // the cells center their digits
+                    .frame(width: 16 * Self.cellWidth, alignment: .leading)
+                    .background(Color(nsColor: .textBackgroundColor))
                 }
             }
             HStack(spacing: 0) {
@@ -1099,7 +1092,12 @@ private struct SectorRowView: View {
         }
     }
 
-    static let cellWidth: CGFloat = 25
+    /// SwiftUI's .body.monospaced() is the 13 pt monospaced system font.
+    static let charWidth = ("0" as NSString).size(withAttributes: [.font: NSFont.monospacedSystemFont(ofSize: NSFont.systemFontSize, weight: .regular)]).width
+    /// Two digits and a space: the edit field's pitch, so its text lines up with the cells.
+    static let cellWidth = 3 * charWidth
+    /// A plain text field's text inset (measured).
+    static let fieldInset: CGFloat = 2
     static let asciiWidth: CGFloat = 9
 
     private func asciiCharacter(_ offset: Int) -> Character {
@@ -1133,7 +1131,8 @@ private struct SectorRowView: View {
             .onTapGesture {
                 model.selectedSectorField = field?.id
                 if (isEditable) {
-                    model.editingRow = row.id
+                    // Opens the row with the clicked byte (or its character) selected
+                    focus.focus(row: row.id, token: column)
                 }
             }
     }

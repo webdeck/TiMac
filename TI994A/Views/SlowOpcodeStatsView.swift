@@ -19,9 +19,10 @@ struct SlowOpcodeStatsView: View {
             }
 
             HStack(alignment: .top) {
-                VStack(alignment: .leading) {
+                ZStack(alignment: .topLeading) {
+                    // Room for every opcode (69 plus DATA, four a line), so the window never grows
+                    Text(verbatim: String(repeating: "\n", count: 17)).hidden()
                     Text(verbatim: model.slowOpcodeStats)
-                    Spacer()
                 }
                 .padding(20.0)
                 .font(.body.monospaced())

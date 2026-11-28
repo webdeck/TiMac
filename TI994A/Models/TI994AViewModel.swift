@@ -35,6 +35,11 @@ final class TI994AViewModel: RefreshableViewModel {
     @ObservationIgnored private var frameCount: Int = 0
     @ObservationIgnored private var nextSecond: UInt64 = 0
     @ObservationIgnored private var nextFrameTime: UInt64 = 0
+    /// Set by AppModel while frames refresh live. Paused, stepped or forced refreshes aren't
+    /// timed, so a pause doesn't count as one very late frame.
+    @ObservationIgnored var isTimingFrames = false {
+        didSet { nextFrameTime = 0 }
+    }
 
 
     init() {
@@ -75,15 +80,15 @@ final class TI994AViewModel: RefreshableViewModel {
         // Frame statistics
         frameCount += 1
 
-        if (nextFrameTime == 0) {
-            nextFrameTime = now
+        if (isTimingFrames) {
+            // The first frame after a resume only sets the baseline
+            if (nextFrameTime > now) {
+                frameJitterAverage.addValue(Int(nextFrameTime - now))
+            } else if (nextFrameTime > 0) {
+                frameJitterAverage.addValue(-Int(now - nextFrameTime))
+            }
+            nextFrameTime = now + maxFrameTimeNanoseconds
         }
-        if (nextFrameTime > now) {
-            frameJitterAverage.addValue(Int(nextFrameTime - now))
-        } else {
-            frameJitterAverage.addValue(-Int(now - nextFrameTime))
-        }
-        nextFrameTime = now + maxFrameTimeNanoseconds
 
         frameTimeAverage.addValue(Int(frame.renderTimeNanoseconds))
         slowFrameAverage.addValue((frame.renderTimeNanoseconds > maxFrameTimeNanoseconds) ? 1 : 0)

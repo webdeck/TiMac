@@ -11,6 +11,7 @@ struct MemoryPoolView: View {
     @Bindable private var model: MemoryPoolViewModel
     private let id: AppWindowId
     private let title: String
+    @State private var rowFocus = HexRowFocus()
 
     /// - Parameters:
     ///   - model: The window's memory view model, owned by `AppModel`.
@@ -77,7 +78,7 @@ struct MemoryPoolView: View {
                 // Equatable rows let SwiftUI skip the ones whose text is unchanged.
                 // While the CPU is paused, editable rows show their hex in a text field.
                 ForEach(model.rows) { row in
-                    MemoryRowView(row: row) { text in
+                    MemoryRowView(row: row, focus: rowFocus) { text in
                         model.edit(row: row.id, text: text)
                     }
                     .equatable()
@@ -132,13 +133,14 @@ private struct SAMSMapperView: View, Equatable {
 }
 
 
-/// Sizes the Memory Explorer window: taller while the SuperAMS controls are shown.
+/// Sizes the Memory Explorer window: fixed width, as tall as its rows (taller while the SuperAMS controls are shown).
 struct MemoryExplorerWindowContent: View {
     let model: MemoryPoolViewModel
 
     var body: some View {
         MemoryPoolView(model: model, id: .memoryExplorer, title: "CPU")
-            .fixedWindowContentSize(width: 610, height: model.samsStatus != nil ? 470 : 410)
+            .frame(width: 610, alignment: .topLeading)
+            .fixedSize(horizontal: false, vertical: true)
     }
 }
 
@@ -146,6 +148,8 @@ struct MemoryExplorerWindowContent: View {
 /// One line of a memory dump.
 struct MemoryRowView: View, Equatable {
     let row: MemoryRow
+    /// Moves the keyboard between this dump's rows
+    let focus: HexRowFocus
     let commit: (String) -> Void
 
     nonisolated static func == (lhs: MemoryRowView, rhs: MemoryRowView) -> Bool {
@@ -156,49 +160,37 @@ struct MemoryRowView: View, Equatable {
         HStack {
             Text(verbatim: row.address).bold()
             if (row.isEditable) {
-                MemoryRowHexField(hex: row.hex, commit: commit)
+                // Editable while the CPU is paused, a value at a time; applied when the row is left
+                HexRowField(hex: row.hex, row: row.id, focus: focus, commit: commit)
+                    .frame(width: 8 * CGFloat(row.hex.count) + 9)
+                    .fixedSize()
             } else {
-                Text(verbatim: row.hex)
+                // A hidden field keeps the editable row's height, so rows don't move on pause/resume
+                TextField("", text: .constant(row.hex))
+                    .textFieldStyle(.plain)
+                    .frame(width: 8 * CGFloat(row.hex.count) + 9)
+                    .fixedSize()
+                    .hidden()
+                    .overlay(alignment: .leading) { Text(verbatim: row.hex) }
             }
             Text(" ")
-            Text(verbatim: row.ascii)
-        }
-    }
-}
-
-
-/// A row's hex values, editable while the CPU is paused. Return or leaving the field applies
-/// the edit; values that can't be edited come back as they were.
-private struct MemoryRowHexField: View {
-    let hex: String
-    let commit: (String) -> Void
-
-    @State private var text = ""
-    @FocusState private var isFocused: Bool
-
-    var body: some View {
-        TextField("", text: $text)
-            .textFieldStyle(.plain)
-            .font(.body.monospaced())
-            .frame(width: 8 * CGFloat(hex.count) + 9)
-            .fixedSize()
-            .focused($isFocused)
-            .onAppear { text = hex }
-            .onChange(of: hex) { text = hex }
-            .onSubmit { apply() }
-            .onChange(of: isFocused) {
-                if (!isFocused) {
-                    apply()
+            if (row.isEditable) {
+                // A click on a character selects its byte (or the word holding it) in the hex
+                let characters = Array(row.ascii)
+                let tokenCount = row.hex.split(separator: " ").count
+                HStack(spacing: 0) {
+                    ForEach(characters.indices, id: \.self) { i in
+                        Text(verbatim: String(characters[i]))
+                            .contentShape(Rectangle())
+                            .onTapGesture {
+                                focus.focus(row: row.id, token: i * tokenCount / characters.count)
+                            }
+                    }
                 }
+            } else {
+                Text(verbatim: row.ascii)
             }
-    }
-
-    private func apply() {
-        guard (text != hex) else { return }
-        let edited = text
-        // Show the row's current values until the model rebuilds it with the edit
-        text = hex
-        commit(edited)
+        }
     }
 }
 
