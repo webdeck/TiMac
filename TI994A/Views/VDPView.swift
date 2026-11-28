@@ -451,36 +451,80 @@ struct F18AEnhancedRegisterList: View {
 }
 
 
-/// SR0–SR15, editable while paused. The machine rewrites the derived bytes as it runs.
+/// SR0–SR15, one row each with what the value means, like the Enhanced tab. Editable while paused;
+/// the machine rewrites the derived bytes as it runs. Meanings follow pico9918-core's `pico9918.h`.
 private struct F18AStatusView: View {
     let model: VDPViewModel
+
+    private static let rows: [(Int, String)] = [
+        (0, "Status"), (1, "Identity"), (2, "GPU"), (3, "Raster Line"),
+        (4, "Nanos Low"), (5, "Nanos High"), (6, "Micros Low"), (7, "Micros High"),
+        (8, "Millis Low"), (9, "Millis High"), (10, "Seconds Low"), (11, "Seconds High"),
+        (12, "Config Value"), (13, "Temperature"), (14, "Version"), (15, "Register Value"),
+    ]
 
     var body: some View {
         let s = model.f18aStatus
         let isEditable = !model.isCPURunning
         VStack(alignment: .leading, spacing: 6) {
-            ForEach(0..<2, id: \.self) { row in
-                HStack(spacing: 6) {
-                    Text(verbatim: String(format: "SR%02d:", row * 8)).bold()
-                    ForEach(0..<8, id: \.self) { column in
-                        let register = row * 8 + column
+            Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 4) {
+                ForEach(Self.rows, id: \.0) { register, name in
+                    GridRow {
+                        Text(verbatim: String(format: "SR%d:", register)).bold()
                         HexField(value: Binding(get: { model.f18aStatus[register] },
                                                 set: { model.setStatusRegister(register, $0) }),
                                  isEditable: isEditable)
-                            .help("SR\(register)")
+                        Text(name).bold()
+                        HStack(spacing: 10) { Self.detail(register, s, model.f18aRegisters) }
                     }
                 }
             }
-            HStack(spacing: 6) {
-                Text("Raster Line:").bold()
-                Text(verbatim: "\(s[3])".leftPad(toLength: 3))
-                BitView(label: " Line Int", value: s[1], bitMask: 0x01)
-                BitView(label: " Blanking", value: s[1], bitMask: 0x02)
-                BitView(label: " GPU Running", value: s[2], bitMask: 0x80)
-            }
-            Text("SR1's blanking bits, SR2, SR3, the SR4–SR11 counters and SR13 are derived: an edit lasts until the next line draws.")
+            Text("VR15's low four bits pick which of these a status read returns. SR1's blanking and line bits, SR2, SR3, the SR4–SR11 counters and SR13 are derived: an edit lasts until the machine writes them again.")
                 .font(.callout)
                 .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    /// A counter split across a low and a high status byte.
+    private static func pair(_ s: [UInt8], _ low: Int) -> Int { Int(s[low + 1]) << 8 | Int(s[low]) }
+
+    @ViewBuilder
+    private static func detail(_ register: Int, _ s: [UInt8], _ r: [UInt8]) -> some View {
+        let v = s[register]
+        switch register {
+        case 0:
+            BitView(label: "Interrupt", value: v, bitMask: 0x80)
+            BitView(label: "5th Sprite", value: v, bitMask: 0x40)
+            BitView(label: "Coincidence", value: v, bitMask: 0x20)
+            Text(verbatim: "Sprite \(v & 0x1f)" + ((r[50] & 0x08) != 0 ? " (highest seen)" : " (fifth on a line)"))
+        case 1:
+            Text(verbatim: (v & 0xe0) == 0xe0 ? ((v & 0x08) != 0 ? "PICO9918" : "F18A") : "ID >\((v & 0xe0).hex())")
+            BitView(label: "Blanking", value: v, bitMask: 0x02)
+            BitView(label: "Line Interrupt", value: v, bitMask: 0x01)
+        case 2:
+            BitView(label: "Running", value: v, bitMask: 0x80)
+            Text(verbatim: "GPU program's status >\((v & 0x7f).hex())")
+        case 3:
+            Text(verbatim: "Drawing line \(v)")
+        case 4, 5:
+            Text("Nanoseconds: always 0 here")
+        case 6, 7:
+            Text(verbatim: "\(pair(s, 6)) µs")
+        case 8, 9:
+            Text(verbatim: "\(pair(s, 8)) ms")
+        case 10, 11:
+            Text(verbatim: "\(pair(s, 10)) s  (latched by VR15's Snap bit)")
+        case 12:
+            Text(verbatim: "Config byte \(r[58]) read through VR58 (PICO9918 only)")
+        case 13:
+            Text(verbatim: String(format: "%.2f °C (PICO9918 only)", Double(v) / 4))
+        case 14:
+            Text(verbatim: "Feature level \(v >> 4).\(String(v & 0x0f, radix: 16, uppercase: true))")
+        case 15:
+            Text("Register value latched when the VRAM address was last set")
+        default:
+            EmptyView()
         }
     }
 }

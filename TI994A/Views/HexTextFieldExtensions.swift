@@ -151,11 +151,16 @@ struct HexTextField_Previews_Container: PreviewProvider {
 struct HexField<Value: FixedWidthInteger & UnsignedInteger>: View {
     @Binding var value: Value
     let isEditable: Bool
+    @FocusState private var isFocused: Bool
 
     private var digits: Int { Value.bitWidth / 4 }
 
     var body: some View {
+        // A focused field keeps showing its own text, not the model's: let go after Return so it
+        // shows what the edit actually set (the GPU PC, for one, can differ from what was typed)
         let field = TextField("", value: $value, formatter: digits == 2 ? HexByteFormatter() : HexWordFormatter())
+            .focused($isFocused)
+            .onSubmit { isFocused = false }
             .modifier(HexTextFieldSizeModifier(numCharacters: digits))
         if isEditable {
             field
