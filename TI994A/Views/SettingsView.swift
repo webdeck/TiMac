@@ -110,14 +110,17 @@ struct EmulatorSettingsView: View {
         return lines.joined(separator: "\n")
     }
 
+    /// The expansion the settings describe now.
+    private var currentMemoryExpansion: MemoryExpansion {
+        samsEnabled ? .sams(megabytes: SAMSMemory.sizesInMB.contains(samsSize) ? samsSize : 1)
+            : (memory32kEnabled ? .memory32k : .none)
+    }
+
     private var memoryExpansion: Binding<MemoryExpansion> {
         Binding(
-            get: {
-                samsEnabled ? .sams(megabytes: SAMSMemory.sizesInMB.contains(samsSize) ? samsSize : 1)
-                    : (memory32kEnabled ? .memory32k : .none)
-            },
+            get: { currentMemoryExpansion },
             set: { expansion in
-                guard expansion != memoryExpansion.wrappedValue else { return }
+                guard expansion != currentMemoryExpansion else { return }
                 // Asked after the click is handled; the reset lets software size the new card at start-up
                 DispatchQueue.main.async {
                     guard SettingsModel.confirmResettingChange("Change the memory expansion to \(expansion.title)?") else { return }
