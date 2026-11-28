@@ -10,6 +10,7 @@ The Breakpoints window (⌘B, `BreakpointsView`, `BreakpointsViewModel`) lists a
 - **Values.** The hit text shows a byte or word as accessed, a VDP or GROM byte, the bits a CRU instruction moved, or the new interrupt mask. Memory, VRAM, GROM and CRU reads are checked after the read, once the value is known (`MemoryBus.readWordUnchecked`, `TMS9901CRU.readBitUnchecked`). A hit only stops the CPU after the instruction, so the order doesn't change anything.
 - **No hits while stepping or paused.** `hit()` requires `cpu.isRunning`, so Step never stops or counts. Resume skips a PC breakpoint at the resume address once (`skipPCBreakpoint`).
 - **Hit counts.** They're runtime only. Every emulator reset clears them (`resetInternal`). Editing anything but a breakpoint's On box clears its count.
+- **New rows start off.** + adds a PC breakpoint at the stopped PC with On unchecked, so it can't fire before it's fully defined.
 - **One stop per instruction.** All hits in one instruction are counted. The first is the one described. The run loop still takes an interrupt after the hit instruction before it stops, so a LIMI 2 hit stops at the start of the ISR and also counts the ISR's change back to 0.
 
 ## Breakpoint fields
