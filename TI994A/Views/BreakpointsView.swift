@@ -137,8 +137,9 @@ struct BreakpointsView: View {
                         // A register number, decimal as in the hit text ("#7")
                         HStack(spacing: 2) {
                             Text("#")
+                            // At least 2 wide so a one-digit register is easy to click
                             TextField("", value: binding(row.id).address, format: .number)
-                                .modifier(HexTextFieldSizeModifier(numCharacters: String(row.breakpoint.address).count))
+                                .modifier(HexTextFieldSizeModifier(numCharacters: max(2, String(row.breakpoint.address).count)))
                         }
                     } else {
                         HStack(spacing: 2) {
@@ -231,7 +232,7 @@ struct BreakpointsView: View {
             Group {
                 if (decimal) {
                     TextField("", value: value, format: .number)
-                        .modifier(HexTextFieldSizeModifier(numCharacters: value.wrappedValue.map { String($0).count } ?? 3))
+                        .modifier(HexTextFieldSizeModifier(numCharacters: value.wrappedValue.map { max(2, String($0).count) } ?? 3))
                 } else {
                     TextField("", value: value, format: HexFormatStyle(digits: digits))
                         .modifier(HexTextFieldSizeModifier(numCharacters: isEmpty ? 3 : digits))
