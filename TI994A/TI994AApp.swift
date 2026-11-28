@@ -116,9 +116,8 @@ struct TI994AApp: App {
         .keyboardShortcut("2")
 
         Window("VDP Explorer", id: AppWindowId.vdpExplorer.rawValue) {
-            TMS9918AView()
-                // Wider while an unlocked F18A-class chip shows its panel
-                .fixedWindowContentSize(width: model.vdpViewModel.hasF18A ? 1250 : 760, height: 760)
+            VDPView()
+                .fixedWindowContentSize(width: 980, height: 760)
                 .onAppear {
                     handleWindowOnAppear(.vdpExplorer)
                 }

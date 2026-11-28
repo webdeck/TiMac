@@ -54,9 +54,12 @@ final class AppModel: NSObject {
     private(set) lazy var cpuViewModel =
         register(TMS9900ViewModel(), for: .cpuExplorer)
     private(set) lazy var vdpViewModel =
-        register(TMS9918AViewModel(), for: .vdpExplorer)
+        register(VDPViewModel(), for: .vdpExplorer)
     private(set) lazy var vdpMemoryViewModel =
         register(MemoryPoolViewModel(pool: VDP.current.vram, wordOriented: false, editor: .vram), for: .vdpExplorer)
+    /// The whole pico9918-core debug map while an F18A-class chip is unlocked (VRAM otherwise).
+    private(set) lazy var vdpDebugMemoryViewModel =
+        register(MemoryPoolViewModel(pool: VDP.current.debugMemory ?? VDP.current.vram, wordOriented: false, editor: .vdpDebug), for: .vdpExplorer)
     private(set) lazy var cpuMemoryViewModel =
         register(MemoryPoolViewModel(pool: MemoryBus.shared.mainMemory, wordOriented: true, startAddress: 0x8300, sams: MemoryBus.shared.sams, editor: .cpu), for: .memoryExplorer)
     private(set) lazy var gromMemoryViewModel =

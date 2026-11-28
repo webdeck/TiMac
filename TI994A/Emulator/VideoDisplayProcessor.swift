@@ -43,8 +43,53 @@ struct F18AState: Equatable {
     var gpuStatus: UInt16 = 0
     /// R0–R15 of the GPU, read from its workspace.
     var gpuRegisters = [UInt16](repeating: 0, count: 16)
+    /// A GPU trigger is waiting (`pico9918_debug_gpu_armed`).
+    var isGPUArmed = false
     /// SR2 bit 7: a GPU program is running.
     var isGPURunning: Bool { (status[2] & 0x80) != 0 }
+}
+
+
+/// A span of pico9918-core's debug memory map (`pico9918_debug_region`).
+struct VDPDebugRegion: Equatable, Identifiable {
+    static let readable: UInt32 = 0x01
+    static let writable: UInt32 = 0x02
+    static let registers: UInt32 = 0x04
+    static let status: UInt32 = 0x08
+    static let palette: UInt32 = 0x10
+
+    let start: Int
+    /// Exclusive.
+    let end: Int
+    let flags: UInt32
+    var id: Int { start }
+
+    var name: String {
+        if ((flags & Self.registers) != 0) { return "Registers VR0–VR63" }
+        if ((flags & Self.status) != 0) { return "Status SR0–SR15" }
+        if ((flags & Self.palette) != 0) { return "Palette RAM" }
+        if (start < 0x4000) { return end > 0x4000 ? "VRAM, GPU RAM" : "VRAM" }
+        return (flags & Self.writable) != 0 ? "GPU RAM" : "Read-only"
+    }
+
+    /// `pico9918_debug_write` refuses the register and status windows.
+    var isEditable: Bool {
+        (flags & Self.writable) != 0 && (flags & (Self.registers | Self.status)) == 0
+    }
+}
+
+
+/// The layers pico9918-core can leave out of the picture (`PICO9918_SUPPRESS_*`). A view
+/// over the renderer: no register changes, and collision and fifth-sprite status still report.
+struct VDPLayerMask: OptionSet, Hashable {
+    let rawValue: UInt32
+    static let sprites = VDPLayerMask(rawValue: 0x01)
+    static let tile1 = VDPLayerMask(rawValue: 0x02)
+    static let tile2 = VDPLayerMask(rawValue: 0x04)
+    static let bitmap = VDPLayerMask(rawValue: 0x08)
+    static let gm2Colour = VDPLayerMask(rawValue: 0x10)
+    static let gm2Pattern = VDPLayerMask(rawValue: 0x20)
+    static let blanking = VDPLayerMask(rawValue: 0x40)
 }
 
 
@@ -86,6 +131,47 @@ protocol VideoDisplayProcessor: AnyObject {
 
     /// Taken out of the console: stops rendering and releases its interrupt line.
     func detach()
+
+    // MARK: Debugger (pico9918-core only; the extension below gives the built-in VDP none of it)
+
+    /// Layers left out of the picture, or nil when the chip can't (built-in VDP).
+    var layerMask: VDPLayerMask? { get set }
+    /// SR0–SR15 edit, while paused. Bytes the machine derives revert as it runs.
+    func setStatusRegister(_ register: Int, _ value: UInt8)
+    /// A palette entry (0x0RGB), while paused.
+    func setPaletteEntry(_ index: Int, _ rgb: UInt16)
+    func setGPUPC(_ pc: UInt16)
+    func setGPUWP(_ wp: UInt16)
+    func setGPUStatus(_ status: UInt16)
+    func setGPURegister(_ register: Int, _ value: UInt16)
+    /// Runs up to `count` GPU instructions now, while paused.
+    func stepGPU(_ count: Int)
+    /// The whole debug map (VRAM, GPU RAM, palette, registers, status) while an F18A-class chip
+    /// is unlocked, refreshed after every frame; nil otherwise.
+    var debugMemory: MemoryPool? { get }
+    var debugRegions: [VDPDebugRegion] { get }
+    func debugWrite(_ address: Int, _ value: UInt8)
+    /// The PICO9918 configuration block (256 bytes), or nil for other chips.
+    var configBytes: [UInt8]? { get }
+}
+
+
+extension VideoDisplayProcessor {
+    var layerMask: VDPLayerMask? {
+        get { nil }
+        set {}
+    }
+    func setStatusRegister(_ register: Int, _ value: UInt8) {}
+    func setPaletteEntry(_ index: Int, _ rgb: UInt16) {}
+    func setGPUPC(_ pc: UInt16) {}
+    func setGPUWP(_ wp: UInt16) {}
+    func setGPUStatus(_ status: UInt16) {}
+    func setGPURegister(_ register: Int, _ value: UInt16) {}
+    func stepGPU(_ count: Int) {}
+    var debugMemory: MemoryPool? { nil }
+    var debugRegions: [VDPDebugRegion] { [] }
+    func debugWrite(_ address: Int, _ value: UInt8) {}
+    var configBytes: [UInt8]? { nil }
 }
 
 

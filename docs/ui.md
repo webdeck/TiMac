@@ -22,7 +22,7 @@
     - ROM and GROM edits patch the in-memory copy until the BIOS is next loaded.
     - VRAM: `VDP.current.pokeVRAM`. The screen isn't redrawn: a pico9918-core scanline also runs its GPU and changes status, so the edit shows on the next Step or Resume.
   - Split views so each part reads only the model properties it shows:
-    - `VDPRow` in `TMS9918AView`;
+    - `VDPRow` in `VDPView`;
     - `MemoryRowView` (`Equatable`) in `MemoryPoolView`;
     - `TMS9900ResetButtons` in `TMS9900View`.
   - Don't put alerts inside a view body that refreshes at 20 Hz. The old `Alert(...)` API rebuilds an alert that's already on screen, which left its buttons unresponsive. Use `.alert(_:isPresented:actions:message:)` in a subview that reads no changing state.

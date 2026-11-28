@@ -54,6 +54,11 @@ final class PICO9918VDP: VideoDisplayProcessor {
     /// A copy of VRAM for the VRAM view, refreshed after every frame (and after a reset or
     /// step while paused). Edits in the view are written through `pokeVRAM`.
     let vram = MemoryPool(capacity: PICO9918VDP.vramSize, readOnly: false)
+    /// shortcut: the map is cut at 64K (the view addresses it with UInt16), which leaves out
+    /// the GPU workspace overflow past >FFFF; widen MemoryPoolViewModel to show it.
+    static let debugMapSize = min(Int(pico9918_gpu_mem_size()), 0x10000)
+    /// A copy of the whole debug map for the Memory view, refreshed with `vram` while unlocked.
+    private let debugMap = MemoryPool(capacity: PICO9918VDP.debugMapSize, readOnly: false)
     private(set) var numActiveSprites = 0
     var debug: Bool = SettingsModel.getDebugVDP()
 
@@ -109,6 +114,7 @@ final class PICO9918VDP: VideoDisplayProcessor {
             state.gpuPC = pico9918_gpu_pc(core)
             state.gpuWP = pico9918_gpu_wp(core)
             state.gpuStatus = pico9918_gpu_status(core)
+            state.isGPUArmed = pico9918_debug_gpu_armed(core)
             return state
         }
     }
@@ -134,6 +140,8 @@ final class PICO9918VDP: VideoDisplayProcessor {
             case .pico9918Pro:        chip = PICO9918_CHIP_PICO9918_PRO
             }
             pico9918_set_chip(core, chip)
+            // A reset keeps the mask, so it's cleared here or the new chip would inherit it
+            pico9918_debug_set_suppress(core, 0)
             if (hasConfig) {
                 loadConfig()
             }
@@ -336,10 +344,13 @@ final class PICO9918VDP: VideoDisplayProcessor {
             updateInterruptLine()
 
             _ = pico9918_debug_read(core, 0, vram.bytes.baseAddress, Self.vramSize)
+            copyDebugMapLocked()
             let attributes = Int(VDPRegisterTables(registers: registersLocked()).spriteAttributeBaseAddr)
-            while ((sprites < 32) && (attributes + sprites * 4 < Self.vramSize) && (vram.bytes[attributes + sprites * 4] != 0xd0)) {
-                sprites += 1
-            }
+            let bytes = vram.bytes
+            sprites = VDPSpriteRow.skipReasons(base: attributes, vr49: pico9918_debug_reg(core, 49),
+                                               vr51: pico9918_debug_reg(core, 51), isUnlocked: pico9918_unlocked(core),
+                                               byte: { bytes[$0 & (Self.vramSize - 1)] })
+                .filter { $0 == nil }.count
         }
         numActiveSprites = sprites
         publishFrame(height: height, halfWidth: isDoubled)
@@ -420,6 +431,109 @@ final class PICO9918VDP: VideoDisplayProcessor {
         vram.setByte(address, value)
         lock.withLockUnchecked {
             _ = pico9918_debug_write(core, UInt32(address), vram.bytes.baseAddress! + address, 1)
+        }
+    }
+
+    // MARK: Debugger
+
+    /// Caller holds `lock`.
+    private func copyDebugMapLocked() {
+        if (hasGPU && pico9918_unlocked(core)) {
+            _ = pico9918_debug_read(core, 0, debugMap.bytes.baseAddress, Self.debugMapSize)
+        }
+    }
+
+    /// After a debugger edit while paused: the views read the copies, not the core.
+    private func refreshCopiesLocked() {
+        _ = pico9918_debug_read(core, 0, vram.bytes.baseAddress, Self.vramSize)
+        copyDebugMapLocked()
+        updateInterruptLine()
+    }
+
+    var layerMask: VDPLayerMask? {
+        get { lock.withLockUnchecked { VDPLayerMask(rawValue: pico9918_debug_suppress(core)) } }
+        set { lock.withLockUnchecked { pico9918_debug_set_suppress(core, newValue?.rawValue ?? 0) } }
+    }
+
+    func setStatusRegister(_ register: Int, _ value: UInt8) {
+        lock.withLockUnchecked {
+            _ = pico9918_debug_status_write(core, UInt8(register), value)
+            updateInterruptLine()
+        }
+    }
+
+    func setPaletteEntry(_ index: Int, _ rgb: UInt16) {
+        // PRAM holds each entry big-endian; the write republishes the palette
+        let bytes: [UInt8] = [UInt8((rgb >> 8) & 0x0f), UInt8(rgb & 0xff)]
+        lock.withLockUnchecked {
+            _ = pico9918_debug_write(core, UInt32(Int(PICO9918_MAP_PRAM) + (index & 0x3f) * 2), bytes, 2)
+            refreshCopiesLocked()
+        }
+    }
+
+    func setGPUPC(_ pc: UInt16) {
+        lock.withLockUnchecked { pico9918_debug_gpu_set_pc(core, pc) }
+    }
+
+    func setGPUWP(_ wp: UInt16) {
+        lock.withLockUnchecked { _ = pico9918_debug_gpu_set_wp(core, wp) }
+    }
+
+    func setGPUStatus(_ status: UInt16) {
+        lock.withLockUnchecked { pico9918_debug_gpu_set_status(core, status) }
+    }
+
+    func setGPURegister(_ register: Int, _ value: UInt16) {
+        lock.withLockUnchecked {
+            pico9918_debug_gpu_set_reg_value(core, UInt8(register & 0x0f), value)
+            refreshCopiesLocked()
+        }
+    }
+
+    /// Only while paused: the render thread, which otherwise paces the GPU, is stopped.
+    func stepGPU(_ count: Int) {
+        guard !clock.isRunning else { return }
+        lock.withLockUnchecked {
+            _ = pico9918_debug_gpu_step_n(core, UInt32(count), nil, nil)
+            refreshCopiesLocked()
+        }
+    }
+
+    var debugMemory: MemoryPool? {
+        lock.withLockUnchecked { (hasGPU && pico9918_unlocked(core)) ? debugMap : nil }
+    }
+
+    /// The layout is the build's, not the chip's, so it is walked once.
+    private static let regions: [VDPDebugRegion] = {
+        var regions: [VDPDebugRegion] = []
+        var start: UInt32 = 0
+        while (Int(start) < debugMapSize) {
+            var end: UInt32 = 0
+            let flags = pico9918_debug_region(start, &end)
+            guard flags != 0, end > start else { break }
+            regions.append(VDPDebugRegion(start: Int(start), end: min(Int(end), debugMapSize), flags: flags))
+            start = end
+        }
+        return regions
+    }()
+
+    var debugRegions: [VDPDebugRegion] { Self.regions }
+
+    func debugWrite(_ address: Int, _ value: UInt8) {
+        guard address >= 0, address < Self.debugMapSize else { return }
+        lock.withLockUnchecked {
+            var byte = value
+            if (pico9918_debug_write(core, UInt32(address), &byte, 1) == 1) {
+                refreshCopiesLocked()
+            }
+        }
+    }
+
+    var configBytes: [UInt8]? {
+        guard hasConfig else { return nil }
+        return lock.withLockUnchecked {
+            guard let config = pico9918_config(core) else { return nil }
+            return Array(UnsafeBufferPointer(start: config, count: Int(PICO9918_CONFIG_BYTES)))
         }
     }
 }

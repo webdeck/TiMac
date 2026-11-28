@@ -31,6 +31,11 @@ struct MemoryEditor {
                                        VDP.current.pokeVRAM(Int($0), $1)
                                        Breakpoints.shared.markVRAMEdited(Int($0))
                                    })
+    /// pico9918-core's debug map; the register and status windows aren't writable here.
+    static let vdpDebug = MemoryEditor(canEdit: { address in
+                                           VDP.current.debugRegions.contains { $0.isEditable && (($0.start..<$0.end) ~= Int(address)) }
+                                       },
+                                       write: { VDP.current.debugWrite(Int($0), $1) })
     static let cpu = MemoryEditor(canEdit: { MemoryBus.shared.canEditCPUByte($0) },
                                   write: { MemoryBus.shared.editCPUByte($0, $1) })
     static let grom = MemoryEditor(canEdit: { MemoryBus.shared.canEditGROMByte($0) },
