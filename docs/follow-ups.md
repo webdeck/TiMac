@@ -1,19 +1,36 @@
 # Possible follow-ups
 
+- Turn on CPU overdrive during pastes
+- Add support for 50Hz video option (choose between 50 and 60)
+- Add UberGROM support
+- Add a disassembly view in Memory Explorer
+- Add a CRU explorer
+- Add a sound chip explorer
+- Add a speech explorer (when speech is enabled)
+- Add step-over support when paused at a BL or BLWP instruction - need to track return address and pause when returning.  Note that code can modify the return address, so it may not return to the address of the next instruction.
+- Add a GPL explorer with GPL disassembly and a view of what the GPL interpreter is doing (when the PC is within the GPL interpreter code)
+- Add a TI Basic explorer
+- Add a TI Extended Basic explorer
+- Add Find in hex row explorer windows (hex with command-F or ascii with command-option-F - add search again forward and backward options as well with appropriate key bindings)
+- Add copy/paste in explorer window hex rows (copy hex with command-C or ascii with command-option-C, paste hex with command-V or ascii with command-option-V) - paste overwrites values from the current selection point
+- Add undo/redo support for edits in the explorer window hex rows
+- Expose the memory heatmap - make the heatmap apply over a timerange with a slider between 1 second and some upper limit that is reasonable - provide option to reset the heat map (can be done even when emulator is running)
 - Add support for Grommy2 and TePhOS 9t9 (https://tephos.com)
+- Add cassette support
+- Add FIAD support (Files in a directory)
 - Add support for P-Code card
 - Add support for GRAM Kracker
 - Add support for RS232 card
 - Add support for SID Master 99
 - Add support for FORTi card
 - Add support for MBX
-- Add support for the >1B00 DSR debugger built into the console ROM and utilizing the E/A DEBUG (Single Step Card) - like the PC99 Emulator
+- Add support for E/A debugger and single-step https://share.google/aimode/g0jIlAdxjr3ruI2Qe 
 - Add support for PPEB features not already supported otherwise: Math Co-Processor, Digi-Port audio, MYARC 512k memory, Action-Replay save-state system
+- Create a GPL debugger https://share.google/aimode/g0jIlAdxjr3ruI2Qe based off its user manual /Users/mriccio/Desktop/TOINSTALL/TI/manuals/GPL\ Debugger\ Operation\ Guide\ 1979-11-15\ \(Reduced\).pdf but adapted to work with the emulator instead of the DS990 mini computer.
 - Add support to emulate the Geneve 9640 (TMS9995 + V9938) (with or without GenMod + 2MB MEMEX card)
 - Add Bug99 debugger support
-- Expose the memory heatmap
-- Add cassette support
 - Documentation
 - Licensing compliance
 - TIPI mouse: send `MOUSE buttons dx dy` from `TIPIDSR` (see `docs/tipi.md`)
 - Review Module Library support via alternative GROM bases (MAME -gromport multi)
+- Add keyboard mapping from classic99
