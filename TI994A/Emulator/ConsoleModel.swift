@@ -22,6 +22,16 @@ enum ConsoleModel: String, CaseIterable, Identifiable {
 
     var id: String { rawValue }
 
+    /// GROM 0's table of VDP registers 0-7 the console's boot GPL writes (00 20 F0 0E F9 86 F8 F7),
+    /// with the bits the TMS9918A ignores set in R2, R4, R5 and R6.
+    var bootVDPRegisterTable: ClosedRange<UInt16> {
+        switch self {
+        case .ti99_4a:  return 0x0451...0x0458
+        case .ti99_4qi: return 0x042a...0x0431
+        case .ti99_4:   return 0x0403...0x040a
+        }
+    }
+
     var title: String {
         switch self {
         case .ti99_4a:  return "TI-99/4A"

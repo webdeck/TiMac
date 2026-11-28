@@ -329,7 +329,9 @@ final class TMS9900CPU: @unchecked Sendable {
                 lastInstructions[lastInstructionIndex] = "\(instruction.address.hex()): \(instruction.description)"
                 lastInstructionIndex = (lastInstructionIndex + 1) % lastInstructions.count
             }
+            var interruptMask = st.getInterruptMask()
             instruction.execute()
+            checkInterruptMask(&interruptMask)
             
             if (!isStepping) {
                 if (skipInterruptCheck) {
@@ -338,15 +340,18 @@ final class TMS9900CPU: @unchecked Sendable {
                 else if (resetPending) {
                     instruction.cycles += 26
                     resetInternal()
+                    checkInterruptMask(&interruptMask, cause: "reset")
                 }
                 else if (loadInterruptPending) {
                     instruction.cycles += 22
                     loadInterruptInternal()
+                    checkInterruptMask(&interruptMask, cause: "LOAD interrupt")
                 }
                 else if (isInterruptRequested && st.getInterruptMask() >= 1) {
                     setIsIdling(false)
                     instruction.cycles += 22
                     performBLWP(UInt16(0x0004), interruptMask: UInt16(0x0000))
+                    checkInterruptMask(&interruptMask, cause: "interrupt")
                 }
             }
             
@@ -380,6 +385,17 @@ final class TMS9900CPU: @unchecked Sendable {
     // LOAD, or an interrupt the status mask allows is taken.
     private static let idleStepCycles = 8
 
+    /// The interrupt-mask-change breakpoint: compares with `mask` and updates it.
+    private func checkInterruptMask(_ mask: inout Int, cause: String? = nil) {
+        let new = st.getInterruptMask()
+        if (new != mask) {
+            if (Breakpoints.shared.isArmed) {
+                Breakpoints.shared.interruptMaskChanged(from: mask, to: new, cause: cause)
+            }
+            mask = new
+        }
+    }
+
     private func executeIdleStep() {
         if (turboMode) {
             instructionDispatchTime = DispatchTime.now().uptimeNanoseconds
@@ -389,18 +405,22 @@ final class TMS9900CPU: @unchecked Sendable {
 
         lock.withLock {
             var cycles = Self.idleStepCycles
+            var interruptMask = st.getInterruptMask()
             if (resetPending) {
                 cycles += 26
                 resetInternal()
+                checkInterruptMask(&interruptMask, cause: "reset")
             }
             else if (loadInterruptPending) {
                 cycles += 22
                 loadInterruptInternal()
+                checkInterruptMask(&interruptMask, cause: "LOAD interrupt")
             }
             else if (isInterruptRequested && st.getInterruptMask() >= 1) {
                 setIsIdling(false)
                 cycles += 22
                 performBLWP(UInt16(0x0004), interruptMask: UInt16(0x0000))
+                checkInterruptMask(&interruptMask, cause: "interrupt")
             }
 
             cru.advanceTimer(cycles: cycles)

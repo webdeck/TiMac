@@ -567,17 +567,24 @@ class TMS9900Instruction: CustomStringConvertible, NSCopying {
         case 0x0d:
             opcodeName = "SBO"
             executor = { instr in
-                instr.writeCRUBit(instr.decodeFormat2InstructionCRUAddress(), true)
+                let cruAddress = instr.decodeFormat2InstructionCRUAddress()
+                instr.writeCRUBit(cruAddress, true)
+                instr.cruBreakpoints(isWrite: true, cruAddress, 1, 1)
             }
         case 0x0e:
             opcodeName = "SBZ"
             executor = { instr in
-                instr.writeCRUBit(instr.decodeFormat2InstructionCRUAddress(), false)
+                let cruAddress = instr.decodeFormat2InstructionCRUAddress()
+                instr.writeCRUBit(cruAddress, false)
+                instr.cruBreakpoints(isWrite: true, cruAddress, 1, 0)
             }
         case 0x0f:
             opcodeName = "TB"
             executor = { instr in
-                instr.stAfter.setBit(.EQ, instr.readCRUBit(instr.decodeFormat2InstructionCRUAddress()))
+                let cruAddress = instr.decodeFormat2InstructionCRUAddress()
+                let bit = instr.readCRUBit(cruAddress)
+                instr.stAfter.setBit(.EQ, bit)
+                instr.cruBreakpoints(isWrite: false, cruAddress, 1, bit ? 1 : 0)
             }
         default:
             invalidInstruction()
@@ -664,6 +671,8 @@ class TMS9900Instruction: CustomStringConvertible, NSCopying {
                     var op1 = instr.readOperandByteValue(instr.operand1!)
                     instr.stAfter.compareByteToZero(op1)
                     instr.stAfter.compareByteOddParity(op1)
+                    let bits = UInt16(op1)
+                    defer { instr.cruBreakpoints(isWrite: true, cruBaseAddress, count, bits) }
                     for index in 0..<count {
                         let cruAddress = cruBaseAddress.addingReportingOverflow(UInt16(index)).partialValue & UInt16(0x0fff)
                         let bit: Bool = ((op1 & 0x01) != 0)
@@ -674,6 +683,8 @@ class TMS9900Instruction: CustomStringConvertible, NSCopying {
                 else { // word
                     var op1 = instr.readOperandWordValue(instr.operand1!)
                     instr.stAfter.compareWordToZero(op1)
+                    let bits = op1
+                    defer { instr.cruBreakpoints(isWrite: true, cruBaseAddress, count, bits) }
                     for index in 0..<count {
                         let cruAddress = cruBaseAddress.addingReportingOverflow(UInt16(index)).partialValue & UInt16(0x0fff)
                         let bit: Bool = ((op1 & 0x0001) != 0)
@@ -710,6 +721,7 @@ class TMS9900Instruction: CustomStringConvertible, NSCopying {
                         }
                         bitMask = bitMask << 1
                     }
+                    instr.cruBreakpoints(isWrite: false, cruBaseAddress, count, UInt16(result))
                     instr.writeOperandByteResult(instr.operand1!, result)
                     instr.stAfter.compareByteToZero(result)
                     instr.stAfter.compareByteOddParity(result)
@@ -726,6 +738,7 @@ class TMS9900Instruction: CustomStringConvertible, NSCopying {
                         }
                         bitMask = bitMask << 1
                     }
+                    instr.cruBreakpoints(isWrite: false, cruBaseAddress, count, result)
                     instr.writeOperandWordResult(instr.operand1!, result)
                     instr.stAfter.compareWordToZero(result)
                 }
@@ -1402,5 +1415,12 @@ class TMS9900Instruction: CustomStringConvertible, NSCopying {
     
     func writeCRUBit(_ cruAddress: UInt16, _ bit: Bool) {
         cpu.writeCRUBit(cruAddress, bit, instruction: self)
+    }
+
+    /// CRU breakpoints match a whole instruction's transfer, not each bit.
+    func cruBreakpoints(isWrite: Bool, _ cruAddress: UInt16, _ count: UInt16, _ bits: UInt16) {
+        if (Breakpoints.shared.isArmed) {
+            Breakpoints.shared.cruTransfer(isWrite: isWrite, bitAddress: cruAddress, count: Int(count), bits: bits)
+        }
     }
 }

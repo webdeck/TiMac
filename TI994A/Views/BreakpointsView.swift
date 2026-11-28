@@ -16,6 +16,33 @@ private struct BreakpointRow: Identifiable {
     var kindKey: String { breakpoint.kind.label }
     var address: UInt16 { breakpoint.address }
     var bankKey: Int { breakpoint.bank ?? -1 }
+    var endKey: Int { breakpoint.endAddress.map { Int($0) } ?? -1 }
+    var valueKey: Int { breakpoint.value.map { Int($0) } ?? -1 }
+    var maskKey: Int { breakpoint.mask.map { Int($0) } ?? -1 }
+}
+
+
+/// A right-aligned prompt for an empty field ("Any" and "All" italic, in the body font). A
+/// `TextField` prompt ignores the field's text alignment, so it's an overlay, hidden while editing.
+private struct EmptyPrompt: ViewModifier {
+    let text: String
+    let isEmpty: Bool
+    @FocusState private var isFocused: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .focused($isFocused)
+            .overlay(alignment: .trailing) {
+                if (isEmpty && !isFocused) {
+                    Text(text)
+                        .font(.body)
+                        .italic(text != "–")
+                        .foregroundStyle(Color(nsColor: .placeholderTextColor))
+                        .padding(.trailing, 4)
+                        .allowsHitTesting(false)
+                }
+            }
+    }
 }
 
 
@@ -92,6 +119,7 @@ struct BreakpointsView: View {
                 }
             }
             .width(44)
+            .alignment(.center)
 
             TableColumn("Type", value: \.kindKey) { row in
                 Picker("", selection: binding(row.id).kind) {
@@ -104,28 +132,70 @@ struct BreakpointsView: View {
             .width(min: 150, ideal: 170)
 
             TableColumn("Address", value: \.address) { row in
-                HStack(spacing: 2) {
-                    Text(row.breakpoint.kind == .vdpRegisterWrite ? "#" : ">")
-                    HexField(value: binding(row.id).address, isEditable: true)
+                if (row.breakpoint.kind.hasAddress) {
+                    if (row.breakpoint.kind == .vdpRegisterWrite) {
+                        // A register number, decimal as in the hit text ("#7")
+                        HStack(spacing: 2) {
+                            Text("#")
+                            TextField("", value: binding(row.id).address, format: .number)
+                                .modifier(HexTextFieldSizeModifier(numCharacters: String(row.breakpoint.address).count))
+                        }
+                    } else {
+                        HStack(spacing: 2) {
+                            Text(">")
+                            HexField(value: binding(row.id).address, isEditable: true)
+                        }
+                    }
                 }
             }
             .width(80)
+            .alignment(.trailing)
+
+            TableColumn("End", value: \.endKey) { row in
+                if (row.breakpoint.kind.hasRange) {
+                    optionalHex(binding(row.id).endAddress, "–", digits: 4,
+                                decimal: row.breakpoint.kind == .vdpRegisterWrite)
+                }
+            }
+            .width(70)
+            .alignment(.trailing)
+
+            TableColumn("Value", value: \.valueKey) { row in
+                if (row.breakpoint.kind.hasValue) {
+                    optionalHex(binding(row.id).value, "Any", digits: valueDigits(row.breakpoint))
+                }
+            }
+            .width(70)
+            .alignment(.trailing)
+
+            TableColumn("Mask", value: \.maskKey) { row in
+                if (row.breakpoint.kind.hasValue) {
+                    optionalHex(binding(row.id).mask, "All", digits: valueDigits(row.breakpoint))
+                        .disabled(row.breakpoint.value == nil)
+                }
+            }
+            .width(70)
+            .alignment(.trailing)
 
             TableColumn("Bank", value: \.bankKey) { row in
                 if (row.breakpoint.kind.hasBank) {
-                    TextField("Any", value: binding(row.id).bank, format: .number)
+                    TextField("", value: binding(row.id).bank, format: .number)
+                        .modifier(EmptyPrompt(text: "Any", isEmpty: row.breakpoint.bank == nil))
+                        .multilineTextAlignment(.trailing)
                 } else {
                     Text("")
                 }
             }
-            .width(60)
+            .width(70)
+            .alignment(.trailing)
 
             TableColumn("Hits", value: \.hits) { row in
                 Text("\(row.hits)")
                     .monospacedDigit()
                     .fontWeight(hitTarget == .breakpoint(row.id) ? .bold : .regular)
             }
-            .width(60)
+            .width(70)
+            .alignment(.trailing)
         }
     }
 
@@ -151,6 +221,31 @@ struct BreakpointsView: View {
         .frame(minHeight: 240)
     }
 
+    /// The ">" hides while empty, so the prompt shows alone and the column stays lined up.
+    /// `decimal`: a VDP register number, "#" and no leading zeros.
+    private func optionalHex(_ value: Binding<UInt16?>, _ prompt: String, digits: Int, decimal: Bool = false) -> some View {
+        let isEmpty = value.wrappedValue == nil
+        return HStack(spacing: 2) {
+            Text(decimal ? "#" : ">").opacity(isEmpty ? 0 : 1)
+            // Sized to the digits, as the Address field, so the prefix sits next to the value
+            Group {
+                if (decimal) {
+                    TextField("", value: value, format: .number)
+                        .modifier(HexTextFieldSizeModifier(numCharacters: value.wrappedValue.map { String($0).count } ?? 3))
+                } else {
+                    TextField("", value: value, format: HexFormatStyle(digits: digits))
+                        .modifier(HexTextFieldSizeModifier(numCharacters: isEmpty ? 3 : digits))
+                }
+            }
+            .modifier(EmptyPrompt(text: prompt, isEmpty: isEmpty))
+        }
+    }
+
+    private func valueDigits(_ bp: Breakpoint) -> Int {
+        let max = bp.kind == .cruRead || bp.kind == .cruWrite ? 0xffff : bp.valueMax
+        return max <= 0xf ? 1 : max <= 0xff ? 2 : 4
+    }
+
     /// A binding to the breakpoint with `id`, keeping addresses in the kind's range.
     private func binding(_ id: UUID) -> Binding<Breakpoint> {
         Binding(
@@ -158,11 +253,26 @@ struct BreakpointsView: View {
             set: { newValue in
                 guard let index = model.breakpoints.firstIndex(where: { $0.id == id }) else { return }
                 var bp = newValue
-                bp.address = min(bp.address, bp.kind.maxAddress)
-                if (bp.kind == .cruRead || bp.kind == .cruWrite) {
-                    bp.address &= 0xfffe
+                let kind = bp.kind
+                let even: UInt16 = kind.isEven ? 0xfffe : 0xffff
+                bp.address = min(bp.address, kind.maxAddress) & even
+                if (kind.hasRange), let end = bp.endAddress {
+                    var top = kind.maxAddress
+                    if (kind == .cruRead || kind == .cruWrite) {
+                        top = min(top, bp.address + Breakpoint.maxCRUSpan)
+                    }
+                    bp.endAddress = max(bp.address, min(end, top) & even)
+                } else {
+                    bp.endAddress = nil
                 }
-                if (!bp.kind.hasBank) {
+                if (kind.hasValue) {
+                    bp.value = bp.value.map { min($0, bp.valueMax) }
+                    bp.mask = bp.mask.map { $0 & bp.valueMax }
+                } else {
+                    bp.value = nil
+                    bp.mask = nil
+                }
+                if (!kind.hasBank) {
                     bp.bank = nil
                 }
                 model.breakpoints[index] = bp

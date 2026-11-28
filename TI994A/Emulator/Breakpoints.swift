@@ -21,34 +21,47 @@ enum BreakpointKind: Int, Codable, CaseIterable, Identifiable {
     case cruRead
     case cruWrite
     case vdpRegisterWrite
+    case memoryReadWord
+    case memoryWriteWord
+    case interruptMask
 
     var id: Int { rawValue }
 
     var label: String {
         switch self {
         case .pc:               return "PC at"
-        case .memoryRead:       return "ROM/RAM read"
-        case .memoryWrite:      return "RAM write"
+        case .memoryRead:       return "ROM/RAM read byte"
+        case .memoryWrite:      return "RAM write byte"
+        case .memoryReadWord:   return "ROM/RAM read word"
+        case .memoryWriteWord:  return "RAM write word"
         case .vramRead:         return "VRAM read"
         case .vramWrite:        return "VRAM write"
         case .gromRead:         return "GROM/GRAM read"
         case .gromWrite:        return "GRAM write"
-        case .cruRead:          return "CRU read bit"
-        case .cruWrite:         return "CRU write bit"
+        case .cruRead:          return "CRU read"
+        case .cruWrite:         return "CRU write"
         case .vdpRegisterWrite: return "VDP register write"
+        case .interruptMask:    return "Interrupt mask change"
         }
     }
 
     /// Memory breakpoints can be limited to a cartridge ROM bank (>6000->7FFF) or a SAMS page.
-    var hasBank: Bool { self == .memoryRead || self == .memoryWrite }
+    var hasBank: Bool { self == .memoryRead || self == .memoryWrite || self == .memoryReadWord || self == .memoryWriteWord }
 
-    /// The largest address the kind takes. CRU addresses are R12 values (bit number x 2).
+    var hasAddress: Bool { self != .interruptMask }
+    var hasValue: Bool { self != .pc }
+    var hasRange: Bool { self != .pc && self != .interruptMask }
+    /// Addresses round down to even: instructions, words, and CRU R12 values (bit number x 2).
+    var isEven: Bool { self == .pc || self == .memoryReadWord || self == .memoryWriteWord || self == .cruRead || self == .cruWrite }
+
+    /// The largest address the kind takes.
     var maxAddress: UInt16 {
         switch self {
         case .vramRead, .vramWrite: return 0x3fff
         case .cruRead, .cruWrite:   return 0x1ffe
         case .vdpRegisterWrite:     return 0x3f
-        default:                    return 0xffff
+        case .interruptMask:        return 0
+        default:                    return isEven ? 0xfffe : 0xffff
         }
     }
 }
@@ -61,6 +74,38 @@ struct Breakpoint: Codable, Identifiable, Equatable {
     /// nil: any bank
     var bank: Int? = nil
     var isEnabled = true
+    /// nil: just `address`
+    var endAddress: UInt16? = nil
+    /// nil: any value
+    var value: UInt16? = nil
+    /// nil: all bits
+    var mask: UInt16? = nil
+
+    /// A CRU range covers at most 16 bits.
+    static let maxCRUSpan: UInt16 = 30
+
+    /// The largest value (and mask) the breakpoint takes.
+    var valueMax: UInt16 {
+        switch kind {
+        case .pc:                            return 0
+        case .interruptMask:                 return 0xf
+        case .memoryReadWord, .memoryWriteWord: return 0xffff
+        case .cruRead, .cruWrite:
+            let bits = Int(((endAddress ?? address) &- address) / 2) + 1
+            return UInt16(truncatingIfNeeded: (1 << bits) - 1)
+        default:                             return 0xff
+        }
+    }
+
+    func contains(_ a: UInt16) -> Bool {
+        return a >= address && a <= (endAddress ?? address)
+    }
+
+    func matches(_ v: UInt16) -> Bool {
+        guard let value = value else { return true }
+        let m = mask ?? 0xffff
+        return (v & m) == (value & m)
+    }
 }
 
 
@@ -84,6 +129,9 @@ enum BreakpointCheck: Int, Codable, CaseIterable, Identifiable {
     case mirroredCRUWrite
     case unpopulatedRead
     case unsupportedInstruction
+    case reservedCRURead
+    case reservedCRUWrite
+    case reservedVDPRegisterBits
 
     var id: Int { rawValue }
 
@@ -106,6 +154,9 @@ enum BreakpointCheck: Int, Codable, CaseIterable, Identifiable {
         case .mirroredCRUWrite:      return "Write to a duplicated CRU bit"
         case .unpopulatedRead:       return "Read from unpopulated memory (ignores the console ROM's DSR scan)"
         case .unsupportedInstruction: return "Unsupported CPU instruction executed (RSET, CKON, CKOF, LREX)"
+        case .reservedCRURead:       return "Read from reserved CRU address (R12 >0800->0FFE)"
+        case .reservedCRUWrite:      return "Write to reserved CRU address (R12 >0800->0FFE, ignores the console ROM's DSR scan)"
+        case .reservedVDPRegisterBits: return "Write to reserved VDP register bits (not while F18A/PICO unlocked; ignores the console's boot values)"
         }
     }
 
@@ -202,9 +253,11 @@ final class Breakpoints: @unchecked Sendable {
     func set(breakpoints: [Breakpoint], checks: Set<BreakpointCheck>) {
         // An edited breakpoint starts counting again
         for bp in breakpoints {
-            if let old = self.breakpoints.first(where: { $0.id == bp.id }),
-               (old.kind != bp.kind || old.address != bp.address || old.bank != bp.bank) {
-                hitCounts[.breakpoint(bp.id)] = nil
+            if var old = self.breakpoints.first(where: { $0.id == bp.id }) {
+                old.isEnabled = bp.isEnabled
+                if (old != bp) {
+                    hitCounts[.breakpoint(bp.id)] = nil
+                }
             }
         }
         self.breakpoints = breakpoints
@@ -283,8 +336,8 @@ final class Breakpoints: @unchecked Sendable {
         }
     }
 
-    private func match(_ kind: BreakpointKind, _ address: UInt16, _ what: @autoclosure () -> String) {
-        for bp in byKind[kind.rawValue] where bp.address == address {
+    private func match(_ kind: BreakpointKind, _ address: UInt16, _ value: UInt16 = 0, _ what: @autoclosure () -> String) {
+        for bp in byKind[kind.rawValue] where bp.contains(address) && bp.matches(value) {
             // A PC breakpoint stops before its instruction runs
             hit(.breakpoint(bp.id), what(), byInstruction: kind != .pc)
         }
@@ -296,8 +349,17 @@ final class Breakpoints: @unchecked Sendable {
     /// Before the instruction at `pc` runs. True when it stops the CPU.
     func checkPC(_ pc: UInt16) -> Bool {
         let before = isHitPending
-        match(.pc, pc, "PC reached >\(pc.hex())")
+        match(.pc, pc, 0, "PC reached >\(pc.hex())")
         return isHitPending && !before
+    }
+
+    /// The status register's interrupt mask changed. `cause` is nil for an instruction (named in
+    /// the hit), otherwise "interrupt" or "reset".
+    func interruptMaskChanged(from old: Int, to new: Int, cause: String? = nil) {
+        for bp in byKind[BreakpointKind.interruptMask.rawValue] where bp.matches(UInt16(new)) {
+            hit(.breakpoint(bp.id), "Interrupt mask changed from \(old) to \(new)" + (cause.map { " on \($0)" } ?? ""),
+                byInstruction: cause == nil)
+        }
     }
 
     func invalidInstruction() {
@@ -314,13 +376,12 @@ final class Breakpoints: @unchecked Sendable {
 
     /// A data read (not an instruction fetch) of the word or byte at `address`, before the
     /// scratchpad remap.
-    func memoryRead(_ address: UInt16, isByte: Bool, value: UInt16) {
+    /// `word` is the whole word holding the address (the value itself for a word access).
+    func memoryRead(_ address: UInt16, isByte: Bool, value: UInt16, word: UInt16) {
         let bus = MemoryBus.shared
         let addr = address & 0xfffe
         let read = "Read \(Self.hex(value, isByte)) from"
-        if (!byKind[BreakpointKind.memoryRead.rawValue].isEmpty) {
-            matchAccess(.memoryRead, address, isByte: isByte, "\(read) >\(address.hex())")
-        }
+        matchAccess(.memoryRead, .memoryReadWord, address, isByte: isByte, word: word, "\(read) >\(address.hex())")
         if (checks.isEmpty) {
             return
         }
@@ -362,13 +423,12 @@ final class Breakpoints: @unchecked Sendable {
 
     /// A write of the word or byte at `address`, before the scratchpad remap. `isByte` marks
     /// only that byte as written.
-    func memoryWrite(_ address: UInt16, isByte: Bool, value: UInt16) {
+    /// `word` is the whole word after the write (the value itself for a word access).
+    func memoryWrite(_ address: UInt16, isByte: Bool, value: UInt16, word: UInt16) {
         let bus = MemoryBus.shared
         let addr = address & 0xfffe
         let wrote = "Wrote \(Self.hex(value, isByte)) to"
-        if (!byKind[BreakpointKind.memoryWrite.rawValue].isEmpty) {
-            matchAccess(.memoryWrite, address, isByte: isByte, "\(wrote) >\(address.hex())")
-        }
+        matchAccess(.memoryWrite, .memoryWriteWord, address, isByte: isByte, word: word, "\(wrote) >\(address.hex())")
         if (writtenRAM != nil) {
             markRAMWritten(isByte ? address : addr)
             if (!isByte) {
@@ -405,16 +465,33 @@ final class Breakpoints: @unchecked Sendable {
         }
     }
 
-    /// A byte access matches its own address; a word access matches either of its bytes.
-    private func matchAccess(_ kind: BreakpointKind, _ address: UInt16, isByte: Bool, _ what: @autoclosure () -> String) {
-        let addr = address & 0xfffe
-        for bp in byKind[kind.rawValue] where (isByte ? bp.address == address : (bp.address & 0xfffe) == addr) {
-            let bank = Self.bank(at: addr)
-            if let wanted = bp.bank, let bank = bank, bank != wanted {
-                continue
-            }
-            hit(.breakpoint(bp.id), what() + (bank.map { " (bank \($0))" } ?? ""))
+    /// Byte breakpoints match the bytes the access touched, against each byte's value; word
+    /// breakpoints match the word holding the access, against the whole word.
+    private func matchAccess(_ byteKind: BreakpointKind, _ wordKind: BreakpointKind, _ address: UInt16,
+                             isByte: Bool, word: UInt16, _ what: @autoclosure () -> String) {
+        let bytes = byKind[byteKind.rawValue]
+        let words = byKind[wordKind.rawValue]
+        if (bytes.isEmpty && words.isEmpty) {
+            return
         }
+        let addr = address & 0xfffe
+        let bank = Self.bank(at: addr)
+        func touches(_ bp: Breakpoint, _ a: UInt16) -> Bool {
+            bp.contains(a) && bp.matches(a & 1 == 0 ? word >> 8 : word & 0xff)
+        }
+        for bp in bytes where (isByte ? touches(bp, address) : (touches(bp, addr) || touches(bp, addr | 1))) {
+            hitIn(bp, bank, what())
+        }
+        for bp in words where bp.contains(addr) && bp.matches(word) {
+            hitIn(bp, bank, what())
+        }
+    }
+
+    private func hitIn(_ bp: Breakpoint, _ bank: Int?, _ what: String) {
+        if let wanted = bp.bank, let bank = bank, bank != wanted {
+            return
+        }
+        hit(.breakpoint(bp.id), what + (bank.map { " (bank \($0))" } ?? ""))
     }
 
     /// The cartridge ROM bank at >6000->7FFF, or the SAMS page of a SAMS RAM address.
@@ -491,7 +568,7 @@ final class Breakpoints: @unchecked Sendable {
     // MARK: VDP
 
     func vramRead(_ address: UInt16, _ value: UInt8) {
-        match(.vramRead, address, "Read >\(value.hex()) from VRAM >\(address.hex())")
+        match(.vramRead, address, UInt16(value), "Read >\(value.hex()) from VRAM >\(address.hex())")
         if (writtenVRAM?[Int(address & 0x3fff)] == false) {
             check(.uninitializedVRAMRead, "Read >\(value.hex()) from uninitialized VRAM >\(address.hex())")
         }
@@ -499,7 +576,7 @@ final class Breakpoints: @unchecked Sendable {
 
     func vramWrite(_ address: UInt16, _ value: UInt8) {
         writtenVRAM?[Int(address & 0x3fff)] = true
-        match(.vramWrite, address, "Wrote >\(value.hex()) to VRAM >\(address.hex())")
+        match(.vramWrite, address, UInt16(value), "Wrote >\(value.hex()) to VRAM >\(address.hex())")
     }
 
     /// A VRAM view edit.
@@ -507,8 +584,33 @@ final class Breakpoints: @unchecked Sendable {
         writtenVRAM?[address & 0x3fff] = true
     }
 
-    func vdpRegisterWrite(_ register: Int, _ value: UInt8) {
-        match(.vdpRegisterWrite, UInt16(register), "Wrote >\(value.hex()) to VDP register \(register)")
+    /// TMS9918A bits that must be 0, by register (R3 and R7 use every bit).
+    private static let reservedVDPBits: [UInt8] = [0xfc, 0x04, 0xf0, 0x00, 0xf8, 0x80, 0xf8, 0x00]
+
+    /// `isUnlocked`: an F18A or PICO9918 whose extended registers are unlocked, where those bits may mean something.
+    /// `numberWritten`: the register number as written (6 bits). Locked, register 57 lands on register 1, so
+    /// the F18A unlock (>1C to register 57, twice) isn't a reserved-bit write to register 1.
+    func vdpRegisterWrite(_ register: Int, _ value: UInt8, isUnlocked: Bool, numberWritten: Int) {
+        match(.vdpRegisterWrite, UInt16(register), UInt16(value), "Wrote >\(value.hex()) to VDP register \(register)")
+        if (!isUnlocked && numberWritten < 8) {
+            let reserved = value & Self.reservedVDPBits[register]
+            if (reserved != 0 && !isConsoleBootVDPWrite()) {
+                check(.reservedVDPRegisterBits, "Wrote >\(value.hex()) to VDP register \(register), reserved bits >\(reserved.hex())")
+            }
+        }
+    }
+
+    /// The console ROM's GPL interpreter moving the boot register table from GROM 0, which sets ignored bits.
+    /// The GROM byte address has already moved to the prefetched next byte.
+    private func isConsoleBootVDPWrite() -> Bool {
+        let pc = TMS9900CPU.shared.currentInstruction?.address ?? 0x2000
+        return pc < 0x2000 && Console.current.bootVDPRegisterTable.contains(MemoryBus.shared.gromCurrentByteAddress &- 1)
+    }
+
+    /// R12 >0800->0FFE: past the console's 9901 mirrors (>0000->07FE), below the cards (>1000).
+    private static func isReservedCRU(_ cruAddress: UInt16) -> Bool {
+        let bit = cruAddress & 0x0fff
+        return bit >= 0x0400 && bit < 0x0800
     }
 
 
@@ -516,7 +618,7 @@ final class Breakpoints: @unchecked Sendable {
 
     /// A GROM data read of the byte at `address`.
     func gromRead(_ address: UInt16, _ value: UInt8) {
-        match(.gromRead, address, "Read >\(value.hex()) from GROM >\(address.hex())")
+        match(.gromRead, address, UInt16(value), "Read >\(value.hex()) from GROM >\(address.hex())")
         if (checks.isEmpty) {
             return
         }
@@ -529,7 +631,7 @@ final class Breakpoints: @unchecked Sendable {
 
     /// A GROM data write of the byte at `address`.
     func gromWrite(_ address: UInt16, _ value: UInt8) {
-        match(.gromWrite, address, "Wrote >\(value.hex()) to GROM >\(address.hex())")
+        match(.gromWrite, address, UInt16(value), "Wrote >\(value.hex()) to GROM >\(address.hex())")
         let isGRAM = MemoryBus.shared.module?.isGRAM(address) ?? false
         if (!isGRAM) {
             check(.gromWrite, "Wrote >\(value.hex()) to read-only GROM >\(address.hex())")
@@ -539,10 +641,40 @@ final class Breakpoints: @unchecked Sendable {
 
     // MARK: CRU
 
+    /// One instruction's CRU transfer: `count` bits from bit number `bitAddress`, bit 0 of
+    /// `bits` first (SBO, SBZ and TB move one). A breakpoint's value holds its range's bits,
+    /// the range start in bit 0; bits the instruction didn't move are don't-care.
+    func cruTransfer(isWrite: Bool, bitAddress: UInt16, count: Int, bits: UInt16) {
+        let kind: BreakpointKind = isWrite ? .cruWrite : .cruRead
+        for bp in byKind[kind.rawValue] {
+            var moved: UInt16 = 0
+            var got: UInt16 = 0
+            for index in 0..<count {
+                let r12 = ((bitAddress &+ UInt16(index)) & 0x0fff) << 1
+                if (bp.contains(r12)) {
+                    let bit = UInt16(1) << ((r12 - bp.address) / 2)
+                    moved |= bit
+                    if ((bits >> index) & 1 != 0) {
+                        got |= bit
+                    }
+                }
+            }
+            let mask = bp.value == nil ? moved : (bp.mask ?? 0xffff) & moved
+            if (mask != 0 && (got ^ (bp.value ?? 0)) & mask == 0) {
+                let r12 = (bitAddress & 0x0fff) << 1
+                let what = count == 1 ? "\(bits & 1)" : ">\(bits.hex())"
+                hit(.breakpoint(bp.id), "\(isWrite ? "Wrote" : "Read") \(what) \(isWrite ? "to" : "from") CRU at R12 >\(r12.hex())"
+                    + (count == 1 ? "" : " (\(count) bits)"))
+            }
+        }
+    }
+
     /// `cruAddress` is the bit number the CPU addressed (R12 / 2, plus the displacement).
     func cruRead(_ cruAddress: UInt16, _ bit: Bool) {
         let r12 = (cruAddress & 0x0fff) << 1
-        match(.cruRead, r12, "Read \(bit ? 1 : 0) from CRU bit at R12 >\(r12.hex())")
+        if (Self.isReservedCRU(cruAddress)) {
+            check(.reservedCRURead, "Read \(bit ? 1 : 0) from reserved CRU bit at R12 >\(r12.hex())")
+        }
         if (checks.contains(.mirroredCRURead) && TMS9901CRU.shared.consoleBitAccess(cruAddress).isMirror) {
             check(.mirroredCRURead, "Read \(bit ? 1 : 0) from duplicated CRU bit at R12 >\(r12.hex())")
         }
@@ -550,7 +682,10 @@ final class Breakpoints: @unchecked Sendable {
 
     func cruWrite(_ cruAddress: UInt16, _ bit: Bool) {
         let r12 = (cruAddress & 0x0fff) << 1
-        match(.cruWrite, r12, "Wrote \(bit ? 1 : 0) to CRU bit at R12 >\(r12.hex())")
+        // The console's DSR scan starts at R12 >0F00 and turns off the "previous card" there first
+        if (Self.isReservedCRU(cruAddress) && (TMS9900CPU.shared.currentInstruction?.address ?? 0x2000) >= 0x2000) {
+            check(.reservedCRUWrite, "Wrote \(bit ? 1 : 0) to reserved CRU bit at R12 >\(r12.hex())")
+        }
         if (checks.contains(.mirroredCRUWrite) || checks.contains(.inputCRUWrite)) {
             let access = TMS9901CRU.shared.consoleBitAccess(cruAddress)
             if (access.isMirror) {

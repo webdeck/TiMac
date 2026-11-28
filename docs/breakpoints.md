@@ -7,10 +7,22 @@ The Breakpoints window (⌘B, `BreakpointsView`, `BreakpointsViewModel`) lists a
 - **When the CPU stops.** A PC breakpoint stops before its instruction runs; the run loop checks `pc` first. Any other hit sets `stopRunning` (`TMS9900CPU.stopAtBreakpoint`), so the instruction that made the access finishes first.
 - **What the windows show.** The run loop's exit block decodes the next instruction (PC rewound, as when paused). The CPU Explorer then shows the triggering instruction as the previous one, and the next as current. `AppModel.showBreakpointHit` opens the Breakpoints window, then the CPU Explorer, which ends up key. The window opener is `openWindowAction`, set in the emulator window's `onAppear`.
 - **The hit in the Breakpoints window.** It's highlighted: a red arrow and the selection on a breakpoint's row, or a red row for a check. A line under the table describes the access, with the value read or written and the instruction that made it, for example "Wrote >0F to >8379 by >0AAC AB R14,@>8379". Resuming clears all of it (`resume()` calls `Breakpoints.clearLastHit()`), and drops the selection if it is still the hit row.
-- **Values.** Values are a byte or word as accessed, a VDP or GROM byte, or a CRU bit. Memory, VRAM, GROM and CRU reads are checked after the read, once the value is known (`MemoryBus.readWordUnchecked`, `TMS9901CRU.readBitUnchecked`). A hit only stops the CPU after the instruction, so the order doesn't change anything.
+- **Values.** The hit text shows a byte or word as accessed, a VDP or GROM byte, the bits a CRU instruction moved, or the new interrupt mask. Memory, VRAM, GROM and CRU reads are checked after the read, once the value is known (`MemoryBus.readWordUnchecked`, `TMS9901CRU.readBitUnchecked`). A hit only stops the CPU after the instruction, so the order doesn't change anything.
 - **No hits while stepping or paused.** `hit()` requires `cpu.isRunning`, so Step never stops or counts. Resume skips a PC breakpoint at the resume address once (`skipPCBreakpoint`).
-- **Hit counts.** They're runtime only. Every emulator reset clears them (`resetInternal`). Editing a breakpoint's type, address or bank clears its count.
-- **One stop per instruction.** All hits in one instruction are counted. The first is the one described.
+- **Hit counts.** They're runtime only. Every emulator reset clears them (`resetInternal`). Editing anything but a breakpoint's On box clears its count.
+- **One stop per instruction.** All hits in one instruction are counted. The first is the one described. The run loop still takes an interrupt after the hit instruction before it stops, so a LIMI 2 hit stops at the start of the ISR and also counts the ISR's change back to 0.
+
+## Breakpoint fields
+
+| Field | Meaning |
+|---|---|
+| Address | Every kind but interrupt mask change. PC, word and CRU addresses round down to even; PC and word max >FFFE. A VDP register is a decimal number after "#" (#7), as in the hit text |
+| End | Optional, inclusive: a range from Address. Not for PC or interrupt mask. Kept ≥ Address; a CRU range covers at most 16 bits (End ≤ Address + 30) |
+| Value | Optional: hit only when `(value read or written & mask) == (Value & mask)`. Every kind but PC. 1 hex digit for the interrupt mask, 2 for bytes (byte memory, VRAM, GROM, VDP register), 4 for words and CRU |
+| Mask | Optional, all bits when empty; only with a Value |
+| Bank | CPU memory kinds only |
+
+All columns sort; an empty optional field sorts first. The fields are optional in the saved JSON, so settings saved before them still load.
 
 ## Hooks (all under the CPU lock, on the CPU thread)
 
@@ -19,18 +31,22 @@ Every hook is `if Breakpoints.shared.isArmed { ... }`, one Bool load when nothin
 | Hook | Where |
 |---|---|
 | PC | the run loop in `TMS9900CPU.resume()` |
+| Interrupt mask change | the run loop compares `st.getInterruptMask()` before and after each instruction, and again after it takes a reset, LOAD or interrupt (`checkInterruptMask`); `executeIdleStep` does the same. Covers LIMI, RTWP and interrupt entry with no hook in each |
 | ROM/RAM read | `MemoryBus.readByte`/`readWord`, before the scratchpad remap |
-| RAM write | `MemoryBus.writeByte`/`writeWord`, before the scratchpad remap |
+| RAM write | `MemoryBus.writeByte` (after the read-before-write merge) / `writeWord`, before the scratchpad remap |
 | VRAM read/write, VDP register | `MemoryBus.mappedRead`/`mappedWrite` at >8800/>8C00 |
 | GROM read/write | `MemoryBus.readGROM`/`writeGROM` data accesses |
-| CRU read/write | `TMS9901CRU.readBit`/`writeBit` (raw address) |
+| CRU read/write breakpoints | `TMS9900Instruction.cruBreakpoints` after SBO, SBZ, TB, LDCR and STCR, once per instruction |
+| CRU checks | `TMS9901CRU.readBit`/`writeBit` (raw address), per bit |
 | Invalid instruction | `TMS9900Instruction.invalidInstruction()` |
 | Unsupported instruction | the RSET, CKON, CKOF and LREX executors in `TMS9900Instruction` |
 
 ### Rules for the hooks
 
 - **Data reads only.** A read counts only with an instruction (so debugger peeks and `writeByte`'s read-before-write are excluded), and not while `MemoryBus.isFetching`. That flag covers instruction fetches and `TMS9900Instruction.readUnusedOperand`: the operand reads the TMS9900 makes and throws away (MOV/MOVB/CLR/SETO destinations, B/BL targets). Without it, every `MOVB R0,@>8C00` would read a write-only port.
-- **Byte vs. word.** A byte access matches its own address. A word access matches either byte.
+- **Byte vs. word.** CPU memory has byte and word breakpoint kinds, and each catches both access sizes:
+  - a byte breakpoint hit by a word access compares each byte of the word that is in its range;
+  - a word breakpoint hit by a byte access compares the whole word holding the byte. For a write that's the word after the merge; at mapped I/O (>8400–>9FFF, no read-before-write) the other byte is 0.
 - **Bank.** Memory breakpoints take an optional bank:
   - at >6000–>7FFF, the cartridge ROM bank (`Module.currentRomBank`: the board's `romPage`, FinalGROM's `bank`, or the plain module's bank);
   - in SuperAMS RAM, the SAMS page;
@@ -43,6 +59,7 @@ Every hook is `if Breakpoints.shared.isArmed { ... }`, one Bool load when nothin
 - **GROM address.** A data read returns the byte prefetched earlier. `MemoryBus.gromCurrentByteAddress` records where it came from. Working it out from the address counter got the 8K page wrong after the address was set to a page's last byte. For example, the console's start-up GROM reads were reported at >1FFF, past the end of the GROM.
 - **VDP register writes.** `MemoryBus` keeps its own two-byte latch (`vdpLatchedByte`) so it works for every VDP. The PICO decodes in C. The register number is `& 0x07`, or `& 0x3f` for an unlocked F18A.
 - **CRU addresses** are shown and entered as R12 values (bit × 2).
+- **CRU values.** A CRU breakpoint's value holds its range's bits, the range start in bit 0 (LDCR/STCR order). Only the range bits the instruction moved are compared; the others are don't-care. With a Value, the instruction must move at least one masked bit. The hit names the transfer, for example "Wrote >0005 to CRU at R12 >0024 (3 bits) by >033C LDCR R1,3".
 
 ## Checks
 
@@ -58,6 +75,12 @@ Every hook is `if Breakpoints.shared.isArmed { ... }`, one Bool load when nothin
   - a console address at >20 or above (the 32 bits repeat to >3FF);
   - or a `.mirrored` bit;
   - clock registers (clock mode, bits 1–15) count only for the >20+ repeat.
+- **Reserved CRU address:** R12 >0800–>0FFE (bits >400–>7FF), between the console's 9901 and its repeats (>0000–>07FE) and the cards. >1000 isn't reserved: the TIPI uses it.
+  - The write check skips console ROM code (PC below >2000): the console's DSR scan (>0AC8) starts at R12 >0F00 and its first pass does `SBZ 0` there to turn off the "previous card".
+- **Reserved VDP register bits:** TMS9918A bits that must be 0 in R0–R7: R0 >FC, R1 >04, R2 >F0, R4 >F8, R5 >80, R6 >F8 (R3 and R7 have none).
+  - Not checked while an F18A or PICO9918 is unlocked, where those bits may mean something.
+  - Not checked for a register number of 8 or above as written (`numberWritten`, 6 bits). Locked, those land on R0–R7 (`& 7`), so the F18A unlock (>1C to register 57, twice) would read as a reserved bit in R1. The breakpoint still sees it as register 1.
+  - The console's boot GPL writes its table of R0–R7 (00 20 F0 0E F9 86 F8 F7) with those bits set. Writes by console ROM code (PC below >2000) of a byte just read from that table are skipped: GROM >0451–>0458 on the 4A, >042A–>0431 on the 4QI, >0403–>040A on the 99/4 (`ConsoleModel.bootVDPRegisterTable`). `MemoryBus.gromCurrentByteAddress` has already moved to the prefetched byte, so the check uses it minus 1. Other GPL programs (XB, cartridges) are still checked.
 - **Duplicate scratchpad:** >8000–>82FF.
 - **Non-standard port:** anything in >8400–>9FFF other than:
   - >8400, >8800, >8802, >8C00, >8C02, >9000 and >9400;
@@ -93,7 +116,7 @@ In the app, with Extended BASIC:
 - **VDP register 7** with `CALL SCREEN(5)`: "Wrote >04 to VDP register 7 by >06B2 MOVB @>83E5,*R15".
 - **GROM read** at >6000 on QUIT: "Read >AA from GROM >6000 by >067E MOVB *R13,R11".
 - **VRAM read** at >02A4 while XB scrolled: "Read >B2 from VRAM >02A4 by >7B1A MOVB @>8800,*R7+". The CPU stored >B2 ('R') too, and the VDP address was then >02A6.
-- **CRU write** at R12 >0024: "Wrote 1 to CRU bit at R12 >0024 by >033C LDCR R1,3". **CRU read** at R12 >0006: "Read 1 from CRU bit at R12 >0006 by >0346 STCR R4,8".
+- **CRU write** at R12 >0024 and **CRU read** at R12 >0006 (before per-instruction matching): both stopped on the keyboard scan's LDCR and STCR.
 - **Memory read with a bank** at >7000 in XB: `CALL PEEK(28672,A)` hit "Read >D2 from >7000 (bank 0) by >6FA4 MOVB *R3+,*R5+". With the bank set to 1, the same PEEK's bank-0 read was skipped, and only XB's own "Read >0004 from >7000 (bank 1) by >7042 CZC @>7000,R0" stopped.
 - **DSR ROM write:** a user ISR that turned on the card at CRU >1100 (the HFDC) and did `CLR @>4000` hit "Wrote >0000 to DSR ROM >4000 by >301A CLR @>4000". Changed to `MOV @>5FFC,@>5FFC` (the HFDC's buffer RAM), it stopped only on a RAM write breakpoint at >5FFC, and the check's count didn't move.
 - **GRAM write** at >6000: a user ISR that saved the GROM address, wrote >00 to GROM >6000 and restored it hit "Wrote >00 to GROM >6000 by >3060 MOVB R3,@>9C00". "Write to read-only GROM" counted it too.
@@ -105,5 +128,21 @@ In the app, with Extended BASIC:
 - **Hit counts:** a kind or address change cleared them (the window shows it once the CPU runs again).
 - **Sorting:** the Address header sorted both ways; add and remove worked.
 - The console booted to XB's `* READY *` with the port, GROM, CRU and instruction checks on and no hits.
+
+Value, mask and range (XB after `CALL INIT`, SAMS on, breakpoints set from a temporary hook):
+- **Byte write >A000–>A00F, value >55:** `CALL LOAD(-24576,1)` didn't stop; `CALL LOAD(-24572,85)` hit "Wrote >55 to >A004 (bank 10)".
+- **Byte write >A010, value >01 mask >01:** >02 didn't stop; >03 hit.
+- **Word write >A020, value >5500 mask >FF00:** the byte write `CALL LOAD(-24544,85)` hit.
+- **Word read >A030, value >AB00 mask >FF00:** `CALL PEEK(-24528,A)` (a byte read) hit "Read >AB from >A030".
+- **Byte read >83E1 hit by a word read:** "Read >61FF from >83E0 by >07AE SRA R0,8".
+- **VDP register >00–>07, value >04 mask >0F:** `CALL SCREEN(5)` hit "Wrote >04 to VDP register 7". **VRAM write >0000–>02FF, value >AA:** `PRINT CHR$(74)` hit at >02E2, and again at >02C2 when the screen scrolled.
+- **CRU write R12 >0024–>0028, value 5:** the keyboard scan hit "Wrote >0005 to CRU at R12 >0024 (3 bits) by >033C LDCR R1,3" (column 0 is scanned first and didn't stop).
+- **CRU read R12 >0006–>0014, value 0 mask 1:** quiet with no key; `=` hit "Read >00FE from CRU at R12 >0006 (8 bits) by >0346 STCR R4,8".
+- **Interrupt mask change, any value:** "changed from 0 to 2 by >0070 LIMI >0002" (count 2: the ISR taken right after). **Value 2:** only "from 0 to 2 by >0ABE RTWP" and LIMI 2, never the ISR's change to 0.
+- The new columns showed and kept the values, with "Any"/"All"/"–" for empty fields.
+
+Reserved checks (all three on from power-up): no hits through boot and XB start once the DSR scan and boot table were excluded. A user ISR at >3000 (`LI R12,>0800`, `SBO 0`, `TB 0`, then >F8 and >86 to >8C02) hit "Wrote 1 to reserved CRU bit at R12 >0800 by >3004 SBO 0", "Read 1 from reserved CRU bit at R12 >0800 by >3006 TB 0" and "Wrote >F8 to VDP register 6, reserved bits >F8 by >3012 MOVB R0,@>8C02". The same register write from XB's `CALL LOAD(-29694,248,134)` didn't reach the register. An ISR that wrote the F18A unlock (>1C, >B9 twice) then `SBO 0` at R12 >0800 stopped only on the SBO; the VDP check stayed at 0. Not tested: the 4QI and 99/4 boot tables.
+
+Not tested in the app: sorting by the new columns and typing into the End, Value and Mask cells (odd-address rounding, clamping). Clicking table headers and editing cells need full-screen control.
 
 Not tested in the app: the TIPI and TI disk controller write ports (writing them signals the TIPI or commands the FD1771). The Type pop-up can only be changed with full-screen control, and it needs Finder granted too, since Finder can count as frontmost.

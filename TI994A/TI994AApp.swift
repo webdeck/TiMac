@@ -187,7 +187,7 @@ struct TI994AApp: App {
 
         Window("Breakpoints", id: AppWindowId.breakpoints.rawValue) {
             BreakpointsView()
-                .frame(minWidth: 640, minHeight: 560)
+                .frame(minWidth: 830, minHeight: 560)
                 .onAppear {
                     handleWindowOnAppear(.breakpoints)
                 }

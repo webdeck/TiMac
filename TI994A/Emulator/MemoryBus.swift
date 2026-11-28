@@ -494,7 +494,7 @@ class MemoryBus {
     private var gromAddressChanging: Bool = false
     private var gromCurrentByte: UInt8 = UInt8(0x00)
     /// Where gromCurrentByte was prefetched from, for breakpoints
-    private var gromCurrentByteAddress: UInt16 = 0
+    private(set) var gromCurrentByteAddress: UInt16 = 0
         
     var isDebug = SettingsModel.getDebugMemoryBus()
     private static let logger = Logger(label: "ti-memorybus")
@@ -599,7 +599,7 @@ class MemoryBus {
             byte = UInt8((word & UInt16(0xff00)) >> 8)
         }
         if (isBreakpointDataRead(instruction, ignoreSideEffects)) {
-            Breakpoints.shared.memoryRead(address, isByte: true, value: UInt16(byte))
+            Breakpoints.shared.memoryRead(address, isByte: true, value: UInt16(byte), word: word)
         }
         return byte
     }
@@ -607,7 +607,7 @@ class MemoryBus {
     public func readWord(_ address: UInt16, instruction: TMS9900Instruction? = nil, ignoreSideEffects: Bool = false) -> UInt16 {
         let word = readWordUnchecked(address, instruction: instruction, ignoreSideEffects: ignoreSideEffects)
         if (isBreakpointDataRead(instruction, ignoreSideEffects)) {
-            Breakpoints.shared.memoryRead(address, isByte: false, value: word)
+            Breakpoints.shared.memoryRead(address, isByte: false, value: word, word: word)
         }
         return word
     }
@@ -681,10 +681,6 @@ class MemoryBus {
             return
         }
         
-        if (Breakpoints.shared.isArmed && instruction != nil) {
-            Breakpoints.shared.memoryWrite(address, isByte: true, value: UInt16(value))
-        }
-
         // Implement read-before-write semantics
         var word: UInt16 = UInt16(0x0000)
         if (address < UInt16(0x8400) || address >= UInt16(0xa000)) {
@@ -699,13 +695,17 @@ class MemoryBus {
             // High byte
             word = (word & UInt16(0x00ff)) | (UInt16(value) << 8)
         }
+        if (Breakpoints.shared.isArmed && instruction != nil) {
+            // Mapped I/O has no read-before-write: the other byte of `word` is 0
+            Breakpoints.shared.memoryWrite(address, isByte: true, value: UInt16(value), word: word)
+        }
         writeWord(address, word, instruction: instruction, isByte: true)
     }
     
     public func writeWord(_ address: UInt16, _ value: UInt16, instruction: TMS9900Instruction? = nil, isByte: Bool = false) {
         var addr = UInt16(address & UInt16(0xfffe))
         if (!isByte && Breakpoints.shared.isArmed && instruction != nil) {
-            Breakpoints.shared.memoryWrite(address, isByte: false, value: value)
+            Breakpoints.shared.memoryWrite(address, isByte: false, value: value, word: value)
         }
         
         if (addr >= UInt16(0x8000) && addr < UInt16(0x8400)) {
@@ -956,7 +956,8 @@ class MemoryBus {
             } else if let first = vdpLatchedByte {
                 vdpLatchedByte = nil
                 if (Breakpoints.shared.isArmed && (value & 0x80) != 0) {
-                    Breakpoints.shared.vdpRegisterWrite(Int(value & (vdp.isUnlocked ? 0x3f : 0x07)), first)
+                    Breakpoints.shared.vdpRegisterWrite(Int(value & (vdp.isUnlocked ? 0x3f : 0x07)), first, isUnlocked: vdp.isUnlocked,
+                                                        numberWritten: Int(value & 0x3f))
                 }
             } else {
                 vdpLatchedByte = value
