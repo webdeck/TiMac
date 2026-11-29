@@ -539,7 +539,7 @@ class TMS9901CRU {
             }
             // The Alpha Lock bug (MAME's default, off here unless chosen in Settings): a locked
             // Alpha Lock holds /INT7 high, so joystick up isn't seen
-            if (row == 4) && isAlphaLocked && alphaLockBlocksJoystickUp {
+            if (row == 4) && isAlphaLocked && alphaLockBlocksJoystickUp && (Console.current == .ti99_4a) {
                 return true
             }
             if MechatronicMouse.shared.isAttached {

@@ -212,7 +212,11 @@ struct EmulatorSettingsView: View {
                     MechatronicMouse.shared.setAttached(newValue)
                 }
 
-                Toggle("Alpha Lock Blocks Joystick Up (as on hardware)", isOn: $alphaLockBlocksJoystickUp)
+                // Only the TI-99/4A has the bug; other consoles show it off and keep the saved choice
+                let hasAlphaLockBug = (consoleModel.isAvailable ? consoleModel : .ti99_4a) == .ti99_4a
+                Toggle("Alpha Lock Blocks Joystick Up (as on hardware)",
+                       isOn: hasAlphaLockBug ? $alphaLockBlocksJoystickUp : .constant(false))
+                    .disabled(!hasAlphaLockBug)
                     .onChange(of: alphaLockBlocksJoystickUp) { oldValue, newValue in
                         TMS9901CRU.shared.alphaLockBlocksJoystickUp = newValue
                     }
