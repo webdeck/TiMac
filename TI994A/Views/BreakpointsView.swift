@@ -122,12 +122,21 @@ struct BreakpointsView: View {
             .alignment(.center)
 
             TableColumn("Type", value: \.kindKey) { row in
-                Picker("", selection: binding(row.id).kind) {
-                    ForEach(BreakpointKind.allCases) { kind in
-                        Text(kind.label).tag(kind)
+                if (Automation.isEnabled) {
+                    // A button that steps to the next type: a background click can't open the pop-up
+                    let kind = binding(row.id).kind
+                    Button(kind.wrappedValue.label) {
+                        let kinds = BreakpointKind.allCases
+                        kind.wrappedValue = kinds[(kinds.firstIndex(of: kind.wrappedValue)! + 1) % kinds.count]
                     }
+                } else {
+                    Picker("", selection: binding(row.id).kind) {
+                        ForEach(BreakpointKind.allCases) { kind in
+                            Text(kind.label).tag(kind)
+                        }
+                    }
+                    .labelsHidden()
                 }
-                .labelsHidden()
             }
             .width(min: 150, ideal: 170)
 

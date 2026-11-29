@@ -1,0 +1,26 @@
+# Automation launch flag
+
+The computer-use background tools (`app_click` and friends) refuse any control that opens a menu (pop-up pickers, context menus), since opening one brings the app to the front. Launching with the `AutomationMenu` argument works around that, for this run only:
+
+```bash
+open -g -a <built TI994A.app> --args -AutomationMenu YES
+```
+
+`Automation.isEnabled` (`Views/AutomationCommands.swift`) reads it from `UserDefaults` (launch arguments land in its argument domain). Without the flag nothing changes.
+
+## What it changes
+
+- **Settings pickers** (Console, Memory Expansion, TIPI CRU Address, VDP) use `.automationPickerStyle()`: a radio group under the flag, so `app_click` presses a choice. The Settings window drops its fixed 400 pt height to fit them.
+- **Confirmations are skipped**: resets, module inserts, console/memory/VDP/disk controller/TIPI CRU changes, and inserting a disk the TI Disk Controller can't read go ahead as if confirmed. An opened disk image goes in the first empty drive (DSK1 or WDS1 when all are full) instead of asking. Disk Explorer's Delete… still asks.
+- **Alerts that only inform** (load and disk errors, Disk Explorer problems, the Settings folder error) don't open: `Automation.show` writes them to stderr as `Automation: …` and to the State panel's Last message line. Questions still ask (Disk Explorer's import name and rename prompts, and Delete…); confirmations are skipped as above. The FinalGROM 99 and TIPI folder errors are SwiftUI alerts and still show.
+- **Open and Save panels** don't open: `Automation.run(panel)` picks the State panel's **File names** (comma-separated) inside the automation folder, or a Save panel's default name (`Untitled.dsk`) when the field is empty, or the folder itself for a folder chooser (ROM, FinalGROM 99, TIPI). Set the folder with `open -g -a <app> <folder>`: opening it grants the sandbox read-write access to it, which a typed path wouldn't have. Accessory controls keep their defaults (a 360 KB floppy, the ST-225 hard disk). Tested: New Floppy Image… (`Untitled.dsk`, then `named.dsk`), New Hard Disk Image… (`Untitled.chd`), the ROM folder (a folder without ROMs reports the error; `roms/` resets with it), the FinalGROM 99 and TIPI folders (re-picked; the TIPI restarted and reconnected), and Disk Explorer export (`ARC3`, `BLOCKEM`) and import (`BLOCK'EM` into another disk; a full disk reports "doesn't have room"). Import needs the CPU paused. An opened disk goes in the first empty drive, else DSK1, so opening several when all are full replaces DSK1 each time.
+- **Breakpoints Type**: a button that steps to the next `BreakpointKind` on each click, instead of the pop-up.
+- **Automation menu** (use `app_menu`):
+  - **Show State**: a floating panel (an `NSPanel`, kept out of the Window menu) refreshed twice a second: running/idle/turbo/pasting, PC/WP/ST, R0–R15, the VDP interrupt counter at >8379, VDP chip, status and registers 0–7, 32 bytes from a watch address (a text field; `app_type` into it in hex), held joystick directions, and keyboard scans per second (steady at a prompt waiting for keys, 0 while the TI is busy; `{READY}` in `app_type` waits for the same thing), the automation folder, the last message, and a File names field for Open/Save. Read it with `app_screenshot`. It replaces most temporary `onAppear` hooks that printed state.
+  - **Joystick 1/2 > Hold/Release Fire, Left, Right, Down, Up**, and **Release Joysticks**: `GameControllerJoysticks` ORs these into the joystick rows like a controller, so a direction or fire stays down until released. Tested with `CALL JOYST(1,X,Y)` (-4 and 4).
+
+The Disk Explorer catalog's context-menu actions already have buttons under the table; directories open with a double-click (`app_click` with `count: 2`, untested).
+
+Holding a TI key (not a joystick) is `{HOLD X}` in `app_type`; see `docs/input.md`.
+
+Anything else the tools can't reach: the clipboard (use `app_type` on the keyboard text input; see `docs/input.md`), drag and drop from Finder (use `open -a`), and the mechatronic mouse (untested).

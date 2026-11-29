@@ -828,8 +828,9 @@ final class DiskExplorerViewModel: RefreshableViewModel {
         panel.prompt = "Import"
         panel.allowsMultipleSelection = true
         panel.canChooseDirectories = false
-        guard panel.runModal() == .OK else { return }
-        importFiles(panel.urls)
+        let urls = Automation.run(panel)
+        guard !urls.isEmpty else { return }
+        importFiles(urls)
     }
 
     /// The drive and directory imports go into ("WDS1.C"): the one the catalog shows
@@ -846,7 +847,7 @@ final class DiskExplorerViewModel: RefreshableViewModel {
             let alert = NSAlert()
             alert.messageText = "Pause the CPU to import files."
             alert.informativeText = "Files are only added to a disk while the emulated computer is paused, so a running program doesn't see the disk change under it."
-            alert.runModal()
+            Automation.show(alert)
             return
         }
         var imported: [String] = []
@@ -923,7 +924,7 @@ final class DiskExplorerViewModel: RefreshableViewModel {
             alert.alertStyle = .warning
             alert.messageText = imported.isEmpty ? "Nothing was imported." : "Some files weren't imported."
             alert.informativeText = problems.joined(separator: "\n")
-            alert.runModal()
+            Automation.show(alert)
         }
     }
 
@@ -1004,7 +1005,7 @@ final class DiskExplorerViewModel: RefreshableViewModel {
             let alert = NSAlert()
             alert.messageText = "Pause the CPU to change files."
             alert.informativeText = "Files and directories are only changed while the emulated computer is paused, so a running program doesn't see the disk change under it."
-            alert.runModal()
+            Automation.show(alert)
             return nil
         }
         guard let reader = sectorReader(), let catalog = TIDiskCatalog.read(reader) else {
@@ -1042,7 +1043,7 @@ final class DiskExplorerViewModel: RefreshableViewModel {
         alert.alertStyle = .warning
         alert.messageText = message
         alert.informativeText = detail ?? ""
-        alert.runModal()
+        Automation.show(alert)
     }
 
     /// Asks for a new TI name until it's valid and not taken in the directory, or nil when
@@ -1184,14 +1185,14 @@ final class DiskExplorerViewModel: RefreshableViewModel {
         panel.title = title
         panel.nameFieldStringValue = name
         panel.canCreateDirectories = true
-        guard panel.runModal() == .OK, let url = panel.url else {
+        guard let url = Automation.run(panel).first else {
             return
         }
         do {
             try Data(bytes).write(to: url)
         } catch {
             let alert = NSAlert(error: error)
-            alert.runModal()
+            Automation.show(alert)
         }
     }
 
@@ -1202,7 +1203,7 @@ final class DiskExplorerViewModel: RefreshableViewModel {
             let alert = NSAlert()
             alert.messageText = "\(row.file.name) can't be read."
             alert.informativeText = "Its data chain doesn't match its size, or one of its sectors can't be read."
-            alert.runModal()
+            Automation.show(alert)
             return
         }
         save(bytes, name: row.file.name, title: "Export \(row.file.name) as TIFILES")

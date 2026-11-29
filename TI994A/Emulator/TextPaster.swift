@@ -9,24 +9,37 @@ import AppKit
 import Observation
 
 /// Pastes text by pressing and releasing keys in `KeyboardMatrix`, through the same key mapping as
-/// the Mac keyboard (US layout). Each key is held long enough for the console's KSCAN to see it
-/// and released long enough for a repeated key to count twice. Return gets a longer pause, so a
-/// program line is entered before the next one starts. Characters the TI keyboard has no key for
+/// the Mac keyboard (US layout). Each key stays down until the TI's own keyboard scans have seen it,
+/// then up until they've seen it released (see KeyboardMatrix's paste pacing), so a line's Enter
+/// simply waits for the interpreter to come back for keys. The CPU runs in turbo for the whole paste
+/// and drops back as soon as the last key has been seen. Characters the TI keyboard has no key for
 /// are skipped.
 @MainActor @Observable final class TextPaster {
     static let shared = TextPaster()
 
-    private(set) var isPasting = false
+    private(set) var isPasting = false {
+        didSet { if (isPasting != oldValue) { setTurbo(isPasting) } }
+    }
 
-    // Real-time pacing, in milliseconds
+    private func setTurbo(_ isOn: Bool) {
+        TMS9900CPU.shared.turboMode = isOn || SettingsModel.getCPUTurboMode()
+    }
+
+    // Real-time pacing, in milliseconds: the last key's hold once turbo is off (in case nothing
+    // scans the keyboard after it, such as RUN), and the pause after an Alpha Lock change
     static let holdTime = 60
-    static let shiftLeadTime = 30       // TI SHIFT goes down this long before its key
-    static let fortyKeyComboHoldTime = 100  // the 99/4's combos press their key 40 ms after SHIFT
     static let releaseTime = 60
-    static let returnReleaseTime = 400
 
     private var generation = 0
     private let keyboard = KeyboardMatrix.shared
+    // The key down now, and its KeyboardMatrix watch id
+    private var heldStroke: Stroke?
+    private var watchID = 0
+    // The key's cell while its modifiers wait for a pass to see them
+    private var pendingKeyCell: KeyboardMatrixLocation?
+    // Whether heldStroke is a {HOLD}, and the keys {HOLD} left down
+    private var isHolding = false
+    private var heldKeys: [Stroke] = []
 
     private init() {
     }
@@ -50,8 +63,13 @@ import Observation
     ///   (a letter, digit or unshifted symbol, or ENTER or SPACE). Not FCTN or CTRL on the 99/4.
     /// - `{ENTER}`, `{SPACE}`: those keys.
     /// - `{WAIT 500}`: a pause, in milliseconds (at most 60000).
+    /// - `{READY}`: waits (up to 60 s) until the TI is steadily scanning the keyboard, such as at a
+    ///   prompt after a program or cartridge has started.
     /// - `{ALPHA ON}`, `{ALPHA OFF}`: Alpha Lock (until the emulator window next becomes key,
     ///   when it follows Caps Lock again).
+    /// - `{HOLD X}`, `{HOLD FCTN+S}`: presses that key (and modifiers) until `{RELEASE X}`, or
+    ///   `{RELEASE}` for every held key, for games that read a key held down. Typing another key
+    ///   hides held ones for one scan pass.
     /// - `{{` types `{`. Anything else in braces is typed literally.
     /// Names are case-insensitive.
     func typeText(_ text: String) {
@@ -61,13 +79,20 @@ import Observation
     func stop() {
         generation += 1
         queue.removeAll()
+        if (!heldKeys.isEmpty) {
+            heldKeys.removeAll()
+            keyboard.releaseAllKeys()
+        }
         if (isPasting) {
+            heldStroke = nil
+            pendingKeyCell = nil
+            keyboard.endPasteWatch()
             isPasting = false
             keyboard.releaseAllKeys()
         }
     }
 
-    private struct Stroke {
+    private struct Stroke: Equatable {
         let keyCode: CGKeyCode
         let shift: Bool
         var modifiers: [CGKeyCode] = []     // TI SHIFT, FCTN or CTRL, pressed before the key
@@ -76,13 +101,22 @@ import Observation
     private enum Step {
         case key(Stroke)
         case wait(Int)
+        case ready
         case alphaLock(Bool)
+        case hold(Stroke)
+        case release(Stroke?)   // nil: every held key
     }
 
     private var queue: [Step] = []
 
     private func isTypable(_ step: Step) -> Bool {
-        guard case .key(let stroke) = step else { return true }
+        let stroke: Stroke
+        switch step {
+        case .key(let key), .hold(let key):
+            stroke = key
+        default:
+            return true
+        }
         if (!stroke.modifiers.isEmpty) {
             return keyboard.hasMapping(stroke.keyCode) && stroke.modifiers.allSatisfy { keyboard.hasMapping($0) }
         }
@@ -91,6 +125,9 @@ import Observation
 
     private func enqueue(_ steps: [Step]) {
         queue += steps.filter { isTypable($0) }
+        if (isPasting) && (!queue.isEmpty) {
+            setTurbo(true)  // more text after the last key had turned it off
+        }
         if (!isPasting) && (!queue.isEmpty) {
             isPasting = true
             runNext(generation: generation)
@@ -100,72 +137,150 @@ import Observation
     private func runNext(generation: Int) {
         guard generation == self.generation else { return }
         guard !queue.isEmpty else {
-            isPasting = false
+            finish()
             return
         }
-        let after = { (milliseconds: Int, action: @escaping () -> Void) in
-            DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(milliseconds)) { [self] in
-                guard generation == self.generation else { return }
-                action()
-            }
-        }
-        let stroke: Stroke
         switch queue.removeFirst() {
         case .wait(let milliseconds):
-            after(milliseconds) { [self] in runNext(generation: generation) }
-            return
+            after(milliseconds, generation: generation) { [self] in runNext(generation: generation) }
+        case .ready:
+            waitForReady(lastCount: keyboard.scanPassCount, steadyWindows: 0, waited: 0, generation: generation)
         case .alphaLock(let isLocked):
             keyboard.setAlphaLock(isLocked)
-            after(Self.releaseTime) { [self] in runNext(generation: generation) }
-            return
-        case .key(let key):
-            stroke = key
-        }
-        if (!stroke.modifiers.isEmpty) {
-            // Explicit TI modifiers: each goes down in turn, then the key; released in reverse
-            for modifier in stroke.modifiers {
-                _ = keyboard.setKeyPressed(keyCode: modifier, isPressed: true, modifierFlags: [])
+            after(Self.releaseTime, generation: generation) { [self] in runNext(generation: generation) }
+        case .key(let stroke):
+            press(stroke, hold: false, generation: generation)
+        case .hold(let stroke):
+            press(stroke, hold: true, generation: generation)
+        case .release(let stroke):
+            for key in heldKeys where (stroke == nil) || (key == stroke) {
+                releaseKeys(key)
             }
-            after(Self.shiftLeadTime) { [self] in
-                _ = keyboard.setKeyPressed(keyCode: stroke.keyCode, isPressed: true, modifierFlags: [])
-                after(Self.fortyKeyComboHoldTime) { [self] in
-                    _ = keyboard.setKeyPressed(keyCode: stroke.keyCode, isPressed: false, modifierFlags: [])
-                    for modifier in stroke.modifiers.reversed() {
-                        _ = keyboard.setKeyPressed(keyCode: modifier, isPressed: false, modifierFlags: [])
-                    }
-                    after((stroke.keyCode == .kVK_Return) ? Self.returnReleaseTime : Self.releaseTime) { [self] in
-                        runNext(generation: generation)
-                    }
-                }
-            }
-            return
+            heldKeys.removeAll { (stroke == nil) || ($0 == stroke) }
+            after(Self.releaseTime, generation: generation) { [self] in runNext(generation: generation) }
         }
-        let flags: NSEvent.ModifierFlags = stroke.shift ? [.shift] : []
-        // A Mac-shifted key with its own 4A combo (FCTN) presses it alone; otherwise Mac Shift
-        // means TI SHIFT, pressed a little before the key. The 99/4's shifted combos rely on Mac
-        // Shift holding TI SHIFT, so they always press it.
-        let usesTIShift = stroke.shift && (Console.current.hasFortyKeyKeyboard || !keyboard.hasShiftedMapping(stroke.keyCode))
-        let holdTime = keyboard.isDelayedCombo(stroke.keyCode) && !stroke.shift ? Self.fortyKeyComboHoldTime : Self.holdTime
-        let releaseTime = (stroke.keyCode == .kVK_Return) ? Self.returnReleaseTime : Self.releaseTime
+    }
 
-        let pressKey = { [self] in
-            _ = keyboard.setKeyPressed(keyCode: stroke.keyCode, isPressed: true, modifierFlags: flags)
-            after(holdTime) { [self] in
-                _ = keyboard.setKeyPressed(keyCode: stroke.keyCode, isPressed: false, modifierFlags: flags)
-                if (usesTIShift) {
-                    _ = keyboard.setKeyPressed(keyCode: .kVK_Shift, isPressed: false, modifierFlags: [])
-                }
-                after(releaseTime) { [self] in
-                    runNext(generation: generation)
+    // {READY}: the TI scans the keyboard in every one of this many windows in a row
+    static let readyWindow = 50
+    static let readyWindows = 6
+    static let readyTimeout = 60000
+
+    /// Waits until the TI is steadily scanning the keyboard, as an interpreter at its prompt does.
+    /// A lone pass isn't enough: Extended BASIC makes one as it starts, then spends seconds looking
+    /// for DSK1.LOAD before it reads keys, and a key typed then is lost.
+    private func waitForReady(lastCount: Int, steadyWindows: Int, waited: Int, generation: Int) {
+        guard (steadyWindows < Self.readyWindows) && (waited < Self.readyTimeout) else {
+            runNext(generation: generation)
+            return
+        }
+        after(Self.readyWindow, generation: generation) { [self] in
+            let count = keyboard.scanPassCount
+            waitForReady(lastCount: count, steadyWindows: (count != lastCount) ? steadyWindows + 1 : 0,
+                         waited: waited + Self.readyWindow, generation: generation)
+        }
+    }
+
+    private func after(_ milliseconds: Int, generation: Int, _ action: @escaping () -> Void) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(milliseconds)) { [self] in
+            guard generation == self.generation else { return }
+            action()
+        }
+    }
+
+    /// A Mac-shifted key with its own 4A combo (FCTN) presses it alone; otherwise Mac Shift means
+    /// TI SHIFT. The 99/4's shifted combos rely on Mac Shift holding TI SHIFT, so they always press it.
+    private func usesTIShift(_ stroke: Stroke) -> Bool {
+        stroke.shift && (Console.current.hasFortyKeyKeyboard || !keyboard.hasShiftedMapping(stroke.keyCode))
+    }
+
+    private func flags(_ stroke: Stroke) -> NSEvent.ModifierFlags {
+        stroke.modifiers.isEmpty && stroke.shift ? [.shift] : []
+    }
+
+    /// The modifiers this stroke presses before its key
+    private func modifierKeys(_ stroke: Stroke) -> [CGKeyCode] {
+        stroke.modifiers.isEmpty ? (usesTIShift(stroke) ? [.kVK_Shift] : []) : stroke.modifiers
+    }
+
+    /// Modifiers go down first, and the key only once a pass has seen them: the 99/4's KSCAN reads
+    /// column 0 (SHIFT) before the key's column, so pressing both at once could give the plain key.
+    private func press(_ stroke: Stroke, hold: Bool, generation: Int) {
+        let isMacShifted = stroke.modifiers.isEmpty && stroke.shift
+        guard let cell = keyboard.pasteCell(for: stroke.keyCode, shift: isMacShifted) else {
+            runNext(generation: generation)
+            return
+        }
+        heldStroke = stroke
+        isHolding = hold
+        keyboard.onPasteScan = { [weak self] event, id in
+            self?.scanned(event, id: id, generation: generation)
+        }
+        let modifiers = modifierKeys(stroke)
+        for modifier in modifiers {
+            _ = keyboard.setKeyPressed(keyCode: modifier, isPressed: true, modifierFlags: modifier == .kVK_Shift ? [.shift] : [])
+        }
+        if let modifierCell = modifiers.last.flatMap({ keyboard.pasteCell(for: $0, shift: false) }) {
+            pendingKeyCell = cell
+            watchID = keyboard.watchPastedKey(modifierCell)
+        } else {
+            pressKey(stroke, cell: cell)
+        }
+    }
+
+    private func pressKey(_ stroke: Stroke, cell: KeyboardMatrixLocation) {
+        pendingKeyCell = nil
+        _ = keyboard.setKeyPressed(keyCode: stroke.keyCode, isPressed: true, modifierFlags: flags(stroke))
+        watchID = keyboard.watchPastedKey(cell, hold: isHolding)
+    }
+
+    private func scanned(_ event: KeyboardMatrix.PasteScanEvent, id: Int, generation: Int) {
+        guard (generation == self.generation) && (id == watchID), let stroke = heldStroke else { return }
+        if let cell = pendingKeyCell {
+            // Modifiers seen (a later pass may already hide them; the key's watch shows them again)
+            pressKey(stroke, cell: cell)
+            return
+        }
+        switch event {
+        case .seen where isHolding:
+            // {HOLD}: it stays down, unwatched, until {RELEASE}
+            heldKeys.append(stroke)
+            heldStroke = nil
+            watchID += 1
+            runNext(generation: generation)
+        case .seen:
+            // The last key: back to normal speed now, so what it starts (RUN, LIST) isn't in turbo
+            if (queue.isEmpty) {
+                setTurbo(false)
+                after(Self.holdTime, generation: generation) { [self] in
+                    guard id == watchID else { return }
+                    releaseHeld()
+                    finish()
                 }
             }
+        case .released:
+            releaseHeld()
+            runNext(generation: generation)
         }
-        if (usesTIShift) {
-            _ = keyboard.setKeyPressed(keyCode: .kVK_Shift, isPressed: true, modifierFlags: [.shift])
-            after(Self.shiftLeadTime, pressKey)
-        } else {
-            pressKey()
+    }
+
+    private func releaseHeld() {
+        guard let stroke = heldStroke else { return }
+        heldStroke = nil
+        watchID += 1
+        releaseKeys(stroke)
+    }
+
+    private func releaseKeys(_ stroke: Stroke) {
+        _ = keyboard.setKeyPressed(keyCode: stroke.keyCode, isPressed: false, modifierFlags: flags(stroke))
+        for modifier in modifierKeys(stroke).reversed() {
+            _ = keyboard.setKeyPressed(keyCode: modifier, isPressed: false, modifierFlags: [])
         }
+    }
+
+    private func finish() {
+        keyboard.endPasteWatch()
+        isPasting = false
     }
 
     /// The keys (Mac keys, US layout) that type the text. The 99/4 has upper-case letters only,
@@ -229,10 +344,26 @@ import Observation
            (0...60000).contains(milliseconds) {
             return .wait(milliseconds)
         }
+        if (name == "READY") {
+            return .ready
+        }
+        if (name == "RELEASE") {
+            return .release(nil)
+        }
+        if (words.count == 2) && ((words[0] == "HOLD") || (words[0] == "RELEASE")), let stroke = stroke(String(words[1])) {
+            return (words[0] == "HOLD") ? .hold(stroke) : .release(stroke)
+        }
         if (words.count == 2) && (words[0] == "ALPHA") && ((words[1] == "ON") || (words[1] == "OFF")) {
             return .alphaLock(words[1] == "ON")
         }
-        // MOD+MOD+KEY; the key may itself be "+"
+        if (name.count == 1) {
+            return nil    // "{A}" is just text
+        }
+        return stroke(name).map { .key($0) }
+    }
+
+    /// MOD+MOD+KEY (upper case), or a lone key such as "S" or "ENTER"
+    private static func stroke(_ name: String) -> Stroke? {        // MOD+MOD+KEY; the key may itself be "+"
         var parts = name.split(separator: "+", omittingEmptySubsequences: false).map(String.init)
         if (name.hasSuffix("++")) {
             parts.removeLast(2)
@@ -260,10 +391,7 @@ import Observation
                 return nil
             }
         }
-        if (modifiers.isEmpty) && (keyName.count == 1) {
-            return nil    // "{A}" is just text
-        }
-        return .key(Stroke(keyCode: keyCode, shift: false, modifiers: modifiers))
+        return Stroke(keyCode: keyCode, shift: false, modifiers: modifiers)
     }
 
     private static let letterKeys: [Character: CGKeyCode] = [

@@ -13,6 +13,7 @@
   - `AppModel` owns exactly one instance per window, created lazily and registered once. Views reference these as `AppModel.shared.xViewModel`.
   - Never create a view model in a view initializer. That leaked registrations in the past.
 - **Only publish real changes.** `@Observable` notifies on every assignment, even when the value is the same. Always write through `update(\.keyPath, to:)` in `RefreshableViewModel.swift`, which assigns only when the value differs.
+- **Opening a file doesn't resume a paused CPU.** A file opened from Finder or `open -a` makes SwiftUI take the emulator view away and show it again in the same window, so its `onDisappear` paused and `onAppear` resumed the CPU. `onDisappear` now records whether it was running (`resumeOnAppear`), and `onAppear` resumes only then.
 - **Keep refresh separate from user edits.** View models use an `isRefreshing` guard so refresh writes don't trigger the `didSet` handlers that forward edits to the emulator. Edits only take effect while the CPU is paused.
 - **Keep layout cheap.**
   - Hex values use `HexField`, which shows read-only `Text` while the CPU runs and an editable `TextField` only when paused. Live-updating `TextField`s were the largest main-thread cost.

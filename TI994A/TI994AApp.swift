@@ -31,7 +31,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// each one's alert waits for the one before it.
     func application(_ application: NSApplication, open urls: [URL]) {
         for url in urls {
-            if (DiskDrivesModel.isDiskImage(url)) {
+            if (Automation.isEnabled) && url.hasDirectoryPath {
+                Automation.folder = url
+                Automation.report("Folder \(url.path)")
+            } else if (DiskDrivesModel.isDiskImage(url)) {
                 DiskDrivesModel.shared.openDiskImageURL(url)
             } else {
                 CartridgeModel.shared.openCartridgeURL(url)
@@ -47,6 +50,9 @@ struct TI994AApp: App {
     @Environment(\.openWindow) private var openWindow
     @Environment(\.dismissWindow) private var dismissWindow
     private let model = AppModel.shared
+    // Opening a file (Finder, open -a) makes SwiftUI take this view away and show it again
+    // in the same window, so it resumes only a CPU that was running when the view went away
+    @State private var resumeOnAppear = true
 
     init() {
         let logsUrl = FileManager.default.urls(for: .libraryDirectory, in: .userDomainMask)[0]
@@ -82,7 +88,9 @@ struct TI994AApp: App {
                     }
                     // Go through the view model so the Emulator menu's enabled state
                     // tracks the CPU even when the CPU Explorer window is closed.
-                    if (BIOSStore.shared.hasRequiredROMs) {
+                    if (!resumeOnAppear) {
+                        // Paused when the view went away (opening a file does that): stay paused
+                    } else if (BIOSStore.shared.hasRequiredROMs) {
                         model.cpuViewModel.resume()
                     } else {
                         // First launch, or the saved BIOS folder can't be used: ask for one
@@ -95,6 +103,7 @@ struct TI994AApp: App {
                     }
                 }
                 .onDisappear() {
+                    resumeOnAppear = model.cpuViewModel.isRunning
                     model.cpuViewModel.pause()
                 }
         }
@@ -103,6 +112,7 @@ struct TI994AApp: App {
         .commands {
             EmulatorCommands()
             DiskCommands()
+            AutomationCommands()
         }
 
         Window("CPU Explorer", id: AppWindowId.cpuExplorer.rawValue) {

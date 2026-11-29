@@ -177,6 +177,7 @@ class SettingsModel {
 
     /// Asks before moving the TIPI, which resets the console (and at >1100 removes the disk controller).
     @MainActor static func confirmTIPICRUChange(_ newValue: UInt16) -> Bool {
+        guard !Automation.isEnabled else { return true }  // automation launch: no confirmation
         guard !NSApp.isShowingModal else { return false }
         let alert = NSAlert()
         alert.messageText = "Move the TIPI to CRU >\(String(format: "%04X", newValue))?"
@@ -250,6 +251,7 @@ class SettingsModel {
 
     /// Asks before changing the disk controller, which resets the console. Returns true to go ahead.
     @MainActor static func confirmDiskControllerChange(_ newValue: DiskController) -> Bool {
+        guard !Automation.isEnabled else { return true }  // automation launch: no confirmation
         guard !NSApp.isShowingModal else { return false }
         let alert = NSAlert()
         alert.messageText = (newValue == .none) ? "Remove the disk controller?" : "Change the disk controller to the \(newValue.title)?"
@@ -373,6 +375,7 @@ class SettingsModel {
     /// that model's ROMs and VDP.
     /// Asks before a settings change that resets the console. Returns true to go ahead.
     @MainActor static func confirmResettingChange(_ message: String) -> Bool {
+        guard !Automation.isEnabled else { return true }  // automation launch: no confirmation
         guard !NSApp.isShowingModal else { return false }
         let alert = NSAlert()
         alert.messageText = message

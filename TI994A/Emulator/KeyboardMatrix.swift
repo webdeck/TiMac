@@ -323,11 +323,6 @@ class KeyboardMatrix {
         keyMap[keyCode] != nil
     }
 
-    /// Whether the key is a TI-99/4 SHIFT combo, which presses its key 40 ms after SHIFT
-    func isDelayedCombo(_ keyCode: CGKeyCode) -> Bool {
-        Console.current.hasFortyKeyKeyboard && (keyMap[keyCode]?.contains(Self.shift994) ?? false)
-    }
-
     // MARK: - Key event pacing
 
     // A key must be held this long for KSCAN to see it, and stay up this long before the next
@@ -473,7 +468,9 @@ class KeyboardMatrix {
         let fortyKey = Console.current.hasFortyKeyKeyboard
         let cells = fortyKey ? Self.joystickKeyCells994 : Self.joystickKeyCells
         for (key, pressTime) in joystickKeyPressTime.enumerated() where pressTime != 0 {
-            if (now &- lastJoystickScanTime[Self.joystickKeyStick[key]] < Self.joystickScanWindowNanoseconds) {
+            // A pasted key is typing, not the joystick: the 99/4 reads the joystick columns while it waits for keys
+            let isPasted = cells[key].contains { $0.row * 16 + $0.col == pasteWatchCell }
+            if !isPasted && (now &- lastJoystickScanTime[Self.joystickKeyStick[key]] < Self.joystickScanWindowNanoseconds) {
                 continue
             }
             let isShiftCombo = fortyKey && cells[key].contains(Self.shift994)
@@ -488,6 +485,14 @@ class KeyboardMatrix {
 
     // Columns 6 and 7 are joysticks 1 and 2; game controllers add to the keyboard's joystick keys
     func isKeyPressed(row: Int, col: Int) -> Bool {
+        let isPressed = isCellPressed(row: row, col: col)
+        guard (col < keyColumnCount) else {
+            return isPressed
+        }
+        return trackScan(row: row, col: col, isPressed: isPressed)
+    }
+
+    private func isCellPressed(row: Int, col: Int) -> Bool {
         if (col >= 6) && (col <= 7) {
             lastJoystickScanTime[col - 6] = DispatchTime.now().uptimeNanoseconds
         }
@@ -497,6 +502,126 @@ class KeyboardMatrix {
         let joystick = col - 6
         return ((joystick >= 0) && (joystick < GameControllerJoysticks.joystickCount) &&
                 GameControllerJoysticks.shared.isPressed(joystick: joystick, row: row))
+    }
+
+    // MARK: - Paste pacing
+
+    /// TextPaster's key is paced by the TI's own scans, so a paste runs at any CPU speed (turbo
+    /// included) without KSCAN seeing a key held long enough to repeat. The console's KSCAN reads
+    /// columns 5 down to 0, all rows at once, but jumps to column 0 (the modifiers) as soon as it finds
+    /// a key; so a pass ends with a read of column 0 straight after another column's. The ISR's QUIT check
+    /// reads column 0 alone, between KSCAN calls, so it never ends one. KSCAN reports a new key the
+    /// first pass it sees one (its "debounce" only remembers the key and waits ~10 ms) and forgets it
+    /// after one pass without it, so one pass each way is enough.
+    enum PasteScanEvent {
+        case seen       // a pass saw the key down
+        case released   // enough passes saw it down, then up
+    }
+
+    static let pasteHoldPasses = 1
+    static let pasteReleasePasses = 1
+    // The 99/4's KSCAN (>0378) keeps the last key of each half of the keyboard (>83C2, >83C4) and
+    // clears one only on an empty scan run for that half, so one pass each way lost keys there
+    private var holdPasses: Int { Console.current.hasFortyKeyKeyboard ? 2 : Self.pasteHoldPasses }
+    private var releasePasses: Int { Console.current.hasFortyKeyKeyboard ? 2 : Self.pasteReleasePasses }
+
+    /// Called on the main queue as passes see the watched key, with watchPastedKey's id
+    var onPasteScan: ((PasteScanEvent, Int) -> Void)?
+    // Main queue; read by the CPU thread to tag its events, so a late one for an earlier key is ignored
+    private var pasteWatchID = 0
+
+    // Written on the main queue, read on the CPU thread (single words, like the matrix cells):
+    // the watched cell as row * 16 + col, or -1
+    private var pasteWatchCell = -1
+    // CPU thread: 1 waiting for passes with the key down, 2 the key hidden, waiting for passes with it up
+    private var pastePhase = 0
+    private var pastePasses = 0
+    private var lastScanColumn = 0
+    /// Keyboard scan passes since launch (CPU thread writes, others read)
+    private(set) var scanPassCount = 0
+    private var isScanningColumn0 = false
+    private var scanSawKey = false
+    // Hides every key once the TI has seen the pasted one, so the release is exact (main-thread
+    // timing would hold it for a variable number of passes)
+    private var isPasteGateClosed = false
+    private var isPasteHold = false
+
+    private var keyColumnCount: Int {
+        Console.current.hasFortyKeyKeyboard ? 5 : 6
+    }
+
+    /// The matrix cell that identifies the key when TextPaster presses it, with or without Mac Shift:
+    /// the last of its key cells, after any modifier
+    func pasteCell(for keyCode: CGKeyCode, shift: Bool) -> KeyboardMatrixLocation? {
+        let locs = (shift ? keyShiftMap[keyCode] : nil) ?? keyMap[keyCode]
+        return locs?.last { $0.col < 6 }
+    }
+
+    /// TextPaster has pressed the key at `cell`; reports passes through onPasteScan with the returned id.
+    /// A held key ({HOLD}) reports only .seen and never closes the gate, so it stays down for the TI.
+    func watchPastedKey(_ cell: KeyboardMatrixLocation, hold: Bool = false) -> Int {
+        pasteWatchID += 1
+        isPasteHold = hold
+        pastePasses = 0
+        scanSawKey = false
+        isScanningColumn0 = false
+        isPasteGateClosed = false
+        pastePhase = 1
+        pasteWatchCell = cell.row * 16 + cell.col
+        return pasteWatchID
+    }
+
+    func endPasteWatch() {
+        pasteWatchCell = -1
+        pastePhase = 0
+        isPasteGateClosed = false
+    }
+
+    // CPU thread
+    // CPU thread: counts KSCAN-style passes (TextPaster's {READY}), and paces a pasted key
+    private func trackScan(row: Int, col: Int, isPressed: Bool) -> Bool {
+        let isSeen = isPressed && !isPasteGateClosed
+        if (row * 16 + col == pasteWatchCell) && isSeen {
+            scanSawKey = true
+        }
+        if (col == 0) && (lastScanColumn != 0) {
+            isScanningColumn0 = true
+        }
+        lastScanColumn = col
+        // The pass ends once KSCAN has read all of column 0 (STCR of 8 rows), so the gate never
+        // hides a modifier, space or Enter from the pass that's seeing the key
+        if (col == 0) && (row == 7) && isScanningColumn0 {
+            isScanningColumn0 = false
+            scanPassCount &+= 1
+            if (pastePhase == 1) && scanSawKey {
+                pastePasses += 1
+                if (pastePasses == 1) {
+                    postPasteScan(.seen)
+                }
+                if (isPasteHold) {
+                    pastePhase = 0
+                } else if (pastePasses >= holdPasses) {
+                    isPasteGateClosed = true
+                    pastePhase = 2
+                    pastePasses = 0
+                }
+            } else if (pastePhase == 2) {
+                pastePasses += 1
+                if (pastePasses >= releasePasses) {
+                    pastePhase = 0
+                    postPasteScan(.released)
+                }
+            }
+            scanSawKey = false
+        }
+        return isSeen
+    }
+
+    private func postPasteScan(_ event: PasteScanEvent) {
+        let id = pasteWatchID
+        DispatchQueue.main.async { [self] in
+            onPasteScan?(event, id)
+        }
     }
 }
 

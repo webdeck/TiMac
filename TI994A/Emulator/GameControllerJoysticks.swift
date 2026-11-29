@@ -34,6 +34,7 @@ final class GameControllerJoysticks {
 
     private init() {
         joystickRows.initialize(repeating: 0, count: Self.joystickCount)
+        heldRows.initialize(repeating: 0, count: Self.joystickCount)
     }
 
     // Must be called on the main thread
@@ -60,7 +61,23 @@ final class GameControllerJoysticks {
     }
 
     func isPressed(joystick: Int, row: Int) -> Bool {
-        return (joystickRows[joystick] & (UInt8(1) << row)) != 0
+        return ((joystickRows[joystick] | heldRows[joystick]) & (UInt8(1) << row)) != 0
+    }
+
+    // Held from the Automation menu, ORed in like a controller (same storage rules as joystickRows)
+    static let rowNames = ["Fire", "Left", "Right", "Down", "Up"]
+    private let heldRows = UnsafeMutablePointer<UInt8>.allocate(capacity: joystickCount)
+
+    func setHeld(joystick: Int, row: Int, _ isHeld: Bool) {
+        heldRows[joystick] = isHeld ? heldRows[joystick] | (1 << row) : heldRows[joystick] & ~(1 << row)
+    }
+
+    func isHeld(joystick: Int, row: Int) -> Bool {
+        return (heldRows[joystick] & (UInt8(1) << row)) != 0
+    }
+
+    func releaseHeld() {
+        heldRows.update(repeating: 0, count: Self.joystickCount)
     }
 
 

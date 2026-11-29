@@ -78,7 +78,7 @@ final class CartridgeModel {
             }
         }
         preview.attach(to: panel)
-        guard (panel.runModal() == .OK), let url = panel.url else {
+        guard let url = withExtendedLifetime(preview, { Automation.run(panel).first }) else {
             return
         }
         openCartridgeFile(url, confirm: true)
@@ -112,7 +112,7 @@ final class CartridgeModel {
             alert.alertStyle = .warning
             alert.messageText = "Unable to load module"
             alert.informativeText = "\(url.lastPathComponent): \(error.localizedDescription)"
-            alert.runModal()
+            Automation.show(alert)
             return
         }
         
@@ -136,7 +136,7 @@ final class CartridgeModel {
             alert.alertStyle = .warning
             alert.messageText = "Unable to load the FinalGROM 99"
             alert.informativeText = error.localizedDescription
-            alert.runModal()
+            Automation.show(alert)
             return
         }
         if (confirmLoad(module)) {
@@ -145,6 +145,7 @@ final class CartridgeModel {
     }
 
     private func confirmLoad(_ module: Module) -> Bool {
+        guard !Automation.isEnabled else { return true }  // automation launch: no confirmation
         let alert = NSAlert()
         alert.messageText = "Insert module \(module.displayName)?"
         alert.informativeText = "This will reset the console"
@@ -159,6 +160,7 @@ final class CartridgeModel {
     /// Asks before a reset that loses the running program (a stray ⌘R would otherwise throw it away).
     /// Returns true to go ahead.
     func confirmReset(_ message: String, detail: String, button: String = "Reset") -> Bool {
+        guard !Automation.isEnabled else { return true }  // automation launch: no confirmation
         guard !NSApp.isShowingModal else { return false }
         let alert = NSAlert()
         alert.messageText = message

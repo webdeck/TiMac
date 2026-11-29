@@ -46,7 +46,7 @@ struct SettingsView: View {
                     Text("Debugging")
                 }
         }
-        .frame(width: 600, height: 400)
+        .frame(width: 600, height: Automation.isEnabled ? nil : 400)  // radio groups need more room
         .padding(EdgeInsets(top: 20, leading: 15, bottom: 20, trailing: 15))
     }
 }
@@ -150,6 +150,7 @@ struct EmulatorSettingsView: View {
                             .selectionDisabled(!model.isAvailable)
                     }
                 }
+                .automationPickerStyle()
                 .fixedSize()
                 if (!consoleCaption.isEmpty) {
                     Text(consoleCaption)
@@ -197,6 +198,7 @@ struct EmulatorSettingsView: View {
                         Text(expansion.title).tag(expansion)
                     }
                 }
+                .automationPickerStyle()
                 .fixedSize()
 
                 Picker("Joystick Port:", selection: $joystickPortMouse) {
@@ -378,7 +380,7 @@ struct BIOSSettingsView: View {
 
     /// AppKit's alert, so the ROM set table fits (SwiftUI's alert is narrow and text only).
     private func showError(_ problem: BIOSStore.FolderProblem) {
-        BIOSStore.makeAlert(title: "Unable to Use Folder", problem: problem).runModal()
+        Automation.show(BIOSStore.makeAlert(title: "Unable to Use Folder", problem: problem))
     }
 
     private func chooseFolder() {
@@ -445,7 +447,11 @@ struct FinalGROM99SettingsView: View {
                             Text("None").italic()
                         }
                         Button("Choose Folder…") {
-                            showingImporter = true
+                            if (Automation.isEnabled) {
+                                Automation.run(NSOpenPanel()).first.map { useFolder(.success($0)) }
+                            } else {
+                                showingImporter = true
+                            }
                         }
                     }
                 }
@@ -460,25 +466,27 @@ struct FinalGROM99SettingsView: View {
             
             Spacer()
         }
-        .fileImporter(isPresented: $showingImporter, allowedContentTypes: [.folder]) { result in
-            switch result {
-            case .success(let url):
-                do {
-                    try SettingsModel.setFinalGROM99Folder(url)
-                    folderPath = url.path
-                } catch {
-                    errorMessage = "\(url.lastPathComponent): \(error.localizedDescription)"
-                    showingError = true
-                }
-            case .failure(let error):
-                errorMessage = error.localizedDescription
-                showingError = true
-            }
-        }
+        .fileImporter(isPresented: $showingImporter, allowedContentTypes: [.folder], onCompletion: useFolder)
         .alert("Unable to use folder", isPresented: $showingError) {
             Button("OK", role: .cancel) { }
         } message: {
             Text(errorMessage)
+        }
+    }
+
+    private func useFolder(_ result: Result<URL, Error>) {
+        switch result {
+        case .success(let url):
+            do {
+                try SettingsModel.setFinalGROM99Folder(url)
+                folderPath = url.path
+            } catch {
+                errorMessage = "\(url.lastPathComponent): \(error.localizedDescription)"
+                showingError = true
+            }
+        case .failure(let error):
+            errorMessage = error.localizedDescription
+            showingError = true
         }
     }
 }
@@ -561,6 +569,7 @@ struct TIPISettingsView: View {
                             .tag(Int(address))
                     }
                 }
+                .automationPickerStyle()
                 .fixedSize()
                 .help("At >1100 the TIPI stands in for the disk controller: it handles CALL FILES and sets up disk buffers. Changing this resets the console.")
 
@@ -572,7 +581,11 @@ struct TIPISettingsView: View {
                             .lineLimit(1)
                             .truncationMode(.middle)
                         Button("Choose Folder…") {
-                            showingFolderImporter = true
+                            if (Automation.isEnabled) {
+                                Automation.run(NSOpenPanel()).first.map { useTIPIFolder(.success($0)) }
+                            } else {
+                                showingFolderImporter = true
+                            }
                         }
                     }
                     .disabled(!tipiEnabled)
@@ -621,19 +634,7 @@ struct TIPISettingsView: View {
 
             Spacer()
         }
-        .fileImporter(isPresented: $showingFolderImporter, allowedContentTypes: [.folder]) { result in
-            switch result {
-            case .success(let url):
-                do {
-                    try SettingsModel.setTIPIFolder(url)
-                    tipiFolderPath = url.path
-                } catch {
-                    folderError = "\(url.lastPathComponent): \(error.localizedDescription)"
-                }
-            case .failure(let error):
-                folderError = error.localizedDescription
-            }
-        }
+        .fileImporter(isPresented: $showingFolderImporter, allowedContentTypes: [.folder], onCompletion: useTIPIFolder)
         .alert("Unable to use folder", isPresented: Binding(get: { folderError != nil }, set: { if !$0 { folderError = nil } })) {
             Button("OK", role: .cancel) { }
         } message: {
@@ -643,6 +644,20 @@ struct TIPISettingsView: View {
             Button("OK", role: .cancel) { }
         } message: {
             Text("“\(tipiAddress)” isn't a host name or IP address. Enter one without a port, such as tipi.local or 192.168.1.20. The TIPI stays on its previous address.")
+        }
+    }
+
+    private func useTIPIFolder(_ result: Result<URL, Error>) {
+        switch result {
+        case .success(let url):
+            do {
+                try SettingsModel.setTIPIFolder(url)
+                tipiFolderPath = url.path
+            } catch {
+                folderError = "\(url.lastPathComponent): \(error.localizedDescription)"
+            }
+        case .failure(let error):
+            folderError = error.localizedDescription
         }
     }
 }
@@ -737,6 +752,7 @@ struct VideoSettingsView: View {
                             Text(type.title).tag(type)
                         }
                     }
+                    .automationPickerStyle()
                     .fixedSize()
                 }
 

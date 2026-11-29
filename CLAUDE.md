@@ -42,6 +42,7 @@ Details per area live in `docs/`. Read the file before working in that area, and
 | Sound chip and speech output, mixing, speech ports, ROM bit order, FIFO | `docs/audio.md` |
 | Settings tabs, SuperAMS sizes | `docs/settings.md` |
 | Breakpoints window, hooks, checks | `docs/breakpoints.md` |
+| Automation launch flag (background-clickable pickers, Automation menu) | `docs/automation.md` |
 | Possible follow-ups | `docs/follow-ups.md` |
 
 ## Rules that apply everywhere
@@ -76,6 +77,7 @@ Details per area live in `docs/`. Read the file before working in that area, and
 These don't work:
 - Device-interaction tools don't support macOS, and AppleScript and screencapture are blocked.
 - The computer-use tools refuse menu items that read the clipboard (Paste to TI Keyboard), and `app_key` sends only some keys in the background. Type into the emulator with `app_type` on its keyboard text input instead (see **Pasting text**); hooks are rarely needed: cartridges open with `open -a` (see **Cartridges**).
+- Pop-up and context menus can't be opened in the background. Launch with `open -g -a <built TI994A.app> --args -AutomationMenu YES` instead: pop-up pickers become radio groups, and an Automation menu (driven with `app_menu`) shows a state panel and holds joystick directions; alerts that only inform go to the panel and stderr, and Open/Save panels use a folder opened with `open -a`. See `docs/automation.md`.
 - The scheme builds Release, so RunCodeSnippet fails and lldb Swift expressions can't see app types.
 - The sandbox blocks `/tmp`, the app container, and `defaults write`, so external trigger files and preference keys don't work.
 
@@ -87,11 +89,11 @@ These do:
 - Compile pure emulator logic standalone with `swiftc` plus stubs, in a scratch directory.
 These help with tests:
 
-- **Choosing a cartridge or disk in tests:** the Open panel can't be driven, so run `open -g -a <built TI994A.app> carts/<name>.rpk` (or `disks/<name>.dsk`, or several files; `-g` keeps it in the background). A cartridge at launch inserts at once; otherwise click OK, or the drive's button, in the alert with `app_click`.
-- **Automated testing:** computer-use `app_type` into that AXTextArea types anything, in the background, with no hook. For example, `{WAIT 1500} {WAIT 1500}1{WAIT 3000}` reaches TI BASIC from power-on. When typing program lines, put `{WAIT 1000}` after each `{ENTER}`: TI BASIC drops keys while it stores a line, and longer programs came out garbled without it. Tested: SHIFT, FCTN-3, FCTN-= (QUIT), `{{`, ALPHA ON, WAIT. The computer-use tools refuse menu items that read the clipboard, so they can't use Paste to TI Keyboard.
+- **Choosing a cartridge or disk in tests:** the Open panel can't be driven, so run `open -g -a <built TI994A.app> carts/<name>.rpk` (or `disks/<name>.dsk`, or several files; `-g` keeps it in the background). A cartridge at launch inserts at once. Otherwise an alert asks (and `app_click` can't press it, as it counts as another process), so launch with `-AutomationMenu YES`: cartridges then insert without asking, and disks go in the first empty drive.
+- **Automated testing:** computer-use `app_type` into that AXTextArea types anything, in the background, with no hook. For example, ` 1` reaches TI BASIC from power-on. Tested: SHIFT, FCTN-3, FCTN-= (QUIT), `{{`, ALPHA ON, WAIT. The computer-use tools refuse menu items that read the clipboard, so they can't use Paste to TI Keyboard.
 - **Use Extended BASIC, not TI BASIC.** It's much faster (line entry, LIST), and lists XB programs correctly. Swap in `carts/extended_basic.rpk` with `open -g -a` if another cartridge is inserted; use TI BASIC only when the test is about TI BASIC.
-- **Extended BASIC's startup delay.** After choosing it from the menu, it first searches for `DSK1.LOAD`, and keys typed meanwhile are lost. A fixed 5 s wait was too short (the start of the first line was dropped): take a screenshot and wait for `* READY *` before typing.
-- **Line parsing delay.** After each line entered in TI BASIC or Extended BASIC, the interpreter parses and stores it and drops keys until it's done. Put `{WAIT 1000}` after every `{ENTER}` in `app_type` text; longer programs came out garbled without it. Commands like `RUN`, `OLD` and `LIST` take longer still: check the screen before typing the next one.
+- **Extended BASIC's startup delay.** After choosing it from the menu, it first searches for `DSK1.LOAD` (about 5 s, with no keyboard scans). Put `{READY}` after the menu choice instead of a fixed wait.
+- **No waits needed between lines.** `TextPaster` holds each key until the TI's keyboard scan has seen it (see **Pasting text** in `docs/input.md`), in turbo, so a key typed while the interpreter stores a line, or during a menu change, just waits. `" 1"` then a whole program reaches TI BASIC from the title screen with no `{WAIT}`. Turbo ends when the last key is seen, so `RUN` and `LIST` at the end run at normal speed. Use `{READY}` where the TI is busy or reads keys for itself: it waits until the keyboard is scanned steadily. For example ` 2{READY}` starts Extended BASIC and waits out its DSK1.LOAD search (XB scans once as it starts and discards that key), and `LIST{ENTER}{READY}RUN{ENTER}` keeps XB's LIST, which checks keys to pause, from eating the R.
 
 To check interrupt delivery, print the byte at >8379 once a second. The console ISR increments it once per VDP interrupt, so it should grow by 60 per second.
 

@@ -1,6 +1,5 @@
 # Possible follow-ups
 
-- Turn on CPU overdrive during pastes
 - Add support for 50Hz video option (choose between 50 and 60)
 - Add UberGROM support
 - Add a disassembly view in Memory Explorer

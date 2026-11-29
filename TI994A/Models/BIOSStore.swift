@@ -412,7 +412,7 @@ final class BIOSStore {
             let mameROMs = home.appendingPathComponent(".mame/roms", isDirectory: true)
             panel.directoryURL = mameROMs    // the panel falls back if it doesn't exist
         }
-        return (panel.runModal() == .OK) ? panel.url : nil
+        return Automation.run(panel).first
     }
 
     /// The user's home folder, not the sandbox container's.

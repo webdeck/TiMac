@@ -116,7 +116,7 @@ final class DiskDrivesModel {
         alert.alertStyle = .warning
         alert.messageText = message
         alert.informativeText = detail
-        alert.runModal()
+        Automation.show(alert)
     }
 
 
@@ -160,7 +160,8 @@ final class DiskDrivesModel {
             guard let index = Self.askDrive(message: "Insert \(url.lastPathComponent)?",
                                             detail: contents,
                                             drives: names.indices.map { "\(prefix)\($0 + 1)" },
-                                            noDefault: true) else {
+                                            noDefault: true,
+                                            automationChoice: names.firstIndex { $0 == nil } ?? 0) else {
                 return
             }
             if (isHardDisk) {
@@ -184,8 +185,7 @@ final class DiskDrivesModel {
         panel.canChooseDirectories = false
         let preview = DiskCatalogPanelPreview()
         preview.attach(to: panel)
-        let response = withExtendedLifetime(preview) { panel.runModal() }
-        guard (response == .OK), let url = panel.url else {
+        guard let url = withExtendedLifetime(preview, { Automation.run(panel).first }) else {
             return
         }
         _ = insertFloppy(index, url: url, showErrors: true)
@@ -258,6 +258,7 @@ final class DiskDrivesModel {
 
     /// Asks before inserting a disk the TI Disk Controller can't read.
     private static func confirmIncompatibleInsert(_ name: String, drive index: Int, problems: [String]) -> Bool {
+        guard !Automation.isEnabled else { return true }  // automation launch: no confirmation
         let alert = NSAlert()
         alert.alertStyle = .warning
         alert.messageText = "The TI Disk Controller can't read \(name)."
@@ -357,8 +358,7 @@ final class DiskDrivesModel {
         panel.canChooseDirectories = false
         let preview = DiskCatalogPanelPreview()
         preview.attach(to: panel)
-        let response = withExtendedLifetime(preview) { panel.runModal() }
-        guard (response == .OK), let url = panel.url else {
+        guard let url = withExtendedLifetime(preview, { Automation.run(panel).first }) else {
             return
         }
         _ = insertHardDisk(index, url: url, showErrors: true)
@@ -468,7 +468,7 @@ final class DiskDrivesModel {
         popup.selectItem(at: 2)
         panel.accessoryView = Self.accessory(label: "Size:", control: popup)
 
-        guard (panel.runModal() == .OK), let url = panel.url else {
+        guard let url = Automation.run(panel).first else {
             return
         }
         let blank = DiskImageFormats.blankFloppies[max(0, popup.indexOfSelectedItem)]
@@ -520,7 +520,7 @@ final class DiskDrivesModel {
         ])
         panel.accessoryView = container
 
-        guard (panel.runModal() == .OK), let url = panel.url else {
+        guard let url = Automation.run(panel).first else {
             return
         }
         guard let c = Int(cylinders.stringValue), (1...2048).contains(c),
@@ -554,7 +554,10 @@ final class DiskDrivesModel {
     /// Asks which drive gets an image; nil for none. With `noDefault`, Return picks no drive (an
     /// alert lists its Return button first, which would put the drives out of order) and Escape
     /// is Don't Insert.
-    private static func askDrive(message: String, detail: String, drives: [String], noDefault: Bool = false) -> Int? {
+    /// Under automation there's no question: `automationChoice` gets the image.
+    private static func askDrive(message: String, detail: String, drives: [String], noDefault: Bool = false,
+                                 automationChoice: Int = 0) -> Int? {
+        guard !Automation.isEnabled else { return automationChoice }
         let alert = NSAlert()
         alert.messageText = message
         alert.informativeText = detail
