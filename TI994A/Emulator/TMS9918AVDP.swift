@@ -158,7 +158,7 @@ final class TMS9918AVDP: VideoDisplayProcessor {
     }
     
     
-    // refresh() should be called 60 times per second for NTSC
+    // refresh() is called 60 times per second for NTSC (50 for PAL: 313 lines, see VDPRenderClock)
     // VDP renders 262 lines every 1/60 second:
     //      Top Blanking:       13
     //      Top Border:         27
@@ -170,11 +170,11 @@ final class TMS9918AVDP: VideoDisplayProcessor {
     // 1 second = 1_000_000_000ns
     // 1 frame =    ~16_666_667ns
     // 1 line =         ~63_613ns
-    internal let frameRenderTime: dispatch_time_t = 16_666_667
-    private let numRenderLines = 262
+    private var frameRenderTime: dispatch_time_t { VDPRenderClock.frameNanoseconds }
+    private var numRenderLines: Int { VDPRenderClock.linesPerFrame }
     
     // refresh() starts with the first line of the active display and renders 192 lines, then triggers the VDP interrupt
-    // and you have 70 more lines before start of active display again where we don't do anything
+    // and you have 70 (PAL: 121) more lines before start of active display again where we don't do anything
     func refresh(frameStart: dispatch_time_t = DispatchTime.now().uptimeNanoseconds) {
         frameStartTime = frameStart
 
@@ -271,7 +271,7 @@ final class TMS9918AVDP: VideoDisplayProcessor {
         Thread.setThreadPriority(1)
         let activity = ProcessInfo().beginActivity(options: .userInitiated, reason: "VDP Rendering")
 
-        // Frames sit on a fixed 60 Hz grid anchored at the scheduled time, not the
+        // Frames sit on a fixed 60 or 50 Hz grid anchored at the scheduled time, not the
         // wake time, so the period and the scanline pacing within it never drift.
         var nextFrameTime = DispatchTime.now().uptimeNanoseconds
         while (!stopRenderLoopRequested) {

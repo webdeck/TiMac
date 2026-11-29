@@ -5,6 +5,7 @@ These match MAME (`tms9901.cpp`, `ti99_4x.cpp`, `tms9928a.cpp`).
   - The VDP drives INT2 as `F bit && register 1 IE bit`. It re-checks the line at vblank, on status reads, on register 1 IE changes and on reset, and calls `TMS9901CRU.setInterruptLine` only when the line changes.
   - The 9901 latches INT1–15 and holds INTREQ while any unmasked line is asserted. It calls `TMS9900CPU.setInterruptRequest` only when INTREQ changes.
   - The CPU takes the interrupt at every instruction boundary while INTREQ is held and the ST mask is ≥ 1. The TI hardwires level 1, so the vector is always >0004. Taking it doesn't clear the request; the device must release the line (for example, the ISR reading VDP status).
+  - The VDP interrupt comes once per frame: 60 times a second, or 50 with Settings > Video at 50 Hz (see `docs/console-vdp.md`).
   - Interrupt state in the 9901 is guarded by `interruptLock`, because the VDP thread sets lines.
   - Reading CRU bits 1 and 2 in interrupt mode returns the line state (active low).
 - **Timer.**

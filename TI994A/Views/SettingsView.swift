@@ -726,6 +726,7 @@ struct VideoSettingsView: View {
     @AppStorage(VDPType.defaultsKey) var vdpType = VDPType.defaultType
     // Read so the view follows the Emulator tab's console choice
     @AppStorage(ConsoleModel.defaultsKey) var consoleModel = ConsoleModel.defaultModel
+    @AppStorage(VDPRenderClock.refreshRateKey) var refreshRate = 60
 
     /// A new VDP resets the console, so it's asked first; on Cancel the picker stays put.
     /// The alert runs after the click is handled, not inside the binding's setter.
@@ -760,9 +761,20 @@ struct VideoSettingsView: View {
                     .fixedSize()
                 }
 
+                // Takes effect at the next frame, no reset: the chips differ only in timing
+                Picker("Refresh rate:", selection: $refreshRate) {
+                    Text("60 Hz (NTSC)").tag(60)
+                    Text("50 Hz (PAL)").tag(50)
+                }
+                .automationPickerStyle()
+                .fixedSize()
+                .onChange(of: refreshRate) { _, newValue in
+                    VDPRenderClock.refreshRate = newValue
+                }
+
                 Spacer().frame(height: 10)
 
-                Text("The pico9918-core VDPs come from visrealm's PICO9918 (MIT licensed). The F18A, PICO9918 and PICO9918 PRO start as a TMS9918A; programs unlock their enhanced modes (80 columns, 30 rows, the 64-colour palette, the GPU). The built-in TMS9918A is the emulator's original VDP.")
+                Text("The pico9918-core VDPs come from visrealm's PICO9918 (MIT licensed). The F18A, PICO9918 and PICO9918 PRO start as a TMS9918A; programs unlock their enhanced modes (80 columns, 30 rows, the 64-colour palette, the GPU). The built-in TMS9918A is the emulator's original VDP. 50 Hz runs the VDP as a PAL TMS9929A does (313 lines a frame): the VDP interrupt, and so most games, run 5/6 as fast.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)

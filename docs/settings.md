@@ -13,7 +13,7 @@
   - Alpha Lock Blocks Joystick Up, off by default (see `docs/input.md`);
   - Enable Speech Synthesizer, on by default;
   - CPU turbo mode;
-- Video: the VDP;
+- Video: the VDP, and the refresh rate, 60 Hz (NTSC, default) or 50 Hz (PAL; `VDPRenderClock.refreshRate`, saved as `VideoRefreshRate`). The rate takes effect at the next frame, without a reset;
 - Disks: the disk controller, None, TI Disk Controller or Myarc HFDC (HFDC by default; resets the console);
 - TIPI: see `docs/tipi.md`;
 - FinalGROM99: see `docs/finalgrom99.md`;

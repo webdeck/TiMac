@@ -168,7 +168,7 @@ private struct AutomationStateView: View {
             let registers = (0..<16).map { hex(cpu.readRegister(UInt($0), instruction: nil, ignoreSideEffects: true), 4) }
             lines.append("R0-R7  " + registers[0..<8].joined(separator: " "))
             lines.append("R8-R15 " + registers[8..<16].joined(separator: " "))
-            // The console ISR counts VDP interrupts here: 60 a second when interrupts arrive
+            // The console ISR counts VDP interrupts here: 60 a second (50 at 50 Hz) when interrupts arrive
             lines.append("VDP interrupt count >8379: \(memory.readByte(0x8379, ignoreSideEffects: true))")
             let vdp = VDP.current
             lines.append("VDP \(vdp.chipName)  status \(hex(vdp.statusRegister, 2))  regs " + vdp.registers.prefix(8).map { hex($0, 2) }.joined(separator: " "))

@@ -31,7 +31,7 @@ final class TI994AViewModel: RefreshableViewModel {
     @ObservationIgnored private var backgroundColorNumber: Int
     @ObservationIgnored private var lastFrameCounter: Int = 0
 
-    @ObservationIgnored private let maxFrameTimeNanoseconds: UInt64 = 16_666_666
+    private var maxFrameTimeNanoseconds: UInt64 { VDPRenderClock.frameNanoseconds }
     @ObservationIgnored private var frameCount: Int = 0
     @ObservationIgnored private var nextSecond: UInt64 = 0
     @ObservationIgnored private var nextFrameTime: UInt64 = 0

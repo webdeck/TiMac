@@ -291,8 +291,9 @@ final class PICO9918VDP: VideoDisplayProcessor {
 
     /// Renders one frame as the board does: the virtual lines (border included), the frame
     /// interrupt at the trigger line, then the porch and the end of frame. Paced, each line
-    /// waits for its time on the 262-line grid, so the trigger (line 216 with 192 rows) is
-    /// 70 lines before the next frame's first picture line, as on a TMS9918A.
+    /// waits for its time on the 262-line grid (313 at 50 Hz), so the trigger (line 216 with
+    /// 192 rows) is 70 lines (121 at 50 Hz) before the next frame's first picture line, as on
+    /// a TMS9918A (TMS9929A).
     private func renderFrame(paced: Bool) {
         let lines = min(Int(vVirtualPixels), Self.maxFrameHeight)
         var scan = pico9918_scanline_params_t(hVirtualPixels: UInt16(Self.frameWidth), vVirtualPixels: vVirtualPixels,
@@ -337,7 +338,7 @@ final class PICO9918VDP: VideoDisplayProcessor {
             pico9918_frame_porch(core)
             var display = pico9918_frame_display_t(displayPixels: 480, interlaced: false,
                                                    vPixelScale: vPixelScale, vVirtualPixels: vVirtualPixels)
-            let geometry = pico9918_frame_end(core, 25.0, 60.0, &display)
+            let geometry = pico9918_frame_end(core, 25.0, Float(VDPRenderClock.refreshRate), &display)
             vPixelScale = display.vPixelScale
             vVirtualPixels = display.vVirtualPixels
             triggerScanline = geometry.triggerScanline

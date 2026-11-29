@@ -312,11 +312,15 @@ struct VDPRegisterTables: Equatable {
 }
 
 
-/// Paces a VDP's render thread: frames on a fixed 60 Hz grid anchored at the scheduled time
-/// (not the wake time, so the period never drifts), 262 NTSC lines per frame.
+/// Paces a VDP's render thread: frames on a fixed grid anchored at the scheduled time (not
+/// the wake time, so the period never drifts). 60 Hz is NTSC, 262 lines per frame; 50 Hz is
+/// PAL, 313 lines, as on a TMS9929A.
 final class VDPRenderClock {
-    static let frameNanoseconds: UInt64 = 16_666_667
-    static let linesPerFrame = 262
+    static let refreshRateKey = "VideoRefreshRate"
+    /// 60 or 50, from Settings > Video. Takes effect at the next frame.
+    static var refreshRate = UserDefaults.standard.integer(forKey: refreshRateKey) == 50 ? 50 : 60
+    static var frameNanoseconds: UInt64 { refreshRate == 50 ? 20_000_000 : 16_666_667 }
+    static var linesPerFrame: Int { refreshRate == 50 ? 313 : 262 }
 
     private(set) var frameStart: UInt64 = 0
     private var thread: Thread?
