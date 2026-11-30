@@ -4,7 +4,7 @@
 //
 //  Barry Boone's Archiver archives (usually named …ARC, …ARK or ending in @): a directory of
 //  the archived files and their sectors, LZW-compressed (Archiver III's packed archives) or
-//  stored as is. Read as TIImageTool's Archive.java and LZW.java do (Michael Zapf, GPL):
+//  stored as is. Read as TIImageTool's Archive.java and LZW.java do (Michael Zapf, GPL v3.0):
 //
 //  - The directory is whole sectors of 18-byte entries, 14 to a sector: name (10), flags,
 //    records per sector, sectors (2, big-endian), EOF offset, record length, level 3 records

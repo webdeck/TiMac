@@ -2,7 +2,7 @@
 //  SAMSMemory.swift
 //  TiMac
 //
-//  1 MB SuperAMS memory expansion card. Behavior follows MAME samsmem.cpp (Michael Zapf).
+//  Up to 8 MB SuperAMS memory expansion card. Behavior follows MAME samsmem.cpp (Michael Zapf).
 //
 
 import Foundation

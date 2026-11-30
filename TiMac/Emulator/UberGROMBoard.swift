@@ -9,6 +9,7 @@
 //  space-bar boot override (built-in EasyBug and E/A loader) isn't emulated.
 //  The board's optional ROM socket (U2, up to 512K) is paged at >6000 like paged378: a write to
 //  >6000 + 2n selects 8K bank n.
+//  Used with permission from Tursi.
 //
 
 import Foundation

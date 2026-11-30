@@ -4,6 +4,7 @@
 //
 //  Breakpoints on PC, memory, VRAM, GROM, CRU and VDP register accesses, and checks for
 //  suspicious accesses. See docs/breakpoints.md.
+//  Inspired by breakpoints in Classic99.  Used with permission from Tursi.
 //
 
 import Foundation
