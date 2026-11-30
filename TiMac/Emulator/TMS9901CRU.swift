@@ -362,6 +362,10 @@ class TMS9901CRU {
         if (isKeyboardRow(effectiveCruAddress)) {
             return readKeyboardRow(Int(effectiveCruAddress - ConsoleCRUBit.keyboardRow0.rawValue))
         }
+
+        if (effectiveCruAddress == ConsoleCRUBit.csMicrophontInput.rawValue) {
+            return CassettePort.shared.input()
+        }
         
         return getRawBit(effectiveCruAddress)
     }
@@ -402,6 +406,10 @@ class TMS9901CRU {
         }
         
         setRawBit(effectiveCruAddress, bit)
+        if ((effectiveCruAddress >= ConsoleCRUBit.cs1Motor.rawValue) &&
+            (effectiveCruAddress <= ConsoleCRUBit.csMicrophoneOutput.rawValue)) {
+            CassettePort.shared.cruWrite(effectiveCruAddress, bit)
+        }
         if ((effectiveCruAddress >= ConsoleCRUBit.keyboardColumnBit3.rawValue) &&
             (effectiveCruAddress <= ConsoleCRUBit.keyboardColumnBit1.rawValue)) {
             selectJoystickPortLines()

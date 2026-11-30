@@ -58,6 +58,7 @@ struct EmulatorSettingsView: View {
     @AppStorage(SettingsModel.samsSize) var samsSize = 1
     @AppStorage(SettingsModel.cpuTurboMode) var cpuTurboMode = false
     @AppStorage(SettingsModel.speechEnabled) var speechEnabled = true
+    @AppStorage(SettingsModel.cassetteAudioEnabled) var cassetteAudioEnabled = true
     @AppStorage(MechatronicMouse.defaultsKey) var joystickPortMouse = false
     @AppStorage(TMS9901CRU.alphaLockBlocksJoystickUpKey) var alphaLockBlocksJoystickUp = false
     @AppStorage(SettingsModel.masterVolume) var masterVolume = 1.0
@@ -230,6 +231,11 @@ struct EmulatorSettingsView: View {
                     Text("No speech ROMs (ti99_speech.zip) in the BIOS folder")
                         .foregroundColor(.gray)
                 }
+
+                Toggle("Play Cassette Audio", isOn: $cassetteAudioEnabled)
+                    .onChange(of: cassetteAudioEnabled) { oldValue, newValue in
+                        SettingsModel.setCassetteAudioEnabled(newValue)
+                    }
 
                 Toggle("Enable CPU Turbo Mode", isOn: $cpuTurboMode)
                     .onChange(of: cpuTurboMode) { oldValue, newValue in

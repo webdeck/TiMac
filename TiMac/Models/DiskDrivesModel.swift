@@ -555,7 +555,7 @@ final class DiskDrivesModel {
     /// alert lists its Return button first, which would put the drives out of order) and Escape
     /// is Don't Insert.
     /// Under automation there's no question: `automationChoice` gets the image.
-    private static func askDrive(message: String, detail: String, drives: [String], noDefault: Bool = false,
+    static func askDrive(message: String, detail: String, drives: [String], noDefault: Bool = false,
                                  automationChoice: Int = 0) -> Int? {
         guard !Automation.isEnabled else { return automationChoice }
         let alert = NSAlert()

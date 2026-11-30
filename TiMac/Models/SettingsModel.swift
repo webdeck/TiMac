@@ -15,6 +15,7 @@ class SettingsModel {
     static let samsSize = "SAMSSize"
     static let cpuTurboMode = "CPUTurboMode"
     static let speechEnabled = "SpeechEnabled"
+    static let cassetteAudioEnabled = "CassetteAudioEnabled"
     static let masterVolume = "MasterVolume"
     static let appearance = "Appearance"
 
@@ -89,6 +90,14 @@ class SettingsModel {
     }
     static func setSpeechEnabled(_ newValue: Bool) {
         TMS5220Speech.shared.isEnabled = newValue
+    }
+
+    /// The tape's sound while it plays or records; on unless turned off.
+    static func getCassetteAudioEnabled() -> Bool {
+        return UserDefaults.standard.object(forKey: Self.cassetteAudioEnabled) as? Bool ?? true
+    }
+    static func setCassetteAudioEnabled(_ newValue: Bool) {
+        CassettePort.shared.isAudioEnabled = newValue
     }
     
     /// Light, dark, or following the system (the default, also for an unknown saved value).

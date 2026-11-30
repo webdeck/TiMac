@@ -563,6 +563,7 @@ class MemoryBus {
     /// Clocks the cards that run in emulated time; called by the CPU after each instruction.
     @inline(__always)
     func advancePeripherals(cycles: Int) {
+        CassettePort.shared.advance(cycles: cycles)
         if (hfdc.isEnabled) {
             hfdc.advance(cycles: cycles)
         } else if (tiFDC.isEnabled) {

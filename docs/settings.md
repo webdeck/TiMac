@@ -12,6 +12,7 @@
   - Joystick Port: Joysticks or Mechatronic Mouse;
   - Alpha Lock Blocks Joystick Up, off by default (see `docs/input.md`);
   - Enable Speech Synthesizer, on by default;
+  - Play Cassette Audio, on by default (`CassetteAudioEnabled`; see `docs/cassette.md`);
   - CPU turbo mode;
 - Video: the VDP, and the refresh rate, 60 Hz (NTSC, default) or 50 Hz (PAL; `VDPRenderClock.refreshRate`, saved as `VideoRefreshRate`). The rate takes effect at the next frame, without a reset;
 - Disks: the disk controller, None, TI Disk Controller or Myarc HFDC (HFDC by default; resets the console);

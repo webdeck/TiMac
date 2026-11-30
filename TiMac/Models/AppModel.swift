@@ -218,6 +218,8 @@ final class AppModel: NSObject {
 
         DiskMenuLights.shared.refresh()
         TIPIMenuLight.shared.refresh()
+        TapeDecksModel.shared.refresh()
+        TapeMenuLights.shared.refresh()
         if (CartridgeModel.isInitialized) {
             CartridgeModel.shared.refreshFinalGROM99State()
         }

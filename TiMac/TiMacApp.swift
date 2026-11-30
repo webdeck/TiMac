@@ -26,7 +26,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         TIPILocalServer.shared.stop()
     }
 
-    /// Cartridges and disk images opened from Finder or `open -a TiMac file…`, at launch or later.
+    /// Cartridges, disk images and tapes opened from Finder or `open -a TiMac file…`, at launch or later.
     /// Unlike SwiftUI's onOpenURL, which gets only the first, this gets every file opened at once;
     /// each one's alert waits for the one before it.
     func application(_ application: NSApplication, open urls: [URL]) {
@@ -36,6 +36,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 Automation.report("Folder \(url.path)")
             } else if (DiskDrivesModel.isDiskImage(url)) {
                 DiskDrivesModel.shared.openDiskImageURL(url)
+            } else if (TapeDecksModel.isTape(url)) {
+                TapeDecksModel.shared.openTapeURL(url)
             } else {
                 CartridgeModel.shared.openCartridgeURL(url)
             }
@@ -68,6 +70,7 @@ struct TiMacApp: App {
         _ = CartridgeModel.launchUptime
         _ = CartridgeModel.shared
         _ = DiskDrivesModel.shared
+        _ = TapeDecksModel.shared
 
         TMS9900CPU.shared.reset()
         VDP.current.reset()
@@ -112,6 +115,7 @@ struct TiMacApp: App {
         .commands {
             EmulatorCommands()
             DiskCommands()
+            TapeCommands()
             AutomationCommands()
         }
 

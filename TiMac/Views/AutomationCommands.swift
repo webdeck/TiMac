@@ -186,6 +186,11 @@ private struct AutomationStateView: View {
                 .filter { joysticks.isHeld(joystick: joystick, row: $0.offset) }.map(\.element).joined(separator: "+")
         }
         lines.append("Held: " + held.joined(separator: "  "))
+        let tapes = TapeDecksModel.shared
+        lines.append((0..<CassettePort.driveCount).map { index in
+            let deck = tapes.decks[index]
+            return "\(TapeDecksModel.deckNames[index]) \(deck.name ?? "empty")" + (deck.name == nil ? "" : " \(deck.statusText)")
+        }.joined(separator: "  "))
         lines.append("Folder: " + (Automation.folder?.path ?? "none (open -a TiMac <folder>)"))
         lines.append("Last message: " + Automation.lastMessage)
         return lines.joined(separator: "\n")

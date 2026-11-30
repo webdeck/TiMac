@@ -168,6 +168,7 @@ final class TMS9900CPU: @unchecked Sendable {
     private func setAudioMuted(_ muted: Bool) {
         TMS9919Sound.shared.isMuted = muted
         TMS5220Speech.shared.isMuted = muted
+        CassettePort.shared.isMuted = muted
     }
 
     func step() {
@@ -262,6 +263,7 @@ final class TMS9900CPU: @unchecked Sendable {
             VDP.current.reset()
             TMS9919Sound.shared.reset()
             MechatronicMouse.shared.reset()
+            CassettePort.shared.reset()
         }
         TMS5220Speech.shared.reset()
         memory.sams.reset()

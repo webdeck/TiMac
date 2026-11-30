@@ -393,7 +393,7 @@ final class TIPIMenuLight: NSObject, NSMenuDelegate {
 
 
 /// A menu item that runs a closure.
-private final class ClosureMenuItem: NSMenuItem {
+final class ClosureMenuItem: NSMenuItem {
     private let handler: () -> Void
 
     init(_ title: String, _ handler: @escaping () -> Void) {

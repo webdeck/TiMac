@@ -12,7 +12,7 @@
 - Add undo/redo support for edits in the explorer window hex rows
 - Expose the memory heatmap - make the heatmap apply over a timerange with a slider between 1 second and some upper limit that is reasonable - provide option to reset the heat map (can be done even when emulator is running)
 - Add support for Grommy2 and TePhOS 9t9 (https://tephos.com)
-- Add cassette support
+- 9901: writes to CRU bits 11–15 are remapped to the P pins 27/25/24/23 (so SBO 15 drives the CS2 motor); MAME treats them as interrupt-mask writes (`tms9901_device::write_bit`)
 - Add FIAD support (Files in a directory)
 - Add support for P-Code card
 - Add support for GRAM Kracker
@@ -29,3 +29,4 @@
 - Licensing compliance
 - TIPI mouse: send `MOUSE buttons dx dy` from `TIPIDSR` (see `docs/tipi.md`)
 - Review Module Library support via alternative GROM bases (MAME -gromport multi)
+- 99/4 keyboard: right after a reset, pasted keys at the title menu are lost or misread (see `docs/input.md`). In the cassette tests, ` 1{READY}` opened the third entry (FinalGROM 99) instead of TI BASIC, twice, and once the menu picked the Equation Calculator with no `2` typed. `{READY} {READY}1{READY}` reached BASIC, with a stray `1` left on the input line. Find out why (key pacing vs. the 99/4 KSCAN after reset) and fix it
