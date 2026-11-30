@@ -1,6 +1,6 @@
 # Possible follow-ups
 
-- Add UberGROM support
+- UberGROM: the space-bar boot override (needs Tursi's EasyBug/E/A loader images)
 - Add a disassembly view in Memory Explorer
 - Add a CRU explorer
 - Add a sound chip explorer

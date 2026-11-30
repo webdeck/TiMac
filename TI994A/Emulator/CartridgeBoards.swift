@@ -4,7 +4,7 @@
 //
 //  Cartridge boards whose >6000->7FFF decode is more than address-latched ROM paging:
 //  cartridge RAM, banks latched from the written data or through the CRU, and split ROM windows.
-//  Each follows the matching board in MAME's ti99 gromport cartridges.cpp.
+//  Each follows the matching board in MAME's ti99 gromport cartridges.cpp (Michael Zapf).
 //
 
 import Foundation
@@ -79,6 +79,14 @@ class CartridgeBoard {
     }
 
     func writeCRUBit(_ bit: UInt16, _ value: Bool) {
+    }
+
+    /// The GROM base (0-15, from address bits >003C of the GROM port) of the current GROM access.
+    var gromBase = 0
+
+    /// Whether the GROM address counts on across 8K boundaries at >6000 and up (UberGROM rollover).
+    var gromRollover: Bool {
+        return false
     }
 
     /// Reads GROM space at `address` (>6000->FFFF). Returns nil when the board doesn't decode GROM.

@@ -48,6 +48,7 @@ struct RPKCatalog {
         "paged7": "Paged 7 (TI-Calc style, banks at >7000)",
         "pagedcru": "Paged CRU (banks switched by CRU)",
         "finalgrom99": "FinalGROM 99 (images loaded from a folder)",
+        "ubergrom": "UberGROM (GROM simulator: 120K flash, 15K GRAM, EEPROM config)",
         "gigacart-rom": "Gigacart (8K banks by write address and data, up to 8 GB)",
         "gigacart-grom": "Gigacart with GROMs (8K banks by write address and data)",
         "gigacart-cpld": "Gigacart CPLD (8K banks by write address and data, boot GROM in the last 256 bytes)",
@@ -105,7 +106,22 @@ struct RPKCatalog {
                 continue
             }
             var headers: [String] = []
-            if (id == "grom_socket" && pcbType != "finalgrom99") {
+            if (id == "grom_socket" && pcbType == "ubergrom") {
+                // The GROM space base 0 sees at power-up, from the EEPROM's block mapping; the other
+                // flash pages hold data (such as a file system) that only looks like a header
+                let eeprom = pcb.elements(forName: "socket")
+                    .first { $0.attribute(forName: "id")?.stringValue == "eeprom_socket" }
+                    .flatMap { $0.attribute(forName: "uses")?.stringValue }
+                    .flatMap { archive.entry(named: romFiles[$0] ?? $0) }
+                    .flatMap { try? archive.contents(of: $0) }
+                let (space, pages) = Self.uberGROMSpace(flash: data, eeprom: eeprom)
+                for (block, page) in pages.enumerated() {
+                    if let page = page, let header = Header(image: space, at: block * bankSize) {
+                        headers.append("GROM \(block + 3) (flash page \(page)): \(header.summary)")
+                        programs += header.programs
+                    }
+                }
+            } else if (id == "grom_socket" && pcbType != "finalgrom99") {
                 // GROMs 3-7 (or more on gromemu), each with its own header
                 for bank in 0..<((data.count + bankSize - 1) / bankSize) {
                     if let header = Header(image: data, at: bank * bankSize) {
@@ -192,6 +208,31 @@ struct RPKCatalog {
         return lines.joined(separator: "\n")
     }
 
+    /// An UberGROM's GROM space >6000->FFFF on base 0 (>FF where no flash page is mapped), and the
+    /// flash page in each of its five 8K blocks. Follows `UberGROMBoard`'s decode: block n's config
+    /// byte is EEPROM[n + 2], valid when EEPROM[n + 10] is its complement; type 1 (high nibble) is flash.
+    static func uberGROMSpace(flash: Data, eeprom: Data?) -> (space: Data, pages: [Int?]) {
+        var config = Array([UInt8](eeprom ?? Data()).prefix(32)) + [UInt8](repeating: 0xff, count: 32)
+        if ((eeprom ?? Data()).allSatisfy { $0 == 0xff }) {
+            // The firmware's defaults for a blank EEPROM: >6000 is flash page 1, >8000 is page 2
+            config[5] = 0x11; config[0x0d] = ~0x11
+            config[6] = 0x12; config[0x0e] = ~0x12
+        }
+        var space = Data(repeating: 0xff, count: 5 * bankSize)
+        var pages: [Int?] = Array(repeating: nil, count: 5)
+        for block in 0..<5 {
+            let value = config[block + 5]
+            let page = Int(value & 0x0f)
+            guard (config[block + 13] == ~value), (value >> 4 == 1), (page < 15), (page * bankSize < flash.count) else {
+                continue
+            }
+            let bytes = flash.subdata(in: (page * bankSize)..<min(flash.count, (page + 1) * bankSize))
+            space.replaceSubrange((block * bankSize)..<(block * bankSize + bytes.count), with: bytes)
+            pages[block] = page
+        }
+        return (space, pages)
+    }
+
     private static func sizeText(_ size: Int) -> String {
         return (size >= 1024 && size % 1024 == 0) ? "\(size / 1024)K" : "\(size) bytes"
     }
@@ -210,19 +251,51 @@ struct RPKCatalog {
             func word(_ index: Int) -> Int {
                 return (Int(bytes[index]) << 8) | Int(bytes[index + 1])
             }
-            // Each entry: next pointer, start address, name length, name
+            // The name of `length` bytes at `start`, control bytes shown as ".", or nil when more than
+            // `allowed` of its bytes (rounded down) aren't printable
+            func name(at start: Int, length: Int, allowed: Double) -> String? {
+                guard (start + length <= bytes.count) else {
+                    return nil
+                }
+                let nameBytes = bytes[start..<(start + length)]
+                let isPrintable: (UInt8) -> Bool = { $0 >= 0x20 && $0 < 0x7f }
+                guard (Double(nameBytes.filter { !isPrintable($0) }.count) <= (Double(length) * allowed).rounded(.down)) else {
+                    return nil
+                }
+                return String(nameBytes.map { isPrintable($0) ? Character(UnicodeScalar($0)) : "." })
+                    .trimmingCharacters(in: .whitespaces)
+            }
+            // Each entry: next pointer, start address, name length, name. Extended BASIC's subprogram
+            // slot points to its own CALL table instead: next pointer, name length, name, address.
+            // An entry neither layout reads as a name is skipped, and a second in a row ends the list (a
+            // pointer into data); Statistics starts its list with one. Some carts put a control byte in
+            // a name, so the standard layout allows a few; XB's allows none.
             func list(_ pointer: Int) -> [(name: String, address: Int)] {
                 var result: [(String, Int)] = []
                 var next = pointer
+                var unreadable = 0
                 while (next != 0), (result.count < 64) {
                     let entry = next - base
                     guard (entry >= 0), (entry + 5 <= bytes.count) else {
                         break
                     }
-                    let length = Int(bytes[entry + 4])
-                    let nameBytes = bytes[(entry + 5)..<min(bytes.count, entry + 5 + length)]
-                    let name = String(nameBytes.map { ($0 >= 0x20 && $0 < 0x7f) ? Character(UnicodeScalar($0)) : "." })
-                    result.append((name.trimmingCharacters(in: .whitespaces), word(entry + 2)))
+                    let standardLength = Int(bytes[entry + 4])
+                    let tableLength = Int(bytes[entry + 2])
+                    if let standard = name(at: entry + 5, length: standardLength, allowed: 0) {
+                        result.append((standard, word(entry + 2)))
+                    } else if (tableLength > 0), (entry + 5 + tableLength <= bytes.count),
+                              let table = name(at: entry + 3, length: tableLength, allowed: 0) {
+                        result.append((table, word(entry + 3 + tableLength)))
+                    } else if let standard = name(at: entry + 5, length: standardLength, allowed: 0.49) {
+                        result.append((standard, word(entry + 2)))
+                    } else if (unreadable == 0) {
+                        unreadable = 1
+                        next = word(entry)
+                        continue
+                    } else {
+                        break
+                    }
+                    unreadable = 0
                     next = word(entry)
                 }
                 return result

@@ -492,6 +492,9 @@ class MemoryBus {
     /// Kept here, not in the VDP, so it works the same for every VDP.
     private var vdpLatchedByte: UInt8? = nil
     private var gromAddressChanging: Bool = false
+    /// The GROM address before the last increment, while `gromAddress` is still `next`: where a data write goes.
+    /// Stepping back can't tell >FFFF (which wraps to >E000) from >DFFF under UberGROM rollover.
+    private var gromLastStep: (previous: UInt16, next: UInt16)? = nil
     private var gromCurrentByte: UInt8 = UInt8(0x00)
     /// Where gromCurrentByte was prefetched from, for breakpoints
     private(set) var gromCurrentByteAddress: UInt16 = 0
@@ -906,6 +909,7 @@ class MemoryBus {
     
     private func readGROM(_ address: UInt16, instruction: TMS9900Instruction? = nil) -> UInt8 {
         gromAddressChanging = false // Reading resets address setting
+        module?.setGromBase(Int((address >> 2) & 0x000f))
         
         if ((address & UInt16(0x0002)) != 0) {
             // Read GROM address
@@ -926,8 +930,7 @@ class MemoryBus {
             // Pre-fetch next byte - GROM address is always one byte ahead of what's been read
             gromCurrentByte = gromMemory.getByte(gromAddress)
             gromCurrentByteAddress = gromAddress
-            let gromBank = gromAddress & UInt16(0xe000)
-            gromAddress = gromBank | (gromAddress.addingReportingOverflow(UInt16(0x0001)).partialValue & UInt16(0x1fff))
+            advanceGromAddress()
             if let instr = instruction {
                 instr.cycles += 19
             }
@@ -989,7 +992,23 @@ class MemoryBus {
         }
     }
     
+    /// The GROM address `delta` bytes on, wrapping within its 8K GROM, unless the cartridge rolls over (UberGROM).
+    private func gromStep(_ address: UInt16, by delta: Int16) -> UInt16 {
+        let next = UInt16(bitPattern: Int16(bitPattern: address) &+ delta)
+        if (address >= 0x6000), (next >= 0x6000), let m = module, m.gromRollover {
+            return next
+        }
+        return (address & UInt16(0xe000)) | (next & UInt16(0x1fff))
+    }
+
+    private func advanceGromAddress() {
+        let previous = gromAddress
+        gromAddress = gromStep(gromAddress, by: 1)
+        gromLastStep = (previous, gromAddress)
+    }
+
     private func writeGROM(_ address: UInt16, _ value: UInt8, instruction: TMS9900Instruction? = nil) {
+        module?.setGromBase(Int((address >> 2) & 0x000f))
         if ((address & UInt16(0x0002)) != 0) {
             // Write GROM address - first byte is MSB, second byte is LSB
             gromAddress = UInt16(gromAddress << 8) | UInt16(value)
@@ -997,7 +1016,7 @@ class MemoryBus {
                 // LSB being written - have full address now, so pre-fetch next byte - GROM address is always one byte ahead of what's been read
                 gromCurrentByte = gromMemory.getByte(gromAddress)
                 gromCurrentByteAddress = gromAddress
-                gromAddress = gromAddress.addingReportingOverflow(UInt16(0x0001)).partialValue
+                advanceGromAddress()
                 if let instr = instruction {
                     instr.cycles += 21  // second write is more expensive
                 }
@@ -1015,8 +1034,12 @@ class MemoryBus {
             }
             // The address register runs one byte ahead (prefetch), so the write goes to the byte
             // behind it: right after the address is set, that's the address itself (GRAM, MAME gromemu)
-            let gromBank = gromAddress & UInt16(0xe000)
-            let writeAddress = gromBank | (gromAddress.subtractingReportingOverflow(UInt16(0x0001)).partialValue & UInt16(0x1fff))
+            let writeAddress: UInt16
+            if let step = gromLastStep, (step.next == gromAddress) {
+                writeAddress = step.previous
+            } else {
+                writeAddress = gromStep(gromAddress, by: -1)
+            }
             if (isDebug) {
                 MemoryBus.logger.info("MemoryBus: GROM Write Data: address=\(address.hex()) gromAddress=\(writeAddress.hex()) value=\(value.hex()) \(instructionToString(instruction))")
             }
@@ -1026,7 +1049,7 @@ class MemoryBus {
             if (writeAddress >= 0x6000), let m = module {
                 m.writeGromByte(writeAddress, value)
             }
-            gromAddress = gromAddress.addingReportingOverflow(UInt16(0x0001)).partialValue
+            advanceGromAddress()
         }
     }
     

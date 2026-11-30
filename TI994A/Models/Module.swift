@@ -192,6 +192,15 @@ class Module {
     }
 
     
+    /// The GROM base of the current GROM port access; only boards that decode bases use it.
+    func setGromBase(_ base: Int) {
+        board?.gromBase = base
+    }
+
+    var gromRollover: Bool {
+        return board?.gromRollover ?? false
+    }
+
     func getGromByte(_ address: UInt16) -> UInt8 {
         if let board = board, let value = board.readGromByte(address) {
             return value

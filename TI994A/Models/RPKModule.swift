@@ -3,7 +3,7 @@
 //  TI994A
 //
 //  Loads MAME/MESS .rpk cartridge files: a ZIP holding layout.xml and the ROM images it names.
-//  PCB types and their banking follow MAME's ti99 gromport cartridges.cpp.
+//  PCB types and their banking follow MAME's ti99 gromport cartridges.cpp (Michael Zapf).
 //
 
 import Foundation
@@ -46,6 +46,8 @@ enum RPKModule {
         case gigacart(bootGROM: Bool, gromSocket: Bool)
         // The FinalGROM 99: its sockets hold the TI-side programs, and the images come from a folder
         case finalGROM99
+        // Tursi's UberGROM: GROM-only, flash and EEPROM saved to NVRAM
+        case uberGROM
     }
 
     private struct PCB {
@@ -69,6 +71,7 @@ enum RPKModule {
         "paged7":    PCB(kind: .paged7, maxRomSize: 0x4000),
         "pagedcru":  PCB(kind: .pagedCRU, maxRomSize: 0x10000),
         "finalgrom99": PCB(kind: .finalGROM99, maxRomSize: 0x2000),  // Not a MAME type
+        "ubergrom":  PCB(kind: .uberGROM, maxRomSize: 0),                // Not a MAME type
         // Not yet MAME types (PR 16092); the ROM's limit comes from bank_data_bits
         "gigacart-rom":  PCB(kind: .gigacart(bootGROM: false, gromSocket: false), maxRomSize: 0),
         "gigacart-grom": PCB(kind: .gigacart(bootGROM: false, gromSocket: true), maxRomSize: 0),
@@ -133,6 +136,7 @@ enum RPKModule {
 
         // Sockets: <socket id="grom_socket|rom_socket|rom2_socket|ram_socket" uses="resource id"/>
         var images: [String:Data] = [:]
+        var socketFiles: [String:String] = [:]
         var ram: CartridgeRAM? = nil
         for socket in pcbElement.elements(forName: "socket") {
             guard let socketId = socket.attribute(forName: "id")?.stringValue,
@@ -158,6 +162,7 @@ enum RPKModule {
                 throw RPKError.imageTooLarge(socketId, maxSize)
             }
             images[socketId] = try archive.contents(of: entry)
+            socketFiles[socketId] = file
         }
 
         if case .finalGROM99 = pcb.kind {
@@ -169,6 +174,31 @@ enum RPKModule {
                                          folderURL: SettingsModel.getFinalGROM99FolderURL())
             return Module(baseFilename: baseFilename, sourceURL: url, gromImage: nil, romImage: nil,
                           board: board, displayName: "FinalGROM 99")
+        }
+
+        if case .uberGROM = pcb.kind {
+            guard let flash = images["grom_socket"], let flashFile = socketFiles["grom_socket"] else {
+                throw RPKError.invalidLayout("an ubergrom board needs a grom_socket (the flash image)")
+            }
+            guard (Set(images.keys).isSubset(of: ["grom_socket", "eeprom_socket", "rom_socket"])), (ram == nil) else {
+                throw RPKError.invalidLayout("an ubergrom board takes only grom_socket, eeprom_socket and rom_socket")
+            }
+            let maxRomSize = UberGROMBoard.maxRomBanks * Module.bankSize
+            if let rom = images["rom_socket"], (rom.count > maxRomSize) {
+                throw RPKError.imageTooLarge("rom_socket", maxRomSize)
+            }
+            guard (flash.count <= UberGROMBoard.flashSize) else {
+                throw RPKError.imageTooLarge("grom_socket", UberGROMBoard.flashSize)
+            }
+            let eeprom = images["eeprom_socket"]
+            guard ((eeprom?.count ?? 0) <= UberGROMBoard.eepromSize) else {
+                throw RPKError.imageTooLarge("eeprom_socket", UberGROMBoard.eepromSize)
+            }
+            let board = UberGROMBoard(flash: flash, eeprom: eeprom,
+                                      rom: images["rom_socket"].map { padToPowerOfTwoBanks($0, minimumSize: Module.bankSize) },
+                                      flashURL: nvramURL(module: baseFilename, file: flashFile),
+                                      eepromURL: nvramURL(module: baseFilename, file: socketFiles["eeprom_socket"] ?? "eeprom.bin"))
+            return Module(baseFilename: baseFilename, sourceURL: url, gromImage: nil, romImage: nil, board: board)
         }
 
         let gromImage = images["grom_socket"]
@@ -232,7 +262,7 @@ enum RPKModule {
             }
             board = GigacartBoard(rom: romImage, dataBits: config.dataBits, initialBank: config.initialBank,
                                   hasBootGROM: bootGROM)
-        case .finalGROM99:
+        case .finalGROM99, .uberGROM:
             board = nil  // Returned above
         }
 
