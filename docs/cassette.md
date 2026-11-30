@@ -53,7 +53,7 @@ The tape has its own SDL device: 44.1 kHz, mono, 1024 samples. The sound chip re
   - Play (CS1 only), Record, Stop;
   - Rewind to Start, Rewind 30 Seconds, Fast Forward 30 Seconds (MAME's tape-control steps);
   - Insert Tape…, Insert Blank Tape…, Eject, Show in Finder.
-- **Menu bar cassettes** (`TapeMenuLights`), a status item:
+- **Title bar cassettes** (`TapeMenuLights`), first of the emulator window's title bar lights (see **Title bar lights** in `docs/disks.md`):
   - colors: green in Play, red in Record, plain when stopped, dimmed with no tape;
   - the reels turn while the tape moves;
   - its menu has the same controls, plus a position slider per deck. Dragging the slider seeks and plays scrubbed audio. While the menu is open, a timer in the common run-loop modes keeps the slider and status line current.

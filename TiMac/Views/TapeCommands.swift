@@ -2,7 +2,7 @@
 //  TapeCommands.swift
 //  TiMac
 //
-//  The Tapes menu and the CS1/CS2 cassette lights in the menu bar.
+//  The Tapes menu and the CS1/CS2 cassette lights in the emulator window's title bar.
 //
 
 import SwiftUI
@@ -70,7 +70,7 @@ struct TapeCommands: Commands {
 }
 
 
-/// Two cassettes in a menu bar status item, CS1 then CS2: dimmed with no tape, plain when
+/// Two cassettes in the emulator window's title bar, CS1 then CS2: dimmed with no tape, plain when
 /// stopped, green in Play and red in Record; the reels turn while the tape moves (the TI has
 /// the motor on). Its menu has each deck's controls and a position slider; dragging the slider
 /// plays the tape under it.
@@ -96,7 +96,7 @@ final class TapeMenuLights: NSObject, NSMenuDelegate {
     private static let reelStepsPerSecond = 12.0
 
     private var lights: [DeckLight] = []
-    private var statusItem: NSStatusItem? = nil
+    private(set) lazy var light = TitlebarLight(toolTip: "Cassette decks CS1 and CS2", delegate: self)
 
     // The open menu's live parts
     private var statusItems: [NSMenuItem] = []
@@ -114,21 +114,10 @@ final class TapeMenuLights: NSObject, NSMenuDelegate {
             DeckLight(isInserted: deck.name != nil, transport: deck.transport,
                       reelStep: deck.isMoving ? step : (lights.count > index ? lights[index].reelStep : 0))
         }
-        let item = statusItem ?? makeStatusItem()
-        if (newLights != lights || item.button?.image == nil) {
+        if (newLights != lights || light.button.image == nil) {
             lights = newLights
-            item.button?.image = makeImage()
+            light.show(makeImage())
         }
-    }
-
-    private func makeStatusItem() -> NSStatusItem {
-        let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-        item.button?.toolTip = "Cassette decks CS1 and CS2"
-        let menu = NSMenu()
-        menu.delegate = self
-        item.menu = menu
-        statusItem = item
-        return item
     }
 
     private func makeImage() -> NSImage {

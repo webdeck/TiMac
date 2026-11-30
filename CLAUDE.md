@@ -33,9 +33,9 @@ Details per area live in `docs/`. Read the file before working in that area, and
 | ROM sets, `BIOSStore`, BIOS folder | `docs/roms.md` |
 | Cartridges, `.rpk`, PCB boards, Gigacart, Module Explorer | `docs/cartridges.md` |
 | FinalGROM 99 board, SD folder, selection restore | `docs/finalgrom99.md` |
-| Disk controllers (FD1771, HFDC), disk formats, CHD, menu bar lights, Quick Look | `docs/disks.md` |
+| Disk controllers (FD1771, HFDC), disk formats, CHD, title bar lights, Quick Look | `docs/disks.md` |
 | Disk Explorer (catalog, file decoders, import/rename/delete, sectors, track, log) | `docs/disk-explorer.md` |
-| Cassette tapes (CS1/CS2, `.wav`, Tapes menu, menu bar cassettes) | `docs/cassette.md` |
+| Cassette tapes (CS1/CS2, `.wav`, Tapes menu, title bar cassettes) | `docs/cassette.md` |
 | TIPI connection, `tools/tipi-to-chd.py` | `docs/tipi.md` |
 | Console models (4A/4QI/99/4), VDPs, pico9918-core, F18A | `docs/console-vdp.md` |
 | Pasting text, keyboard input, key pacing, joysticks, mechatronic mouse | `docs/input.md` |

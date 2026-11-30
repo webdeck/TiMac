@@ -73,11 +73,11 @@ struct DiskCommands: Commands {
 }
 
 
-/// Drive icons with activity dots in a menu bar status item: DSK1-4, then WDS1-3.
+/// Drive icons with activity dots in the emulator window's title bar: DSK1-4, then WDS1-3.
 ///
 /// Each drive is dimmed with no disk, plain when idle, red while writing and green while
-/// reading. A status item keeps those colors; the Disks menu's title can't (the
-/// menu bar draws a top-level item's image in gray). Its menu lists the drives, with Insert and
+/// reading. The Disks menu's title can't show those colors (the menu bar draws a
+/// top-level item's image in gray). Its menu lists the drives, with Insert and
 /// Eject, and opens the Disk Explorer.
 ///
 /// `AppModel`'s display link calls `refresh()` every tick; the image is redrawn only when a dot
@@ -104,7 +104,7 @@ final class DiskMenuLights: NSObject, NSMenuDelegate {
 
     /// The drives the controller has: DSK1-3 on the TI card, DSK1-4 and WDS1-3 otherwise
     private var lights: [DriveLights] = []
-    private var statusItem: NSStatusItem? = nil
+    private(set) lazy var light = TitlebarLight(toolTip: "Disk drives", delegate: self)
     private var hasImage = false
 
     private override init() {}
@@ -134,29 +134,18 @@ final class DiskMenuLights: NSObject, NSMenuDelegate {
             }
         }
 
-        let item = statusItem ?? makeStatusItem()
         if (newLights != lights || !hasImage) {
             lights = newLights
-            item.button?.image = makeImage()
+            light.show(makeImage())
             hasImage = true
         }
-    }
-
-    private func makeStatusItem() -> NSStatusItem {
-        let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-        item.button?.toolTip = "Disk drives"
-        let menu = NSMenu()
-        menu.delegate = self
-        item.menu = menu
-        statusItem = item
-        return item
     }
 
     private func makeImage() -> NSImage {
         let lights = self.lights
         let hasHardDisks = lights.contains { !$0.isFloppy }
         let width = Self.slotWidth * CGFloat(lights.count) + (hasHardDisks ? Self.groupGap : 0) - 3
-        // Drawn when the menu bar draws, in solid black or white to match it
+        // Drawn when the title bar draws, in solid black or white to match it
         let image = NSImage(size: NSSize(width: width, height: Self.height), flipped: false) { _ in
             let isDark = NSAppearance.currentDrawing().bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
             let ink: NSColor = isDark ? .white : .black
@@ -260,7 +249,7 @@ final class DiskMenuLights: NSObject, NSMenuDelegate {
 }
 
 
-/// TIPI traffic in a menu bar status item, beside the disk lights: an up arrow for bytes the TI
+/// TIPI traffic in the emulator window's title bar, after the disk lights: an up arrow for bytes the TI
 /// sends to the Pi and a down arrow for bytes it takes from the Pi. Like the disk icons, an
 /// arrow is red while sending and green while receiving (for 250 ms after a byte), plain
 /// while connected, and dimmed while the WebSocket isn't connected. Hidden while the TIPI is off.
@@ -279,7 +268,7 @@ final class TIPIMenuLight: NSObject, NSMenuDelegate {
     private static let size = NSSize(width: 13, height: 16)
 
     private var lights = Lights()
-    private var statusItem: NSStatusItem? = nil
+    private(set) lazy var light = TitlebarLight(toolTip: "TIPI", delegate: self)
     private var hasImage = false
 
     private override init() {}
@@ -299,23 +288,11 @@ final class TIPIMenuLight: NSObject, NSMenuDelegate {
             newLights.isReceiving = now &- tipi.lastReceiveTime < Self.hold
         }
 
-        let item = statusItem ?? makeStatusItem()
         if (newLights != lights || !hasImage) {
             lights = newLights
-            item.isVisible = newLights.isEnabled
-            item.button?.image = makeImage()
+            light.show(makeImage(), isHidden: !newLights.isEnabled)
             hasImage = true
         }
-    }
-
-    private func makeStatusItem() -> NSStatusItem {
-        let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-        item.button?.toolTip = "TIPI"
-        let menu = NSMenu()
-        menu.delegate = self
-        item.menu = menu
-        statusItem = item
-        return item
     }
 
     private func makeImage() -> NSImage {
@@ -408,5 +385,71 @@ final class ClosureMenuItem: NSMenuItem {
 
     @objc private func run() {
         handler()
+    }
+}
+
+
+/// A light in the emulator window's title bar: an image that pops up its menu when clicked.
+/// The tape, disk and TIPI lights each own one; `TitlebarLights.attach(to:)` places them.
+@MainActor
+final class TitlebarLight: NSObject {
+    let button = NSButton()
+    let menu = NSMenu()
+
+    init(toolTip: String, delegate: NSMenuDelegate) {
+        super.init()
+        button.isBordered = false
+        button.imagePosition = .imageOnly
+        button.toolTip = toolTip
+        button.target = self
+        button.action = #selector(showMenu)
+        menu.delegate = delegate
+    }
+
+    /// Sets the image (and visibility), and resizes the title bar's row of lights to fit
+    func show(_ image: NSImage, isHidden: Bool = false) {
+        button.image = image
+        button.isHidden = isHidden
+        TitlebarLights.fit()
+    }
+
+    @objc private func showMenu() {
+        // NSButton is flipped: just below its bottom edge
+        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: button.bounds.height + 4), in: button)
+    }
+}
+
+/// The lights, left to right: tapes, disks (floppies, then hard disks), TIPI.
+@MainActor
+enum TitlebarLights {
+    private static let identifier = NSUserInterfaceItemIdentifier("TitlebarLights")
+    private static var rows: [(stack: NSStackView, window: NSWindow)] = []
+
+    /// A trailing accessory takes its view's frame, which constraints don't set: as wide as the
+    /// lights and as tall as the title bar, so they center beside the window buttons
+    static func fit() {
+        for (stack, window) in rows {
+            let titlebarHeight = window.frame.height - window.contentLayoutRect.height
+            stack.setFrameSize(NSSize(width: stack.fittingSize.width, height: max(titlebarHeight, stack.fittingSize.height)))
+        }
+    }
+
+    static func attach(to window: NSWindow) {
+        guard !window.titlebarAccessoryViewControllers.contains(where: { $0.identifier == identifier }) else { return }
+        let stack = NSStackView(views: [TapeMenuLights.shared.light.button,
+                                        DiskMenuLights.shared.light.button,
+                                        TIPIMenuLight.shared.light.button])
+        stack.orientation = .horizontal
+        stack.spacing = 8
+        stack.edgeInsets = NSEdgeInsets(top: 0, left: 0, bottom: 0, right: 8)
+        stack.alignment = .centerY
+        stack.detachesHiddenViews = true
+        let controller = NSTitlebarAccessoryViewController()
+        controller.identifier = identifier
+        controller.layoutAttribute = .trailing
+        controller.view = stack
+        rows.append((stack, window))
+        fit()
+        window.addTitlebarAccessoryViewController(controller)
     }
 }

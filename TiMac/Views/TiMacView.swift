@@ -29,6 +29,7 @@ struct TiMacView: View {
                     windowNumber = window.windowNumber
                     AppModel.shared.registerWindow(.emulator, windowNumber)
                     windowScale.attach(to: window)
+                    TitlebarLights.attach(to: window)
                 }
             }
             
