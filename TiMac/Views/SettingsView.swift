@@ -481,12 +481,17 @@ struct FinalGROM99SettingsView: View {
     private func useFolder(_ result: Result<URL, Error>) {
         switch result {
         case .success(let url):
-            do {
-                try SettingsModel.setFinalGROM99Folder(url)
-                folderPath = url.path
-            } catch {
-                errorMessage = "\(url.lastPathComponent): \(error.localizedDescription)"
-                showingError = true
+            // after the file importer has closed, so the alert isn't refused as a second modal
+            DispatchQueue.main.async {
+                guard CartridgeModel.shared.confirmReset("Use “\(url.lastPathComponent)” as the modules folder?",
+                                             detail: CartridgeModel.resetFinalGROM99Detail) else { return }
+                do {
+                    try SettingsModel.setFinalGROM99Folder(url)
+                    folderPath = url.path
+                } catch {
+                    errorMessage = "\(url.lastPathComponent): \(error.localizedDescription)"
+                    showingError = true
+                }
             }
         case .failure(let error):
             errorMessage = error.localizedDescription
@@ -499,7 +504,7 @@ struct FinalGROM99SettingsView: View {
 struct TIPISettingsView: View {
     @AppStorage(SettingsModel.tipiEnabled) var tipiEnabled = false
     @AppStorage(SettingsModel.tipiAddress) var tipiAddress = "tipi"
-    @AppStorage(SettingsModel.tipiBuiltIn) var tipiBuiltIn = false
+    @AppStorage(SettingsModel.tipiBuiltIn) var tipiBuiltIn = true
     @AppStorage(SettingsModel.tipiCRUAddress) var tipiCRUAddress = Int(SettingsModel.getTIPICRUAddress())
     @State private var tipiFolderPath = SettingsModel.getTIPIFolderURL()?.path
     @State private var showingFolderImporter = false
@@ -524,6 +529,16 @@ struct TIPISettingsView: View {
         })
     }
 
+    /// One option of the built-in/remote choice. Each is its own one-item radio group so the
+    /// two options can sit in separate boxes with their own fields.
+    private func tipiModeRadio(_ title: String, builtIn: Bool) -> some View {
+        Picker("", selection: Binding(get: { isBuiltIn }, set: { tipiBuiltIn = $0 })) {
+            Text(title).tag(builtIn)
+        }
+        .pickerStyle(.radioGroup)
+        .labelsHidden()
+    }
+
     private var isAddressValid: Bool {
         isBuiltIn || SettingsModel.validTIPIHost(tipiAddress) != nil
     }
@@ -532,6 +547,8 @@ struct TIPISettingsView: View {
     /// leaves the TIPI on its previous address; on Return (`committed`) that's reported,
     /// and a valid one reconnects even if unchanged.
     private func applyAddress(committed: Bool) {
+        // the field losing focus to the built-in option mustn't report the built-in's slow start
+        guard !isBuiltIn else { return }
         let trimmed = tipiAddress.trimmingCharacters(in: .whitespacesAndNewlines)
         if trimmed != tipiAddress {
             tipiAddress = trimmed
@@ -556,16 +573,11 @@ struct TIPISettingsView: View {
                         reportsConnectionFailure = newValue && !isBuiltIn
                         SettingsModel.setTIPIEnabled(newValue)
                     }
-
-                Toggle("Use the built-in TIPI", isOn: $tipiBuiltIn)
                     .onChange(of: tipiBuiltIn) { oldValue, newValue in
                         reportsConnectionFailure = false
+                        tipiAddressIsFocused = !newValue
                         SettingsModel.setTIPIBuiltIn(newValue)
                     }
-                    .disabled(!tipiEnabled || !TIPILocalServer.isAvailable)
-                    .help(TIPILocalServer.isAvailable
-                          ? "Runs TIPI's services inside the app, on this Mac, instead of on a Raspberry Pi."
-                          : "This build doesn't include the TIPI runtime (tools/build-tipi-runtime.sh), or this Mac isn't Apple silicon.")
 
                 Picker("CRU Address:", selection: tipiCRUSelection) {
                     ForEach(SettingsModel.tipiCRUChoices, id: \.self) { address in
@@ -577,61 +589,83 @@ struct TIPISettingsView: View {
                 .fixedSize()
                 .help("At >1100 the TIPI stands in for the disk controller: it handles CALL FILES and sets up disk buffers. Changing this resets the console.")
 
-                if isBuiltIn {
-                    HStack(alignment: .center) {
-                        Text("TIPI Folder:").bold()
-                            .foregroundColor(tipiEnabled ? .primary : .gray)
-                        Text(tipiFolderPath ?? "None")
-                            .lineLimit(1)
-                            .truncationMode(.middle)
-                        Button("Choose Folder…") {
-                            if (Automation.isEnabled) {
-                                Automation.run(NSOpenPanel()).first.map { useTIPIFolder(.success($0)) }
-                            } else {
-                                showingFolderImporter = true
-                            }
-                        }
+                Button("Open TIPI Web Page") {
+                    if let url = SettingsModel.tipiWebPageURL(address: tipiAddress) {
+                        openURL(url)
                     }
-                    .disabled(!tipiEnabled)
-                    Text("Holds tipi_disk (TIPI.), tipi.config and the logs, as /home/tipi does on a Pi. Choosing a folder restarts the TIPI.")
-                        .foregroundColor(.gray)
-                        .fixedSize(horizontal: false, vertical: true)
                 }
+                .disabled(!tipiEnabled || !isAddressValid)
 
-                HStack(alignment: .center) {
-                    Text("TIPI Address:").bold()
-                        .foregroundColor(tipiEnabled && !isBuiltIn ? .black : .gray)
-                    TextField(
-                        "",
-                        text: $tipiAddress,
-                        onEditingChanged: { _ in
-                            applyAddress(committed: false)
-                        },
-                        onCommit: {
-                            applyAddress(committed: true)
-                        }
-                    )
-                    .focused($tipiAddressIsFocused)
-                    .disabled(!tipiEnabled || isBuiltIn)
-                    .disableAutocorrection(true)
-                    .border(isAddressValid || !tipiEnabled ? Color.secondary : Color.red)
-                }
-                if tipiEnabled && !isAddressValid {
-                    Text("Enter a host name or IP address, without a port. The TIPI stays on its previous address until then.")
-                        .foregroundColor(.red)
-                        .fixedSize(horizontal: false, vertical: true)
-                } else if tipiEnabled {
+                if tipiEnabled && isAddressValid {
                     TIPIConnectionStatusLine(reportsFailure: $reportsConnectionFailure)
                 }
 
-                HStack(alignment: .center) {
-                    Button("Open TIPI Web Page") {
-                        if let url = SettingsModel.tipiWebPageURL(address: tipiAddress) {
-                            openURL(url)
+                GroupBox {
+                    VStack(alignment: .leading) {
+                        tipiModeRadio("Use the built-in TIPI", builtIn: true)
+                            .disabled(!TIPILocalServer.isAvailable)
+                            .help(TIPILocalServer.isAvailable
+                                  ? "Runs TIPI's services inside the app, on this Mac, instead of on a Raspberry Pi."
+                                  : "This build doesn't include the TIPI runtime (tools/build-tipi-runtime.sh), or this Mac isn't Apple silicon.")
+                        Group {
+                            HStack(alignment: .center) {
+                                Text("TIPI Folder:").bold()
+                                Text(tipiFolderPath ?? "None")
+                                    .lineLimit(1)
+                                    .truncationMode(.middle)
+                                Button("Choose Folder…") {
+                                    if (Automation.isEnabled) {
+                                        Automation.run(NSOpenPanel()).first.map { useTIPIFolder(.success($0)) }
+                                    } else {
+                                        showingFolderImporter = true
+                                    }
+                                }
+                            }
+                            Text("Holds tipi_disk (TIPI.), tipi.config and the logs, as /home/tipi does on a Pi. Choosing a folder restarts the TIPI.")
+                                .foregroundColor(.gray)
+                                .fixedSize(horizontal: false, vertical: true)
                         }
+                        .padding(.leading, 20)
+                        .disabled(!isBuiltIn)
                     }
-                    .disabled(!tipiEnabled || !isAddressValid)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(4)
                 }
+                .disabled(!tipiEnabled)
+
+                GroupBox {
+                    VStack(alignment: .leading) {
+                        tipiModeRadio("Connect to a remote TIPI", builtIn: false)
+                        Group {
+                            HStack(alignment: .center) {
+                                Text("Remote TIPI Address:").bold()
+                                TextField(
+                                    "",
+                                    text: $tipiAddress,
+                                    onEditingChanged: { _ in
+                                        applyAddress(committed: false)
+                                    },
+                                    onCommit: {
+                                        applyAddress(committed: true)
+                                    }
+                                )
+                                .focused($tipiAddressIsFocused)
+                                .disableAutocorrection(true)
+                                .border(isAddressValid || !tipiEnabled ? Color.secondary : Color.red)
+                            }
+                            if tipiEnabled && !isAddressValid {
+                                Text("Enter a host name or IP address, without a port. The TIPI stays on its previous address until then.")
+                                    .foregroundColor(.red)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                        }
+                        .padding(.leading, 20)
+                        .disabled(isBuiltIn)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(4)
+                }
+                .disabled(!tipiEnabled)
 
                 Spacer()
             })

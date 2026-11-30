@@ -206,8 +206,9 @@ class SettingsModel {
     }
 
     /// Whether the TIPI is the app's built-in one (TIPILocalServer) instead of one at an address.
+    /// Built-in unless the user chose a remote TIPI.
     static func getTIPIBuiltIn() -> Bool {
-        return TIPILocalServer.isAvailable && UserDefaults.standard.bool(forKey: Self.tipiBuiltIn)
+        return TIPILocalServer.isAvailable && (UserDefaults.standard.object(forKey: Self.tipiBuiltIn) as? Bool ?? true)
     }
     static func setTIPIBuiltIn(_ newValue: Bool) {
         TIPILocalServer.shared.update()

@@ -13,4 +13,4 @@
 
 ## Settings > FinalGROM99
 
-- FinalGROM99: the modules folder, stored as a security-scoped read-write bookmark (`FinalGROM99FolderBookmark`). Choosing a folder resets the FinalGROM 99 and the console. While another cartridge (or none) is inserted, the tab is disabled except for an Insert FinalGROM99 button; while it's inserted, a Reset FinalGROM99 button (same confirmation as the menu, `CartridgeModel.confirmReset`) is enabled when an image is running (`isFinalGROM99ImageLoaded`, updated by `refreshAllModels`);
+- FinalGROM99: the modules folder, stored as a security-scoped read-write bookmark (`FinalGROM99FolderBookmark`). Choosing a folder resets the FinalGROM 99 and the console, after a confirmation (`CartridgeModel.confirmReset`, which skips it under `-AutomationMenu`). While another cartridge (or none) is inserted, the tab is disabled except for an Insert FinalGROM99 button; while it's inserted, a Reset FinalGROM99 button (same confirmation as the menu, `CartridgeModel.confirmReset`) is enabled when an image is running (`isFinalGROM99ImageLoaded`, updated by `refreshAllModels`);
