@@ -9,6 +9,7 @@ import SwiftUI
 import Logging
 import FileLogging
 import Pathman
+import SDL2
 
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
@@ -24,6 +25,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         TIPILocalServer.shared.stop()
+        // Close the sound, speech and tape audio devices and join their threads: exiting while
+        // they enqueue buffers can trip an AudioToolbox dispatch_sync assertion
+        SDL_Quit()
     }
 
     /// Cartridges, disk images and tapes opened from Finder or `open -a TiMac file…`, at launch or later.
