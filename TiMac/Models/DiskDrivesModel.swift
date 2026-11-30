@@ -1,0 +1,575 @@
+//
+//  DiskDrivesModel.swift
+//  TiMac
+//
+//  The disk images in the HFDC's drives: chosen from the Disks menu, remembered with
+//  security-scoped bookmarks, restored at launch, and written back when they change.
+//
+
+import AppKit
+import Foundation
+import Observation
+import UniformTypeIdentifiers
+
+
+/// A floppy image file. Saves run on a serial background queue, in order, from a snapshot of
+/// the drive's image.
+final class FloppyImageFile: @unchecked Sendable {
+    let url: URL
+    private var lastBytes: [UInt8]
+
+    init(url: URL, bytes: [UInt8]) {
+        self.url = url
+        lastBytes = bytes
+    }
+
+    /// Writes the image back in its own format. HFE keeps its header and track layout, so it
+    /// starts from the file's bytes; the TI formats are rewritten from scratch, as MAME does.
+    func save(_ image: FloppyImage, format: FloppyImageFormat) {
+        var io = (format is HFEFormat) ? ImageBytes(lastBytes) : ImageBytes()
+        guard format.save(&io, variants: [], image: image) else {
+            print("DiskDrivesModel: Unable to save \(url.lastPathComponent) as \(format.name)")
+            return
+        }
+        do {
+            let handle = try FileHandle(forWritingTo: url)
+            defer { try? handle.close() }
+            try handle.truncate(atOffset: 0)
+            try handle.write(contentsOf: Data(io.bytes))
+            lastBytes = io.bytes
+        } catch {
+            print("DiskDrivesModel: Unable to write \(url.lastPathComponent): \(error.localizedDescription)")
+        }
+    }
+}
+
+
+@MainActor
+@Observable
+final class DiskDrivesModel {
+    static let shared = DiskDrivesModel()
+
+    /// File names of the inserted images, for the menu
+    private(set) var floppyNames: [String?] = Array(repeating: nil, count: MyarcHFDC.floppyCount)
+    private(set) var hardDiskNames: [String?] = Array(repeating: nil, count: MyarcHFDC.hardDiskCount)
+
+    @ObservationIgnored private var floppyURLs: [URL?] = Array(repeating: nil, count: MyarcHFDC.floppyCount)
+    @ObservationIgnored private var hardDiskURLs: [URL?] = Array(repeating: nil, count: MyarcHFDC.hardDiskCount)
+
+    @ObservationIgnored private let writeQueue = DispatchQueue(label: "com.webdeck.TiMac.disk-writer", qos: .utility)
+    @ObservationIgnored private var hfdc: MyarcHFDC { return MemoryBus.shared.hfdc }
+
+    private static func floppyBookmarkKey(_ index: Int) -> String { return "HFDCFloppyBookmark\(index + 1)" }
+    private static func hardDiskBookmarkKey(_ index: Int) -> String { return "HFDCHardDiskBookmark\(index + 1)" }
+
+    private static var floppyTypes: [UTType] {
+        return DiskImageFormats.floppyExtensions.compactMap { UTType(filenameExtension: $0) }
+    }
+    private static var hardDiskTypes: [UTType] {
+        return DiskImageFormats.hardDiskExtensions.compactMap { UTType(filenameExtension: $0) }
+    }
+
+
+    private init() {
+        // Write back changed images when the app quits
+        NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification,
+                                               object: nil, queue: nil) { _ in
+            MainActor.assumeIsolated {
+                DiskDrivesModel.shared.flushAll()
+            }
+        }
+
+        for index in 0..<MyarcHFDC.floppyCount {
+            if let url = Self.resolveBookmark(key: Self.floppyBookmarkKey(index)) {
+                if (!insertFloppy(index, url: url, showErrors: false)) {
+                    UserDefaults.standard.removeObject(forKey: Self.floppyBookmarkKey(index))
+                }
+            }
+        }
+        for index in 0..<MyarcHFDC.hardDiskCount {
+            if let url = Self.resolveBookmark(key: Self.hardDiskBookmarkKey(index)) {
+                if (!insertHardDisk(index, url: url, showErrors: false)) {
+                    UserDefaults.standard.removeObject(forKey: Self.hardDiskBookmarkKey(index))
+                }
+            }
+        }
+    }
+
+    private static func resolveBookmark(key: String) -> URL? {
+        guard let bookmark = UserDefaults.standard.data(forKey: key) else {
+            return nil
+        }
+        var isStale = false
+        return try? URL(resolvingBookmarkData: bookmark, options: [.withSecurityScope], relativeTo: nil, bookmarkDataIsStale: &isStale)
+    }
+
+    private static func saveBookmark(_ url: URL, key: String) {
+        if let bookmark = try? url.bookmarkData(options: [.withSecurityScope], includingResourceValuesForKeys: nil, relativeTo: nil) {
+            UserDefaults.standard.set(bookmark, forKey: key)
+        } else {
+            print("DiskDrivesModel: Unable to create bookmark for \(url.path); it won't be restored at launch")
+        }
+    }
+
+    private static func showError(_ message: String, _ detail: String) {
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = message
+        alert.informativeText = detail
+        Automation.show(alert)
+    }
+
+
+    // MARK: Opened from Finder
+
+    static let floppyExtensions: Set<String> = ["dsk", "tdf", "dtk", "hfe"]
+    static let hardDiskExtensions: Set<String> = ["chd"]
+
+    /// Whether the URL is a disk image this model opens
+    static func isDiskImage(_ url: URL) -> Bool {
+        let fileExtension = url.pathExtension.lowercased()
+        return url.isFileURL && (floppyExtensions.contains(fileExtension) || hardDiskExtensions.contains(fileExtension))
+    }
+
+    /// Inserts a disk image handed to the app by the system (Finder, `open -a TiMac disk.dsk`),
+    /// which also grants the sandbox access to it, after asking which drive gets it (the alert lists
+    /// what each drive holds). Floppy images go to DSK1-4, CHD hard disks to WDS1-3. It waits for
+    /// any alert or panel already up.
+    func openDiskImageURL(_ url: URL) {
+        guard Self.isDiskImage(url) else {
+            return
+        }
+        NSApp.performWhenNoModal { [self] in
+            let controller = DiskController.saved
+            guard controller != .none else {
+                Self.showError("Unable to insert \(url.lastPathComponent)",
+                               "No disk controller is fitted. Choose one in Settings > Disks.")
+                return
+            }
+            let isHardDisk = Self.hardDiskExtensions.contains(url.pathExtension.lowercased())
+            if (isHardDisk && !controller.hasHardDisks) {
+                Self.showError("Unable to insert \(url.lastPathComponent)",
+                               "Hard disks are on the Myarc HFDC, and the TI Disk Controller is fitted. Choose the HFDC in Settings > Disks.")
+                return
+            }
+            let prefix = isHardDisk ? "WDS" : "DSK"
+            let names = isHardDisk ? hardDiskNames : Array(floppyNames.prefix(controller.floppyDriveCount))
+            let contents = names.enumerated()
+                .map { "\(prefix)\($0.offset + 1): \($0.element ?? "empty")" }
+                .joined(separator: "\n")
+            guard let index = Self.askDrive(message: "Insert \(url.lastPathComponent)?",
+                                            detail: contents,
+                                            drives: names.indices.map { "\(prefix)\($0 + 1)" },
+                                            noDefault: true,
+                                            automationChoice: names.firstIndex { $0 == nil } ?? 0) else {
+                return
+            }
+            if (isHardDisk) {
+                insertHardDisk(index, url: url, showErrors: true)
+            } else {
+                insertFloppy(index, url: url, showErrors: true)
+            }
+        }
+    }
+
+
+    // MARK: Floppies
+
+    func chooseFloppy(_ index: Int) {
+        guard !NSApp.isShowingModal else { return }
+        let panel = NSOpenPanel()
+        panel.title = "Insert Disk in DSK\(index + 1)"
+        panel.prompt = "Insert"
+        panel.allowedContentTypes = Self.floppyTypes
+        panel.allowsMultipleSelection = false
+        panel.canChooseDirectories = false
+        let preview = DiskCatalogPanelPreview()
+        preview.attach(to: panel)
+        guard let url = withExtendedLifetime(preview, { Automation.run(panel).first }) else {
+            return
+        }
+        _ = insertFloppy(index, url: url, showErrors: true)
+    }
+
+    /// Reads, identifies, and loads the image here, then swaps it into the drive at the CPU's next
+    /// instruction boundary. The disk changes without a reset, as on hardware.
+    @discardableResult
+    func insertFloppy(_ index: Int, url: URL, showErrors: Bool) -> Bool {
+        let accessing = url.startAccessingSecurityScopedResource()
+        func fail(_ detail: String) -> Bool {
+            if (accessing) {
+                url.stopAccessingSecurityScopedResource()
+            }
+            if (showErrors) {
+                Self.showError("Unable to insert disk", "\(url.lastPathComponent): \(detail)")
+            } else {
+                print("DiskDrivesModel: Unable to restore \(url.lastPathComponent): \(detail)")
+            }
+            return false
+        }
+
+        let bytes: [UInt8]
+        do {
+            bytes = [UInt8](try Data(contentsOf: url))
+        } catch {
+            return fail(error.localizedDescription)
+        }
+        let io = ImageBytes(bytes)
+        guard let format = DiskImageFormats.identify(io, fileExtension: url.pathExtension) else {
+            return fail("The file is not a V9T9, PC99, or HFE floppy image.")
+        }
+        let driveType = DiskImageFormats.driveType(for: io, format: format)
+        guard let image = FloppyDrive.loadImage(io, format: format, driveType: driveType) else {
+            return fail("The \(format.name) image is corrupt or has an unsupported geometry.")
+        }
+        if (showErrors && DiskController.saved == .tiFDC) {
+            let problems = TIFDCCompatibility.problems(image, driveType: driveType)
+            if (!problems.isEmpty && !Self.confirmIncompatibleInsert(url.lastPathComponent, drive: index, problems: problems)) {
+                if (accessing) {
+                    url.stopAccessingSecurityScopedResource()
+                }
+                return false
+            }
+        }
+        let readOnly = !FileManager.default.isWritableFile(atPath: url.path)
+
+        let file = FloppyImageFile(url: url, bytes: bytes)
+        let queue = writeQueue
+        let oldURL = floppyURLs[index]
+        let hfdc = self.hfdc
+        TMS9900CPU.shared.performAtInstructionBoundary {
+            hfdc.insertFloppy(index, image: image, format: format, driveType: driveType, readOnly: readOnly) { image, format in
+                queue.async { file.save(image, format: format) }
+            }
+            // The old image's last save runs first
+            if let oldURL = oldURL, oldURL != url {
+                queue.async { oldURL.stopAccessingSecurityScopedResource() }
+            }
+        }
+
+        floppyURLs[index] = url
+        floppyNames[index] = url.lastPathComponent + (readOnly ? " (read-only)" : "")
+        Self.saveBookmark(url, key: Self.floppyBookmarkKey(index))
+        if (Self.debugEnabled) {
+            print("DiskDrivesModel: DSK\(index + 1) = \(url.lastPathComponent), \(format.name), \(driveType.displayName)")
+        }
+        return true
+    }
+
+    /// Asks before inserting a disk the TI Disk Controller can't read.
+    private static func confirmIncompatibleInsert(_ name: String, drive index: Int, problems: [String]) -> Bool {
+        guard !Automation.isEnabled else { return true }  // automation launch: no confirmation
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = "The TI Disk Controller can't read \(name)."
+        alert.informativeText = "Insert it in DSK\(index + 1) anyway?"
+        alert.accessoryView = warningAccessory(TIFDCCompatibility.sentence(problems) + " " + TIFDCCompatibility.limits
+                                               + " To use this disk, choose the Myarc HFDC in Settings > Disks.")
+        alert.addButton(withTitle: "Insert Anyway")
+        alert.addButton(withTitle: "Cancel")
+        return alert.runModal() == .alertFirstButtonReturn
+    }
+
+    /// A darker orange than systemOrange, which is hard to read on an alert's frosted background
+    /// in light mode; dark mode keeps systemOrange.
+    static let warningColor = NSColor(name: nil) { appearance in
+        if (appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua) {
+            return .systemOrange
+        }
+        return NSColor(srgbRed: 0.70, green: 0.33, blue: 0.0, alpha: 1)
+    }
+
+    /// An alert accessory with the warning icon and text in orange. Its width also widens the alert.
+    static func warningAccessory(_ text: String, width: CGFloat = 420) -> NSView {
+        let iconSize: CGFloat = 18
+        let gap: CGFloat = 8
+        let icon = NSImageView()
+        if let symbol = NSImage(systemSymbolName: "exclamationmark.triangle.fill", accessibilityDescription: "Warning") {
+            icon.image = symbol.withSymbolConfiguration(NSImage.SymbolConfiguration(pointSize: 15, weight: .regular))
+        }
+        icon.contentTintColor = Self.warningColor
+        let label = NSTextField(wrappingLabelWithString: text)
+        label.textColor = Self.warningColor
+        label.font = NSFont.systemFont(ofSize: NSFont.systemFontSize)
+        label.isSelectable = false
+        let labelWidth = width - iconSize - gap
+        label.preferredMaxLayoutWidth = labelWidth
+        let labelHeight = ceil(label.fittingSize.height)
+        let height = max(labelHeight, iconSize)
+        let view = NSView(frame: NSRect(x: 0, y: 0, width: width, height: height))
+        icon.frame = NSRect(x: 0, y: height - iconSize, width: iconSize, height: iconSize)
+        label.frame = NSRect(x: iconSize + gap, y: height - labelHeight, width: labelWidth, height: labelHeight)
+        view.addSubview(icon)
+        view.addSubview(label)
+        return view
+    }
+
+    /// The image file in DSKn, if any
+    func floppyURL(_ index: Int) -> URL? { return floppyURLs[index] }
+    /// The image file in WDSn, if any
+    func hardDiskURL(_ index: Int) -> URL? { return hardDiskURLs[index] }
+
+    /// Shows a disk image file in the Finder.
+    static func revealInFinder(_ url: URL?) {
+        guard let url = url else { return }
+        NSWorkspace.shared.activateFileViewerSelecting([url])
+    }
+
+    /// Why the TI Disk Controller can't read the disk in DSKn; empty when it can, or with no disk.
+    func tiFDCProblems(_ index: Int) -> [String] {
+        let hfdc = self.hfdc
+        return TMS9900CPU.shared.synchronized { () -> [String] in
+            guard let image = hfdc.floppies[index].image else {
+                return []
+            }
+            return TIFDCCompatibility.problems(image, driveType: hfdc.floppies[index].driveType)
+        }
+    }
+
+    func ejectFloppy(_ index: Int) {
+        guard let url = floppyURLs[index] else {
+            return
+        }
+        let queue = writeQueue
+        let hfdc = self.hfdc
+        TMS9900CPU.shared.performAtInstructionBoundary {
+            hfdc.ejectFloppy(index)
+            queue.async { url.stopAccessingSecurityScopedResource() }
+        }
+        floppyURLs[index] = nil
+        floppyNames[index] = nil
+        UserDefaults.standard.removeObject(forKey: Self.floppyBookmarkKey(index))
+    }
+
+    func floppyDriveType(_ index: Int) -> FloppyDriveType {
+        return hfdc.floppies[index].driveType
+    }
+
+
+    // MARK: Hard disks
+
+    func chooseHardDisk(_ index: Int) {
+        guard !NSApp.isShowingModal else { return }
+        let panel = NSOpenPanel()
+        panel.title = "Insert Hard Disk in WDS\(index + 1)"
+        panel.prompt = "Insert"
+        panel.allowedContentTypes = Self.hardDiskTypes
+        panel.allowsMultipleSelection = false
+        panel.canChooseDirectories = false
+        let preview = DiskCatalogPanelPreview()
+        preview.attach(to: panel)
+        guard let url = withExtendedLifetime(preview, { Automation.run(panel).first }) else {
+            return
+        }
+        _ = insertHardDisk(index, url: url, showErrors: true)
+    }
+
+    @discardableResult
+    func insertHardDisk(_ index: Int, url: URL, showErrors: Bool) -> Bool {
+        let accessing = url.startAccessingSecurityScopedResource()
+        func fail(_ detail: String) -> Bool {
+            if (accessing) {
+                url.stopAccessingSecurityScopedResource()
+            }
+            if (showErrors) {
+                Self.showError("Unable to insert hard disk", "\(url.lastPathComponent): \(detail)")
+            } else {
+                print("DiskDrivesModel: Unable to restore \(url.lastPathComponent): \(detail)")
+            }
+            return false
+        }
+
+        let chd: CHDFile
+        do {
+            chd = try CHDFile(url: url, writable: true)
+            _ = try chd.readGeometry()
+        } catch {
+            return fail(error.localizedDescription)
+        }
+
+        let oldURL = hardDiskURLs[index]
+        let hfdc = self.hfdc
+        TMS9900CPU.shared.performAtInstructionBoundary {
+            do {
+                try hfdc.insertHardDisk(index, chd: chd)
+            } catch {
+                DispatchQueue.main.async {
+                    DiskDrivesModel.shared.hardDiskFailed(index, url: url, error: error)
+                }
+            }
+            if let oldURL = oldURL, oldURL != url {
+                oldURL.stopAccessingSecurityScopedResource()
+            }
+        }
+
+        hardDiskURLs[index] = url
+        hardDiskNames[index] = url.lastPathComponent + (chd.isWritable ? "" : " (read-only)")
+        Self.saveBookmark(url, key: Self.hardDiskBookmarkKey(index))
+        return true
+    }
+
+    private func hardDiskFailed(_ index: Int, url: URL, error: Error) {
+        if (hardDiskURLs[index] == url) {
+            hardDiskURLs[index] = nil
+            hardDiskNames[index] = nil
+            UserDefaults.standard.removeObject(forKey: Self.hardDiskBookmarkKey(index))
+            url.stopAccessingSecurityScopedResource()
+        }
+        Self.showError("Unable to insert hard disk", "\(url.lastPathComponent): \(error.localizedDescription)")
+    }
+
+    func ejectHardDisk(_ index: Int) {
+        guard let url = hardDiskURLs[index] else {
+            return
+        }
+        let hfdc = self.hfdc
+        TMS9900CPU.shared.performAtInstructionBoundary {
+            hfdc.ejectHardDisk(index)
+            url.stopAccessingSecurityScopedResource()
+        }
+        hardDiskURLs[index] = nil
+        hardDiskNames[index] = nil
+        UserDefaults.standard.removeObject(forKey: Self.hardDiskBookmarkKey(index))
+    }
+
+
+    // MARK: Quitting
+
+    /// Saves changed floppies and hard disk tracks, and waits for the writes to finish.
+    func flushAll() {
+        let hfdc = self.hfdc
+        TMS9900CPU.shared.synchronized {
+            hfdc.flushAll()
+        }
+        writeQueue.sync {}
+    }
+
+    private static var debugEnabled: Bool {
+        return MyarcHFDC.debug
+    }
+
+
+    // MARK: New images
+
+    /// Creates a blank V9T9 image, which the TI then formats, and offers to insert it.
+    func newFloppyImage() {
+        guard !NSApp.isShowingModal else { return }
+        let panel = NSSavePanel()
+        panel.title = "New Floppy Image"
+        panel.nameFieldStringValue = "Untitled.dsk"
+        if let type = UTType(filenameExtension: "dsk") {
+            panel.allowedContentTypes = [type]
+        }
+
+        let popup = NSPopUpButton(frame: .zero, pullsDown: false)
+        for blank in DiskImageFormats.blankFloppies {
+            popup.addItem(withTitle: blank.name)
+        }
+        popup.selectItem(at: 2)
+        panel.accessoryView = Self.accessory(label: "Size:", control: popup)
+
+        guard let url = Automation.run(panel).first else {
+            return
+        }
+        let blank = DiskImageFormats.blankFloppies[max(0, popup.indexOfSelectedItem)]
+        do {
+            try Data(count: blank.bytes).write(to: url)
+        } catch {
+            Self.showError("Unable to create disk image", "\(url.lastPathComponent): \(error.localizedDescription)")
+            return
+        }
+
+        let choice = Self.askDrive(message: "Insert \(url.lastPathComponent)?",
+                                   detail: "The new disk is blank; format it from the TI before use.",
+                                   drives: (0..<MyarcHFDC.floppyCount).map { "DSK\($0 + 1)" })
+        if let index = choice {
+            insertFloppy(index, url: url, showErrors: true)
+        }
+    }
+
+    /// Creates a blank, uncompressed CHD hard disk with the chosen geometry, and offers to insert it.
+    func newHardDiskImage() {
+        guard !NSApp.isShowingModal else { return }
+        let panel = NSSavePanel()
+        panel.title = "New Hard Disk Image"
+        panel.nameFieldStringValue = "Untitled.chd"
+        if let type = UTType(filenameExtension: "chd") {
+            panel.allowedContentTypes = [type]
+        }
+
+        // Seagate ST-225 (20 MB): 615 cylinders, 4 heads, 32 sectors of 256 bytes
+        let cylinders = NSTextField(string: "615")
+        let heads = NSTextField(string: "4")
+        let sectors = NSTextField(string: "32")
+        for field in [cylinders, heads, sectors] {
+            field.widthAnchor.constraint(equalToConstant: 60).isActive = true
+        }
+        let grid = NSGridView(views: [
+            [NSTextField(labelWithString: "Cylinders (1–2048):"), cylinders],
+            [NSTextField(labelWithString: "Heads (1–16):"), heads],
+            [NSTextField(labelWithString: "Sectors per track (1–32):"), sectors],
+            [NSTextField(labelWithString: "Sector size:"), NSTextField(labelWithString: "256 bytes")],
+        ])
+        grid.column(at: 0).xPlacement = .trailing
+        grid.translatesAutoresizingMaskIntoConstraints = false
+        let container = NSView(frame: NSRect(x: 0, y: 0, width: 360, height: 120))
+        container.addSubview(grid)
+        NSLayoutConstraint.activate([
+            grid.centerXAnchor.constraint(equalTo: container.centerXAnchor),
+            grid.centerYAnchor.constraint(equalTo: container.centerYAnchor),
+        ])
+        panel.accessoryView = container
+
+        guard let url = Automation.run(panel).first else {
+            return
+        }
+        guard let c = Int(cylinders.stringValue), (1...2048).contains(c),
+              let h = Int(heads.stringValue), (1...16).contains(h),
+              let s = Int(sectors.stringValue), (1...32).contains(s) else {
+            Self.showError("Unable to create hard disk image", "The geometry is out of range.")
+            return
+        }
+        do {
+            try CHDFile.createHardDisk(url: url, cylinders: c, heads: h, sectors: s)
+        } catch {
+            Self.showError("Unable to create hard disk image", "\(url.lastPathComponent): \(error.localizedDescription)")
+            return
+        }
+
+        let choice = Self.askDrive(message: "Insert \(url.lastPathComponent)?",
+                                   detail: "The new hard disk is blank; format it from the TI (for example with MDM5) before use.",
+                                   drives: (0..<MyarcHFDC.hardDiskCount).map { "WDS\($0 + 1)" })
+        if let index = choice {
+            insertHardDisk(index, url: url, showErrors: true)
+        }
+    }
+
+    private static func accessory(label: String, control: NSView) -> NSView {
+        let stack = NSStackView(views: [NSTextField(labelWithString: label), control])
+        stack.orientation = .horizontal
+        stack.edgeInsets = NSEdgeInsets(top: 8, left: 8, bottom: 8, right: 8)
+        return stack
+    }
+
+    /// Asks which drive gets an image; nil for none. With `noDefault`, Return picks no drive (an
+    /// alert lists its Return button first, which would put the drives out of order) and Escape
+    /// is Don't Insert.
+    /// Under automation there's no question: `automationChoice` gets the image.
+    private static func askDrive(message: String, detail: String, drives: [String], noDefault: Bool = false,
+                                 automationChoice: Int = 0) -> Int? {
+        guard !Automation.isEnabled else { return automationChoice }
+        let alert = NSAlert()
+        alert.messageText = message
+        alert.informativeText = detail
+        for drive in drives {
+            alert.addButton(withTitle: "Insert in \(drive)")
+        }
+        alert.addButton(withTitle: "Don't Insert")
+        if (noDefault) {
+            alert.buttons[0].keyEquivalent = ""
+            alert.buttons[drives.count].keyEquivalent = "\u{1b}"
+        }
+        let response = alert.runModal().rawValue - NSApplication.ModalResponse.alertFirstButtonReturn.rawValue
+        return (response >= 0 && response < drives.count) ? response : nil
+    }
+}

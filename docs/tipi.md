@@ -33,4 +33,4 @@ Settings > TIPI > **Use the built-in TIPI** runs TIPI's own services inside the 
   2. `CALL TIPI`: TIPICFG shows the version, maps a drive (W to write), and B reboots to "PI reboot complete".
   3. `10 PRINT "XDT99 OK"`, `SAVE TIPI.HELLO/B99`: `HELLO.B99` is plain text (xbas99).
   4. Change the cartridge (console reset sends `RESET`): TipiService gets a new PID and the TIPI reconnects.
-  5. Quit, and Stop in Xcode: no `python3` left from `TI994A.app` (`ps -ax | grep TI994A.app/Contents/Resources/TIPI`).
+  5. Quit, and Stop in Xcode: no `python3` left from `TiMac.app` (`ps -ax | grep TiMac.app/Contents/Resources/TIPI`).

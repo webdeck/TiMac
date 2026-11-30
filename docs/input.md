@@ -33,7 +33,7 @@ Testing with `open -g -a` and `app_type` is in CLAUDE.md (**Debugging the runnin
 - The first two connected controllers are joysticks 1 and 2. The d-pad and left thumbstick (≥ 0.5) steer, and any face button, shoulder or trigger fires.
 - The handlers write on the main queue into fixed, never-reallocated storage that the CPU thread reads.
 - No sandbox entitlements were needed for the controllers tested. If one isn't detected, try the App Sandbox USB/Bluetooth hardware options.
-- Monitoring starts in `TI994AApp.init()`.
+- Monitoring starts in `TiMacApp.init()`.
 - **Alpha Lock** (4A, `TMS9901CRU.readKeyboardRow`, as MAME's `psi_input_4a`): with P5 (bit 21) low, only INT7 (row 4) reads Alpha Lock; the other rows still read the selected column. Settings > Emulator > **Alpha Lock Blocks Joystick Up** (`TMS9901CRU.alphaLockBlocksJoystickUpKey`, `AlphaLockBlocksJoystickUp`, off by default; MAME's "Alpha Lock blocks joystick up" is on by default) emulates the hardware bug: Alpha Lock (Caps Lock) on blocks joystick up (row 4 of columns 6–7), mouse included. It applies only to the TI-99/4A: on the 4QI and 99/4 the toggle is disabled and shown off (the saved choice is kept), and the 9901 ignores it. Tested on the 4QI: with the setting on, Alpha Lock on and up held, `CALL JOYST` gives 4 (0 on the 4A). Tested in Extended BASIC: lower and upper case typing; `CALL JOYST` with Alpha Lock on gives 4 for up with the setting off and nothing with it on, -4 down either way.
 
 ### Mechatronic mouse

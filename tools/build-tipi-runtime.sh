@@ -4,7 +4,7 @@
 #   python/  standalone CPython (python-build-standalone) with TIPI's packages
 #   tipi/    services/, htdocs/ and setup/bin from a TIPI checkout (TIPI_REPO)
 #   xdt99/   xdt99 (TIPI.SECTORS, BASIC conversion)
-# The Xcode build copies it into TI994A.app/Contents/Resources/TIPI and signs it.
+# The Xcode build copies it into TiMac.app/Contents/Resources/TIPI and signs it.
 # See docs/tipi.md.
 #
 # Usage: tools/build-tipi-runtime.sh <TIPI checkout, branch macos-local>

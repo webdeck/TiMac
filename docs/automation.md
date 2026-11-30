@@ -3,7 +3,7 @@
 The computer-use background tools (`app_click` and friends) refuse any control that opens a menu (pop-up pickers, context menus), since opening one brings the app to the front. Launching with the `AutomationMenu` argument works around that, for this run only:
 
 ```bash
-open -g -a <built TI994A.app> --args -AutomationMenu YES
+open -g -a <built TiMac.app> --args -AutomationMenu YES
 ```
 
 `Automation.isEnabled` (`Views/AutomationCommands.swift`) reads it from `UserDefaults` (launch arguments land in its argument domain). Without the flag nothing changes.

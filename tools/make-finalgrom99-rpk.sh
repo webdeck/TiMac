@@ -5,7 +5,7 @@
 # The emulator's "finalgrom99" board (FinalGROM99Board.swift) supplies the rest of the cartridge.
 #
 # Usage: tools/make-finalgrom99-rpk.sh <empty scratch directory>
-# Writes TI994A/Resources/FinalGROM99.rpk, which the app bundles.
+# Writes TiMac/Resources/FinalGROM99.rpk, which the app bundles.
 
 set -e
 
@@ -71,7 +71,7 @@ cat > rpk/meta-inf.xml <<'XML'
 XML
 
 cat > rpk/README.txt <<TXT
-FinalGROM 99 for the TI994A emulator
+FinalGROM 99 for the TiMac emulator
 
 The emulator's "finalgrom99" PCB type emulates the FinalGROM 99 cartridge's microcontroller and
 CPLD, with a folder on the Mac as its SD card. This file holds the cartridge's TI-side programs:
@@ -86,7 +86,7 @@ Assembled with xdt99 (https://github.com/endlos99/xdt99) commit $XDT99_COMMIT,
 with the VDP library from xdt99 $XDT99_LIB_TAG. Built by tools/make-finalgrom99-rpk.sh.
 TXT
 
-rm -f "$REPO/TI994A/Resources/FinalGROM99.rpk"
+rm -f "$REPO/TiMac/Resources/FinalGROM99.rpk"
 cd rpk
-zip -q -X "$REPO/TI994A/Resources/FinalGROM99.rpk" layout.xml meta-inf.xml fg99menu.bin fg99grom.bin fg99help.bin README.txt COPYING
-echo "Wrote $REPO/TI994A/Resources/FinalGROM99.rpk"
+zip -q -X "$REPO/TiMac/Resources/FinalGROM99.rpk" layout.xml meta-inf.xml fg99menu.bin fg99grom.bin fg99help.bin README.txt COPYING
+echo "Wrote $REPO/TiMac/Resources/FinalGROM99.rpk"

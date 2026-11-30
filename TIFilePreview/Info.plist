@@ -10,10 +10,10 @@
 			<true/>
 			<key>QLSupportedContentTypes</key>
 			<array>
-				<string>com.webdeck.ti994a.floppy-image</string>
-				<string>com.webdeck.ti994a.hfe-image</string>
-				<string>com.webdeck.ti994a.chd-image</string>
-				<string>com.webdeck.ti994a.rpk-cartridge</string>
+				<string>com.webdeck.timac.floppy-image</string>
+				<string>com.webdeck.timac.hfe-image</string>
+				<string>com.webdeck.timac.chd-image</string>
+				<string>com.webdeck.timac.rpk-cartridge</string>
 			</array>
 			<key>QLSupportsSearchableItems</key>
 			<false/>

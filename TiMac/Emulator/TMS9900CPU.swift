@@ -1,0 +1,586 @@
+//
+//  TMS9900CPU.swift
+//  TiMac
+//
+//  Created by Mike Riccio on 1/22/24.
+//
+
+import Foundation
+import Logging
+
+
+// Add @unchecked Sendable to explicitly declare this class as thread-safe by manual management.
+final class TMS9900CPU: @unchecked Sendable {
+    static let shared = TMS9900CPU(memory: MemoryBus.shared, cru: TMS9901CRU.shared)
+    
+    var isRunning: Bool = false
+    var isIdling: Bool = false
+    var turboMode: Bool = SettingsModel.getCPUTurboMode()
+
+    var pc: UInt16 = 0
+    var wp: UInt16 = 0
+    var st: TMS9900Status = TMS9900Status()
+    
+    var instrPC: UInt16 = 0  // same as currentInstruction.address, but enables easy TextField binding...
+    var currentInstruction: TMS9900Instruction?
+    var previousInstruction: TMS9900Instruction?
+    
+    var debugInstructions: Bool = SettingsModel.getDebugInstructions() {
+        didSet {
+            if (oldValue && !debugInstructions) {
+                memory.mainMemory.logAnnotations(to: TMS9900CPU.logger)
+            }
+        }
+    }
+    
+    var memory: MemoryBus
+    var cru: TMS9901CRU
+    
+    // NSRecursiveLock and NSCondition are not Sendable, so the class must be @unchecked Sendable.
+    let lock = NSRecursiveLock() 
+
+    private var resetPending: Bool = false
+    // Set with resetPending for a full system reset; both are guarded by lock
+    private var systemResetPending: Bool = false
+    private var systemResetPreparation: (() -> Void)? = nil
+    private var loadInterruptPending: Bool = false
+    private var isInterruptRequested: Bool = false  // INTREQ* from the TMS9901, held until the device clears it
+    private var skipInterruptCheck: Bool = false
+    private var stopRunning: Bool = false
+    // A resume that arrived while the run thread was still stopping (isRunning stays true
+    // until its exit block runs on the main thread); that block resumes. Main thread only.
+    private var resumeAfterStop: Bool = false
+    // Set by resume so a PC breakpoint at the resume address doesn't stop again at once
+    private var skipPCBreakpoint: Bool = false
+    // Work queued by other threads for the next instruction boundary; guarded by lock
+    private var pendingActions: [() -> Void] = []
+    private var hasPendingActions: Bool = false
+    
+    private var instructionDispatchTime: dispatch_time_t = 0
+
+    private var lastInstructions = [String](repeating: "", count: 100)
+    private var lastInstructionIndex = 0
+    
+    private static let logger = Logger(label: "ti-cpu")
+
+    
+    private init(memory: MemoryBus, cru: TMS9901CRU) {
+        self.memory = memory
+        self.cru = cru
+        self.instructionDispatchTime = DispatchTime.now().uptimeNanoseconds
+    }
+    
+    
+    func pause() {
+        resumeAfterStop = false
+        if (isRunning) {
+            stopRunning = true
+        }
+    }
+
+    /// A breakpoint hit: stops after the current instruction. CPU thread, lock held.
+    func stopAtBreakpoint() {
+        stopRunning = true
+    }
+
+    func resume()  {
+        if (isRunning && stopRunning) {
+            // A pause is still taking effect (for example the emulator window's
+            // onDisappear then onAppear): starting nothing here left the CPU stopped
+            // while the UI showed it running
+            resumeAfterStop = true
+            return
+        }
+        if (!isRunning && currentInstruction != nil) {
+            stopRunning = false
+            skipPCBreakpoint = true
+            Breakpoints.shared.clearLastHit()
+            isRunning = true
+            setAudioMuted(false)
+            Task { @MainActor in AppModel.shared.startRefreshing() }
+
+            // The VDP renders on its own thread so instructions keep executing while
+            // scanlines are drawn; raster-timed software depends on that overlap.
+            VDP.current.startRenderLoop()
+
+            let runThread = Thread { [weak self] in
+                guard let self = self else { return }
+
+                Thread.setThreadPriority(1)
+                let activity = ProcessInfo().beginActivity(options: ProcessInfo.ActivityOptions.userInitiated, reason: "Emulator Running")
+
+                self.instructionDispatchTime = DispatchTime.now().uptimeNanoseconds
+
+                while (!self.stopRunning) {
+                    if (self.isIdling) {
+                        self.executeIdleStep()
+                    } else {
+                        if (Breakpoints.shared.isArmed && !self.skipPCBreakpoint) {
+                            if (self.lock.withLock({ Breakpoints.shared.checkPC(self.pc) })) {
+                                break
+                            }
+                        }
+                        self.skipPCBreakpoint = false
+                        self.executeCurrentInstruction()
+                    }
+                }
+
+                ProcessInfo().endActivity(activity)
+                VDP.current.stopRenderLoop()
+                // Paused (or stopped at a breakpoint): silent until resume; step() leaves it muted
+                self.setAudioMuted(true)
+
+                DispatchQueue.main.async { @MainActor in
+                    self.isRunning = false
+                    // A reset requested after the loop exited, but before isRunning cleared,
+                    // would otherwise wait for the next resume
+                    var isBreakpointHit = false
+                    self.lock.withLock {
+                        if (self.resetPending) {
+                            // A reset outranks a hit in the same instruction
+                            _ = Breakpoints.shared.takePendingHit()
+                            self.resetInternal()
+                            _ = self.decodeInstruction()
+                        } else if (Breakpoints.shared.takePendingHit()) {
+                            // Show the instruction about to run, with the one that hit as the previous
+                            isBreakpointHit = true
+                            _ = self.decodeInstruction()
+                        }
+                        self.runPendingActions()
+                    }
+                    AppModel.shared.stopRefreshing()
+                    AppModel.shared.refreshAllModels(force: true)
+                    if (isBreakpointHit) {
+                        self.resumeAfterStop = false
+                        AppModel.shared.showBreakpointHit()
+                    }
+                    if (self.resumeAfterStop) {
+                        self.resumeAfterStop = false
+                        self.resume()
+                    }
+                }
+            }
+            runThread.qualityOfService = QualityOfService.userInteractive
+            runThread.start()
+        }
+    }
+    
+    private func setAudioMuted(_ muted: Bool) {
+        TMS9919Sound.shared.isMuted = muted
+        TMS5220Speech.shared.isMuted = muted
+    }
+
+    func step() {
+        if (!isRunning) {
+            // Stepping always executes the next instruction, which leaves IDLE
+            setIsIdling(false)
+            instructionDispatchTime = DispatchTime.now().uptimeNanoseconds
+            executeCurrentInstruction(isStepping: true)
+            VDP.current.stepFrame()
+            refreshUI()
+        }
+    }
+
+    // pause/resume/step/reset/loadInterrupt are UI entry points and always run on the
+    // main thread, so the explorer windows can be refreshed synchronously.
+    private func refreshUI() {
+        MainActor.assumeIsolated {
+            AppModel.shared.refreshAllModels(force: true)
+        }
+    }
+    
+    /// The Reset button: a full system reset, the same as inserting a module.
+    func reset() {
+        resetSystem()
+    }
+    
+    /// System RESET, as when a cartridge is inserted: the cartridge port's RESET line resets
+    /// the CPU, the 9901, the VDP and the sound chip together (MAME resets the whole machine).
+    /// `prepare` (for example, swapping the module) runs just before the reset, under the CPU
+    /// lock. While running, both happen on the CPU thread at the next instruction boundary, so
+    /// the CPU never executes the new cartridge from the old program's state.
+    func resetSystem(prepare: (() -> Void)? = nil) {
+        lock.withLock {
+            // Keep any preparation still pending (a module swap followed by a quick Reset)
+            if let prepare = prepare {
+                let earlier = systemResetPreparation
+                systemResetPreparation = {
+                    earlier?()
+                    prepare()
+                }
+            }
+            systemResetPending = true
+            if (isRunning) {
+                resetPending = true
+            } else {
+                resetInternal()
+                _ = decodeInstruction()
+            }
+        }
+        if (!isRunning) {
+            refreshUI()
+        }
+    }
+    
+    /// Runs `action` on the CPU thread at the next instruction boundary, or right away while
+    /// paused, so it never runs in the middle of an instruction (for example, swapping a disk).
+    func performAtInstructionBoundary(_ action: @escaping () -> Void) {
+        lock.withLock {
+            if (isRunning) {
+                pendingActions.append(action)
+                hasPendingActions = true
+            } else {
+                action()
+            }
+        }
+    }
+    
+    /// Runs `body` while the CPU is between instructions.
+    func synchronized<T>(_ body: () -> T) -> T {
+        return lock.withLock(body)
+    }
+    
+    private func runPendingActions() {
+        let actions = pendingActions
+        pendingActions = []
+        hasPendingActions = false
+        for action in actions {
+            action()
+        }
+    }
+    
+    private func resetInternal() {
+        resetPending = false
+        Breakpoints.shared.resetHitCounts()
+        let systemReset = systemResetPending
+        if (systemResetPending) {
+            systemResetPending = false
+            let prepare = systemResetPreparation
+            systemResetPreparation = nil
+            prepare?()
+            cru.reset()
+            VDP.current.reset()
+            TMS9919Sound.shared.reset()
+            MechatronicMouse.shared.reset()
+        }
+        TMS5220Speech.shared.reset()
+        memory.sams.reset()
+        if (systemReset) {
+            memory.resetDSRs()
+        }
+        setIsIdling(false)
+        performBLWP(UInt16(0x0000))
+        st.setRawBits(st.getRawBits() & UInt16(0xfff0))
+    }
+    
+    func loadInterrupt() {
+        if (isRunning) {
+            loadInterruptPending = true
+        } else {
+            lock.withLock {
+                loadInterruptInternal()
+                _ = decodeInstruction()
+            }
+            refreshUI()
+        }
+    }
+    
+    private func loadInterruptInternal() {
+        loadInterruptPending = false
+        setIsIdling(false)
+        performBLWP(UInt16(0xfffc))
+        st.setRawBits(st.getRawBits() & UInt16(0xfff0))
+    }
+    
+    
+    // Called by the TMS9901 whenever INTREQ* changes. Like MAME, the request is a level: the
+    // CPU keeps taking the interrupt while it is held and the status mask allows level 1.
+    func setInterruptRequest(_ isRequested: Bool) {
+        isInterruptRequested = isRequested
+    }
+    
+    func setIsIdling(_ isIdling: Bool) {
+        self.isIdling = isIdling
+    }
+    
+
+    // Side effect: If running, advances PC as it decodes
+    private func decodeInstruction(isStepping: Bool = false) -> TMS9900Instruction {
+        lock.withLock {
+            instrPC = pc
+            let instruction = TMS9900Instruction(cpu: self)
+            previousInstruction = currentInstruction
+            currentInstruction = instruction
+            if (isRunning || isStepping) {
+                // TODO: clean up ugliness
+                if (debugInstructions) {
+                    memory.mainMemory.getHeatmapEntry(instrPC).addRead(annotation: instruction.description)
+                }
+            }
+            else {
+                setPC(instrPC)
+            }
+            return instruction
+        }
+    }
+    
+    private func executeCurrentInstruction(isStepping: Bool = false) {
+        if (turboMode) {
+            instructionDispatchTime = DispatchTime.now().uptimeNanoseconds
+        } else {
+            Timing.delayUntil(instructionDispatchTime)
+        }
+
+        lock.withLock {
+            let instruction = decodeInstruction(isStepping: isStepping)
+            if (debugInstructions) {
+                lastInstructions[lastInstructionIndex] = "\(instruction.address.hex()): \(instruction.description)"
+                lastInstructionIndex = (lastInstructionIndex + 1) % lastInstructions.count
+            }
+            var interruptMask = st.getInterruptMask()
+            instruction.execute()
+            checkInterruptMask(&interruptMask)
+            
+            if (!isStepping) {
+                if (skipInterruptCheck) {
+                    skipInterruptCheck = false
+                }
+                else if (resetPending) {
+                    instruction.cycles += 26
+                    resetInternal()
+                    checkInterruptMask(&interruptMask, cause: "reset")
+                }
+                else if (loadInterruptPending) {
+                    instruction.cycles += 22
+                    loadInterruptInternal()
+                    checkInterruptMask(&interruptMask, cause: "LOAD interrupt")
+                }
+                else if (isInterruptRequested && st.getInterruptMask() >= 1) {
+                    setIsIdling(false)
+                    instruction.cycles += 22
+                    performBLWP(UInt16(0x0004), interruptMask: UInt16(0x0000))
+                    checkInterruptMask(&interruptMask, cause: "interrupt")
+                }
+            }
+            
+            cru.advanceTimer(cycles: instruction.cycles)
+            memory.advancePeripherals(cycles: instruction.cycles)
+            if (hasPendingActions) {
+                // Slow work (writing back a disk image) holds the CPU like a wait state, so the
+                // absolute schedule doesn't race to catch up
+                let start = DispatchTime.now().uptimeNanoseconds
+                runPendingActions()
+                instruction.cycles += Int((DispatchTime.now().uptimeNanoseconds - start) / 333)
+            }
+
+            // 333ns per clock cycle
+            let instructionCycleNS: dispatch_time_t = dispatch_time_t(instruction.cycles) * 333
+            let nextInstructionTime: dispatch_time_t = instructionDispatchTime + instructionCycleNS
+
+            TimingStats.shared.addInstructionTimingStats(instruction: instruction,
+                                                         instructionCycleNS: instructionCycleNS,
+                                                         instructionDispatchTime: instructionDispatchTime,
+                                                         nextInstructionTime: nextInstructionTime)
+            
+            instructionDispatchTime = nextInstructionTime
+        }
+    }
+    
+
+    // While IDLE, the CPU keeps clocking (as in MAME) instead of blocking the thread: each idle
+    // step spends idleStepCycles on the absolute schedule and clocks the 9901 timer, so the
+    // timer keeps counting and the CPU doesn't fall behind. IDLE ends only when a reset, a
+    // LOAD, or an interrupt the status mask allows is taken.
+    private static let idleStepCycles = 8
+
+    /// The interrupt-mask-change breakpoint: compares with `mask` and updates it.
+    private func checkInterruptMask(_ mask: inout Int, cause: String? = nil) {
+        let new = st.getInterruptMask()
+        if (new != mask) {
+            if (Breakpoints.shared.isArmed) {
+                Breakpoints.shared.interruptMaskChanged(from: mask, to: new, cause: cause)
+            }
+            mask = new
+        }
+    }
+
+    private func executeIdleStep() {
+        if (turboMode) {
+            instructionDispatchTime = DispatchTime.now().uptimeNanoseconds
+        } else {
+            Timing.delayUntil(instructionDispatchTime)
+        }
+
+        lock.withLock {
+            var cycles = Self.idleStepCycles
+            var interruptMask = st.getInterruptMask()
+            if (resetPending) {
+                cycles += 26
+                resetInternal()
+                checkInterruptMask(&interruptMask, cause: "reset")
+            }
+            else if (loadInterruptPending) {
+                cycles += 22
+                loadInterruptInternal()
+                checkInterruptMask(&interruptMask, cause: "LOAD interrupt")
+            }
+            else if (isInterruptRequested && st.getInterruptMask() >= 1) {
+                setIsIdling(false)
+                cycles += 22
+                performBLWP(UInt16(0x0004), interruptMask: UInt16(0x0000))
+                checkInterruptMask(&interruptMask, cause: "interrupt")
+            }
+
+            cru.advanceTimer(cycles: cycles)
+            memory.advancePeripherals(cycles: cycles)
+            if (hasPendingActions) {
+                runPendingActions()
+            }
+            instructionDispatchTime += dispatch_time_t(cycles) * 333
+        }
+    }
+    
+
+    // Updastes current PC if paused and decodes the instruction there without moving PC; returns the current instruction PC
+    func setPCifPaused(_ addr: UInt16) -> UInt16 {
+        lock.withLock {
+            if (!isRunning && (addr != instrPC)) {
+                setPC(addr)
+                _ = decodeInstruction()
+            }
+            return instrPC
+        }
+    }
+    
+    internal func setPC(_ addr: UInt16, instruction: TMS9900Instruction? = nil) {
+        pc = addr & UInt16(0xfffe)
+    }
+    
+    // Returns word at PC and increments PC by 2
+    internal func fetchAtPC(instruction: TMS9900Instruction? = nil) -> UInt16 {
+        memory.isFetching = true
+        let value = readWord(pc, instruction: instruction)
+        memory.isFetching = false
+        pc = pc.addingReportingOverflow(2).partialValue
+        return value
+    }
+    
+    
+    func setWP(_ addr: UInt16, instruction: TMS9900Instruction? = nil) {
+        wp = addr & UInt16(0xfffe)
+    }
+
+    func setWPifPaused(_ addr: UInt16, instruction: TMS9900Instruction? = nil) -> UInt16 {
+        lock.withLock {
+            if (!isRunning && (addr != wp)) {
+                setWP(addr, instruction: instruction)
+            }
+            return wp
+        }
+    }
+
+    
+    func setST(_ statusBits: UInt16) {
+        self.st.setRawBits(statusBits)
+    }
+    
+    func setSTifPaused(_ statusBits: UInt16) -> UInt16 {
+        lock.withLock {
+            if (!isRunning) {
+                setST(statusBits)
+            }
+            return st.getRawBits()
+        }
+    }
+
+    
+    func setVDPAddressIfPaused(_ addr: UInt16) -> UInt16 {
+        lock.withLock {
+            if (!isRunning) {
+                VDP.current.address = addr
+            }
+            return VDP.current.address
+        }
+    }
+    
+    func setGromAddressIfPaused(_ addr: UInt16) -> UInt16 {
+        lock.withLock {
+            if (!isRunning) {
+                memory.gromAddress = addr
+            }
+            return memory.gromAddress
+        }
+    }
+    
+
+    func readByte(_ addr: UInt16, instruction: TMS9900Instruction? = nil, ignoreSideEffects: Bool = false) -> UInt8 {
+        return memory.readByte(addr, instruction: instruction, ignoreSideEffects: ignoreSideEffects)
+    }
+
+    func readWord(_ addr: UInt16, instruction: TMS9900Instruction? = nil, ignoreSideEffects: Bool = false) -> UInt16 {
+        return memory.readWord(addr, instruction: instruction, ignoreSideEffects: ignoreSideEffects)
+    }
+    
+    func writeByte(_ addr: UInt16, _ value: UInt8, instruction: TMS9900Instruction? = nil) {
+        return memory.writeByte(addr, value, instruction: instruction)
+    }
+
+    func writeWord(_ addr: UInt16, _ value: UInt16, instruction: TMS9900Instruction? = nil) {
+        return memory.writeWord(addr, value, instruction: instruction)
+    }
+    
+
+    func readRegister(_ reg: UInt, instruction: TMS9900Instruction? = nil, ignoreSideEffects: Bool = false) -> UInt16 {
+        let r = UInt16(reg)
+        return readWord(wp.addingReportingOverflow(r * 2).partialValue, instruction: instruction, ignoreSideEffects: ignoreSideEffects)
+    }
+    
+    func writeRegister(_ reg: UInt, _ value: UInt16, instruction: TMS9900Instruction? = nil) {
+        let r = UInt16(reg)
+        memory.writeWord(wp.addingReportingOverflow(r * 2).partialValue, value, instruction: instruction)
+    }
+    
+    
+    func readCRUBit(_ cruAddress: UInt16, instruction: TMS9900Instruction? = nil) -> Bool {
+        return cru.readBit(cruAddress)
+    }
+    
+    func writeCRUBit(_ cruAddress: UInt16, _ bit: Bool, instruction: TMS9900Instruction? = nil) {
+        cru.writeBit(cruAddress, bit)
+    }
+    
+
+    internal func performBLWP(_ address: UInt16, xopArgumentAddress: UInt16? = nil, interruptMask: UInt16? = nil, instruction: TMS9900Instruction? = nil) {
+        let addr: UInt16 = address & UInt16(0xfffe)
+        if (addr == 0x0000) {
+            // Reset, or software's BLWP @>0000 soft reset
+            Breakpoints.shared.softReset()
+        }
+        let oldWP = wp
+        setWP(readWord(addr), instruction: instruction)
+        writeRegister(15, st.getRawBits(), instruction: instruction)
+        writeRegister(14, pc, instruction: instruction)
+        writeRegister(13, oldWP, instruction: instruction)
+        
+        if let xopArgumentAddress: UInt16 = xopArgumentAddress {
+            writeRegister(11, xopArgumentAddress, instruction: instruction)
+            st.setBit(.X, true)
+        }
+
+        if let interruptMask = interruptMask {
+            st.setInterruptMask(interruptMask)
+        }
+        setPC(readWord(addr.addingReportingOverflow(2).partialValue, instruction: instruction), instruction: instruction)
+        
+        // BLWP, XOP, Interrupts - always skip check for interrupts after these instructions
+        skipInterruptCheck = true
+    }
+    
+    
+    func debugPrintLastInstructions() {
+        for index in 0..<lastInstructions.count {
+            let i = (index + lastInstructionIndex) % lastInstructions.count
+            print(lastInstructions[i])
+        }
+    }
+}

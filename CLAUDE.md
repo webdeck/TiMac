@@ -1,4 +1,4 @@
-# TI994A
+# TiMac
 
 A TI-99/4A home computer emulator for macOS, written in Swift and SwiftUI.
 
@@ -6,7 +6,7 @@ A TI-99/4A home computer emulator for macOS, written in Swift and SwiftUI.
 
 | Component | File | Notes |
 |---|---|---|
-| TMS9900 CPU | `TI994A/Emulator/TMS9900CPU.swift`, `TMS9900Instruction.swift` | |
+| TMS9900 CPU | `TiMac/Emulator/TMS9900CPU.swift`, `TMS9900Instruction.swift` | |
 | VDP | `VideoDisplayProcessor.swift`, `PICO9918VDP.swift`, `TMS9918AVDP.swift` | pico9918-core (TMS9918, TMS9918A, F18A, PICO9918, PICO9918 PRO) or the built-in Swift TMS9918A; see **VDP** below |
 | TMS9919 sound chip | `TMS9919Sound.swift` | Derived from MAME `sn76496.cpp` |
 | TMS5200/TMS6100 Speech Synthesizer | `TMS5220Speech.swift` | Ported from MAME `tms5220.cpp`, `tms5110r.hxx`, `tms6100.cpp` (BSD-3-Clause) |
@@ -54,8 +54,8 @@ Details per area live in `docs/`. Read the file before working in that area, and
 
 ## Build and run
 
-- The `TI994A` scheme builds **Release**. Swift 5 language mode, default isolation is nonisolated, strict concurrency is minimal, deployment target macOS 14.6.
-- The app is **sandboxed** (`com.webdeck.TI994A`, `TI994A.entitlements`).
+- The `TiMac` scheme builds **Release**. Swift 5 language mode, default isolation is nonisolated, strict concurrency is minimal, deployment target macOS 14.6.
+- The app is **sandboxed** (`com.webdeck.TiMac`, `TiMac.entitlements`).
 - The project file lists files explicitly. Add new source or resource files through Xcode (or XcodeWrite) so they join the target. Copying a file into the folder is not enough.
 - There are no unit tests. The built-in TIPI has two test scripts: `tools/test-tipi-web.sh` (web UI) and `tools/test-tipi-xb.sh` (from Extended BASIC); see `docs/tipi.md`.
 
@@ -78,19 +78,19 @@ Details per area live in `docs/`. Read the file before working in that area, and
 These don't work:
 - Device-interaction tools don't support macOS, and AppleScript and screencapture are blocked.
 - The computer-use tools refuse menu items that read the clipboard (Paste to TI Keyboard), and `app_key` sends only some keys in the background. Type into the emulator with `app_type` on its keyboard text input instead (see **Pasting text**); hooks are rarely needed: cartridges open with `open -a` (see **Cartridges**).
-- Pop-up and context menus can't be opened in the background. Launch with `open -g -a <built TI994A.app> --args -AutomationMenu YES` instead: pop-up pickers become radio groups, and an Automation menu (driven with `app_menu`) shows a state panel and holds joystick directions; alerts that only inform go to the panel and stderr, and Open/Save panels use a folder opened with `open -a`. See `docs/automation.md`.
+- Pop-up and context menus can't be opened in the background. Launch with `open -g -a <built TiMac.app> --args -AutomationMenu YES` instead: pop-up pickers become radio groups, and an Automation menu (driven with `app_menu`) shows a state panel and holds joystick directions; alerts that only inform go to the panel and stderr, and Open/Save panels use a folder opened with `open -a`. See `docs/automation.md`.
 - The scheme builds Release, so RunCodeSnippet fails and lldb Swift expressions can't see app types.
 - The sandbox blocks `/tmp`, the app container, and `defaults write`, so external trigger files and preference keys don't work.
 
 These do:
-- A temporary, clearly marked hook in the emulator window's `onAppear` in `TI994AApp.swift`. It sets `KeyboardMatrix.shared.matrix[row][col]` directly and prints state, which you read with GetConsoleOutput. Remove the hook afterwards.
+- A temporary, clearly marked hook in the emulator window's `onAppear` in `TiMacApp.swift`. It sets `KeyboardMatrix.shared.matrix[row][col]` directly and prints state, which you read with GetConsoleOutput. Remove the hook afterwards.
 - Synthetic key events from such a hook. Build them with `NSEvent.keyEvent(with:...)` for the emulator window and queue them with `NSApp.postEvent(_:atStart:)`. The key handler takes press/release from the event type, and modifiers from `modifierFlags`. The emulator window must be key, and the app frontmost, for its key monitors to see them; `NSApp.activate(ignoringOtherApps:)` brings it forward.
 - `sample <pid> 3` to profile threads. To measure main-thread idle, count the `__CFRunLoopServiceMachPort` samples.
 - lldb Objective-C expressions with `@import AppKit;` on thread 1 for window and menu actions. Iterate over `[[NSApp windows] copy]`.
 - Compile pure emulator logic standalone with `swiftc` plus stubs, in a scratch directory.
 These help with tests:
 
-- **Choosing a cartridge or disk in tests:** the Open panel can't be driven, so run `open -g -a <built TI994A.app> carts/<name>.rpk` (or `disks/<name>.dsk`, or several files; `-g` keeps it in the background). A cartridge at launch inserts at once. Otherwise an alert asks (and `app_click` can't press it, as it counts as another process), so launch with `-AutomationMenu YES`: cartridges then insert without asking, and disks go in the first empty drive.
+- **Choosing a cartridge or disk in tests:** the Open panel can't be driven, so run `open -g -a <built TiMac.app> carts/<name>.rpk` (or `disks/<name>.dsk`, or several files; `-g` keeps it in the background). A cartridge at launch inserts at once. Otherwise an alert asks (and `app_click` can't press it, as it counts as another process), so launch with `-AutomationMenu YES`: cartridges then insert without asking, and disks go in the first empty drive.
 - **Automated testing:** computer-use `app_type` into that AXTextArea types anything, in the background, with no hook. For example, ` 1` reaches TI BASIC from power-on. Tested: SHIFT, FCTN-3, FCTN-= (QUIT), `{{`, ALPHA ON, WAIT. The computer-use tools refuse menu items that read the clipboard, so they can't use Paste to TI Keyboard.
 - **Use Extended BASIC, not TI BASIC.** It's much faster (line entry, LIST), and lists XB programs correctly. Swap in `carts/extended_basic.rpk` with `open -g -a` if another cartridge is inserted; use TI BASIC only when the test is about TI BASIC.
 - **Extended BASIC's startup delay.** After choosing it from the menu, it first searches for `DSK1.LOAD` (about 5 s, with no keyboard scans). Put `{READY}` after the menu choice instead of a fixed wait.

@@ -1,0 +1,311 @@
+//
+//  CartridgeModel.swift
+//  TiMac
+//
+//  Created by Mike Riccio on 2/17/24.
+//
+
+import AppKit
+import Foundation
+import Observation
+import UniformTypeIdentifiers
+
+
+/// The cartridge in the cartridge port: an .rpk file chosen with Open Cartridge…, restored at launch.
+@MainActor
+@Observable
+final class CartridgeModel {
+    static let shared = CartridgeModel()
+    /// False until `shared` exists: restoring the cartridge in `init` resets the system, which
+    /// refreshes the UI, and that refresh mustn't reach back for `shared`.
+    private(set) static var isInitialized = false
+
+    private(set) var loadedModuleName: String?
+    private(set) var isFinalGROM99Inserted = false
+    /// The FinalGROM 99 is running an image (not its browser). Updated by `refreshFinalGROM99State()`.
+    private(set) var isFinalGROM99ImageLoaded = false
+    
+    private(set) var loadedModule: Module? = nil
+    
+    // Security-scoped bookmark for the inserted .rpk file
+    private static let loadedModuleBookmarkKey = "loadedModuleBookmark"
+    // Set instead of the bookmark while the app's own FinalGROM99.rpk is inserted (the bundle moves with updates)
+    private static let loadedModuleIsBundledFinalGROM99Key = "LoadedModuleIsBundledFinalGROM99"
+
+    /// The FinalGROM 99 cartridge's .rpk, built into the app.
+    static var bundledFinalGROM99URL: URL? {
+        return Bundle.main.url(forResource: "FinalGROM99", withExtension: "rpk")
+    }
+    
+    // Look up the extension without a conformance requirement. That returns the exact type macOS
+    // assigns to .rpk files (a dynamic type conforming only to public.data, unless an app declares one).
+    // Requiring .zip conformance builds a different dynamic type, which grays out every .rpk file.
+    private static let rpkType = UTType(filenameExtension: "rpk") ?? .data
+
+
+    private init() {
+        // Keep battery-backed cartridge RAM (Mini Memory, SuperSpace, MBX) across launches
+        NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification,
+                                               object: nil, queue: nil) { _ in
+            MainActor.assumeIsolated {
+                CartridgeModel.shared.loadedModule?.saveRAM()
+            }
+        }
+
+        if UserDefaults.standard.bool(forKey: Self.loadedModuleIsBundledFinalGROM99Key) {
+            restoreBundledFinalGROM99()
+        } else if let bookmark = UserDefaults.standard.data(forKey: Self.loadedModuleBookmarkKey) {
+            restoreModuleFile(bookmark: bookmark)
+        }
+        Self.isInitialized = true
+    }
+    
+    /// Shows the file picker, confirms, and inserts the chosen .rpk (resetting the console).
+    func openCartridge() {
+        guard !NSApp.isShowingModal else { return }
+        let panel = NSOpenPanel()
+        panel.title = "Open Cartridge"
+        panel.prompt = "Open"
+        panel.allowedContentTypes = [Self.rpkType]
+        panel.allowsMultipleSelection = false
+        panel.canChooseDirectories = false
+        let preview = DiskCatalogPanelPreview(placeholder: "Select a cartridge to see its contents.") { url in
+            do {
+                let catalog = try RPKCatalog.read(url: url)
+                return "\(catalog.title(fileName: url.lastPathComponent))\n\n\(catalog.listing(fileName: url.lastPathComponent))"
+            } catch {
+                return "Not a readable RPK cartridge: \(error.localizedDescription)"
+            }
+        }
+        preview.attach(to: panel)
+        guard let url = withExtendedLifetime(preview, { Automation.run(panel).first }) else {
+            return
+        }
+        openCartridgeFile(url, confirm: true)
+    }
+
+    /// When the app was launched, to tell a cartridge opened at launch from one opened later
+    static let launchUptime = ProcessInfo.processInfo.systemUptime
+
+    /// Opens an .rpk handed to the app by the system (Finder, `open -a TiMac cart.rpk`), which
+    /// also grants the sandbox access to it. One opened at launch replaces the restored cartridge
+    /// without asking; later ones confirm, as Open Cartridge… does. While an alert or panel is up
+    /// (the BIOS folder chooser at first launch, say), it waits for it to close.
+    func openCartridgeURL(_ url: URL) {
+        guard url.isFileURL, url.pathExtension.lowercased() == "rpk" else {
+            return
+        }
+        let isLaunching = (ProcessInfo.processInfo.systemUptime - Self.launchUptime) < 5
+        NSApp.performWhenNoModal { [self] in
+            openCartridgeFile(url, confirm: !isLaunching)
+        }
+    }
+
+    /// Reads, optionally confirms, and inserts an .rpk (resetting the console), showing an alert if it can't be read
+    private func openCartridgeFile(_ url: URL, confirm: Bool) {
+        let module: Module
+        do {
+            // Read first, so the confirmation shows the cartridge's name and bad files fail here
+            module = try readModuleFile(url: url)
+        } catch {
+            let alert = NSAlert()
+            alert.alertStyle = .warning
+            alert.messageText = "Unable to load module"
+            alert.informativeText = "\(url.lastPathComponent): \(error.localizedDescription)"
+            Automation.show(alert)
+            return
+        }
+        
+        if (!confirm || confirmLoad(module)) {
+            insertModuleFile(module, url: url)
+        }
+    }
+
+    /// Inserts the FinalGROM 99 built into the app, after confirming (it resets the console).
+    func insertFinalGROM99() {
+        guard !NSApp.isShowingModal else { return }
+        guard let url = Self.bundledFinalGROM99URL else {
+            print("CartridgeModel: FinalGROM99.rpk is missing from the app bundle")
+            return
+        }
+        let module: Module
+        do {
+            module = try readModuleFile(url: url)
+        } catch {
+            let alert = NSAlert()
+            alert.alertStyle = .warning
+            alert.messageText = "Unable to load the FinalGROM 99"
+            alert.informativeText = error.localizedDescription
+            Automation.show(alert)
+            return
+        }
+        if (confirmLoad(module)) {
+            insertBundledFinalGROM99(module)
+        }
+    }
+
+    private func confirmLoad(_ module: Module) -> Bool {
+        guard !Automation.isEnabled else { return true }  // automation launch: no confirmation
+        let alert = NSAlert()
+        alert.messageText = "Insert module \(module.displayName)?"
+        alert.informativeText = "This will reset the console"
+        alert.addButton(withTitle: "OK")
+        alert.addButton(withTitle: "Cancel")
+        return alert.runModal() == .alertFirstButtonReturn
+    }
+
+    static let resetFinalGROM99Message = "Reset the FinalGROM99?"
+    static let resetFinalGROM99Detail = "This will reset the console and return to the FinalGROM99 menu"
+
+    /// Asks before a reset that loses the running program (a stray ⌘R would otherwise throw it away).
+    /// Returns true to go ahead.
+    func confirmReset(_ message: String, detail: String, button: String = "Reset") -> Bool {
+        guard !Automation.isEnabled else { return true }  // automation launch: no confirmation
+        guard !NSApp.isShowingModal else { return false }
+        let alert = NSAlert()
+        alert.messageText = message
+        alert.informativeText = detail
+        alert.addButton(withTitle: button)
+        alert.addButton(withTitle: "Cancel")
+        return alert.runModal() == .alertFirstButtonReturn
+    }
+
+    private func insertBundledFinalGROM99(_ module: Module) {
+        loadModule(module: module)
+        UserDefaults.standard.removeObject(forKey: Self.loadedModuleBookmarkKey)
+        UserDefaults.standard.set(true, forKey: Self.loadedModuleIsBundledFinalGROM99Key)
+    }
+
+    private func restoreBundledFinalGROM99() {
+        do {
+            guard let url = Self.bundledFinalGROM99URL else {
+                throw RPKError.invalidLayout("FinalGROM99.rpk is missing from the app bundle")
+            }
+            let module = try readModuleFile(url: url)
+            (module.board as? FinalGROM99Board)?.restoresLastSelection = true
+            insertBundledFinalGROM99(module)
+        } catch {
+            print("CartridgeModel: Unable to restore the FinalGROM 99: \(error.localizedDescription)")
+            loadModule(module: nil)
+        }
+    }
+    
+    /// Reads an .rpk cartridge without inserting it, so its name and any errors can be shown first.
+    func readModuleFile(url: URL) throws -> Module {
+        let accessing = url.startAccessingSecurityScopedResource()
+        defer {
+            if (accessing) {
+                url.stopAccessingSecurityScopedResource()
+            }
+        }
+        let module = try RPKModule.load(url: url)
+        module.catalog = try? RPKCatalog.read(url: url)
+        return module
+    }
+    
+    /// Inserts a cartridge read by `readModuleFile` (resetting the console) and remembers it for the next launch.
+    func insertModuleFile(_ module: Module, url: URL) {
+        let accessing = url.startAccessingSecurityScopedResource()
+        defer {
+            if (accessing) {
+                url.stopAccessingSecurityScopedResource()
+            }
+        }
+        
+        let bookmark = try? url.bookmarkData(options: [.withSecurityScope, .securityScopeAllowOnlyReadAccess],
+                                             includingResourceValuesForKeys: nil, relativeTo: nil)
+        if (bookmark == nil) {
+            print("CartridgeModel: Unable to create bookmark for \(url.path); it won't be restored at launch")
+        }
+        loadModule(module: module)
+        UserDefaults.standard.set(bookmark, forKey: Self.loadedModuleBookmarkKey)
+        UserDefaults.standard.removeObject(forKey: Self.loadedModuleIsBundledFinalGROM99Key)
+    }
+    
+    private func restoreModuleFile(bookmark: Data) {
+        do {
+            var isStale = false
+            let url = try URL(resolvingBookmarkData: bookmark, options: [.withSecurityScope],
+                              relativeTo: nil, bookmarkDataIsStale: &isStale)
+            var module = try readModuleFile(url: url)
+            let isFinalGROM99 = module.board is FinalGROM99Board
+            // A FinalGROM 99 .rpk from elsewhere (it used to live in the repository) becomes the built-in one
+            if isFinalGROM99, let bundledURL = Self.bundledFinalGROM99URL,
+               let bundled = try? readModuleFile(url: bundledURL) {
+                module = bundled
+            }
+            // A FinalGROM 99 picks up the image it was running when the app quit
+            (module.board as? FinalGROM99Board)?.restoresLastSelection = true
+            if (isFinalGROM99 && module.getURL() == Self.bundledFinalGROM99URL) {
+                insertBundledFinalGROM99(module)
+            } else {
+                // Saves a fresh bookmark, which also replaces a stale one
+                insertModuleFile(module, url: url)
+            }
+        } catch {
+            print("CartridgeModel: Unable to restore module file: \(error.localizedDescription)")
+            loadModule(module: nil)
+        }
+    }
+    
+    private func loadModule(module: Module?) {
+        loadedModuleName = module?.displayName
+        isFinalGROM99Inserted = module?.board is FinalGROM99Board
+        isFinalGROM99ImageLoaded = false
+        
+        loadedModule?.saveRAM()
+        loadedModule = module
+        MemoryBus.shared.loadModule(module: module)
+    }
+    
+    
+    /// The console's RESET: the cartridge keeps its contents (a FinalGROM 99 stays in its image).
+    func resetConsole() {
+        TMS9900CPU.shared.resetSystem()
+    }
+    
+    /// The FinalGROM 99's own reset button, back to its menu, together with a console reset.
+    /// Resetting only the cartridge would pull its ROM out from under the running program.
+    func resetFinalGROM99(folderURL: URL? = nil) {
+        guard let board = loadedModule?.board as? FinalGROM99Board else {
+            return
+        }
+        TMS9900CPU.shared.resetSystem {
+            if let folderURL = folderURL {
+                board.folderURL = folderURL
+            }
+            board.resetCartridge()
+        }
+    }
+
+    /// Follows whether the FinalGROM 99 is running an image. Called on every UI refresh; the state
+    /// is read without the CPU lock, like the other values the UI polls.
+    func refreshFinalGROM99State() {
+        let isLoaded = (loadedModule?.board as? FinalGROM99Board)?.isImageLoaded ?? false
+        if (isLoaded != isFinalGROM99ImageLoaded) {
+            isFinalGROM99ImageLoaded = isLoaded
+        }
+    }
+}
+
+extension NSApplication {
+    /// Whether a modal alert or panel is up. Commands that open one return early while one is:
+    /// `runModal()` runs inside the action that opened it, and a second click on the same
+    /// button or menu item (or an accessibility press, which doesn't return until the first
+    /// alert closes) would otherwise stack a second alert on the first.
+    var isShowingModal: Bool {
+        modalWindow != nil
+    }
+
+    /// Runs the action now, or once no modal alert or panel is up (checked every half second).
+    /// Files opened from Finder use it, so each one's alert waits for the one before it.
+    func performWhenNoModal(_ action: @escaping () -> Void) {
+        if (isShowingModal) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [self] in
+                performWhenNoModal(action)
+            }
+        } else {
+            action()
+        }
+    }
+}

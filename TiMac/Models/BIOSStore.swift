@@ -1,0 +1,423 @@
+//
+//  BIOSStore.swift
+//  TiMac
+//
+//  The system ROMs, read from MAME's ROM set zips in a folder the user chooses.
+//
+
+import AppKit
+import CryptoKit
+
+
+/// The system ROMs, from MAME's ROM set zips (`ti99_4a.zip`, `ti99_4qi.zip`, `ti99_4.zip`,
+/// `ti99_speech.zip`, `ti99_fdc.zip`, `ti99_hfdc.zip`, `ti99_tipi.zip`) in a folder the user chooses. The app doesn't bundle them.
+///
+/// Each ROM is identified by the SHA1 of its contents, as MAME does, so a file is found whatever
+/// its name in the zip. The TI-99/4A console ROMs are required (the 4QI and 99/4 sets only add
+/// those consoles to Settings); without speech, HFDC or TIPI ROMs that
+/// device is left without its ROM. The folder is kept as a read-only security-scoped bookmark,
+/// and the ROMs are read into memory when it's chosen or resolved at launch.
+final class BIOSStore {
+    static let shared = BIOSStore()
+    static let folderBookmarkKey = "BIOSFolderBookmark"
+
+    /// A MAME ROM set: one zip.
+    enum ROMSet: CaseIterable {
+        case console, console4QI, console4, speech, tiFDC, hfdc, tipi
+
+        var zipName: String {
+            switch self {
+            case .console: return "ti99_4a.zip"
+            case .console4QI: return "ti99_4qi.zip"
+            case .console4: return "ti99_4.zip"
+            case .speech:  return "ti99_speech.zip"
+            case .tiFDC:   return "ti99_fdc.zip"
+            case .hfdc:    return "ti99_hfdc.zip"
+            case .tipi:    return "ti99_tipi.zip"
+            }
+        }
+
+        var title: String {
+            switch self {
+            case .console: return "Console ROM and GROMs"
+            case .console4QI: return "TI-99/4QI GROM 0"
+            case .console4: return "TI-99/4 ROM and GROMs"
+            case .speech:  return "Speech Synthesizer"
+            case .tiFDC:   return "TI Disk Controller"
+            case .hfdc:    return "Myarc HFDC"
+            case .tipi:    return "TIPI"
+            }
+        }
+
+        var isRequired: Bool { self == .console }
+
+        var roms: [ROM] { ROM.allCases.filter { $0.set == self } }
+    }
+
+    /// One ROM image, with the SHA1s it's accepted with, most preferred first.
+    enum ROM: CaseIterable {
+        case consoleHigh, consoleLow, grom0, grom1, grom2
+        case grom0QI
+        case console4High, console4Low, grom0_4, grom1_4, grom2_4
+        case speechLow, speechHigh
+        case tiFDCDSRLow, tiFDCDSRHigh
+        case hfdcDSR
+        case tipiDSR
+
+        var set: ROMSet {
+            switch self {
+            case .consoleHigh, .consoleLow, .grom0, .grom1, .grom2: return .console
+            case .grom0QI: return .console4QI
+            case .console4High, .console4Low, .grom0_4, .grom1_4, .grom2_4: return .console4
+            case .speechLow, .speechHigh: return .speech
+            case .tiFDCDSRLow, .tiFDCDSRHigh: return .tiFDC
+            case .hfdcDSR: return .hfdc
+            case .tipiDSR: return .tipi
+            }
+        }
+
+        /// MAME's file name, for messages.
+        var fileName: String {
+            switch self {
+            case .consoleHigh: return "994a_rom_hb.u610"
+            case .consoleLow:  return "994a_rom_lb.u611"
+            case .grom0:       return "994a_grom0.u500"
+            case .grom1:       return "994a_grom1.u501"
+            case .grom2:       return "994a_grom2.u502"
+            case .grom0QI:     return "994qi_grom0.u29"
+            case .console4High: return "994_rom_hb.u610"
+            case .console4Low: return "994_rom_lb.u611"
+            case .grom0_4:     return "994_grom0.u500"
+            case .grom1_4:     return "994_grom1.u501"
+            case .grom2_4:     return "994_grom2.u502"
+            case .speechLow:   return "cd2325a.vsm"
+            case .speechHigh:  return "cd2326a.vsm"
+            case .tiFDCDSRLow:  return "fdc_dsr.u26"
+            case .tiFDCDSRHigh: return "fdc_dsr.u27"
+            case .hfdcDSR:     return "hfdc_dsr.u34"
+            case .tipiDSR:     return "tipidsr.u2"
+            }
+        }
+
+        var sha1s: [String] {
+            switch self {
+            case .consoleHigh: return ["a45245707c3dccea902b718554a882d214a82504"]
+            case .consoleLow:  return ["f4e774fd5913b387a763f1b8de5524c54b255434"]
+            case .grom0:       return ["ea15d8b0ac52112dc0d5f4ab9a79ac8ca1cc1bbc"]
+            case .grom1:       return ["3ecead4b83ec525084c70b6123d4053f8a80e1f7"]
+            case .grom2:       return ["e255f0d65d69b927cecb8fcfac7a4c17d585ea96"]
+            case .grom0QI:     return ["95dcf5b7350ade65297eadd2d680c27561cc975c"]
+            case .console4High: return ["d085213c64701d429ae535f9a4ac8a50427a8343"]
+            case .console4Low: return ["7741ae9294c51a44a78033d1b77c01568a6bbfb9"]
+            case .grom0_4:     return ["4658d3d01c0131c283a30cebd12e76754d41a84a"]
+            case .grom1_4:     return ["6d849a76011273a069a98ed0c3feaf13831c942f"]
+            case .grom2_4:     return ["725e3f26f8c819f356e4bb405b4102b5ae1e0e70"]
+            case .speechLow:   return ["0ef4f178716b575a1c0c970c56af8a8d97561ffe"]
+            case .speechHigh:  return ["a367242c2c96cebf0e2bf21862f3f6734b2b3020"]
+            case .tiFDCDSRLow:  return ["0c24fb4944843ad3f08b0b139244a6bb05e1c6c2"]
+            case .tiFDCDSRHigh: return ["3646c3bcd2dce16b918ee01ea65312f36ae811d2"]
+            case .hfdcDSR:     return ["11df2ecef51de6f543e4eaf8b2529d3e65d0bd59"]
+            case .tipiDSR:
+                return ["4863d07e112fc8f70582bf3167496c74239743be",     // 2024 build (not in MAME)
+                        "70950e647d5a5102695580064b0bf8d2703586d3",     // MAME tipidsr_2023.u2
+                        "f930e4b079a5b6b24dc20f262e9c599d2051b6be"]     // MAME tipidsr.u2 (2021)
+            }
+        }
+    }
+
+    /// What was found for one ROM set.
+    enum SetStatus: Equatable {
+        case found
+        /// Found in a zip inside `ti99_complete.zip`, which holds MAME's TI-99 sets as zips.
+        case foundInComplete
+        case missingZip
+        case unreadableZip(String)
+        /// The zip has no file matching these ROMs' SHA1s.
+        case missingROMs([String])
+
+        var description: String {
+            switch self {
+            case .found: return "Found"
+            case .foundInComplete: return "Found in \(BIOSStore.completeZipName)"
+            case .missingZip: return "Not found"
+            case .unreadableZip(let error): return "Unreadable: \(error)"
+            case .missingROMs(let names): return "Missing or wrong: \(names.joined(separator: ", "))"
+            }
+        }
+
+        var isFound: Bool { self == .found || self == .foundInComplete }
+    }
+
+    /// The result of reading a folder.
+    struct FolderReport {
+        let folderURL: URL
+        var statuses: [ROMSet: SetStatus] = [:]
+        var roms: [ROM: Data] = [:]
+
+        var hasRequiredROMs: Bool {
+            ROMSet.allCases.filter(\.isRequired).allSatisfy { statuses[$0]?.isFound == true }
+        }
+
+    }
+
+    /// Why a folder can't be used, for an alert: a sentence, and the folder's report when it
+    /// was read (shown as a table of the ROM sets).
+    struct FolderProblem {
+        let message: String
+        var report: FolderReport? = nil
+
+        static func missingConsoleROMs(_ report: FolderReport) -> FolderProblem {
+            FolderProblem(message: "\(report.folderURL.path) doesn't have MAME's TI-99/4A console ROMs (ti99_4a.zip).",
+                          report: report)
+        }
+    }
+
+    private(set) var folderURL: URL? = nil
+    private(set) var statuses: [ROMSet: SetStatus] = [:]
+    private var roms: [ROM: Data] = [:]
+
+    private init() {
+        loadSavedFolder()
+    }
+
+    /// The console ROM and GROMs are loaded; the console can run.
+    var hasRequiredROMs: Bool {
+        ROMSet.allCases.filter(\.isRequired).allSatisfy { statuses[$0]?.isFound == true }
+    }
+
+    func isAvailable(_ set: ROMSet) -> Bool { statuses[set]?.isFound == true }
+
+    func data(_ rom: ROM) -> Data? { roms[rom] }
+
+    /// The saved folder couldn't be used (it was never chosen, moved, or its zips changed).
+    private(set) var savedFolderProblem: FolderProblem? = nil
+
+    private func loadSavedFolder() {
+        guard let bookmark = UserDefaults.standard.data(forKey: Self.folderBookmarkKey) else { return }
+        do {
+            var isStale = false
+            let url = try URL(resolvingBookmarkData: bookmark, options: [.withSecurityScope],
+                              relativeTo: nil, bookmarkDataIsStale: &isStale)
+            let report = Self.readFolder(url)
+            if (isStale), let fresh = try? Self.bookmark(for: url) {
+                UserDefaults.standard.set(fresh, forKey: Self.folderBookmarkKey)
+            }
+            apply(report)
+            if (!report.hasRequiredROMs) {
+                savedFolderProblem = FolderProblem(message: "The ROMs in \(url.path) can't be used.", report: report)
+            }
+        } catch {
+            savedFolderProblem = FolderProblem(message: "The BIOS folder can't be found: \(error.localizedDescription)")
+        }
+    }
+
+    /// Reads a folder's ROM sets. Nothing is kept until `use(_:)`.
+    static func readFolder(_ url: URL) -> FolderReport {
+        let isScoped = url.startAccessingSecurityScopedResource()
+        defer {
+            if (isScoped) {
+                url.stopAccessingSecurityScopedResource()
+            }
+        }
+        var report = FolderReport(folderURL: url)
+        // ti99_complete.zip holds the sets as zips. A set's own zip in the folder comes first
+        // (it may be newer, like a later TIPI DSR); the complete zip is used when it's missing
+        // or doesn't have the ROMs.
+        var complete: ZipArchive? = nil
+        var completeError: String? = nil
+        if let data = try? Data(contentsOf: url.appendingPathComponent(completeZipName)) {
+            do {
+                complete = try ZipArchive(data: data)
+            } catch {
+                completeError = error.localizedDescription
+            }
+        }
+        for set in ROMSet.allCases {
+            var status = SetStatus.missingZip
+            if let zipData = try? Data(contentsOf: url.appendingPathComponent(set.zipName)) {
+                status = readSet(set, zipData: zipData, into: &report)
+            }
+            if (!status.isFound), let complete = complete, let entry = complete.entry(named: set.zipName) {
+                let inner: SetStatus
+                do {
+                    inner = readSet(set, zipData: try complete.contents(of: entry), into: &report)
+                } catch {
+                    inner = .unreadableZip("\(completeZipName): \(error.localizedDescription)")
+                }
+                // Report the folder's own zip's problem unless the complete zip has the ROMs
+                // or the folder has no zip of its own
+                if (inner == .found) {
+                    status = .foundInComplete
+                } else if (status == .missingZip) {
+                    status = inner
+                }
+            } else if (!status.isFound), (status == .missingZip), let error = completeError {
+                status = .unreadableZip("\(completeZipName): \(error)")
+            }
+            report.statuses[set] = status
+        }
+        return report
+    }
+
+    /// Reads one set's ROMs from its zip into the report. Every entry is hashed, so files are
+    /// matched by contents whatever their names. Returns `.found` when all the set's ROMs are there.
+    private static func readSet(_ set: ROMSet, zipData: Data, into report: inout FolderReport) -> SetStatus {
+        var bySHA1: [String: Data] = [:]
+        do {
+            let archive = try ZipArchive(data: zipData)
+            for entry in archive.entries where entry.uncompressedSize > 0 {
+                let contents = try archive.contents(of: entry)
+                bySHA1[sha1(contents)] = contents
+            }
+        } catch {
+            return .unreadableZip(error.localizedDescription)
+        }
+        var found: [ROM: Data] = [:]
+        var missing: [String] = []
+        for rom in set.roms {
+            if let sha = rom.sha1s.first(where: { bySHA1[$0] != nil }) {
+                found[rom] = bySHA1[sha]
+            } else {
+                missing.append(rom.fileName)
+            }
+        }
+        guard missing.isEmpty else { return .missingROMs(missing) }
+        report.roms.merge(found) { _, new in new }
+        return .found
+    }
+
+    /// MAME's archive of all its TI-99 ROM sets, each as a zip inside it.
+    static let completeZipName = "ti99_complete.zip"
+
+    /// Keeps a folder whose console ROMs were found: remembers it and replaces the loaded ROMs.
+    /// The caller loads them into the emulator (`MemoryBus.loadBIOS()`).
+    func use(_ report: FolderReport) throws {
+        precondition(report.hasRequiredROMs)
+        UserDefaults.standard.set(try Self.bookmark(for: report.folderURL), forKey: Self.folderBookmarkKey)
+        apply(report)
+        savedFolderProblem = nil
+    }
+
+    private func apply(_ report: FolderReport) {
+        folderURL = report.folderURL
+        statuses = report.statuses
+        roms = report.hasRequiredROMs ? report.roms : [:]
+    }
+
+    private static func bookmark(for url: URL) throws -> Data {
+        return try url.bookmarkData(options: [.withSecurityScope, .securityScopeAllowOnlyReadAccess],
+                                    includingResourceValuesForKeys: nil, relativeTo: nil)
+    }
+
+    private static func sha1(_ data: Data) -> String {
+        return Insecure.SHA1.hash(data: data).map { String(format: "%02x", $0) }.joined()
+    }
+
+
+    // MARK: Choosing the folder
+
+    /// Asks for the BIOS folder until one with the console ROMs is chosen, then loads the ROMs
+    /// into the emulator. Quits if the user gives up. `reason` explains why it's asking.
+    @MainActor
+    static func chooseFolderAtLaunch(reason: FolderProblem?) {
+        var problem = reason
+        while (true) {
+            if let problem = problem {
+                let alert = makeAlert(title: "TI-99/4A ROMs Needed", problem: problem)
+                alert.addButton(withTitle: "Choose Folder…")
+                alert.addButton(withTitle: "Quit")
+                if (alert.runModal() != .alertFirstButtonReturn) {
+                    NSApp.terminate(nil)
+                    return
+                }
+            }
+            guard let url = runFolderPanel() else {
+                problem = FolderProblem(message: "The emulator needs MAME's TI-99/4A ROM set (ti99_4a.zip) to run.")
+                continue
+            }
+            let report = readFolder(url)
+            guard report.hasRequiredROMs else {
+                problem = .missingConsoleROMs(report)
+                continue
+            }
+            do {
+                try shared.use(report)
+            } catch {
+                problem = FolderProblem(message: "The folder can't be remembered: \(error.localizedDescription)")
+                continue
+            }
+            MemoryBus.shared.loadBIOS()
+            TMS9900CPU.shared.resetSystem()
+            return
+        }
+    }
+
+    /// An alert for a folder that can't be used. The report's ROM sets go in a table in the
+    /// accessory view, which also makes the alert wide enough for the path to read well.
+    /// The caller adds the buttons (none gives an OK button).
+    @MainActor
+    static func makeAlert(title: String, problem: FolderProblem) -> NSAlert {
+        let alert = NSAlert()
+        alert.messageText = title
+        alert.informativeText = problem.message
+        if let report = problem.report {
+            alert.accessoryView = statusTable(report)
+        }
+        return alert
+    }
+
+    /// One row per ROM set: a found/missing symbol, the zip's name, what it's for, and its status.
+    @MainActor
+    private static func statusTable(_ report: FolderReport) -> NSView {
+        let font = NSFont.systemFont(ofSize: NSFont.smallSystemFontSize)
+        let rows: [[NSView]] = ROMSet.allCases.map { set in
+            let status = report.statuses[set]
+            let found = (status?.isFound == true)
+            let symbol = NSImageView(image: NSImage(systemSymbolName: found ? "checkmark.circle.fill" : "xmark.circle",
+                                                    accessibilityDescription: found ? "Found" : "Not found") ?? NSImage())
+            symbol.contentTintColor = found ? .systemGreen : (set.isRequired ? .systemRed : .secondaryLabelColor)
+            let zip = NSTextField(labelWithString: set.zipName)
+            zip.font = NSFont.boldSystemFont(ofSize: NSFont.smallSystemFontSize)
+            let title = NSTextField(labelWithString: set.title)
+            title.font = font
+            title.textColor = .secondaryLabelColor
+            let detail = NSTextField(wrappingLabelWithString: status?.description ?? "Not checked")
+            detail.font = font
+            detail.preferredMaxLayoutWidth = 170
+            return [symbol, zip, title, detail]
+        }
+        let grid = NSGridView(views: rows)
+        grid.columnSpacing = 8
+        grid.rowSpacing = 6
+        grid.rowAlignment = .firstBaseline
+        grid.column(at: 0).xPlacement = .center
+        grid.layoutSubtreeIfNeeded()
+        grid.frame = NSRect(origin: .zero, size: grid.fittingSize)
+        return grid
+    }
+
+    /// The folder panel, opened at MAME's usual ROM folder (~/.mame/roms) when there is one.
+    @MainActor
+    static func runFolderPanel() -> URL? {
+        let panel = NSOpenPanel()
+        panel.title = "Choose the TI-99/4A ROM Folder"
+        panel.message = "Choose the folder with MAME's TI-99/4A ROM sets: ti99_4a.zip, and optionally ti99_4qi.zip, ti99_4.zip, ti99_speech.zip, ti99_fdc.zip, ti99_hfdc.zip and ti99_tipi.zip, or ti99_complete.zip."
+        panel.prompt = "Choose"
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.allowsMultipleSelection = false
+        if let folder = shared.folderURL {
+            panel.directoryURL = folder
+        } else if let home = realHomeDirectory() {
+            let mameROMs = home.appendingPathComponent(".mame/roms", isDirectory: true)
+            panel.directoryURL = mameROMs    // the panel falls back if it doesn't exist
+        }
+        return Automation.run(panel).first
+    }
+
+    /// The user's home folder, not the sandbox container's.
+    private static func realHomeDirectory() -> URL? {
+        guard let pw = getpwuid(getuid()), let dir = pw.pointee.pw_dir else { return nil }
+        return URL(fileURLWithPath: String(cString: dir), isDirectory: true)
+    }
+}

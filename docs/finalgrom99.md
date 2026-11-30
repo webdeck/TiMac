@@ -1,6 +1,6 @@
 # FinalGROM 99
 
-- **FinalGROM 99:** `FinalGROM99.rpk` (`TI994A/Resources/`, bundled with the app) uses the non-MAME PCB type `finalgrom99`. Its sockets hold the cartridge's own TI programs: `rom_socket` is the image browser, `grom_socket` the GROM 3 wrapper, and `help_socket` the help viewer. They're GPL v3, assembled from the FinalGROM's `ti/` sources by `tools/make-finalgrom99-rpk.sh`.
+- **FinalGROM 99:** `FinalGROM99.rpk` (`TiMac/Resources/`, bundled with the app) uses the non-MAME PCB type `finalgrom99`. Its sockets hold the cartridge's own TI programs: `rom_socket` is the image browser, `grom_socket` the GROM 3 wrapper, and `help_socket` the help viewer. They're GPL v3, assembled from the FinalGROM's `ti/` sources by `tools/make-finalgrom99-rpk.sh`.
   - The modules folder chosen in Settings plays the SD card. The usual one is the repo's `FinalGROM99/` folder, which is git-ignored: cartridge images must never be committed (they were expunged from the history).
   - The real TI-side code runs unchanged. In menu mode the board builds the browser at >6000 and its 32-byte entries at >6A00, following `genMenu`.
   - The TI sends a selection as 12 bytes: a ROM write that moves into >7000 clocks one byte, `(offset >> 1) & >FF`. The board then loads the image (or changes folder, or loads the help viewer) inside that write. The time this takes is returned through `takeWaitCycles()` and added to the instruction's cycles, so the CPU's absolute schedule doesn't race.

@@ -1,0 +1,926 @@
+//
+//  SettingsView.swift
+//  TiMac
+//
+//  Created by Mike Riccio on 7/24/24.
+//
+
+import SwiftUI
+
+struct SettingsView: View {
+    var body: some View {
+        TabView {
+            EmulatorSettingsView()
+                .tabItem {
+                    Image(systemName: "cpu")
+                    Text("Emulator")
+                }
+            VideoSettingsView()
+                .tabItem {
+                    Image(systemName: "tv")
+                    Text("Video")
+                }
+            DiskSettingsView()
+                .tabItem {
+                    Image(systemName: "internaldrive")
+                    Text("Disks")
+                }
+            TIPISettingsView()
+                .tabItem {
+                    Image(systemName: "externaldrive.connected.to.line.below")
+                    Text("TIPI")
+                }
+            FinalGROM99SettingsView()
+                .tabItem {
+                    Image(systemName: "folder")
+                    Text("FinalGROM99")
+                }
+            BIOSSettingsView()
+                .tabItem {
+                    Image(systemName: "memorychip")
+                    Text("BIOS")
+                }
+            DebugSettingsView()
+                .tabItem {
+                    Image(systemName: "ant.circle")
+                    Text("Debugging")
+                }
+        }
+        .frame(width: 600, height: Automation.isEnabled ? nil : 400)  // radio groups need more room
+        .padding(EdgeInsets(top: 20, leading: 15, bottom: 20, trailing: 15))
+    }
+}
+
+
+struct EmulatorSettingsView: View {
+    @AppStorage(SettingsModel.memory32kEnabled) var memory32kEnabled = true
+    @AppStorage(SettingsModel.samsEnabled) var samsEnabled = false
+    @AppStorage(SettingsModel.samsSize) var samsSize = 1
+    @AppStorage(SettingsModel.cpuTurboMode) var cpuTurboMode = false
+    @AppStorage(SettingsModel.speechEnabled) var speechEnabled = true
+    @AppStorage(MechatronicMouse.defaultsKey) var joystickPortMouse = false
+    @AppStorage(TMS9901CRU.alphaLockBlocksJoystickUpKey) var alphaLockBlocksJoystickUp = false
+    @AppStorage(SettingsModel.masterVolume) var masterVolume = 1.0
+    @AppStorage(SettingsModel.appearance) var appearance = SettingsModel.Appearance.auto
+    @AppStorage(ConsoleModel.defaultsKey) var consoleModel = ConsoleModel.defaultModel
+    @State private var isDraggingVolume = false
+
+    /// The memory expansion as one choice. The SuperAMS replaces the 32k expansion, so with
+    /// it chosen the 32k setting stays on and is simply unused.
+    private enum MemoryExpansion: Hashable, Identifiable {
+        case none, memory32k
+        case sams(megabytes: Int)
+
+        static let allCases: [MemoryExpansion] =
+            [.none, .memory32k] + SAMSMemory.sizesInMB.map { .sams(megabytes: $0) }
+
+        var id: Self { self }
+
+        var title: String {
+            switch self {
+            case .none:                  return "None"
+            case .memory32k:             return "32k"
+            case .sams(let megabytes):   return "\(megabytes)MB SuperAMS"
+            }
+        }
+    }
+
+    /// A new console resets it, so it's asked first; on Cancel the picker stays put.
+    /// The alert runs after the click is handled, not inside the binding's setter.
+    private var consoleSelection: Binding<ConsoleModel> {
+        Binding(get: { consoleModel }, set: { newValue in
+            guard newValue != consoleModel else { return }
+            DispatchQueue.main.async {
+                guard SettingsModel.confirmResettingChange("Change the console to the \(newValue.title)?") else { return }
+                consoleModel = newValue
+                SettingsModel.setConsoleModel(newValue)
+            }
+        })
+    }
+
+    /// Which consoles lack their ROMs.
+    private var consoleCaption: String {
+        var lines: [String] = []
+        if (!consoleModel.isAvailable) {
+            lines.append("\(consoleModel.title) ROMs not found, so the TI-99/4A is running.")
+        }
+        for model in ConsoleModel.allCases where !model.isAvailable {
+            lines.append("\(model.title) needs \(model.missingZipNames.joined(separator: " and ")) in the BIOS folder.")
+        }
+        return lines.joined(separator: "\n")
+    }
+
+    /// The expansion the settings describe now.
+    private var currentMemoryExpansion: MemoryExpansion {
+        samsEnabled ? .sams(megabytes: SAMSMemory.sizesInMB.contains(samsSize) ? samsSize : 1)
+            : (memory32kEnabled ? .memory32k : .none)
+    }
+
+    private var memoryExpansion: Binding<MemoryExpansion> {
+        Binding(
+            get: { currentMemoryExpansion },
+            set: { expansion in
+                guard expansion != currentMemoryExpansion else { return }
+                // Asked after the click is handled; the reset lets software size the new card at start-up
+                DispatchQueue.main.async {
+                    guard SettingsModel.confirmResettingChange("Change the memory expansion to \(expansion.title)?") else { return }
+                    memory32kEnabled = (expansion != .none)
+                    if case .sams(let megabytes) = expansion {
+                        samsSize = megabytes
+                        samsEnabled = true
+                    } else {
+                        samsEnabled = false
+                    }
+                    let has32k = memory32kEnabled, sams = samsEnabled, size = samsSize
+                    TMS9900CPU.shared.resetSystem {
+                        SettingsModel.setMemory32kEnabled(has32k)
+                        SettingsModel.setSAMSSize(size)
+                        SettingsModel.setSAMSEnabled(sams)
+                    }
+                }
+            })
+    }
+
+    var body: some View {
+        HStack(alignment: .top) {
+            VStack(alignment: .leading, content: {
+                Picker("Console:", selection: consoleSelection) {
+                    ForEach(ConsoleModel.allCases) { model in
+                        Text(model.title).tag(model)
+                            .selectionDisabled(!model.isAvailable)
+                    }
+                }
+                .automationPickerStyle()
+                .fixedSize()
+                if (!consoleCaption.isEmpty) {
+                    Text(consoleCaption)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
+                Spacer().frame(height: 10)
+
+                HStack {
+                    Text("Volume:")
+                    Image(systemName: "speaker.fill")
+                    Slider(value: $masterVolume, in: 0.0...1.0) { isEditing in
+                        isDraggingVolume = isEditing
+                        if (!isEditing) {
+                            // Beep once when the drag ends rather than on every step
+                            SettingsModel.playVolumePreview()
+                        }
+                    }
+                    .frame(width: 200)
+                    .onChange(of: masterVolume) { oldValue, newValue in
+                        SettingsModel.setMasterVolume(newValue)
+                        if (!isDraggingVolume) {
+                            // Clicks on the track and keyboard changes have no drag end
+                            SettingsModel.playVolumePreview()
+                        }
+                    }
+                    Image(systemName: "speaker.wave.3.fill")
+                }
+
+                HStack(alignment: .top) {
+                    Text("Appearance:")
+                    AppearanceSelector(selection: $appearance)
+                }
+                .onChange(of: appearance) { oldValue, newValue in
+                    SettingsModel.setAppearance(newValue)
+                }
+
+                Divider()
+                    .padding(.vertical, 6)
+
+                Picker("Memory Expansion:", selection: memoryExpansion) {
+                    ForEach(MemoryExpansion.allCases) { expansion in
+                        Text(expansion.title).tag(expansion)
+                    }
+                }
+                .automationPickerStyle()
+                .fixedSize()
+
+                Picker("Joystick Port:", selection: $joystickPortMouse) {
+                    Text("Joysticks").tag(false)
+                    Text("Mechatronic Mouse").tag(true)
+                }
+                .pickerStyle(.radioGroup)
+                .horizontalRadioGroupLayout()
+                .fixedSize()
+                .onChange(of: joystickPortMouse) { oldValue, newValue in
+                    MechatronicMouse.shared.setAttached(newValue)
+                }
+
+                // Only the TI-99/4A has the bug; other consoles show it off and keep the saved choice
+                let hasAlphaLockBug = (consoleModel.isAvailable ? consoleModel : .ti99_4a) == .ti99_4a
+                Toggle("Alpha Lock Blocks Joystick Up (as on hardware)",
+                       isOn: hasAlphaLockBug ? $alphaLockBlocksJoystickUp : .constant(false))
+                    .disabled(!hasAlphaLockBug)
+                    .onChange(of: alphaLockBlocksJoystickUp) { oldValue, newValue in
+                        TMS9901CRU.shared.alphaLockBlocksJoystickUp = newValue
+                    }
+
+                Toggle("Enable Speech Synthesizer", isOn: $speechEnabled)
+                    .onChange(of: speechEnabled) { oldValue, newValue in
+                        SettingsModel.setSpeechEnabled(newValue)
+                    }
+                    .disabled(!TMS5220Speech.shared.isROMLoaded)
+                if (!TMS5220Speech.shared.isROMLoaded) {
+                    Text("No speech ROMs (ti99_speech.zip) in the BIOS folder")
+                        .foregroundColor(.gray)
+                }
+
+                Toggle("Enable CPU Turbo Mode", isOn: $cpuTurboMode)
+                    .onChange(of: cpuTurboMode) { oldValue, newValue in
+                        SettingsModel.setCPUTurboMode(newValue)
+                    }
+
+                Spacer()
+            })
+            
+            Spacer()
+        }
+    }
+}
+
+/// Light, Dark and Auto as window thumbnails with a label under each, like the system's
+/// Appearance setting. The selected one gets an accent ring and a bold label.
+struct AppearanceSelector: View {
+    @Binding var selection: SettingsModel.Appearance
+
+    var body: some View {
+        HStack(spacing: 14) {
+            ForEach(SettingsModel.Appearance.allCases) { appearance in
+                let isSelected = (appearance == selection)
+                Button {
+                    selection = appearance
+                } label: {
+                    VStack(spacing: 4) {
+                        AppearanceThumbnail(appearance: appearance)
+                            .padding(2)
+                            .overlay(RoundedRectangle(cornerRadius: 8)
+                                .strokeBorder(isSelected ? Color.accentColor : .clear, lineWidth: 3))
+                        Text(appearance.rawValue)
+                            .font(.caption)
+                            .fontWeight(isSelected ? .semibold : .regular)
+                            .foregroundStyle(isSelected ? .primary : .secondary)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(appearance.rawValue)
+                .accessibilityAddTraits(isSelected ? .isSelected : [])
+            }
+        }
+    }
+}
+
+/// A desktop with a menu bar and a small window, drawn in light or dark colors; Auto shows
+/// light on the left half and dark on the right.
+private struct AppearanceThumbnail: View {
+    let appearance: SettingsModel.Appearance
+    private static let size = CGSize(width: 64, height: 42)
+
+    var body: some View {
+        Group {
+            switch appearance {
+            case .light: Desktop(isDark: false)
+            case .dark: Desktop(isDark: true)
+            case .auto:
+                Desktop(isDark: false)
+                    .overlay(alignment: .trailing) {
+                        Desktop(isDark: true)
+                            .frame(width: Self.size.width / 2, alignment: .trailing)
+                            .clipped()
+                    }
+            }
+        }
+        .frame(width: Self.size.width, height: Self.size.height)
+        .clipShape(RoundedRectangle(cornerRadius: 6))
+    }
+
+    private struct Desktop: View {
+        let isDark: Bool
+
+        var body: some View {
+            ZStack(alignment: .topLeading) {
+                LinearGradient(colors: isDark ? [Color(red: 0.15, green: 0.15, blue: 0.45), Color(red: 0.05, green: 0.05, blue: 0.2)]
+                                              : [Color(red: 0.65, green: 0.8, blue: 1.0), Color(red: 0.25, green: 0.5, blue: 0.95)],
+                               startPoint: .topLeading, endPoint: .bottomTrailing)
+                // Menu bar
+                Rectangle()
+                    .fill(isDark ? Color.black.opacity(0.5) : Color.white.opacity(0.7))
+                    .frame(height: 5)
+                // Window: title bar with traffic lights over a content area
+                VStack(alignment: .leading, spacing: 0) {
+                    HStack(spacing: 2) {
+                        Circle().fill(Color.red)
+                        Circle().fill(Color.yellow)
+                        Circle().fill(Color.green)
+                    }
+                    .frame(height: 4)
+                    .padding(3)
+                    Rectangle()
+                        .fill(isDark ? Color(white: 0.22) : Color.white)
+                }
+                .background(isDark ? Color(white: 0.3) : Color(white: 0.92))
+                .clipShape(RoundedRectangle(cornerRadius: 3))
+                .frame(width: 40, height: 28)
+                .offset(x: 14, y: 10)
+                .shadow(radius: 1)
+            }
+            .frame(width: AppearanceThumbnail.size.width, height: AppearanceThumbnail.size.height)
+        }
+    }
+}
+
+
+/// The folder of MAME ROM sets the system ROMs come from, and what was found in it.
+struct BIOSSettingsView: View {
+    @State private var folderPath = BIOSStore.shared.folderURL?.path
+    @State private var statuses = BIOSStore.shared.statuses
+
+    var body: some View {
+        HStack(alignment: .top) {
+            VStack(alignment: .leading, content: {
+                Text("BIOS Folder:").bold()
+                HStack(alignment: .center) {
+                    if let path = folderPath {
+                        Text(path)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                    } else {
+                        Text("None").italic()
+                    }
+                    Button("Choose Folder…") {
+                        chooseFolder()
+                    }
+                }
+                Text("MAME's ROM set zips. ti99_4a.zip is required; ti99_speech.zip, ti99_fdc.zip, ti99_hfdc.zip and ti99_tipi.zip add the speech synthesizer, the TI Disk Controller, the HFDC and the TIPI. They can also come from ti99_complete.zip, which holds them all. Each ROM is checked by its SHA1. Choosing a folder resets the console.")
+                    .foregroundColor(.gray)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 4) {
+                    ForEach(BIOSStore.ROMSet.allCases, id: \.self) { set in
+                        GridRow {
+                            Image(systemName: statuses[set]?.isFound == true ? "checkmark.circle.fill" : "xmark.circle")
+                                .foregroundColor(statuses[set]?.isFound == true ? .green : .red)
+                            Text(set.zipName)
+                            Text(set.title).foregroundColor(.gray)
+                            Text(statuses[set]?.description ?? "Not checked")
+                                .lineLimit(2)
+                        }
+                    }
+                }
+                .padding(.top, 8)
+
+                Spacer()
+            })
+
+            Spacer()
+        }
+    }
+
+    /// AppKit's alert, so the ROM set table fits (SwiftUI's alert is narrow and text only).
+    private func showError(_ problem: BIOSStore.FolderProblem) {
+        Automation.show(BIOSStore.makeAlert(title: "Unable to Use Folder", problem: problem))
+    }
+
+    private func chooseFolder() {
+        guard !NSApp.isShowingModal else { return }
+        guard let url = BIOSStore.runFolderPanel() else { return }
+        let report = BIOSStore.readFolder(url)
+        guard report.hasRequiredROMs else {
+            showError(.missingConsoleROMs(report))
+            return
+        }
+        do {
+            try BIOSStore.shared.use(report)
+        } catch {
+            showError(BIOSStore.FolderProblem(message: "\(url.path) can't be remembered: \(error.localizedDescription)"))
+            return
+        }
+        // Replace the ROMs on the CPU thread, inside the reset
+        TMS9900CPU.shared.resetSystem {
+            MemoryBus.shared.loadBIOS()
+        }
+        folderPath = url.path
+        statuses = BIOSStore.shared.statuses
+    }
+}
+
+
+struct FinalGROM99SettingsView: View {
+    @State private var folderPath = SettingsModel.getFinalGROM99FolderURL()?.path
+    @State private var showingImporter = false
+    @State private var showingError = false
+    @State private var errorMessage = ""
+
+    var body: some View {
+        let cartridge = CartridgeModel.shared
+        let isInserted = cartridge.isFinalGROM99Inserted
+        HStack(alignment: .top) {
+            VStack(alignment: .leading, content: {
+                if !isInserted {
+                    Text("To use the FinalGROM 99, insert it (Emulator > Insert FinalGROM99).")
+                        .fixedSize(horizontal: false, vertical: true)
+                    Button("Insert FinalGROM99") {
+                        cartridge.insertFinalGROM99()
+                    }
+                    .padding(.bottom, 8)
+                } else {
+                    Button("Reset FinalGROM99") {
+                        if (cartridge.confirmReset(CartridgeModel.resetFinalGROM99Message,
+                                                   detail: CartridgeModel.resetFinalGROM99Detail)) {
+                            cartridge.resetFinalGROM99()
+                        }
+                    }
+                    .disabled(!cartridge.isFinalGROM99ImageLoaded)
+                    .help("Returns to the FinalGROM 99's image browser. Enabled while an image is running.")
+                    .padding(.bottom, 8)
+                }
+                Group {
+                    Text("Modules Folder:").bold()
+                    HStack(alignment: .center) {
+                        if let path = folderPath {
+                            Text(path)
+                                .lineLimit(1)
+                                .truncationMode(.middle)
+                        } else {
+                            Text("None").italic()
+                        }
+                        Button("Choose Folder…") {
+                            if (Automation.isEnabled) {
+                                Automation.run(NSOpenPanel()).first.map { useFolder(.success($0)) }
+                            } else {
+                                showingImporter = true
+                            }
+                        }
+                    }
+                }
+                .disabled(!isInserted)
+                .foregroundStyle(isInserted ? .primary : .secondary)
+                Text("The FinalGROM 99 lists the modules in this folder, like the cartridge's SD card. Choosing a folder resets the FinalGROM 99 and the console.")
+                    .foregroundColor(.gray)
+                    .fixedSize(horizontal: false, vertical: true)
+                
+                Spacer()
+            })
+            
+            Spacer()
+        }
+        .fileImporter(isPresented: $showingImporter, allowedContentTypes: [.folder], onCompletion: useFolder)
+        .alert("Unable to use folder", isPresented: $showingError) {
+            Button("OK", role: .cancel) { }
+        } message: {
+            Text(errorMessage)
+        }
+    }
+
+    private func useFolder(_ result: Result<URL, Error>) {
+        switch result {
+        case .success(let url):
+            do {
+                try SettingsModel.setFinalGROM99Folder(url)
+                folderPath = url.path
+            } catch {
+                errorMessage = "\(url.lastPathComponent): \(error.localizedDescription)"
+                showingError = true
+            }
+        case .failure(let error):
+            errorMessage = error.localizedDescription
+            showingError = true
+        }
+    }
+}
+
+
+struct TIPISettingsView: View {
+    @AppStorage(SettingsModel.tipiEnabled) var tipiEnabled = false
+    @AppStorage(SettingsModel.tipiAddress) var tipiAddress = "tipi"
+    @AppStorage(SettingsModel.tipiBuiltIn) var tipiBuiltIn = false
+    @AppStorage(SettingsModel.tipiCRUAddress) var tipiCRUAddress = Int(SettingsModel.getTIPICRUAddress())
+    @State private var tipiFolderPath = SettingsModel.getTIPIFolderURL()?.path
+    @State private var showingFolderImporter = false
+    @State private var folderError: String?
+    @FocusState private var tipiAddressIsFocused
+    @State private var showingInvalidAddress = false
+    /// Set when the user starts a connection, so its failure is reported with an alert.
+    @State private var reportsConnectionFailure = false
+    @Environment(\.openURL) private var openURL
+
+    private var isBuiltIn: Bool { tipiBuiltIn && TIPILocalServer.isAvailable }
+
+    /// A new address resets the console, so it's asked first; on Cancel the picker stays put.
+    private var tipiCRUSelection: Binding<Int> {
+        Binding(get: { tipiCRUAddress }, set: { newValue in
+            guard newValue != tipiCRUAddress else { return }
+            DispatchQueue.main.async {
+                guard SettingsModel.confirmTIPICRUChange(UInt16(newValue)) else { return }
+                tipiCRUAddress = newValue
+                SettingsModel.setTIPICRUAddress(UInt16(newValue))
+            }
+        })
+    }
+
+    private var isAddressValid: Bool {
+        isBuiltIn || SettingsModel.validTIPIHost(tipiAddress) != nil
+    }
+
+    /// Applies the address with surrounding spaces and newlines removed. An invalid one
+    /// leaves the TIPI on its previous address; on Return (`committed`) that's reported,
+    /// and a valid one reconnects even if unchanged.
+    private func applyAddress(committed: Bool) {
+        let trimmed = tipiAddress.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed != tipiAddress {
+            tipiAddress = trimmed
+        }
+        let previous = TIPIDSR.tipiAddress
+        if SettingsModel.setTIPIAddress(trimmed, force: committed) {
+            if committed || TIPIDSR.tipiAddress != previous {
+                reportsConnectionFailure = true
+            }
+        } else if committed {
+            showingInvalidAddress = true
+        }
+    }
+
+    var body: some View {
+        HStack(alignment: .top) {
+            VStack(alignment: .leading, content: {
+                Toggle("Enable TIPI", isOn: $tipiEnabled)
+                    .onChange(of: tipiEnabled) { oldValue, newValue in
+                        tipiAddressIsFocused = newValue && !isBuiltIn
+                        // the built-in TIPI takes a moment to start, so its first attempts fail
+                        reportsConnectionFailure = newValue && !isBuiltIn
+                        SettingsModel.setTIPIEnabled(newValue)
+                    }
+
+                Toggle("Use the built-in TIPI", isOn: $tipiBuiltIn)
+                    .onChange(of: tipiBuiltIn) { oldValue, newValue in
+                        reportsConnectionFailure = false
+                        SettingsModel.setTIPIBuiltIn(newValue)
+                    }
+                    .disabled(!tipiEnabled || !TIPILocalServer.isAvailable)
+                    .help(TIPILocalServer.isAvailable
+                          ? "Runs TIPI's services inside the app, on this Mac, instead of on a Raspberry Pi."
+                          : "This build doesn't include the TIPI runtime (tools/build-tipi-runtime.sh), or this Mac isn't Apple silicon.")
+
+                Picker("CRU Address:", selection: tipiCRUSelection) {
+                    ForEach(SettingsModel.tipiCRUChoices, id: \.self) { address in
+                        Text(">" + String(format: "%04X", address) + (address == 0x1100 ? " (replaces the disk controller)" : ""))
+                            .tag(Int(address))
+                    }
+                }
+                .automationPickerStyle()
+                .fixedSize()
+                .help("At >1100 the TIPI stands in for the disk controller: it handles CALL FILES and sets up disk buffers. Changing this resets the console.")
+
+                if isBuiltIn {
+                    HStack(alignment: .center) {
+                        Text("TIPI Folder:").bold()
+                            .foregroundColor(tipiEnabled ? .primary : .gray)
+                        Text(tipiFolderPath ?? "None")
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                        Button("Choose Folder…") {
+                            if (Automation.isEnabled) {
+                                Automation.run(NSOpenPanel()).first.map { useTIPIFolder(.success($0)) }
+                            } else {
+                                showingFolderImporter = true
+                            }
+                        }
+                    }
+                    .disabled(!tipiEnabled)
+                    Text("Holds tipi_disk (TIPI.), tipi.config and the logs, as /home/tipi does on a Pi. Choosing a folder restarts the TIPI.")
+                        .foregroundColor(.gray)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
+                HStack(alignment: .center) {
+                    Text("TIPI Address:").bold()
+                        .foregroundColor(tipiEnabled && !isBuiltIn ? .black : .gray)
+                    TextField(
+                        "",
+                        text: $tipiAddress,
+                        onEditingChanged: { _ in
+                            applyAddress(committed: false)
+                        },
+                        onCommit: {
+                            applyAddress(committed: true)
+                        }
+                    )
+                    .focused($tipiAddressIsFocused)
+                    .disabled(!tipiEnabled || isBuiltIn)
+                    .disableAutocorrection(true)
+                    .border(isAddressValid || !tipiEnabled ? Color.secondary : Color.red)
+                }
+                if tipiEnabled && !isAddressValid {
+                    Text("Enter a host name or IP address, without a port. The TIPI stays on its previous address until then.")
+                        .foregroundColor(.red)
+                        .fixedSize(horizontal: false, vertical: true)
+                } else if tipiEnabled {
+                    TIPIConnectionStatusLine(reportsFailure: $reportsConnectionFailure)
+                }
+
+                HStack(alignment: .center) {
+                    Button("Open TIPI Web Page") {
+                        if let url = SettingsModel.tipiWebPageURL(address: tipiAddress) {
+                            openURL(url)
+                        }
+                    }
+                    .disabled(!tipiEnabled || !isAddressValid)
+                }
+
+                Spacer()
+            })
+
+            Spacer()
+        }
+        .fileImporter(isPresented: $showingFolderImporter, allowedContentTypes: [.folder], onCompletion: useTIPIFolder)
+        .alert("Unable to use folder", isPresented: Binding(get: { folderError != nil }, set: { if !$0 { folderError = nil } })) {
+            Button("OK", role: .cancel) { }
+        } message: {
+            Text(folderError ?? "")
+        }
+        .alert("Invalid TIPI address", isPresented: $showingInvalidAddress) {
+            Button("OK", role: .cancel) { }
+        } message: {
+            Text("“\(tipiAddress)” isn't a host name or IP address. Enter one without a port, such as tipi.local or 192.168.1.20. The TIPI stays on its previous address.")
+        }
+    }
+
+    private func useTIPIFolder(_ result: Result<URL, Error>) {
+        switch result {
+        case .success(let url):
+            do {
+                try SettingsModel.setTIPIFolder(url)
+                tipiFolderPath = url.path
+            } catch {
+                folderError = "\(url.lastPathComponent): \(error.localizedDescription)"
+            }
+        case .failure(let error):
+            folderError = error.localizedDescription
+        }
+    }
+}
+
+
+/// The TIPI connection's state under the address. A failure of a connection the user started
+/// (a new address, Return, or turning the TIPI on) is also reported with an alert, once.
+private struct TIPIConnectionStatusLine: View {
+    @Binding var reportsFailure: Bool
+    @State private var status = TIPIDSR.status
+    @State private var host = TIPIDSR.hostDescription
+    @State private var failureMessage = ""
+    @State private var showingFailure = false
+
+    var body: some View {
+        Group {
+            switch status {
+            case .off:
+                EmptyView()
+            case .connecting:
+                Text("Connecting to \(host)…")
+                    .foregroundColor(.gray)
+            case .connected:
+                Text("Connected to \(host).")
+                    .foregroundColor(.green)
+            case .failed(let reason):
+                Text("Can't connect to \(host): \(reason) Retrying.")
+                    .foregroundColor(.red)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: TIPIDSR.statusDidChange)) { _ in
+            refresh()
+        }
+        .onAppear { refresh() }
+        .alert("Can't connect to the TIPI", isPresented: $showingFailure) {
+            Button("OK", role: .cancel) { }
+        } message: {
+            Text(failureMessage)
+        }
+    }
+
+    private func refresh() {
+        status = TIPIDSR.status
+        host = TIPIDSR.hostDescription
+        switch status {
+        case .connected:
+            reportsFailure = false
+        case .failed(let reason) where reportsFailure:
+            reportsFailure = false
+            failureMessage = "\(host): \(reason)\n\nThe emulator keeps trying, and connects when the TIPI is available."
+            showingFailure = true
+        default:
+            break
+        }
+    }
+}
+
+
+/// The VDP fitted to the console.
+struct VideoSettingsView: View {
+    @AppStorage(VDPType.defaultsKey) var vdpType = VDPType.defaultType
+    // Read so the view follows the Emulator tab's console choice
+    @AppStorage(ConsoleModel.defaultsKey) var consoleModel = ConsoleModel.defaultModel
+    @AppStorage(VDPRenderClock.refreshRateKey) var refreshRate = 60
+
+    /// A new VDP resets the console, so it's asked first; on Cancel the picker stays put.
+    /// The alert runs after the click is handled, not inside the binding's setter.
+    private var vdpSelection: Binding<VDPType> {
+        Binding(get: { vdpType }, set: { newValue in
+            guard newValue != vdpType else { return }
+            DispatchQueue.main.async {
+                guard SettingsModel.confirmResettingChange("Change the VDP to the \(newValue.title)?") else { return }
+                vdpType = newValue
+                SettingsModel.setVDPType(newValue)
+            }
+        })
+    }
+
+    var body: some View {
+        HStack(alignment: .top) {
+            VStack(alignment: .leading, content: {
+                let model = consoleModel.isAvailable ? consoleModel : .ti99_4a
+                if let required = model.requiredVDP {
+                    // The saved choice is kept for when the console changes back
+                    Text("VDP: \(required.title)")
+                    Text("The \(model.title) has only a TMS9918 (no bitmap mode).")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                } else {
+                    Picker("VDP:", selection: vdpSelection) {
+                        ForEach(VDPType.allCases) { type in
+                            Text(type.title).tag(type)
+                        }
+                    }
+                    .automationPickerStyle()
+                    .fixedSize()
+                }
+
+                // Takes effect at the next frame, no reset: the chips differ only in timing
+                Picker("Refresh rate:", selection: $refreshRate) {
+                    Text("60 Hz (NTSC)").tag(60)
+                    Text("50 Hz (PAL)").tag(50)
+                }
+                .automationPickerStyle()
+                .fixedSize()
+                .onChange(of: refreshRate) { _, newValue in
+                    VDPRenderClock.refreshRate = newValue
+                }
+
+                Spacer().frame(height: 10)
+
+                Text("The pico9918-core VDPs come from visrealm's PICO9918 (MIT licensed). The F18A, PICO9918 and PICO9918 PRO start as a TMS9918A; programs unlock their enhanced modes (80 columns, 30 rows, the 64-colour palette, the GPU). The built-in TMS9918A is the emulator's original VDP. 50 Hz runs the VDP as a PAL TMS9929A does (313 lines a frame): the VDP interrupt, and so most games, run 5/6 as fast.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                Spacer()
+            })
+
+            Spacer()
+        }
+    }
+}
+
+
+struct DiskSettingsView: View {
+    @AppStorage(DiskController.defaultsKey) var diskController = DiskController.saved
+    @AppStorage(SettingsModel.tipiCRUAddress) var tipiCRUAddress = Int(SettingsModel.getTIPICRUAddress())
+
+    /// A new choice resets the console, so it's asked first; on Cancel the radio group stays put.
+    /// The alert runs after the click is handled, not inside the binding's setter.
+    private var diskControllerSelection: Binding<DiskController> {
+        Binding(get: { diskController }, set: { newValue in
+            guard newValue != diskController else { return }
+            DispatchQueue.main.async {
+                guard SettingsModel.confirmDiskControllerChange(newValue) else { return }
+                diskController = newValue
+                SettingsModel.setDiskController(newValue)
+            }
+        })
+    }
+
+    var body: some View {
+        HStack(alignment: .top) {
+            VStack(alignment: .leading, content: {
+                Picker("Disk Controller:", selection: diskControllerSelection) {
+                    ForEach(DiskController.allCases) { controller in
+                        Text(controller.title).tag(controller)
+                    }
+                }
+                .pickerStyle(.radioGroup)
+                .fixedSize()
+                // .disabled on single radio items has no effect, so the whole group is locked (on None)
+                .disabled(tipiCRUAddress == 0x1100)
+                if (tipiCRUAddress == 0x1100) {
+                    Text("The TIPI is at CRU >1100 (Settings > TIPI), in the disk controller's place.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Text("Both cards sit at CRU >1100, so only one is fitted. The TI Disk Controller (FD1771) has single-density drives DSK1–DSK3 and runs software that programs its chip directly, such as copy-protected disks. The Myarc HFDC has floppy drives DSK1–DSK4 and hard disks WDS1–WDS3. Changing this resets the console.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                Spacer().frame(height: 10)
+
+                Text("Insert and eject disk images from the Disks menu. Floppy images can be V9T9 sector dumps (.dsk), PC99 track dumps (.dsk, .tdf), or HFE flux images (.hfe); hard disks are uncompressed MAME CHD images (.chd). Each floppy drive takes the type its image needs: 40-track 5.25\", 80-track 5.25\", or 3.5\" high density.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                Spacer()
+            })
+
+            Spacer()
+        }
+    }
+}
+
+
+struct DebugSettingsView: View {
+    @AppStorage(SettingsModel.debugInstructions) var debugInstructions = false
+    @AppStorage(SettingsModel.debugVDP) var debugVDP = false
+    @AppStorage(SettingsModel.debugMemoryBus) var debugMemoryBus = false
+    @AppStorage(SettingsModel.debugCRU) var debugCRU = false
+    @AppStorage(SettingsModel.debugSound) var debugSound = false
+    @AppStorage(SettingsModel.debugSpeech) var debugSpeech = false
+    @AppStorage(SettingsModel.debugModules) var debugModules = false
+    @AppStorage(SettingsModel.debugTIPI) var debugTIPI = false
+    @AppStorage(SettingsModel.debugHFDC) var debugHFDC = false
+
+    var body: some View {
+        HStack(alignment: .top) {
+            VStack(alignment: .leading, content: {
+                Text("Warning: Enabling debugging can dramatically slow emulation").bold()
+                
+                Toggle("CPU Instructions", isOn: $debugInstructions)
+                    .onChange(of: debugInstructions) { oldValue, newValue in
+                        SettingsModel.setDebugInstructions(newValue)
+                    }
+                
+                Toggle("VDP", isOn: $debugVDP)
+                    .onChange(of: debugVDP) { oldValue, newValue in
+                        SettingsModel.setDebugVDP(newValue)
+                    }
+
+                Toggle("Memory Bus", isOn: $debugMemoryBus)
+                    .onChange(of: debugMemoryBus) { oldValue, newValue in
+                        SettingsModel.setDebugMemoryBus(newValue)
+                    }
+
+                Toggle("CRU", isOn: $debugCRU)
+                    .onChange(of: debugCRU) { oldValue, newValue in
+                        SettingsModel.setDebugCRU(newValue)
+                    }
+
+                Toggle("Sound", isOn: $debugSound)
+                    .onChange(of: debugSound) { oldValue, newValue in
+                        SettingsModel.setDebugSound(newValue)
+                    }
+
+                Toggle("Speech", isOn: $debugSpeech)
+                    .onChange(of: debugSpeech) { oldValue, newValue in
+                        SettingsModel.setDebugSpeech(newValue)
+                    }
+
+                Toggle("Modules", isOn: $debugModules)
+                    .onChange(of: debugModules) { oldValue, newValue in
+                        SettingsModel.setDebugModules(newValue)
+                    }
+
+                Toggle("TIPI", isOn: $debugTIPI)
+                    .onChange(of: debugTIPI) { oldValue, newValue in
+                        SettingsModel.setDebugTIPI(newValue)
+                    }
+
+                Toggle("HFDC", isOn: $debugHFDC)
+                    .onChange(of: debugHFDC) { oldValue, newValue in
+                        SettingsModel.setDebugHFDC(newValue)
+                    }
+                
+                Spacer().frame(height: 20)
+                
+                Button("Show Logs Folder in Finder") {
+                    let logsUrl = FileManager.default.urls(for: .libraryDirectory, in: .userDomainMask)[0]
+                        .appendingPathComponent("Logs", isDirectory: true)
+                    NSWorkspace.shared.activateFileViewerSelecting([logsUrl])
+                }
+                
+                Spacer()
+            })
+            
+            Spacer()
+        }
+    }
+}
+
+
+#Preview {
+    SettingsView()
+}

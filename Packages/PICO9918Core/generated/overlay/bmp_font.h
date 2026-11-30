@@ -21,7 +21,7 @@ _Static_assert(sizeof(PICO9918_PIXEL_T) == PICO9918_ASSET_PIXEL_SIZE,
                "the library's - see platform/)");
 #endif
 
-/* source: /Users/mriccio/src/TI994A/Packages/PICO9918Core/pico9918-core/src/overlay/res/font.png
+/* source: /Users/mriccio/src/TiMac/Packages/PICO9918Core/pico9918-core/src/overlay/res/font.png
  * size  : 768px x 6px
  *       : 576 bytes
  * format: PICO9918_PIXEL_T palette (pram-order RGB444 via PICO9918_PIXEL_FROM_RGB12), 1bpp indexed image
