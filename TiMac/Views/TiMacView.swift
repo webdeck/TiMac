@@ -56,6 +56,7 @@ struct TiMacView: View {
         .accessibilityHidden(true)
         .overlay(KeyboardTextInputView())
         .frame(width: windowScale.contentSize.width, height: windowScale.contentSize.height)
+        .navigationTitle(model.consoleTitle)
         .onAppear{
             NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
                 return self.handleKeyEvent(event: event)

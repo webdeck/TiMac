@@ -18,6 +18,8 @@ final class TiMacViewModel: RefreshableViewModel {
     private(set) var isScreenVisible: Bool
     /// The frame is the whole screen, border included (pico9918-core).
     private(set) var screenIncludesBorder = false
+    /// The window title: the console being emulated, which Settings can change
+    private(set) var consoleTitle = Console.current.title
 
     // Frame statistics, read by TimingStatsViewModel. No view observes these directly.
     @ObservationIgnored let frameTimeAverage = RollingAverage(windowSize: 60)
@@ -60,6 +62,8 @@ final class TiMacViewModel: RefreshableViewModel {
             frameCount = 0
             nextSecond = now + NSEC_PER_SEC
         }
+
+        update(\.consoleTitle, to: Console.current.title)
 
         // Nothing to do until the VDP has finished another frame.
         guard let frame = vdp.latestFrame(ifNewerThan: lastFrameCounter) else { return }
