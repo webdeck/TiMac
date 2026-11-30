@@ -2,7 +2,7 @@
 //  SAMSMemory.swift
 //  TI994A
 //
-//  1 MB SuperAMS memory expansion card. Behavior follows MAME samsmem.cpp.
+//  1 MB SuperAMS memory expansion card. Behavior follows MAME samsmem.cpp (Michael Zapf).
 //
 
 import Foundation

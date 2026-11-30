@@ -43,6 +43,7 @@ Details per area live in `docs/`. Read the file before working in that area, and
 | Settings tabs, SuperAMS sizes | `docs/settings.md` |
 | Breakpoints window, hooks, checks | `docs/breakpoints.md` |
 | Automation launch flag (background-clickable pickers, Automation menu) | `docs/automation.md` |
+| Licenses of ported code, packages and bundled tools; what a release needs | `docs/licensing.md` |
 | Possible follow-ups | `docs/follow-ups.md` |
 
 ## Rules that apply everywhere

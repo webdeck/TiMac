@@ -9,6 +9,12 @@
 //  avr/finalgrom.c. The TI-side programs (image browser, GROM wrapper and help viewer from ti/)
 //  come from the .rpk, assembled from the original sources; they're GPL v3.
 //
+//  This file is a modified Swift port of that CPLD and microcontroller code:
+//  Copyright (c) 2017 Ralph Benzinger <r@0x01.de>
+//  Licensed under the GNU General Public License, version 3 or (at your option) any later version
+//  (https://www.gnu.org/licenses/). Distributed WITHOUT ANY WARRANTY; see the license for details.
+//  See docs/licensing.md.
+//
 //  In menu mode, the SRAM holds the browser program at >6000, followed by the browser entries at
 //  >6A00, with a GROM 3 header that starts it. The TI sends its selection back one byte at a time:
 //  a write to >6000 clocks, and a write to >7xyz sends byte xyz / 2. The cartridge then loads the

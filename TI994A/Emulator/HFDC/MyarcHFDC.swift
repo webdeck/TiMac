@@ -4,7 +4,7 @@
 //
 //  The Myarc Hard and Floppy Disk Controller card at CRU >1100: four floppy drives (DSK1-DSK4)
 //  and three MFM hard disks (WDS1-WDS3) on an HDC9234, with an MM58274C clock and 32 KiB of
-//  buffer RAM. Ported from MAME's devices/bus/ti99/peb/hfdc.cpp (BSD-3-Clause, Michael Zapf).
+//  buffer RAM. Ported from MAME's devices/bus/ti99/peb/hfdc.cpp (LGPL-2.1+, Michael Zapf).
 //
 
 import Foundation
