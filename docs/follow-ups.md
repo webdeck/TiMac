@@ -1,6 +1,5 @@
 # Possible follow-ups
 
-- Add a disassembly view in Memory Explorer
 - Add a CRU explorer
 - Add a sound chip explorer
 - Add a speech explorer (when speech is enabled)

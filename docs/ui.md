@@ -22,6 +22,7 @@
     - GROM: the console GROMs >0000->5FFF. Not cartridge GROMs.
     - ROM and GROM edits patch the in-memory copy until the BIOS is next loaded.
     - VRAM: `VDP.current.pokeVRAM`. The screen isn't redrawn: a pico9918-core scanline also runs its GPU and changes status, so the edit shows on the next Step or Resume.
+  - **Memory Explorer disassembly.** The Hex/Disassembly switch shows 24 lines of TMS9900 from the start address (`TMS9900Disassembler` with `f18a: false`, so the F18A GPU opcodes and anything else that doesn't decode show as `DATA`). ▶ marks the instruction at the CPU's `instrPC` (not `pc`, which is already past the opcode). The SAMS Page view labels lines like its hex rows (>0A:FF8) and runs on into the next page; jump targets count from the start of the page shown. The disassembly is read-only, and is only rebuilt while shown.
   - Split views so each part reads only the model properties it shows:
     - `VDPRow` in `VDPView`;
     - `MemoryRowView` (`Equatable`) in `MemoryPoolView`;

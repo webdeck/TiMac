@@ -127,14 +127,35 @@ final class MemoryPoolViewModel: RefreshableViewModel {
         }
     }
 
+    /// This view offers a TMS9900 disassembly (CPU memory only).
+    @ObservationIgnored let canDisassemble: Bool
+    static let disassemblyLines = 24
+
+    /// Shows a disassembly from the start address instead of the hex rows.
+    var showsDisassembly = false {
+        didSet { if (showsDisassembly != oldValue) { refresh(force: true) } }
+    }
+
+    /// A disassembled instruction and its address label, formatted like the hex rows'.
+    struct DisassemblyLine: Equatable, Identifiable {
+        let label: String
+        let line: TMS9900Disassembler.Line
+        var id: UInt16 { line.address }
+    }
+
+    private(set) var disassembly: [DisassemblyLine] = []
+    /// The CPU's PC, marked in the disassembly (nil in the SAMS Page view).
+    private(set) var pc: UInt16? = nil
+
     /// The SAMS page view is in use (it falls back to the CPU view while the card is off).
     var isShowingSAMSPage: Bool { source == .samsPage && samsStatus != nil }
 
 
     /// - Parameter sams: The SuperAMS card, for the CPU memory pool only.
     init(pool: @autoclosure @escaping () -> MemoryPool, wordOriented: Bool, startAddress: UInt16 = 0,
-         sams: SAMSMemory? = nil, editor: MemoryEditor) {
+         sams: SAMSMemory? = nil, editor: MemoryEditor, canDisassemble: Bool = false) {
         self.poolProvider = pool
+        self.canDisassemble = canDisassemble
         self.sams = sams
         self.editor = editor
         self.wordOriented = wordOriented
@@ -191,9 +212,39 @@ final class MemoryPoolViewModel: RefreshableViewModel {
             }
         }
 
+        if (showsDisassembly) {
+            update(\.disassembly, to: buildDisassembly(showsSAMSPage: showsSAMSPage))
+            update(\.pc, to: showsSAMSPage ? nil : TMS9900CPU.shared.instrPC & 0xfffe)
+        }
+
         guard force || modeChanged || newBytes != bytes else { return }
         bytes = newBytes
         rows = buildRows()
+    }
+
+    /// Decodes plain TMS9900 (no F18A GPU opcodes). In the SAMS Page view it runs on into the next
+    /// page like the hex rows; instruction addresses (and jump targets) count from the page's start.
+    private func buildDisassembly(showsSAMSPage: Bool) -> [DisassemblyLine] {
+        if showsSAMSPage, let sams = sams {
+            let page = Int(samsPage) * SAMSMemory.pageSize
+            return TMS9900Disassembler.disassemble(from: samsOffset, count: Self.disassemblyLines, f18a: false) { address in
+                let a = page + Int(address)
+                return UInt16(sams.physicalByte(a)) << 8 | UInt16(sams.physicalByte(a + 1))
+            }.map { DisassemblyLine(label: samsLabel(page + Int($0.address)), line: $0) }
+        }
+        let pool = pool
+        let capacity = pool.capacity
+        return TMS9900Disassembler.disassemble(from: startAddress, count: Self.disassemblyLines, f18a: false) { address in
+            let a = Int(address) % capacity
+            return UInt16(pool.getByte(UInt16(a))) << 8 | UInt16(pool.getByte(UInt16((a + 1) % capacity)))
+        }.map { DisassemblyLine(label: ">" + $0.address.hex() + ":", line: $0) }
+    }
+
+    /// A SAMS physical address as page and offset: >2A:F00:
+    private func samsLabel(_ physical: Int) -> String {
+        let pageCount = samsStatus?.pageCount ?? 0x100
+        let pageDigits = samsStatus?.pageDigits ?? 2
+        return String(format: ">%0\(pageDigits)X:%03X:", (physical >> 12) & (pageCount - 1), physical & 0xfff)
     }
 
     private var physicalBase: Int { Int(samsPage) * SAMSMemory.pageSize + Int(samsOffset) }
@@ -245,16 +296,11 @@ final class MemoryPoolViewModel: RefreshableViewModel {
         let rowCount = Self.size / Self.bytesPerRow
         let showsSAMSPage = isShowingSAMSPage
         let physicalBase = self.physicalBase
-        let pageCount = samsStatus?.pageCount ?? 0x100
-        let pageDigits = samsStatus?.pageDigits ?? 2
         return (0..<rowCount).map { row in
             let rowOffset = row * Self.bytesPerRow
             let rowAddress = UInt16(truncatingIfNeeded: Int(startAddress) + rowOffset)
             // A SAMS row is labeled with its physical address, page and offset: >2A:F00
-            let address = showsSAMSPage
-                ? String(format: ">%0\(pageDigits)X:%03X:", ((physicalBase + rowOffset) >> 12) & (pageCount - 1),
-                         (physicalBase + rowOffset) & 0xfff)
-                : ">" + rowAddress.hex() + ":"
+            let address = showsSAMSPage ? samsLabel(physicalBase + rowOffset) : ">" + rowAddress.hex() + ":"
             let slice = bytes[rowOffset..<(rowOffset + Self.bytesPerRow)]
 
             let hex: String

@@ -4,6 +4,7 @@
 //
 //  Decode-only TMS9900 disassembler over any word source, for the F18A GPU in the VDP
 //  Explorer. `TMS9900Instruction` can't do this: it decodes through a live TMS9900CPU.
+//  The Memory Explorer uses it with `f18a: false`, so the GPU opcodes show as DATA there.
 //  With `f18a` it also knows the GPU's own opcodes (pico9918-core gpu/tms9900.c):
 //  RET >0C00, CALL >0C80, PUSH >0D00, SLC >0E00, POP >0F00, and PIX in XOP's place (>2C00).
 //

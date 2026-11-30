@@ -63,6 +63,15 @@ struct MemoryPoolView: View {
                             .fixedSize()
                     }
                     Spacer()
+                    if (model.canDisassemble) {
+                        Picker("", selection: $model.showsDisassembly) {
+                            Text("Hex").tag(false)
+                            Text("Disassembly").tag(true)
+                        }
+                        .pickerStyle(.segmented)
+                        .labelsHidden()
+                        .fixedSize()
+                    }
                 }
 
                 if let status = model.samsStatus {
@@ -77,11 +86,15 @@ struct MemoryPoolView: View {
                 // Rows are preformatted by the model and only change when the bytes do.
                 // Equatable rows let SwiftUI skip the ones whose text is unchanged.
                 // While the CPU is paused, editable rows show their hex in a text field.
-                ForEach(model.rows) { row in
-                    MemoryRowView(row: row, focus: rowFocus) { text in
-                        model.edit(row: row.id, text: text)
+                if (model.showsDisassembly) {
+                    MemoryDisassemblyView(lines: model.disassembly, pc: model.pc)
+                } else {
+                    ForEach(model.rows) { row in
+                        MemoryRowView(row: row, focus: rowFocus) { text in
+                            model.edit(row: row.id, text: text)
+                        }
+                        .equatable()
                     }
-                    .equatable()
                 }
             }
             .padding(20.0)
@@ -126,6 +139,30 @@ private struct SAMSMapperView: View, Equatable {
                         .buttonStyle(.link)
                         .help("Show SAMS page \(status.pageText(page))")
                     }
+                }
+            }
+        }
+    }
+}
+
+
+/// TMS9900 disassembly from the start address; words that don't decode show as DATA.
+private struct MemoryDisassemblyView: View {
+    let lines: [MemoryPoolViewModel.DisassemblyLine]
+    let pc: UInt16?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            ForEach(lines) { entry in
+                let line = entry.line
+                HStack(spacing: 8) {
+                    Text(line.address == pc ? "▶" : " ")
+                        .foregroundStyle(Color.accentColor)
+                    Text(verbatim: entry.label).bold()
+                    Text(verbatim: line.words.map { $0.hex() }.joined(separator: " "))
+                        .frame(width: 130, alignment: .leading)
+                        .foregroundStyle(.secondary)
+                    Text(verbatim: line.text)
                 }
             }
         }
