@@ -16,7 +16,6 @@
 //
 
 import Foundation
-import SDL2
 
 
 class TMS5220Speech {
@@ -24,8 +23,7 @@ class TMS5220Speech {
 
     // MARK: Constants
 
-    private let sampleFrequency: Int32 =    640_000 / 80   // 8 kHz
-    private let numSamples =                64              // 8ms per audio callback
+    private let sampleFrequency: Float =    640_000 / 80   // 8 kHz
     private let fifoSize =                  16
     private let romSize =                   0x8000
     private let noCommand: UInt8 =          0xff
@@ -171,18 +169,14 @@ class TMS5220Speech {
 
     // MARK: Output
 
-    private var audioSpec: SDL_AudioSpec = SDL_AudioSpec()
-    private var audioDeviceId: SDL_AudioDeviceID = 0
-
-    /// Stops the output device while the emulator is paused, so speech picks up where it left off
-    var isMuted = false {
-        didSet {
-            if (audioDeviceId > 0) {
-                SDL_PauseAudioDevice(audioDeviceId, isMuted ? 1 : 0)
-            }
-        }
-    }
-    private var mixBuffer: [Int16] = Array()
+    /// Freezes speech while the emulator is paused, so it picks up where it left off
+    var isMuted = false
+    /// 8 ms of 8 kHz samples, refilled as the sound chip's callback uses them up
+    private var mixBuffer: [Int16] = Array(repeating: 0, count: 64)
+    private var mixIndex = 64
+    private var mixPhase: Float = 0
+    private var previousSample: Float = 0
+    private var currentSample: Float = 0
 
     private let lock = NSLock()
 
@@ -199,8 +193,7 @@ class TMS5220Speech {
 
 
     private convenience init() {
-        let romBytes = Self.biosROM()
-        self.init(rom: romBytes, opensAudioDevice: romBytes != nil)
+        self.init(rom: Self.biosROM())
     }
 
     /// MAME's ti99_speech set from the BIOS folder: two 16K VSMs, CD2325A at >0000 and
@@ -212,33 +205,23 @@ class TMS5220Speech {
         return Array(low) + Array(high)
     }
 
-    /// Reloads the ROM from the BIOS folder after it was chosen, opening the audio device the
-    /// first time there's a ROM. The audio callback is locked out while the ROM is replaced.
+    /// Reloads the ROM from the BIOS folder after it was chosen. The audio callback is locked
+    /// out while the ROM is replaced.
     func loadROM() {
         let romBytes = Self.biosROM()
-        if (audioDeviceId > 0) {
-            SDL_LockAudioDevice(audioDeviceId)
-        }
-        rom = Self.chipOrder(romBytes, size: romSize)
-        isROMLoaded = (romBytes != nil)
-        if (audioDeviceId > 0) {
-            SDL_UnlockAudioDevice(audioDeviceId)
-        } else if (isROMLoaded) {
-            openAudioDevice()
+        lock.withLock {
+            rom = Self.chipOrder(romBytes, size: romSize)
+            isROMLoaded = (romBytes != nil)
         }
     }
 
-    init(rom romBytes: [UInt8]?, opensAudioDevice: Bool) {
+    init(rom romBytes: [UInt8]?) {
         rom = Self.chipOrder(romBytes, size: romSize)
         isROMLoaded = (romBytes != nil)
         fifo = Array(repeating: 0, count: fifoSize)
         commandRegister = noCommand
 
         reset()
-
-        if (opensAudioDevice) {
-            openAudioDevice()
-        }
     }
 
     /// The ROM padded to `size`, in chip bit order.
@@ -261,46 +244,6 @@ class TMS5220Speech {
         }
         return bytes
     }
-
-    deinit {
-        if (audioDeviceId > 0) {
-            SDL_PauseAudioDevice(audioDeviceId, 1)
-            SDL_CloseAudioDevice(audioDeviceId)
-        }
-    }
-
-    private func openAudioDevice() {
-        guard SDL_InitSubSystem(SDL_INIT_AUDIO) == 0 else {
-            print(getSDLError())
-            return
-        }
-
-        var audioSpecDesired = SDL_AudioSpec(
-            freq: sampleFrequency,
-            format: UInt16(AUDIO_S16SYS),
-            channels: UInt8(1),
-            silence: UInt8(0),
-            samples: UInt16(numSamples),
-            padding: UInt16(MemoryLayout<Int16>.stride - MemoryLayout<Int16>.size),
-            size: UInt32(0),
-            callback: { TMS5220Speech.shared.audioCallback(stream: $1, length: $2) },
-            userdata: nil
-        )
-
-        audioDeviceId = SDL_OpenAudioDevice(nil, Int32(0), &audioSpecDesired, &audioSpec, Int32(0))
-        guard audioDeviceId > 0 else {
-            print(getSDLError())
-            return
-        }
-
-        if (debug) {
-            print("TMS5220Speech.openAudioDevice(): audioSpec=\(audioSpec))")
-        }
-
-        mixBuffer = Array(repeating: 0, count: Int(audioSpec.samples))
-        SDL_PauseAudioDevice(audioDeviceId, isMuted ? 1 : 0)
-    }
-
 
     // MARK: Reset
 
@@ -918,32 +861,40 @@ class TMS5220Speech {
 
     // MARK: Audio output
 
-    private func audioCallback(stream: UnsafeMutablePointer<Uint8>?, length: Int32) {
-        guard let streamPtr = stream else {
+    /// Adds speech to the sound chip's output, interpolating the 8 kHz samples up to
+    /// `outputRate`. Called from the sound chip's audio callback, so speech (FIFO and status
+    /// bits included) advances in real time and freezes while paused.
+    func mixAudio(into buffer: inout [Int16], count: Int, outputRate: Float) {
+        guard isROMLoaded && !isMuted else {
             return
         }
-
-        let count = min(Int(length) / MemoryLayout<Int16>.stride, mixBuffer.count)
-        let volume = TMS9919Sound.shared.getMasterVolume() * outputGain
-
-        lock.withLock {
-            mixBuffer.withUnsafeMutableBufferPointer { buffer in
-                process(UnsafeMutableBufferPointer(rebasing: buffer[0..<count]))
-                for i in 0..<count {
-                    buffer[i] = Int16(Float(buffer[i]) * volume)
-                }
+        let step = sampleFrequency / outputRate
+        for i in 0..<count {
+            mixPhase += step
+            if (mixPhase >= 1) {
+                mixPhase -= 1
+                previousSample = currentSample
+                currentSample = Float(nextSample())
             }
-        }
-
-        mixBuffer.withUnsafeBytes { bytes in
-            _ = memcpy(streamPtr, bytes.baseAddress, count * MemoryLayout<Int16>.stride)
-        }
-        if (count * MemoryLayout<Int16>.stride < Int(length)) {
-            memset(streamPtr + count * MemoryLayout<Int16>.stride, 0, Int(length) - count * MemoryLayout<Int16>.stride)
+            let sample = previousSample + (currentSample - previousSample) * mixPhase
+            buffer[i] = Int16(clamping: Int(buffer[i]) + Int(sample))
         }
     }
 
-    private func getSDLError() -> String {
-        return "TMS5220Speech: SDL Error: " + String(cString: SDL_GetError())
+    private func nextSample() -> Int16 {
+        if (mixIndex >= mixBuffer.count) {
+            let volume = TMS9919Sound.shared.getMasterVolume() * outputGain
+            lock.withLock {
+                mixBuffer.withUnsafeMutableBufferPointer { buffer in
+                    process(buffer)
+                    for i in 0..<buffer.count {
+                        buffer[i] = Int16(Float(buffer[i]) * volume)
+                    }
+                }
+            }
+            mixIndex = 0
+        }
+        mixIndex += 1
+        return mixBuffer[mixIndex - 1]
     }
 }

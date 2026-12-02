@@ -4,10 +4,12 @@ The CPU-timing rule for the sound chip is in CLAUDE.md (**Threads and timing**).
 
 ## Sound and speech output
 
-- Speech has its own SDL device: 8 kHz, 64-sample buffers, synthesized in its callback, so the FIFO and status bits drain in real time.
-- Cassette tapes have a third SDL device (44.1 kHz, 1024 samples): Play and Record on CS1 and CS2 at 0.25 × master volume, off with Settings > Emulator > Play Cassette Audio. It pauses with the others. See `docs/cassette.md`.
-- Both use `TMS9919Sound`'s master volume. Speech is mixed at a gain of 0.5. MAME mixes speech at 0.50 against the sound chip at 0.75, so speech is meant to be the louder of the two.
-- Paused (including a breakpoint stop) is silent until resume; single-step stays silent. The CPU's run thread sets `isMuted` on exit and clears it in `resume()`. The sound chip zeroes its channels but keeps running, so the Settings volume preview still plays. Speech pauses its SDL device, so the FIFO and status bits freeze and speech continues where it stopped.
+- **One SDL device.** `TMS9919Sound` opens the only audio device: about 1.79 MHz, mono, 1024-sample buffers. Its callback synthesizes the sound chip, then adds speech (`TMS5220Speech.mixAudio`) and the tapes (`CassettePort.mixAudio`), clamping the sum.
+  - Don't give speech or the tape their own devices again. SDL's CoreAudio backend gives each device its own AudioQueue thread, and with three of them enqueueing at once, AudioToolbox's XPC bridge crashed the app with "BUG IN CLIENT OF LIBDISPATCH: dispatch_sync called on queue already owned by current thread" (seen while paused, macOS 27.2). Opening the tape device at the first `resume()` also stalled the sound chip's queue for 40–60 ms.
+  - Keep buffers large. SDL 2.26 queues at least 15 ms of buffers whatever their size, so small buffers add no responsiveness, only AudioQueue enqueues: 16 samples meant about 112,000 a second.
+- **Speech** is synthesized at 8 kHz, 64 samples at a time as the mix uses them up, and linearly interpolated to the device rate, so the FIFO and status bits drain in real time. Mixed at a gain of 0.5 × master volume. MAME mixes speech at 0.50 against the sound chip at 0.75, so speech is meant to be the louder of the two. Speech runs only with a ROM loaded, and even at zero volume.
+- **Cassette tapes** play and record on CS1 and CS2 at 0.25 × master volume, sampled straight at the device rate; off with Settings > Emulator > Play Cassette Audio. See `docs/cassette.md`.
+- **Paused** (including a breakpoint stop) is silent until resume; single-step stays silent. The CPU's run thread sets `isMuted` on all three on exit and clears it in `resume()`. The device keeps running: the sound chip zeroes its channels, so the Settings volume preview still plays, and speech and tape are skipped, so speech continues where it stopped.
 
 ## Speech synthesizer notes
 

@@ -41,7 +41,7 @@ A recording is written back when it stops (Stop, or the TI turns the motor off i
 
 ## Audio
 
-The tape has its own SDL device: 44.1 kHz, mono, 1024 samples. The sound chip renders at about 1.79 MHz, so it isn't mixed there.
+The tape is mixed into the sound chip's SDL device, sampled at its rate of about 1.79 MHz (see `docs/audio.md` for why there's only one device).
 - What it plays: Play and Record, from CS1 and CS2, at 0.25 × master volume (MAME routes CS1 at 0.25). It's silent while paused (`isMuted`). Record plays at a further 0.2: the TI writes a full-scale square wave, while real tapes average about 30% of full scale.
 - Settings > Emulator > Play Cassette Audio (`CassetteAudioEnabled`, on by default) turns it off.
 - Each deck's audio cursor runs at real time about 50 ms behind the tape and jumps to it when it drifts more than 100 ms (a seek, motor start, turbo). In Record, the tape past the last update still holds the old audio, so the cursor plays the level the head is writing there instead: you hear what is recorded, not what it replaces.
