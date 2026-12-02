@@ -39,6 +39,9 @@ final class FinalGROM99Board: CartridgeBoard {
     private static let gromBase = 0xf0000          // GROM n is at >F0000 + n * >2000: the top 64K of SRAM
     private static let maxImageSize = 0x100000
     private static let maxGromImageSize = 5 * 0x2000  // GROMs 3-7
+    // Emulator only: ROM images over 1 MB (Gigacart videos) run from the file, up to 8 data bits as GigacartBoard
+    private static let maxLargeImageSize = 1 << 33
+    private static let largeStorage = CartridgeBank.Storage.boardData(1)
 
     // avr/loader.c
     private static let menuProgramSize = 0x0a00     // Entries start at >6A00
@@ -128,6 +131,10 @@ final class FinalGROM99Board: CartridgeBoard {
 
     private var waitCycles = 0
 
+    // Emulator only: the running ROM image over 1 MB, read from its file, and its bank list for the Module Explorer
+    private var largeImage: MappedFile?
+    private var largeBanks: [CartridgeBank]?
+
     // 2.0 beta: the browser's status rows (blank keeps the color stripe), and where they are in its program
     private var statusText = ""
     private var detailText = ""
@@ -166,6 +173,9 @@ final class FinalGROM99Board: CartridgeBoard {
         if (state == .prepared) {
             return readPrepared(offset)
         }
+        if let image = largeImage {
+            return image.byte((bank << 13) | offset)
+        }
         if (isRAMMode && (offset & 0x1000) != 0) {
             return sram.bytes[(ramBank << 13) | offset]
         }
@@ -184,8 +194,12 @@ final class FinalGROM99Board: CartridgeBoard {
         }
         selectClock = selectBit
 
-        // Banks latch on the first (odd) byte of the write; only A7-A1 count
-        if ((offset & 0x0001) != 0) {
+        if (largeImage != nil) {
+            // Gigacart banking: both bytes latch (the even, high byte last), and the data's
+            // low bits extend A14-A3 past 4096 banks
+            bank = ((Int(value) << 12) | ((offset >> 1) & 0x0fff)) & bankMask
+        } else if ((offset & 0x0001) != 0) {
+            // Banks latch on the first (odd) byte of the write; only A7-A1 count
             let page = (offset >> 1) & 0x7f & bankMask
             if (isRAMMode) {
                 if ((offset & 0x1800) == 0x0800) {
@@ -246,6 +260,19 @@ final class FinalGROM99Board: CartridgeBoard {
     }
 
     override func inspectionBanks() -> [CartridgeBank] {
+        if let banks = largeBanks {
+            return banks
+        }
+        if let image = largeImage {
+            // Up to a million banks: build the list once
+            let count = bankMask + 1
+            let banks = (0..<count).map { bank in
+                CartridgeBank(storage: Self.largeStorage, offset: bank << 13, size: min(0x2000, max(0, image.size - (bank << 13))),
+                              title: "ROM bank \(bank)", address: 0x6000, isGROM: false, isWritable: false)
+            }
+            largeBanks = banks
+            return banks
+        }
         var banks: [CartridgeBank] = []
         // The SRAM's ROM banks, as the CPLD pages them
         for bank in 0...bankMask {
@@ -285,6 +312,14 @@ final class FinalGROM99Board: CartridgeBoard {
         return banks
     }
 
+    override func mappedBanks() -> [CartridgeBank]? {
+        guard (largeImage != nil) else {
+            return nil
+        }
+        let banks = inspectionBanks()
+        return (bank < banks.count) ? [banks[bank]] : []
+    }
+
     override func isMapped(_ bank: CartridgeBank) -> Bool {
         guard (bank.storage == .boardRAM), (bank.offset < Self.gromBase), (bankMask > 0) else {
             return false
@@ -303,6 +338,9 @@ final class FinalGROM99Board: CartridgeBoard {
             return (address < sram.capacity) ? sram.bytes[address] : 0
         case .boardData(0):
             return (index < helpViewer.count) ? helpViewer[helpViewer.startIndex + index] : 0
+        case Self.largeStorage:
+            let address = bank.offset + index
+            return (largeImage != nil && address < largeImage!.size) ? largeImage!.byte(address) : 0
         default:
             return 0
         }
@@ -408,6 +446,7 @@ final class FinalGROM99Board: CartridgeBoard {
         statusText = ""
         detailText = ""
         endPrepared()
+        endLargeImage()
         if (restoresLastSelection) {
             restoresLastSelection = false
             if (restoreLastSelection()) {
@@ -749,6 +788,7 @@ final class FinalGROM99Board: CartridgeBoard {
     /// Writes the GROM wrapper, the browser program and one entry per program found.
     /// Returns true if the root folder holds just one image, which should be loaded right away.
     private func generateMenu() -> Bool {
+        endLargeImage()
         // writeSize(0x81): GROM 3 only
         gromMask = 0x01
         copyIntoSRAM(gromWrapper, at: Self.gromBase + 0x6000)
@@ -843,7 +883,8 @@ final class FinalGROM99Board: CartridgeBoard {
     /// autostarting GROM image. Returns the number of entries added.
     private func addProgramEntries(_ item: FolderItem) -> Int {
         let base = item.shortBase
-        guard (item.shortExtension == "BIN"), (item.size <= Self.maxImageSize), let last = base.last else {
+        guard (item.shortExtension == "BIN"), let last = base.last,
+              (item.size <= Self.maxImageSize || Self.isLargeImage(item)) else {
             return 0
         }
         // A second ROM bank isn't an image of its own
@@ -918,6 +959,11 @@ final class FinalGROM99Board: CartridgeBoard {
             entry.append(record[3])
             var name = Array(record[5...])
             var length = Int(record[4])
+            if (Self.isLargeImage(item)) {
+                // Gigacart videos all call themselves "MOVIE TEST": show the file's name instead
+                name = Self.displayText((item.name as NSString).deletingPathExtension, length: Self.entryNameLength)
+                length = name.count
+            }
             if (length >= 2 && name.first == UInt8(ascii: "\"") && name[min(length, name.count) - 1] == UInt8(ascii: "\"")) {
                 name.removeFirst()
                 length -= 2
@@ -1002,6 +1048,7 @@ final class FinalGROM99Board: CartridgeBoard {
         let config = selection[9]
         romDumpURL = nil
         gromDumpURL = nil
+        endLargeImage()
 
         // writeSize(0x80): no GROMs
         gromMask = 0
@@ -1027,7 +1074,15 @@ final class FinalGROM99Board: CartridgeBoard {
         // writeSize(0x00): ROM from bank 0; a C file may be followed by its D bank
         bankMask = 0
         var romSize = 0
-        for count in 0..<2 {
+        if (gromSize == 0), let item = findFile(String(name), extension: "BIN"), Self.isLargeImage(item) {
+            // Emulator only: over 1 MB, the image stays in its file and has no D bank
+            largeImage = MappedFile(item.url)
+            if let image = largeImage {
+                romSize = image.size
+                fileNames.append(item.name)
+            }
+        }
+        for count in 0..<2 where (largeImage == nil) {
             guard let lastCharacter = name.last else {
                 break
             }
@@ -1100,6 +1155,7 @@ final class FinalGROM99Board: CartridgeBoard {
         guard let item = findFile(selectionName(), extension: "TXT"), let text = try? Data(contentsOf: item.url) else {
             return false
         }
+        endLargeImage()
 
         gromMask = 0
         bankMask = 0
@@ -1210,6 +1266,55 @@ final class FinalGROM99Board: CartridgeBoard {
             }
         } catch {
             print("FinalGROM99: Unable to dump to \(url.path): \(error.localizedDescription)")
+        }
+    }
+
+
+    // MARK: - Large images (emulator only)
+
+    /// A ROM image over 1 MB, such as a Gigacart video: more than the card's SRAM, so it's read from the file.
+    private static func isLargeImage(_ item: FolderItem) -> Bool {
+        return (item.size > maxImageSize) && (item.size <= maxLargeImageSize) && (item.size % 0x2000 == 0) &&
+               (item.shortBase.last != "G")
+    }
+
+    private func endLargeImage() {
+        largeImage = nil
+        largeBanks = nil
+    }
+
+    /// A file mapped read-only into memory, so a 512 MB video isn't read in to start it.
+    final class MappedFile {
+        let size: Int
+        private let base: UnsafeRawPointer
+
+        init?(_ url: URL) {
+            let descriptor = open(url.path, O_RDONLY)
+            guard (descriptor >= 0) else {
+                return nil
+            }
+            defer {
+                close(descriptor)
+            }
+            var info = stat()
+            guard (fstat(descriptor, &info) == 0), (info.st_size > 0) else {
+                return nil
+            }
+            let mapped = mmap(nil, Int(info.st_size), PROT_READ, MAP_PRIVATE, descriptor, 0)
+            guard let pointer = mapped, (pointer != MAP_FAILED) else {
+                return nil
+            }
+            size = Int(info.st_size)
+            base = UnsafeRawPointer(pointer)
+        }
+
+        deinit {
+            munmap(UnsafeMutableRawPointer(mutating: base), size)
+        }
+
+        /// Banks past the end of an image that isn't a power of two read as >FF.
+        @inline(__always) func byte(_ offset: Int) -> UInt8 {
+            return (offset < size) ? base.load(fromByteOffset: offset, as: UInt8.self) : 0xff
         }
     }
 
@@ -1361,6 +1466,7 @@ extension FinalGROM99Board {
             }
             let prepared = try readPreparedImage(name, extension: Self.preparedExtensions[kind])
             endPrepared()
+            endLargeImage()
             preparedImage = prepared
             gromMask = 0
             bankMask = 0
