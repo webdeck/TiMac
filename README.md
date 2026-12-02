@@ -1,8 +1,10 @@
-# TiMac
+# Introduction
 
-A TI-99/4A home computer emulator for macOS, written in Swift and SwiftUI. It requires macOS 14.6 or later.
+TiMac is a TI-99/4A home computer emulator for macOS, written in Swift and SwiftUI. It requires macOS 14.6 or later and a Mac with Apple Silicon.
 
-TiMac emulates the TMS9900 CPU, the TMS9918A video chip (and, through pico9918-core, the F18A and PICO9918), the TMS9919 sound chip, the speech synthesizer, the cassette decks, the TI disk controller, the Myarc HFDC, SuperAMS memory, TIPI, joysticks, the Mechatronic mouse, and cartridges including the FinalGROM 99, UberGROM and Gigacart.
+TiMac emulates the TMS9900 CPU, the TMS9918A video chip (and, through pico9918-core, the F18A, PICO9918, and PICO9918PRO), the TMS9919 sound chip, the TMS9901 CRU, the speech synthesizer, the cassette decks, the TI disk controller, the Myarc HFDC, SuperAMS memory, TIPI, joysticks, the Mechatronic mouse, and cartridges including the FinalGROM99, UberGROM, and Gigacart.
+
+TiMac can emulate three different systems: The original TI-99/4 (using the TMS9918 video chip), the TI-99/4A, and the updated TI-99/4QI (which removed support for ROM-only cartridges.)
 
 TI's ROMs, cartridges and disk images are copyrighted and are not included. See [docs/roms.md](docs/roms.md) for the ROMs TiMac needs.
 
@@ -18,7 +20,7 @@ Some source files carry their own license, as their headers say:
 
 - Files ported from MAME's LGPL code (listed below) remain under the GNU Lesser General Public License, version 2.1 or later.
 - Files ported from MAME's BSD code remain under the BSD 3-Clause License.
-- The UberGROM support (`UberGROMBoard.swift`) is distributed under the GPL with permission from Tursi (Mike Brent).
+- The UberGROM support (`UberGROMBoard.swift`) is derived from code by Tursi (Mike Brent) and is used with permission.
 
 [docs/licensing.md](docs/licensing.md) has the full record of the terms.
 
@@ -28,7 +30,7 @@ TiMac builds on the work of many people and would not be possible without their 
 
 ### MAME
 
-[MAME](https://www.mamedev.org/) is TiMac's behavior reference, and much of its hardware emulation is ported from MAME's source.
+[MAME](https://www.mamedev.org/) is TiMac's behavior reference, and much of its peripheral emulation is ported from MAME's source.
 
 | MAME source | TiMac file | License | Copyright holders |
 |---|---|---|---|
@@ -55,8 +57,8 @@ TiMac also follows the behavior of MAME's `tms9901.cpp`, `samsmem.cpp`, `grompor
 
 ### TI-99/4A hardware and software
 
-- **F18A** and **Pico9918** by Troy Schrapel via the [pico9918-core library] (https://github.com/visrealm/pico9918-core).
-- **UberGROM** and **Classic99** by Tursi (Mike Brent) ([harmlesslion.com](https://harmlesslion.com/)). `UberGROMBoard.swift` follows the UberGROM firmware and Classic99's `ubergrom.cpp`, used with permission. TiMac's SuperAMS over 1 MB follows Classic99 and js99er.
+- **TMS9918**, **TMS9918A**, **F18A**, **Pico9918**, and **Pico9918Pro** by Troy Schrapel via the [pico9918-core library] (https://github.com/visrealm/pico9918-core).
+- **UberGROM** and **Classic99** by Tursi (Mike Brent) ([harmlesslion.com](https://harmlesslion.com/)). `UberGROMBoard.swift` is derived from the UberGROM firmware and Classic99's `ubergrom.cpp`, used with permission. TiMac's SuperAMS over 1 MB follows Classic99 and js99er.
 - **Gigacart** by Tursi, the hardware `GigacartBoard` emulates.
 - **FinalGROM 99** by Ralph Benzinger ([github.com/endlos99/finalgrom99](https://github.com/endlos99/finalgrom99)), GPL-3.0-or-later. `FinalGROM99Board.swift` ports the cartridge's CPLD and loader, and the bundled `FinalGROM99.rpk` is assembled from its TI programs.
 - **TIPI** by jedimatt42 ([github.com/jedimatt42/tipi](https://github.com/jedimatt42/tipi)). The built-in TIPI bundles its Pi software (GPL-3.0; its TI-99/4A software is under the Unlicense), which credits the Dreamcodex fonts.
@@ -97,15 +99,15 @@ The [TI-99/4A Tech Pages](https://www.unige.ch/medecine/nouspikel/ti99/titechpag
 
 ### History
 
-The TI-99/4A was my first computer and was my 8th grade graduation gift from my parents.  For the year prior to that, I learned how to code in BASIC using paper and pencil, and then spent my weekends at my local K-Mart where the TI sales rep kindly let me type in my programs and save them to cassette tape when nobody else was around.  The TI, expanded and eventually upgraded to a Geneve 9640, was my main computer up until college, and was my main source of income in high school.
+The TI-99/4A was my first computer and was my 8th grade graduation gift from my parents.  For the year prior to receiving it, I learned how to code in BASIC using paper and pencil, and then spent my weekends at my local K-Mart where the TI sales rep kindly let me type in my programs and save them to cassette tape when nobody else was around.  My TI, expanded and eventually upgraded to a Geneve 9640, was my main computer up until college, and was my main source of income in high school.
 
 Over 30 years ago, I attempted to write an emulator to run on a PowerPC Macintosh.  I got the emulation of the TMS9900 close to working, but there were bugs I couldn't figure out.  Eventually, it got shelved.
 
 Fast-forward to 2024 and I decided to take a look at that code and reimplement it using Swift and SwiftUI.  With the help of the [TI community](https://forums.atariage.com/topic/360883-29-year-old-bug/#comment-5407080), I finally found and fixed the bug in my original emulator.
 
-Progress came in fits and starts, getting the CPU, VDP, CRU, sound, cartridges, and memory map implemented and working, and then I hit a wall due to lack of time to really dive in to learn speech or disk support.
+Progress came in fits and starts, getting the CPU, VDP, CRU, sound, cartridges, memory map, and TIPI support implemented and working, and then I hit a wall due to lack of time to really dive in to learn speech or disk support.
 
-Fast forward to the present.  After seeing the wild success people were having using Claude AI to create TI software, I decided to enlist its support in fleshing out the remaining functionality.  It is impressive how it accelerated development on this project.
+Fast forward to the present.  After seeing the wild success people were having using Claude AI to create TI software, I decided to enlist its support in fleshing out the remaining functionality.  It is impressive how it has accelerated my development on this project.
 
 ### License texts
 
