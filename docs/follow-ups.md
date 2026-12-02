@@ -3,7 +3,6 @@
 - Add a CRU explorer
 - Add a sound chip explorer
 - Add a speech explorer (when speech is enabled)
-- Add step-over support when paused at a BL or BLWP instruction - need to track return address and pause when returning.  Note that code can modify the return address, so it may not return to the address of the next instruction.
 - Add a GPL explorer with GPL disassembly and a view of what the GPL interpreter is doing (when the PC is within the GPL interpreter code)
 - Add a TI Basic explorer
 - Add a TI Extended Basic explorer
@@ -22,11 +21,10 @@
 - Add support for MBX
 - Add support for E/A debugger and single-step https://share.google/aimode/g0jIlAdxjr3ruI2Qe 
 - Add support for PPEB features not already supported otherwise: Math Co-Processor, Digi-Port audio, MYARC 512k memory, Action-Replay save-state system
-- Create a GPL debugger https://share.google/aimode/g0jIlAdxjr3ruI2Qe based off its user manual /Users/mriccio/Desktop/TOINSTALL/TI/manuals/GPL\ Debugger\ Operation\ Guide\ 1979-11-15\ \(Reduced\).pdf but adapted to work with the emulator instead of the DS990 mini computer.
+- Create a GPL debugger https://share.google/aimode/g0jIlAdxjr3ruI2Qe based off its user manual but adapted to work with the emulator instead of the DS990 mini computer.
 - Add support to emulate the Geneve 9640 (TMS9995 + V9938) (with or without GenMod + 2MB MEMEX card)
 - Add Bug99 debugger support
 - Documentation
-- Licensing compliance
 - TIPI mouse: send `MOUSE buttons dx dy` from `TIPIDSR` (see `docs/tipi.md`)
 - Review Module Library support via alternative GROM bases (MAME -gromport multi)
 - 99/4 keyboard: right after a reset, pasted keys at the title menu are lost or misread (see `docs/input.md`). In the cassette tests, ` 1{READY}` opened the third entry (FinalGROM 99) instead of TI BASIC, twice, and once the menu picked the Equation Calculator with no `2` typed. `{READY} {READY}1{READY}` reached BASIC, with a stray `1` left on the input line. Find out why (key pacing vs. the 99/4 KSCAN after reset) and fix it
