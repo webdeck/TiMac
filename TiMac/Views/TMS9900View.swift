@@ -49,6 +49,12 @@ struct TMS9900View: View {
                         }
                         .disabled(model.isRunning)
                         .labelStyle(.iconOnly)
+                        Button("Step Over", systemImage: "forward.end.alt.fill") {
+                            model.stepOver()
+                        }
+                        .disabled(model.isRunning || !model.canStepOver)
+                        .labelStyle(.iconOnly)
+                        .help("Step Over: run a BL, BLWP or XOP until it returns")
 
                         Spacer()
 

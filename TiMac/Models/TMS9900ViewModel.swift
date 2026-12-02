@@ -33,6 +33,8 @@ final class TMS9900ViewModel: RefreshableViewModel {
 
     private(set) var isRunning: Bool = false
     private(set) var isIdling: Bool = false
+    /// Paused at a BL, BLWP or XOP
+    private(set) var canStepOver: Bool = false
     private(set) var pc: UInt16 = 0
     private(set) var currentInstruction: InstructionDisplay?
     private(set) var previousInstruction: InstructionDisplay?
@@ -104,6 +106,11 @@ final class TMS9900ViewModel: RefreshableViewModel {
         cpu.step()
     }
 
+    func stepOver() {
+        cpu.stepOver()
+        update(\.isRunning, to: cpu.isRunning)
+    }
+
     func reset() {
         cpu.reset()
     }
@@ -117,6 +124,7 @@ final class TMS9900ViewModel: RefreshableViewModel {
         // Take one snapshot under the CPU lock, then publish outside it.
         var newIsRunning = false
         var newIsIdling = false
+        var newCanStepOver = false
         var newPc: UInt16 = 0
         var newWp: UInt16 = 0
         var newSt: UInt16 = 0
@@ -131,6 +139,7 @@ final class TMS9900ViewModel: RefreshableViewModel {
         cpu.lock.withLock {
             newIsRunning = cpu.isRunning
             newIsIdling = cpu.isIdling
+            newCanStepOver = !cpu.isRunning && cpu.isCallAtPC
             newPc = cpu.pc
             newWp = cpu.wp
             newSt = cpu.st.getRawBits()
@@ -150,6 +159,7 @@ final class TMS9900ViewModel: RefreshableViewModel {
 
         update(\.isRunning, to: newIsRunning)
         update(\.isIdling, to: newIsIdling)
+        update(\.canStepOver, to: newCanStepOver)
         update(\.pc, to: newPc)
         update(\.wp, to: newWp)
         update(\.st, to: newSt)

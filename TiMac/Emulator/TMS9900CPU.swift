@@ -52,6 +52,8 @@ final class TMS9900CPU: @unchecked Sendable {
     private var resumeAfterStop: Bool = false
     // Set by resume so a PC breakpoint at the resume address doesn't stop again at once
     private var skipPCBreakpoint: Bool = false
+    /// Set while a Step Over runs; CPU thread under lock, cleared by the run loop's exit block
+    private(set) var returnTracker: ReturnTracker?
     // Work queued by other threads for the next instruction boundary; guarded by lock
     private var pendingActions: [() -> Void] = []
     private var hasPendingActions: Bool = false
@@ -83,7 +85,36 @@ final class TMS9900CPU: @unchecked Sendable {
         stopRunning = true
     }
 
-    func resume()  {
+    /// The next instruction is BL, BLWP or XOP, so Step Over applies. Reads without side effects.
+    var isCallAtPC: Bool {
+        lock.withLock {
+            let opcode = readWord(pc, ignoreSideEffects: true)
+            return (opcode & 0xffc0) == 0x0400 || (opcode & 0xffc0) == 0x0680 || (opcode & 0xfc00) == 0x2c00
+        }
+    }
+
+    /// Runs the call at PC (BL, BLWP or XOP) and pauses when it returns. See `ReturnTracker`.
+    func stepOver() {
+        guard !isRunning && isCallAtPC else { return }
+        let callerWP = wp
+        let isBL = (readWord(pc, ignoreSideEffects: true) & 0xffc0) == 0x0680
+        // The call itself runs as a Step
+        setIsIdling(false)
+        instructionDispatchTime = DispatchTime.now().uptimeNanoseconds
+        executeCurrentInstruction(isStepping: true)
+        lock.withLock {
+            guard let call = currentInstruction else { return }
+            let returnPC = call.address &+ UInt16(call.words.count * 2)
+            let tracker = ReturnTracker(isBL: isBL, callerWP: callerWP, calleeWP: wp, returnPC: returnPC)
+            if (isBL) {
+                tracker.mark(wp &+ 22)  // R11, after the BL wrote it
+            }
+            returnTracker = tracker
+        }
+        resume(skipPCBreakpoint: false)
+    }
+
+    func resume(skipPCBreakpoint: Bool = true)  {
         if (isRunning && stopRunning) {
             // A pause is still taking effect (for example the emulator window's
             // onDisappear then onAppear): starting nothing here left the CPU stopped
@@ -93,7 +124,7 @@ final class TMS9900CPU: @unchecked Sendable {
         }
         if (!isRunning && currentInstruction != nil) {
             stopRunning = false
-            skipPCBreakpoint = true
+            self.skipPCBreakpoint = skipPCBreakpoint
             Breakpoints.shared.clearLastHit()
             isRunning = true
             setAudioMuted(false)
@@ -145,7 +176,12 @@ final class TMS9900CPU: @unchecked Sendable {
                             // Show the instruction about to run, with the one that hit as the previous
                             isBreakpointHit = true
                             _ = self.decodeInstruction()
+                        } else if (self.returnTracker?.hasReturned == true) {
+                            // Step Over: show the return point as current, the returning instruction as previous
+                            _ = self.decodeInstruction()
                         }
+                        // Any stop (return, Pause, breakpoint, reset) ends a step-over
+                        self.returnTracker = nil
                         self.runPendingActions()
                     }
                     AppModel.shared.stopRefreshing()
@@ -340,9 +376,17 @@ final class TMS9900CPU: @unchecked Sendable {
                 lastInstructionIndex = (lastInstructionIndex + 1) % lastInstructions.count
             }
             var interruptMask = st.getInterruptMask()
+            let wpBefore = wp
             instruction.execute()
             checkInterruptMask(&interruptMask)
-            
+            var hasReturned = false
+            if (!isStepping), let tracker = returnTracker, tracker.checkReturn(instruction, wpBefore: wpBefore, cpu: self) {
+                // Stop at the return point, not at an ISR entered after it; the interrupt is
+                // still requested and is taken on the next resume
+                hasReturned = true
+                stopRunning = true
+            }
+
             if (!isStepping) {
                 if (skipInterruptCheck) {
                     skipInterruptCheck = false
@@ -357,7 +401,7 @@ final class TMS9900CPU: @unchecked Sendable {
                     loadInterruptInternal()
                     checkInterruptMask(&interruptMask, cause: "LOAD interrupt")
                 }
-                else if (isInterruptRequested && st.getInterruptMask() >= 1) {
+                else if (isInterruptRequested && st.getInterruptMask() >= 1 && !hasReturned) {
                     setIsIdling(false)
                     instruction.cycles += 22
                     performBLWP(UInt16(0x0004), interruptMask: UInt16(0x0000))
@@ -524,10 +568,12 @@ final class TMS9900CPU: @unchecked Sendable {
     }
     
     func writeByte(_ addr: UInt16, _ value: UInt8, instruction: TMS9900Instruction? = nil) {
+        returnTracker?.unmark(addr)
         return memory.writeByte(addr, value, instruction: instruction)
     }
 
     func writeWord(_ addr: UInt16, _ value: UInt16, instruction: TMS9900Instruction? = nil) {
+        returnTracker?.unmark(addr)
         return memory.writeWord(addr, value, instruction: instruction)
     }
     
@@ -539,7 +585,9 @@ final class TMS9900CPU: @unchecked Sendable {
     
     func writeRegister(_ reg: UInt, _ value: UInt16, instruction: TMS9900Instruction? = nil) {
         let r = UInt16(reg)
-        memory.writeWord(wp.addingReportingOverflow(r * 2).partialValue, value, instruction: instruction)
+        let addr = wp.addingReportingOverflow(r * 2).partialValue
+        returnTracker?.unmark(addr)
+        memory.writeWord(addr, value, instruction: instruction)
     }
     
     
@@ -584,5 +632,61 @@ final class TMS9900CPU: @unchecked Sendable {
             let i = (index + lastInstructionIndex) % lastInstructions.count
             print(lastInstructions[i])
         }
+    }
+}
+
+
+/// Step Over's return detection.
+/// - BLWP/XOP: the RTWP run in the callee's workspace that restores the caller's WP. An
+///   interrupt's RTWP restores the callee's WP instead, so interrupts need no tracking, and
+///   DATA words read through R14 don't matter since PC isn't compared.
+/// - BL: the word addresses holding the return address (R11 and its copies: other registers,
+///   a stack, RAM) are marked. A word written from a marked word is marked, any other write
+///   unmarks it (`TMS9900Instruction` and the CPU's write paths). The return is a B through a
+///   marked register (B *R11, B *R12, B @2(R11)), or reaching the plain return address in the
+///   caller's workspace.
+final class ReturnTracker {
+    let isBL: Bool
+    let callerWP: UInt16
+    let calleeWP: UInt16
+    let returnPC: UInt16
+    private var marked: Set<UInt16> = []
+    private(set) var hasReturned = false
+
+    init(isBL: Bool, callerWP: UInt16, calleeWP: UInt16, returnPC: UInt16) {
+        self.isBL = isBL
+        self.callerWP = callerWP
+        self.calleeWP = calleeWP
+        self.returnPC = returnPC
+    }
+
+    func isMarked(_ addr: UInt16) -> Bool {
+        return !marked.isEmpty && marked.contains(addr & 0xfffe)
+    }
+
+    func mark(_ addr: UInt16) {
+        marked.insert(addr & 0xfffe)
+    }
+
+    func unmark(_ addr: UInt16) {
+        if (!marked.isEmpty) {
+            marked.remove(addr & 0xfffe)
+        }
+    }
+
+    /// After `instruction` ran: true when it returned from the call.
+    func checkReturn(_ instruction: TMS9900Instruction, wpBefore: UInt16, cpu: TMS9900CPU) -> Bool {
+        if (isBL) {
+            if (instruction.opcodeName == "B"), let operand = instruction.operand1, let reg = operand.register,
+               operand.mode == .registerIndirect || operand.mode == .indexed,
+               isMarked(wpBefore &+ UInt16(reg * 2)) {
+                hasReturned = true
+            } else if (cpu.pc == returnPC && cpu.wp == callerWP) {
+                hasReturned = true
+            }
+        } else if (instruction.opcodeName == "RTWP" && wpBefore == calleeWP && cpu.wp == callerWP) {
+            hasReturned = true
+        }
+        return hasReturned
     }
 }

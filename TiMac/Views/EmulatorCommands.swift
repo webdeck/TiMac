@@ -63,6 +63,12 @@ struct EmulatorCommands: Commands {
             .keyboardShortcut("s")
             .disabled(model.isRunning)
 
+            Button("Step Over") {
+                model.stepOver()
+            }
+            .keyboardShortcut("s", modifiers: [.command, .shift])
+            .disabled(model.isRunning || !model.canStepOver)
+
             Divider()
 
             Button("Reset Console") {

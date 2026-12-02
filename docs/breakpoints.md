@@ -147,3 +147,17 @@ Reserved checks (all three on from power-up): no hits through boot and XB start 
 Sorting and cell editing (full-screen control): sorting by End, Value and Mask puts empty cells first ascending and last descending. Typing A023 into a word Address gave >A022, A031 into its End >A030; End 9000 on a >A010 row gave >A010; CRU End 0100 from >0006 gave >0024 (16 bits); VDP register Value 1FF gave >FF, and register 99 gave #63, pulling End up to #63. Clicking a cell takes one click to select the row and another on the field itself. Register number fields are at least two digits wide, so one click on "#7" enters it (one digit wide, they were hard to hit).
 
 Not tested in the app: the TIPI and TI disk controller write ports (writing them signals the TIPI or commands the FD1771). The Type pop-up can only be changed with full-screen control, and it needs Finder granted too, since Finder can count as frontmost.
+
+## Step Over
+
+The CPU Explorer's Step Over button (and Emulator > Step Over, ⇧⌘S) is enabled while paused when the next instruction is BL, BLWP or XOP (`TMS9900CPU.isCallAtPC` peeks the opcode at `pc`, no side effects). It runs the call as a Step, then resumes with a `ReturnTracker` (in `TMS9900CPU.swift`) that stops at the return.
+
+- **BLWP/XOP.** Stops after the RTWP run in the callee's workspace that restores the caller's WP. An interrupt's RTWP restores the callee's WP, so interrupts need no tracking. PC isn't compared, so DATA words read through `*R14+` (DSRLNK's `DATA 8`) work.
+- **BL.** The word addresses holding the return address are marked, starting with R11 after the BL. Registers are memory, so copies in other registers, other workspaces, a stack or RAM work the same:
+  - `TMS9900Instruction.readOperandWordValue` notes a data read from a marked word (not `isFetching`, so MOV/CLR destination reads don't count); `writeOperandWordResult` then marks its destination (MOV R11,R12, MOV R11,*R10, MOV *R10+,R11, INCT R11, AI R11,2).
+  - Every other write unmarks: the CPU's `writeWord`, `writeByte` and `writeRegister` (a nested BL's new R11, LI, byte writes).
+  - `*Rn+` keeps a marked register marked across its own increment (MOV *R11+,R0 reading DATA).
+  - The return is a B through a marked register (`B *R11`, `B *R12`, `B @2(R11)`), or reaching the plain return address with the caller's WP (catches a hard-coded `B @label`).
+- **Stopping.** The returning instruction sets `stopRunning` and skips that instruction's interrupt check, so it stops at the return point rather than at an ISR entry; the interrupt is taken on the next resume. The exit block then decodes the next instruction, as for a breakpoint hit.
+- **Cancelling.** Any stop (Pause, a breakpoint hit, a reset) clears the tracker in the run loop's exit block. Resume starting a step-over doesn't skip a PC breakpoint at the subroutine's entry.
+- **Limits.** A return address saved with two MOVBs or rebuilt by arithmetic from unmarked values isn't followed; a BLWP routine that leaves without an RTWP in its own workspace runs until Pause; an `X` that executes a call doesn't enable Step Over.

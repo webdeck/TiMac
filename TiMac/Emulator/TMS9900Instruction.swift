@@ -106,6 +106,8 @@ class TMS9900Instruction: CustomStringConvertible, NSCopying {
     var operand1: TMS9900Operand?
     var operand2: TMS9900Operand?
     var result: UInt16?
+    /// Step Over: a data operand came from a word holding the BL's return address, so the result does too
+    var readsReturnAddress = false
     var debugNotes: String = ""
     var stBefore: TMS9900Status
     var stAfter: TMS9900Status
@@ -1267,6 +1269,9 @@ class TMS9900Instruction: CustomStringConvertible, NSCopying {
     // SIDE EFFECT: Auto-increment mode will increment the register the first time this is called for an operand
     private func readOperandWordValue(_ operand: TMS9900Operand) -> UInt16 {
         let addr = getEffectiveAddress(operand: operand)
+        if let tracker = cpu.returnTracker, !cpu.memory.isFetching, tracker.isMarked(addr) {
+            readsReturnAddress = true
+        }
         let value: UInt16 = readWord(addr)
         operand.fetchedValue = value
         return value
@@ -1294,7 +1299,10 @@ class TMS9900Instruction: CustomStringConvertible, NSCopying {
     
     private func writeOperandWordResult(_ operand: TMS9900Operand, _ value: UInt16) {
         let addr = getEffectiveAddress(operand: operand)
-        writeWord(addr, value)
+        writeWord(addr, value)  // unmarks
+        if (readsReturnAddress) {
+            cpu.returnTracker?.mark(addr)
+        }
         result = value
     }
 
@@ -1319,7 +1327,13 @@ class TMS9900Instruction: CustomStringConvertible, NSCopying {
         case .registerIndirectIncrement:
             let value = readRegister(UInt(operand.register!))
             let increment = isByte ? UInt16(1) : UInt16(2)
+            // Step Over: *R11+ (reading DATA after a BL) still leaves R11 holding the return address
+            let registerAddress = getWP() &+ UInt16(operand.register! * 2)
+            let isMarked = cpu.returnTracker?.isMarked(registerAddress) ?? false
             writeRegister(UInt(operand.register!), value.addingReportingOverflow(increment).partialValue)
+            if (isMarked) {
+                cpu.returnTracker?.mark(registerAddress)
+            }
             operand.effectiveAddress = value
             cycles += isByte ? 6 : 8
         case .direct:
