@@ -7,10 +7,17 @@
 //
 //  The CPLD logic follows vhdl/src/basic.vhdl and the microcontroller follows avr/loader.c and
 //  avr/finalgrom.c. The TI-side programs (image browser, GROM wrapper and help viewer from ti/)
-//  come from the .rpk, assembled from the original sources; they're GPL v3.
+//  come from the .rpk; they're GPL v3.
+//
+//  It also has the 2.0 Beta 1 additions (github.com/hexbus/finalgrom99, branch beta1): prepared
+//  .GCR/.GCS images up to 128 MB, whose adapted programs ask for each 8K bank through a mailbox at
+//  >7FF8->7FFF and wait in RAM until it's loaded (vhdl/gigacart/logic.vhdl, avr/gigacart/). The
+//  cartridge holds only part of such an image in SRAM; here the whole image is at hand, so every
+//  request is answered at once. The 2.0 beta drops RAM banks, GRAM, help and reload/dump for space;
+//  they're all kept here.
 //
 //  This file is a modified Swift port of that CPLD and microcontroller code:
-//  Copyright (c) 2017 Ralph Benzinger <r@0x01.de>
+//  Copyright (c) 2017 Ralph Benzinger <r@0x01.de>; 2.0 beta changes from github.com/hexbus/finalgrom99
 //  Licensed under the GNU General Public License, version 3 or (at your option) any later version
 //  (https://www.gnu.org/licenses/). Distributed WITHOUT ANY WARRANTY; see the license for details.
 //  See docs/licensing.md.
@@ -41,6 +48,12 @@ final class FinalGROM99Board: CartridgeBoard {
     private static let selectionLength = 12         // "FILENAMEttaa"
     private static let restartAddress: UInt16 = 0x6020
     private static let maxPathLength = 127
+
+    // 2.0 beta: prepared images (avr/gigacart/loader-giga.inc genGigaEntry)
+    private static let maxPreparedSize = 128 * 0x100000
+    private static let selectPrepared: UInt8 = 0x05     // Type low nibble; the high nibble is 0 = .GCR, 1 = .GCS
+    private static let preparedExtensions = ["GCR", "GCS"]
+    private static let statusLength = 30                // The browser's two status rows
 
     private static let modeRAM: UInt8 = 0x10
     private static let modeGRAM: UInt8 = 0x20
@@ -86,6 +99,7 @@ final class FinalGROM99Board: CartridgeBoard {
         case menu       // Waiting for a selection from the image browser
         case help       // Help viewer running; waiting for its one-byte "done" signal
         case image      // Image running; waiting for a reload or dump request
+        case prepared   // Prepared (2.0) image running; serving its bank requests
         case halted     // flash_error(): the cartridge stays offline until reset
     }
     private var state = State.menu
@@ -114,12 +128,31 @@ final class FinalGROM99Board: CartridgeBoard {
 
     private var waitCycles = 0
 
+    // 2.0 beta: the browser's status rows (blank keeps the color stripe), and where they are in its program
+    private var statusText = ""
+    private var detailText = ""
+    private let statusOffset: Int?
+    private let detailOffset: Int?
+
+    // 2.0 beta: the running prepared image, and the CPLD's mailbox (vhdl/gigacart/logic.vhdl)
+    private var preparedImage: PreparedImage?
+    private var logicalBank = 0             // 14 bits: the bank requested, then the bank selected
+    private var isBankValid = true
+    private var hasFault = false            // A read from a bank that isn't loaded
+    private var isMailboxSession = false    // >7FF8 written: mailbox reads give the status
+    private var isSelectArmed = false       // >7FFC written: the next even-byte ROM write selects a bank
+    private var requestEpoch = false
+    private var ackEpoch = false
+    private var requestCount = 0
+
 
     init(menuProgram: Data, gromWrapper: Data, helpViewer: Data, folderURL: URL?) {
         self.menuProgram = menuProgram
         self.gromWrapper = gromWrapper
         self.helpViewer = helpViewer
         self.folderURL = folderURL
+        statusOffset = menuProgram.range(of: Data("SELECT GIGACART TO PREPARE".utf8)).map { $0.lowerBound - menuProgram.startIndex }
+        detailOffset = menuProgram.range(of: Data("GIGACART DETAILS".utf8)).map { $0.lowerBound - menuProgram.startIndex }
         super.init(rom: nil, ram: nil, bankSize: 0x2000, maxBanks: 1)
     }
 
@@ -130,6 +163,9 @@ final class FinalGROM99Board: CartridgeBoard {
         guard isOnline else {
             return 0
         }
+        if (state == .prepared) {
+            return readPrepared(offset)
+        }
         if (isRAMMode && (offset & 0x1000) != 0) {
             return sram.bytes[(ramBank << 13) | offset]
         }
@@ -137,6 +173,10 @@ final class FinalGROM99Board: CartridgeBoard {
     }
 
     override func writeByte(_ offset: Int, _ value: UInt8) {
+        if (state == .prepared) {
+            writePrepared(offset, value)
+            return
+        }
         // The selection latch takes A12 as the clock and A8-A1 as the byte
         let selectBit = (offset & 0x1000) != 0
         if (selectBit && !selectClock) {
@@ -202,7 +242,7 @@ final class FinalGROM99Board: CartridgeBoard {
 
     /// Whether an image (not the browser or help viewer) is running.
     var isImageLoaded: Bool {
-        return state == .image
+        return state == .image || state == .prepared
     }
 
     override func inspectionBanks() -> [CartridgeBank] {
@@ -215,6 +255,8 @@ final class FinalGROM99Board: CartridgeBoard {
                 title = "Image browser"
             case .help:
                 title = "Help viewer"
+            case .prepared:
+                title = "Prepared bank \(logicalBank)"
             case .image, .halted:
                 title = (bankMask > 0) ? "ROM bank \(bank)" : "ROM"
             }
@@ -283,6 +325,8 @@ final class FinalGROM99Board: CartridgeBoard {
             stateText = "Help viewer"
         case .image:
             stateText = "Running an image"
+        case .prepared:
+            stateText = "Running a prepared image"
         case .halted:
             stateText = "Halted (error; reset the FinalGROM 99)"
         }
@@ -311,6 +355,18 @@ final class FinalGROM99Board: CartridgeBoard {
                 modes.append("GRAM (GROMs writable)")
             }
             rows.append(ModuleInfoRow(label: "Mode", value: modes.isEmpty ? "ROM" : modes.joined(separator: "; ")))
+        case .prepared:
+            if let image = preparedImage {
+                rows.append(ModuleInfoRow(label: "Image", value: selectionName()))
+                rows.append(ModuleInfoRow(label: "Files", value: image.fileNames.joined(separator: ", ")))
+                rows.append(ModuleInfoRow(label: "ROM", value: "\(Self.sizeText(image.bankCount * 0x2000)) in \(image.bankCount) banks"))
+                rows.append(ModuleInfoRow(label: "Patched banks", value: "\(image.overlay.count)"))
+            }
+            rows.append(ModuleInfoRow(label: "Bank", value: isBankValid ? "\(logicalBank)" : "\(logicalBank) (not in the image)"))
+            rows.append(ModuleInfoRow(label: "Bank requests", value: "\(requestCount)"))
+            if (hasFault) {
+                rows.append(ModuleInfoRow(label: "Fault", value: "Read from a bank that isn't in the image"))
+            }
         case .help, .halted:
             break
         }
@@ -349,6 +405,9 @@ final class FinalGROM99Board: CartridgeBoard {
         romDumpURL = nil
         gromDumpURL = nil
         imageSize = 0
+        statusText = ""
+        detailText = ""
+        endPrepared()
         if (restoresLastSelection) {
             restoresLastSelection = false
             if (restoreLastSelection()) {
@@ -398,7 +457,8 @@ final class FinalGROM99Board: CartridgeBoard {
 
     /// Remembers the image just loaded, for `restoreLastSelection()` at the next launch.
     private func saveLastSelection() {
-        guard let item = findFile(selectionName(), extension: "BIN") else {
+        // A prepared image starts from the browser, so it isn't restored
+        guard (state == .image), let item = findFile(selectionName(), extension: "BIN") else {
             Self.clearLastSelection()
             return
         }
@@ -423,6 +483,8 @@ final class FinalGROM99Board: CartridgeBoard {
         case .help:
             // Any byte means the help viewer is done
             isSelectionPending = true
+        case .prepared:
+            break
         case .image:
             if (needsListenSequence) {
                 // A wrong byte restarts the sequence (and isn't tried as its first byte)
@@ -481,6 +543,8 @@ final class FinalGROM99Board: CartridgeBoard {
                 }
             case 0x03:  // Dump (meaningless from the menu)
                 startReceiving(.menu)
+            case Self.selectPrepared:
+                loadPrepared()
             default:
                 loadImage()
             }
@@ -492,7 +556,7 @@ final class FinalGROM99Board: CartridgeBoard {
             } else {
                 loadImage()
             }
-        case .halted:
+        case .prepared, .halted:
             break
         }
     }
@@ -697,12 +761,21 @@ final class FinalGROM99Board: CartridgeBoard {
         if (menuProgram.count < Self.menuProgramSize) {
             fillSRAM(0, from: menuProgram.count, to: Self.menuProgramSize)
         }
+        // 2.0 beta: the status rows, blank unless a prepared image failed to start
+        if let offset = statusOffset {
+            copyIntoSRAM(Self.displayText(statusText, length: Self.statusLength), at: offset)
+        }
+        if let offset = detailOffset {
+            copyIntoSRAM(Self.displayText(detailText, length: Self.statusLength), at: offset)
+        }
 
         cachedListing = nil
         totalEntries = 0
         subprograms = 0
         entryOffset = Self.menuProgramSize
         var totalImages = 0
+        var hasPrepared = false
+        var hasFolder = false
 
         if (!folderStack.isEmpty) {
             _ = addFolderEntry(name: "..", displayName: "..")
@@ -711,10 +784,13 @@ final class FinalGROM99Board: CartridgeBoard {
             guard (totalEntries < Self.maxEntries) else {
                 break
             }
+            let isPrepared = !item.isDirectory && Self.preparedExtensions.contains(item.shortExtension)
             let added = item.isDirectory ? addFolderEntry(name: item.shortName, displayName: item.name)
-                                         : addProgramEntries(item)
+                      : isPrepared ? addPreparedEntry(item) : addProgramEntries(item)
             if (added > 0) {
                 totalImages += 1
+                hasPrepared = hasPrepared || isPrepared
+                hasFolder = hasFolder || item.isDirectory
             }
         }
 
@@ -724,7 +800,24 @@ final class FinalGROM99Board: CartridgeBoard {
         if (Module.debug) {
             Self.logger.info("FinalGROM99: menu for \(currentFolderURL?.path ?? "(no folder)"): \(totalEntries) entries")
         }
-        return (totalImages + subprograms == 1) && folderStack.isEmpty
+        // 2.0 beta: not when that one entry is a folder or a prepared image
+        return (totalImages + subprograms == 1) && folderStack.isEmpty && !hasPrepared && !hasFolder
+    }
+
+    /// genGigaEntry() (2.0 beta): one entry for a prepared image, which restarts the browser while it loads.
+    private func addPreparedEntry(_ item: FolderItem) -> Int {
+        guard (item.size > 0), (item.size <= Self.maxPreparedSize), (item.size % 0x2000 == 0),
+              let kind = Self.preparedExtensions.firstIndex(of: item.shortExtension) else {
+            return 0
+        }
+        var entry = Self.fileNameField(item.shortBase)
+        entry.append(0xff)
+        entry.append(Self.selectPrepared | UInt8(kind << 4))
+        entry.append(UInt8(Self.restartAddress >> 8))
+        entry.append(UInt8(Self.restartAddress & 0x00ff))
+        entry.append(contentsOf: Self.displayText(item.name, length: Self.entryNameLength))
+        writeEntry(entry)
+        return 1
     }
 
     private func addFolderEntry(name: String, displayName: String) -> Int {
@@ -830,7 +923,9 @@ final class FinalGROM99Board: CartridgeBoard {
                 length -= 2
             }
             for index in 0..<Self.entryNameLength {
-                entry.append((index < length && index < name.count) ? name[index] : UInt8(ascii: " "))
+                let character = (index < length && index < name.count) ? name[index] : UInt8(ascii: " ")
+                // 2.0 beta: upper case, as the browser's font has no lower case
+                entry.append((character >= 0x61 && character <= 0x7a) ? character - 0x20 : character)
             }
             writeEntry(entry)
             added += 1
@@ -847,15 +942,16 @@ final class FinalGROM99Board: CartridgeBoard {
         }
         saveFile(item)
 
-        // The firmware checks offsets 8 and 11 of these bytes, and calls them >6010 and >6013
-        var index = 8
+        // >6010 (module autostart), else >6013 (menu autostart), in the GROM holding the header.
+        // 2.0 beta fix: 1.3 checked >6014 and >6017 but called them >6010 and >6013.
+        var index = 4
         if (extended[index] == 0) {
-            index = 11
+            index = 7
         }
         if (extended[index] == 0) {
             return 0  // No start address
         }
-        let start = 0x6008 + index
+        let start = 0x6000 + position + 12 + index
 
         var entry = Self.fileNameField(item.shortBase)
         entry.append(UInt8(imageType >> 8))
@@ -1144,5 +1240,319 @@ final class FinalGROM99Board: CartridgeBoard {
         } catch {
             return []
         }
+    }
+}
+
+
+// MARK: - Prepared images (2.0 beta)
+
+extension FinalGROM99Board {
+    /// A prepared .GCR/.GCS image with its companions. The GPR predictions and the card's GIR/GIS/BIX
+    /// indexes only speed up SD loading, so they aren't read.
+    final class PreparedImage {
+        let image: Data                     // Mapped from the file: up to 128 MB
+        let bankCount: Int
+        let bridge: Data                    // The launch bridge from the GLP, run from slot 0
+        let overlay: [Int: [(sector: Int, bytes: Data)]]   // GOV replacement sectors by bank
+        let fileNames: [String]
+
+        init(image: Data, bridge: Data, overlay: [Int: [(sector: Int, bytes: Data)]], fileNames: [String]) {
+            self.image = image
+            self.bankCount = image.count / 0x2000
+            self.bridge = bridge
+            self.overlay = overlay
+            self.fileNames = fileNames
+        }
+    }
+
+    private struct PreparedError: Error {
+        let detail: String
+    }
+
+    // MARK: CPLD (vhdl/gigacart/logic.vhdl)
+
+    /// The mailbox status: fault, ACK epoch, request epoch, and bit 0 set when the request is answered.
+    private var mailboxStatus: UInt8 {
+        return (hasFault ? 0x80 : 0) | (ackEpoch ? 0x04 : 0) | (requestEpoch ? 0x02 : 0) | ((requestEpoch == ackEpoch) ? 0x01 : 0)
+    }
+
+    fileprivate func readPrepared(_ offset: Int) -> UInt8 {
+        // After SELECT is armed every read gives the status (the TMS9900 reads before it writes)
+        if (isSelectArmed || (isMailboxSession && (offset & 0x1ff8) == 0x1ff8)) {
+            return mailboxStatus
+        }
+        if (!isBankValid) {
+            hasFault = true
+        }
+        return hasFault ? 0 : sram.bytes[offset]    // The selected bank is copied into slot 0
+    }
+
+    fileprivate func writePrepared(_ offset: Int, _ value: UInt8) {
+        // Only the even (second) byte of a word write counts; raw bank writes do nothing
+        guard ((offset & 0x0001) == 0) else {
+            return
+        }
+        if (isSelectArmed) {
+            // SELECT: the bank is the data's low two bits, then A3-A14
+            isSelectArmed = false
+            selectBank((Int(value & 0x03) << 12) | ((offset >> 1) & 0x0fff))
+            return
+        }
+        guard ((offset & 0x1ff8) == 0x1ff8), (requestEpoch == ackEpoch) else {
+            return
+        }
+        switch (offset & 0x0006) {
+        case 0x0:       // >7FF8: bank, low byte
+            logicalBank = (logicalBank & 0x3f00) | Int(value)
+            isMailboxSession = true
+        case 0x2:       // >7FFA: bank, high six bits
+            logicalBank = (logicalBank & 0x00ff) | (Int(value & 0x3f) << 8)
+        case 0x4:       // >7FFC: arm SELECT
+            isMailboxSession = false
+            isSelectArmed = true
+        default:        // >7FFE: COMMIT
+            if (isMailboxSession) {
+                requestEpoch.toggle()
+                serviceRequest()
+            }
+        }
+    }
+
+    /// The microcontroller loads the requested bank and acknowledges it. Here every bank is at hand,
+    /// so the ACK is immediate. A bank past the end of the image is never acknowledged, as on the card.
+    private func serviceRequest() {
+        requestCount += 1
+        guard let image = preparedImage, (logicalBank < image.bankCount) else {
+            print("FinalGROM99: Prepared image asked for bank \(logicalBank), which it doesn't have")
+            Self.logger.error("FinalGROM99: prepared image asked for bank \(logicalBank)")
+            return
+        }
+        ackEpoch = requestEpoch
+    }
+
+    /// Maps a logical bank at >6000 by copying it, with its GOV patches, into SRAM slot 0.
+    private func selectBank(_ newBank: Int) {
+        logicalBank = newBank
+        guard let image = preparedImage, (newBank < image.bankCount) else {
+            isBankValid = false
+            return
+        }
+        isBankValid = true
+        let start = newBank * 0x2000
+        image.image.withUnsafeBytes { raw in
+            sram.bytes.baseAddress!.update(from: raw.baseAddress!.assumingMemoryBound(to: UInt8.self) + start, count: 0x2000)
+        }
+        for (sector, bytes) in image.overlay[newBank] ?? [] {
+            copyIntoSRAM(bytes, at: sector * 512)
+        }
+    }
+
+    // MARK: Microcontroller (avr/gigacart/video-session.inc profile_session)
+
+    /// Starts the selected prepared image: the launch bridge goes into slot 0, where the browser,
+    /// waiting at >6000, finds it and jumps to >6020. On an error the browser comes back with the
+    /// reason in its status rows.
+    fileprivate func loadPrepared() {
+        let name = selectionName()
+        let kind = Int(selection[9] >> 4) & 0x03
+        do {
+            guard (kind < Self.preparedExtensions.count) else {
+                throw PreparedError(detail: "UNKNOWN IMAGE TYPE")
+            }
+            let prepared = try readPreparedImage(name, extension: Self.preparedExtensions[kind])
+            endPrepared()
+            preparedImage = prepared
+            gromMask = 0
+            bankMask = 0
+            bank = 0
+            ramBank = 0
+            isRAMMode = false
+            isGRAMMode = false
+            romDumpURL = nil
+            gromDumpURL = nil
+            loadedFileNames = prepared.fileNames
+            fillSRAM(0, from: 0, to: 0x2000)
+            copyIntoSRAM(prepared.bridge, at: 0)
+            state = .prepared
+            statusText = ""
+            detailText = ""
+            Self.clearLastSelection()
+            if (Module.debug) {
+                Self.logger.info("FinalGROM99: started prepared image \(name): \(prepared.bankCount) banks, \(prepared.overlay.count) patched")
+            }
+        } catch let error as PreparedError {
+            print("FinalGROM99: Unable to start \(name): \(error.detail)")
+            statusText = "PROFILE STARTUP ERROR"
+            detailText = error.detail
+            enterMenu()
+        } catch {
+            statusText = "PROFILE STARTUP ERROR"
+            detailText = error.localizedDescription
+            enterMenu()
+        }
+    }
+
+    /// Leaves prepared mode: the CPLD's mailbox and bank state reset with its personality.
+    fileprivate func endPrepared() {
+        if (state == .prepared) {
+            state = .menu
+        }
+        preparedImage = nil
+        logicalBank = 0
+        isBankValid = true
+        hasFault = false
+        isMailboxSession = false
+        isSelectArmed = false
+        requestEpoch = false
+        ackEpoch = false
+        requestCount = 0
+    }
+
+    /// Reads and checks the image and its GLP and GOV companions.
+    private func readPreparedImage(_ name: String, extension ext: String) throws -> PreparedImage {
+        guard let item = findFile(name, extension: ext) else {
+            throw PreparedError(detail: "MISSING \(name).\(ext)")
+        }
+        guard let image = try? Data(contentsOf: item.url, options: .alwaysMapped) else {
+            throw PreparedError(detail: "CANNOT READ \(name).\(ext)")
+        }
+        guard (image.count > 0), (image.count <= Self.maxPreparedSize), (image.count % 0x2000 == 0) else {
+            throw PreparedError(detail: "BAD SIZE \(name).\(ext)")
+        }
+        let (glpItem, glp) = try readCompanion(name, "GLP")
+        let (govItem, gov) = try readCompanion(name, "GOV")
+        let bridge = try Self.readBridge(glp, imageSize: image.count)
+        let overlay = try Self.readOverlay(gov, image: image)
+        return PreparedImage(image: image, bridge: bridge, overlay: overlay,
+                             fileNames: [item.name, glpItem.name, govItem.name])
+    }
+
+    private func readCompanion(_ name: String, _ ext: String) throws -> (FolderItem, [UInt8]) {
+        guard let item = findFile(name, extension: ext) else {
+            throw PreparedError(detail: "MISSING \(name).\(ext)")
+        }
+        guard let data = try? Data(contentsOf: item.url), (data.count > 0), (data.count % 512 == 0) else {
+            throw PreparedError(detail: "CANNOT READ \(name).\(ext)")
+        }
+        return (item, [UInt8](data))
+    }
+
+    /// giga_launch_load(): checks the GLP startup plan (policy 4) and returns its launch bridge, the
+    /// last job's payload. Its other jobs fill the card's fixed banks, which here come from the image.
+    private static func readBridge(_ glp: [UInt8], imageSize: Int) throws -> Data {
+        let bad = PreparedError(detail: "BAD GLP STARTUP PLAN")
+        let pages = glp.count / 512
+        guard (glp.starts(with: Array("FGLA0001".utf8))), (u32(glp, 8) == imageSize), (u32(glp, 12) == pages),
+              (crc32(glp[0..<508]) == u32(glp, 508)) else {
+            throw bad
+        }
+        let jobs = u16(glp, 16)
+        let bridgeSize = u16(glp, 22)
+        guard (glp[18] == 4) else {
+            throw PreparedError(detail: "GLP POLICY \(glp[18]) NOT SUPPORTED")
+        }
+        guard (glp[21] == 0) else {
+            throw PreparedError(detail: "GLP GROMS NOT SUPPORTED")
+        }
+        let dataFirst = 1 + (jobs + 31) / 32
+        guard (jobs > 0), (jobs <= 512), (dataFirst < pages), (bridgeSize > 0), (bridgeSize <= 512),
+              (crc32(glp[512..<(dataFirst * 512)]) == u32(glp, 24)) else {
+            throw bad
+        }
+        // The last job copies the one-sector bridge into slot 0, sector 0
+        let record = 512 + (jobs - 1) * 16
+        let source = u32(glp, record + 4)
+        guard (crc32(glp[record..<(record + 12)]) == u32(glp, record + 12)),
+              (glp[record] == 1), (glp[record + 1] == 0), (glp[record + 2] == 0), (glp[record + 3] == 1),
+              (source >= dataFirst), (source < pages) else {
+            throw bad
+        }
+        let page = glp[(source * 512)..<(source * 512 + 512)]
+        guard (crc32(page) == u32(glp, record + 8)) else {
+            throw bad
+        }
+        return Data(page.prefix(bridgeSize))
+    }
+
+    /// giga_overlay_open/read(): every replacement sector in the GOV, checked against the image.
+    private static func readOverlay(_ gov: [UInt8], image: Data) throws -> [Int: [(sector: Int, bytes: Data)]] {
+        let bad = PreparedError(detail: "BAD GOV OVERLAY")
+        let pages = gov.count / 512
+        let banks = image.count / 0x2000
+        let directoryPages = (banks + 30) / 31
+        func checkedPage(_ page: Int) throws -> Int {
+            guard (page < pages), (crc32(gov[(page * 512)..<(page * 512 + 508)]) == u32(gov, page * 512 + 508)) else {
+                throw bad
+            }
+            return page * 512
+        }
+        _ = try checkedPage(0)
+        guard (gov.starts(with: Array("FGOV0001".utf8))), (u32(gov, 8) == image.count), (u32(gov, 12) == pages),
+              (u16(gov, 16) == banks), (pages >= 1 + directoryPages) else {
+            throw bad
+        }
+        var overlay: [Int: [(sector: Int, bytes: Data)]] = [:]
+        for directory in 1...directoryPages {
+            let base = try checkedPage(directory)
+            guard (u32(gov, base) == directory) else {
+                throw bad
+            }
+            for index in 0..<31 {
+                let bank = (directory - 1) * 31 + index
+                guard (bank < banks) else {
+                    break
+                }
+                let entry = base + 4 + index * 16
+                let mask = u16(gov, entry + 2)
+                var page = u32(gov, entry + 4)
+                guard (u16(gov, entry) == bank), (u32(gov, entry + 8) == 0), (u32(gov, entry + 12) == 0),
+                      (mask != 0 || page == 0) else {
+                    throw bad
+                }
+                for sector in 0..<16 where (mask & (1 << sector)) != 0 {
+                    let header = try checkedPage(page)
+                    guard (page + 1 < pages), (gov[header..<(header + 8)].elementsEqual("FGOP0001".utf8)),
+                          (u16(gov, header + 8) == bank), (gov[header + 10] == sector), (gov[header + 11] == 0) else {
+                        throw bad
+                    }
+                    let imageStart = bank * 0x2000 + sector * 512
+                    guard (crc32(image[imageStart..<(imageStart + 512)]) == u32(gov, header + 12)) else {
+                        throw PreparedError(detail: "GOV DOESN'T MATCH THE IMAGE")
+                    }
+                    let replacement = gov[(header + 512)..<(header + 1024)]
+                    guard (crc32(replacement) == u32(gov, header + 16)) else {
+                        throw bad
+                    }
+                    overlay[bank, default: []].append((sector, Data(replacement)))
+                    page += 2
+                }
+            }
+        }
+        return overlay
+    }
+
+    private static func u16(_ bytes: [UInt8], _ offset: Int) -> Int {
+        return Int(bytes[offset]) | (Int(bytes[offset + 1]) << 8)
+    }
+
+    private static func u32(_ bytes: [UInt8], _ offset: Int) -> Int {
+        return u16(bytes, offset) | (u16(bytes, offset + 2) << 16)
+    }
+
+    private static let crcTable: [UInt32] = (0..<256).map { index in
+        var value = UInt32(index)
+        for _ in 0..<8 {
+            value = ((value & 1) != 0) ? (0xedb88320 ^ (value >> 1)) : (value >> 1)
+        }
+        return value
+    }
+
+    /// The reflected IEEE CRC-32 (zlib's crc32), as avr/crc32.c.
+    static func crc32<C: Collection>(_ bytes: C) -> Int where C.Element == UInt8 {
+        var crc: UInt32 = 0xffffffff
+        for byte in bytes {
+            crc = crcTable[Int((crc ^ UInt32(byte)) & 0xff)] ^ (crc >> 8)
+        }
+        return Int(crc ^ 0xffffffff)
     }
 }
