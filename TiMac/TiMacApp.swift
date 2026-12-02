@@ -25,8 +25,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         TIPILocalServer.shared.stop()
-        // Close the sound, speech and tape audio devices and join their threads: exiting while
-        // they enqueue buffers can trip an AudioToolbox dispatch_sync assertion
+        // Close the audio device and join its thread: exiting while
+        // it enqueues buffers can trip an AudioToolbox dispatch_sync assertion
         SDL_Quit()
     }
 

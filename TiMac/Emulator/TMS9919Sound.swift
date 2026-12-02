@@ -26,8 +26,12 @@ class TMS9919Sound {
     private let numChannels =               4
     private let noiseChannelNumber =        3
     private let noiseChannelRegister =      6
-    private let sampleFrequency: Float =    3_579_545.0 / 2.0
-    private let numSamples =                16
+    /// The one SDL audio device's rate; speech and tape are mixed in at this rate too
+    static let sampleFrequency: Float =     3_579_545.0 / 2.0
+    private var sampleFrequency: Float { Self.sampleFrequency }
+    // About 0.6 ms. SDL queues at least 15 ms of buffers either way; smaller ones only
+    // multiply AudioQueue enqueues (16 samples was 112,000 a second)
+    private let numSamples =                1024
     private let clockFrequency: Float =     3_579_545.0 / 16.0
     private let noiseShifterMask: UInt32 =  0x4000
 
@@ -62,7 +66,14 @@ class TMS9919Sound {
     var debug: Bool = SettingsModel.getDebugSound()
 
     
+    // The only SDL audio device: speech and tape are mixed into its callback. Several devices
+    // each enqueue from their own AudioQueue thread, and AudioToolbox's XPC bridge then
+    // tripped "dispatch_sync called on queue already owned by current thread"
     private init() {
+        // Set up before the callback can first reach them
+        _ = TMS5220Speech.shared
+        _ = CassettePort.shared
+
         guard SDL_InitSubSystem(SDL_INIT_AUDIO) == 0 else {
             fatalError(getSDLError())
         }
@@ -247,17 +258,32 @@ class TMS9919Sound {
     
     
     private func audioCallback(userData: UnsafeMutableRawPointer?, stream: UnsafeMutablePointer<Uint8>?, length: Int32) {
+        guard let streamPtr = stream else {
+            return
+        }
+        let numSamples = min(Int(length) / MemoryLayout<Int16>.stride, mixBuffer.count)
+        synthesize(numSamples)
+        // Speech runs even at zero volume, so its FIFO and status bits keep draining
+        TMS5220Speech.shared.mixAudio(into: &mixBuffer, count: numSamples, outputRate: sampleFrequency)
+        CassettePort.shared.mixAudio(into: &mixBuffer, count: numSamples, outputRate: Int(sampleFrequency))
+        mixBuffer.withUnsafeBytes { bytes in
+            _ = memcpy(streamPtr, bytes.baseAddress, numSamples * MemoryLayout<Int16>.stride)
+        }
+        if (numSamples * MemoryLayout<Int16>.stride < Int(length)) {
+            memset(streamPtr + numSamples * MemoryLayout<Int16>.stride, 0, Int(length) - numSamples * MemoryLayout<Int16>.stride)
+        }
+    }
+
+    /// The sound chip's channels and the volume preview, into `mixBuffer`
+    private func synthesize(_ numSamples: Int) {
         lock.withLock() {
-            guard let streamPtr = stream else {
-                return
-            }
-            
             if (masterVolume == 0.0) {
-                memset(streamPtr, Int32(audioSpec.silence), Int(length))
+                for sample in 0..<numSamples {
+                    mixBuffer[sample] = 0
+                }
                 return
             }
-            
-            let numSamples = Int(length) / MemoryLayout<Int16>.stride
+
             for sample in 0..<numSamples {
                 if (clockCounter > 0) {
                     clockCounter -= 1
@@ -323,8 +349,6 @@ class TMS9919Sound {
 
                 mixBuffer[sample] = Int16(min(amplitude, Int(Int16.max)))
             }
-            
-            SDL_memcpy(streamPtr, &mixBuffer, Int(length))
         }
     }
 
