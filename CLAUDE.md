@@ -73,7 +73,7 @@ Details per area live in `docs/`. Read the file before working in that area, and
   - The render thread is stopped while paused, so anything that changes the screen while paused must publish a frame itself. `step()` does this through `stepFrame()`, and `reset()` publishes a frame.
 - **Busy-waits are intentional.** Instructions need sub-microsecond timing. Sleep-based waits wake tens of microseconds late.
 - **Audio:**
-  - `TMS9919Sound` synthesizes from live register state inside its SDL callback, so bursty CPU timing turns into audible distortion.
+  - `TMS9919Sound` applies each write at the sample matching its host time, 40 ms behind, so bursty CPU timing turns into audible distortion (see `docs/audio.md`).
 
 ## Debugging the running app
 

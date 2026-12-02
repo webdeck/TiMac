@@ -55,6 +55,21 @@ class TMS9919Sound {
 
     private let lock = NSRecursiveLock()
 
+    // Writes are stamped with the host time and applied when synthesis reaches that time, a fixed
+    // delay behind. Applied at callback time instead, a burst of callbacks (SDL fills 15+ ms at
+    // once) collapsed the thousands of volume writes a second of sample playback into a few.
+    private struct TimedWrite {
+        let time: UInt64
+        let byte: UInt8
+    }
+    private var pendingWrites: [TimedWrite] = []    // Under writeLock
+    private var dueWrites: [TimedWrite] = []        // Callback thread only
+    private let writeLock = NSLock()
+    /// Host time (ns) of the next sample synthesized
+    private var playTime: Double = 0
+    private static let writeDelayNS: Double = 40_000_000
+    private static let maxPendingWrites = 1 << 16
+
     // Volume preview beep, mixed on top of the emulated channels so it never touches
     // the sound registers a running program owns.
     private let previewFrequency: Float =   1397.0  // TI console startup beep
@@ -135,6 +150,9 @@ class TMS9919Sound {
             }
             lastRegister = 0
             noiseShifter = noiseShifterMask
+            writeLock.withLock {
+                pendingWrites.removeAll(keepingCapacity: true)
+            }
             channelBit[noiseChannelNumber] = ((noiseShifter & 0x0001) != 0)
 
             setMasterVolume(volume: masterVolume)
@@ -226,33 +244,50 @@ class TMS9919Sound {
 
 
     func writeByte(_ byte: UInt8) {
-        lock.withLock() {
-            if (byte.msb()) {
-                // Latch register
-                lastRegister = Int((byte & 0x70) >> 4)
-                if (debug) {
-                    print("TMS9919Sound.writeByte(0x\(byte.hex())): Latched register=\(lastRegister), prev=\(registers[lastRegister].hex()), lowBits=\((byte & 0x0f).hex())")
-                }
-                setRegister(lastRegister, (registers[lastRegister] & UInt16(0x03f0)) | UInt16(byte & 0x0f))
+        let write = TimedWrite(time: DispatchTime.now().uptimeNanoseconds, byte: byte)
+        let overflow: [TimedWrite]? = writeLock.withLock {
+            pendingWrites.append(write)
+            guard pendingWrites.count >= Self.maxPendingWrites else {
+                return nil
             }
-            else if ((lastRegister & 0x01) == 1) {
-                // Attenuation
-                if (debug) {
-                    print("TMS9919Sound.writeByte(0x\(byte.hex())): register=\(lastRegister), prev=\(registers[lastRegister].hex()), attenuation=\((byte & 0x0f).hex())")
-                }
-                setRegister(lastRegister, UInt16(byte & 0x0f))
-            } else if (lastRegister == noiseChannelRegister) {
-                if (debug) {
-                    print("TMS9919Sound.writeByte(): Warning: Writing to latched noise register, prev=\(registers[lastRegister].hex()), lowFrequencyBits=\((byte & 0x0f).hex())")
-                }
-                setRegister(lastRegister, (registers[lastRegister] & UInt16(0x03f0)) | UInt16(byte & 0x0f))
-            } else {
-                // Frequency
-                if (debug) {
-                    print("TMS9919Sound.writeByte(0x\(byte.hex())): register=\(lastRegister), prev=\(registers[lastRegister].hex()), highFrequencyBits=\((UInt16(byte & 0x3f) << 4).hex())")
-                }
-                setRegister(lastRegister, (registers[lastRegister] & UInt16(0x000f)) | (UInt16(byte & 0x3f) << 4))
+            // The audio device has stalled: apply them now rather than grow without limit
+            defer { pendingWrites.removeAll(keepingCapacity: true) }
+            return pendingWrites
+        }
+        if let writes = overflow {
+            lock.withLock {
+                writes.forEach { applyWrite($0.byte) }
             }
+        }
+    }
+
+    /// Decodes one byte written to the chip. Called with `lock` held.
+    private func applyWrite(_ byte: UInt8) {
+        if (byte.msb()) {
+            // Latch register
+            lastRegister = Int((byte & 0x70) >> 4)
+            if (debug) {
+                print("TMS9919Sound.writeByte(0x\(byte.hex())): Latched register=\(lastRegister), prev=\(registers[lastRegister].hex()), lowBits=\((byte & 0x0f).hex())")
+            }
+            setRegister(lastRegister, (registers[lastRegister] & UInt16(0x03f0)) | UInt16(byte & 0x0f))
+        }
+        else if ((lastRegister & 0x01) == 1) {
+            // Attenuation
+            if (debug) {
+                print("TMS9919Sound.writeByte(0x\(byte.hex())): register=\(lastRegister), prev=\(registers[lastRegister].hex()), attenuation=\((byte & 0x0f).hex())")
+            }
+            setRegister(lastRegister, UInt16(byte & 0x0f))
+        } else if (lastRegister == noiseChannelRegister) {
+            if (debug) {
+                print("TMS9919Sound.writeByte(): Warning: Writing to latched noise register, prev=\(registers[lastRegister].hex()), lowFrequencyBits=\((byte & 0x0f).hex())")
+            }
+            setRegister(lastRegister, (registers[lastRegister] & UInt16(0x03f0)) | UInt16(byte & 0x0f))
+        } else {
+            // Frequency
+            if (debug) {
+                print("TMS9919Sound.writeByte(0x\(byte.hex())): register=\(lastRegister), prev=\(registers[lastRegister].hex()), highFrequencyBits=\((UInt16(byte & 0x3f) << 4).hex())")
+            }
+            setRegister(lastRegister, (registers[lastRegister] & UInt16(0x000f)) | (UInt16(byte & 0x3f) << 4))
         }
     }
     
@@ -276,8 +311,26 @@ class TMS9919Sound {
 
     /// The sound chip's channels and the volume preview, into `mixBuffer`
     private func synthesize(_ numSamples: Int) {
+        // This callback's span of host time, writeDelayNS behind; resynced after a stall or a jump
+        let nsPerSample = 1e9 / Double(sampleFrequency)
+        let target = Double(DispatchTime.now().uptimeNanoseconds) - Self.writeDelayNS
+        if (abs(playTime - target) > Self.writeDelayNS) {
+            playTime = target
+        }
+        let endTime = playTime + Double(numSamples) * nsPerSample
+        dueWrites.removeAll(keepingCapacity: true)
+        writeLock.withLock {
+            let due = pendingWrites.firstIndex { Double($0.time) >= endTime } ?? pendingWrites.count
+            dueWrites.append(contentsOf: pendingWrites[..<due])
+            pendingWrites.removeFirst(due)
+        }
+        let startTime = playTime
+        playTime = endTime
+
         lock.withLock() {
+            var nextWrite = 0
             if (masterVolume == 0.0) {
+                dueWrites.forEach { applyWrite($0.byte) }
                 for sample in 0..<numSamples {
                     mixBuffer[sample] = 0
                 }
@@ -285,6 +338,11 @@ class TMS9919Sound {
             }
 
             for sample in 0..<numSamples {
+                let sampleTime = startTime + Double(sample) * nsPerSample
+                while (nextWrite < dueWrites.count && Double(dueWrites[nextWrite].time) <= sampleTime) {
+                    applyWrite(dueWrites[nextWrite].byte)
+                    nextWrite += 1
+                }
                 if (clockCounter > 0) {
                     clockCounter -= 1
                 }
@@ -293,9 +351,14 @@ class TMS9919Sound {
                     
                     // Tone channels
                     for channel in 0..<noiseChannelNumber {
-                        if (channelCount[channel] > 0) {
+                        if (channelPeriod[channel] <= minChannelPeriod) {
+                            // Ultrasonic: held high, as the chip's period 1 is. TI sample playback
+                            // sets period 1 and writes the samples as volumes
+                            channelBit[channel] = true
+                        }
+                        else if (channelCount[channel] > 0) {
                             channelCount[channel] -= 1
-                            if ((channelCount[channel] == 0) && (channelPeriod[channel] > minChannelPeriod)) {
+                            if (channelCount[channel] == 0) {
                                 channelBit[channel] = !channelBit[channel]
                                 channelCount[channel] = channelPeriod[channel]
                             }
