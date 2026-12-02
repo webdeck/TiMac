@@ -417,9 +417,9 @@ final class Paged7Board: CartridgeBoard {
 /// 8K banks at >6000, numbered by the address of a ROM-space write (bits 0-11, (A3-A14))
 /// and 1-8 low bits of the written byte above them. Both bytes of a word write latch the bank;
 /// the TI writes the odd byte first, so the word's high byte wins. Images past the decoded range mirror.
-/// The CPLD variant (Dragon's Lair) answers GROM reads at >8000->9FFF with the image's last 256 bytes,
-/// whatever the ROM bank, so the console menu finds its boot program. The GROM variant's
-/// GROMs come from the .rpk's grom_socket, read by Module.
+/// The CPLD board (the only one released; Dragon's Lair) answers GROM reads at >8000->9FFF with the
+/// last 256 bytes of its 128 MiB chip, whatever the ROM bank, so the console menu finds its boot program.
+/// gigacart-grom's grom_socket is the MAME PR's own; no released cart has a separate GROM (Tursi).
 final class GigacartBoard: CartridgeBoard {
     let dataBits: Int
     let initialBank: Int
@@ -451,11 +451,19 @@ final class GigacartBoard: CartridgeBoard {
         guard hasBootGROM, let rom = rom else {
             return nil
         }
-        // GROM 4 only (the CPLD decodes GROM address bits 15-13 = 100)
+        // GROM 4 only (address bits 15-13 = 100). The real CPLD has no room for a GROM address
+        // counter: the first address byte only sets a "matched" bit and only the second byte is
+        // counted (8 bits, wrapping). Here the console's 16-bit counter decides, so it differs
+        // only when reads count across >7FFF->8000 or >9FFF->A000, which no cartridge does (Tursi).
         guard ((address & 0xe000) == 0x8000) else {
             return nil
         }
-        return rom.getByte(rom.capacity - 256 + Int(address & 0x00ff))
+        return rom.getByte(bootGROMOffset(rom) + Int(address & 0x00ff))
+    }
+
+    /// The CPLD reads its boot GROM from the top of the released 128 MiB chip; smaller images mirror.
+    private func bootGROMOffset(_ rom: MemoryPool) -> Int {
+        return (0x800_0000 - 256) % rom.capacity
     }
 
     override func resetCartridge() {
@@ -469,7 +477,7 @@ final class GigacartBoard: CartridgeBoard {
         }
         var banks = super.inspectionBanks()
         if hasBootGROM, let rom = rom {
-            banks.append(CartridgeBank(storage: .boardROM, offset: rom.capacity - 256, size: 256,
+            banks.append(CartridgeBank(storage: .boardROM, offset: bootGROMOffset(rom), size: 256,
                                        title: "Boot GROM (last 256 bytes)", address: 0x8000, isGROM: true, isWritable: false))
         }
         cachedBanks = banks
