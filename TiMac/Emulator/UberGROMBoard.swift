@@ -2,7 +2,8 @@
 //  UberGROMBoard.swift
 //  TiMac
 //
-//  Tursi's UberGROM: an AVR that simulates GROMs at >6000->FFFF on all 16 GROM bases, with 120K of
+//  Tursi's UberGROM: https://harmlesslion.com/software/ubergrom/
+//  An AVR that simulates GROMs at >6000->FFFF on all 16 GROM bases, with 120K of
 //  reprogrammable flash GROM, 15K of GRAM, a 4K configuration EEPROM, and GPIO/ADC/UART/timer registers.
 //  Behavior follows the firmware (github.com/tursilion/ubergrom) and Classic99's addons/ubergrom.cpp.
 //  As in Classic99, GPIO, ADC and UART are stubs and the timer counts real time. The firmware's

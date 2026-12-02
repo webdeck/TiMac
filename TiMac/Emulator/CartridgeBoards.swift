@@ -412,7 +412,8 @@ final class Paged7Board: CartridgeBoard {
 }
 
 
-/// Gigacart (Tursi's, github.com/tursilion/gigacart; MAME PR 16092's gigacart-rom/-grom/-cpld):
+/// Gigacart (Tursi's, github.com/tursilion/gigacart; gigacart-rom/-grom/-cpld from MAME PR 16092 by
+/// Jon Guidry (hexbus), BSD-3-Clause; the behavior follows it, no code is ported):
 /// 8K banks at >6000, numbered by the address of a ROM-space write (bits 0-11, (A3-A14))
 /// and 1-8 low bits of the written byte above them. Both bytes of a word write latch the bank;
 /// the TI writes the odd byte first, so the word's high byte wins. Images past the decoded range mirror.
