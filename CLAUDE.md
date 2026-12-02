@@ -59,7 +59,7 @@ Details per area live in `docs/`. Read the file before working in that area, and
 - The `TiMac` scheme builds **Release**. Swift 5 language mode, default isolation is nonisolated, strict concurrency is minimal, deployment target macOS 14.6.
 - The app is **sandboxed** (`com.webdeck.TiMac`, `TiMac.entitlements`).
 - The project file lists files explicitly. Add new source or resource files through Xcode (or XcodeWrite) so they join the target. Copying a file into the folder is not enough.
-- There are no unit tests. The built-in TIPI has two test scripts: `tools/test-tipi-web.sh` (web UI) and `tools/test-tipi-xb.sh` (from Extended BASIC); see `docs/tipi.md`.
+- There are no unit tests. In-app tests live in `tests/`, one folder per test with a README (steps and expected results); add new ones there. The built-in TIPI has two test scripts: `tools/test-tipi-web.sh` (web UI) and `tools/test-tipi-xb.sh` (from Extended BASIC); see `docs/tipi.md`.
 
 ## Threads and timing (do not break)
 
