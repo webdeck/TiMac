@@ -41,6 +41,17 @@ final class PICO9918VDP: VideoDisplayProcessor {
     // INT* to the TMS9901, guarded by `lock`
     private var isInterruptLineAsserted = false
 
+    // The F18A-class GPU is stepped here by elapsed time, after every port access and every
+    // scanline, not by the core's own pacing (clock 0), which ran it once per scanline and not
+    // in the porch. A CPU that hands the GPU work through VRAM then refills the buffer (the
+    // Gigacart video player, 73 us later) overwrote it before the GPU had copied it.
+    // Guarded by `lock`.
+    private var gpuInstructionsPerSecond: UInt64 = 0
+    private var gpuServiceTime: UInt64 = 0
+    private var isGPUPaced = false
+    /// Catch-up limit for one service, in ns
+    private static let maxGPUServiceNanoseconds: UInt64 = 50_000_000
+
     private let lineBuffer: UnsafeMutablePointer<UInt16>
     private let pixels: UnsafeMutablePointer<UInt32>
     /// BGR12 (the core's pixels) to 32-bit little-endian XRGB (B, G, R, X in memory), the layout
@@ -217,7 +228,10 @@ final class PICO9918VDP: VideoDisplayProcessor {
             case .pico9918Pro: ips = PICO9918_GPU_IPS_PRO
             default:           ips = PICO9918_GPU_IPS_F18A
             }
-            pico9918_gpu_set_clock(core, ips)
+            gpuInstructionsPerSecond = UInt64(ips)
+            pico9918_gpu_set_clock(core, 0)
+        } else {
+            gpuInstructionsPerSecond = 0
         }
         vPixelScale = 2
         vVirtualPixels = UInt16(Self.maxFrameHeight)
@@ -233,6 +247,22 @@ final class PICO9918VDP: VideoDisplayProcessor {
             isInterruptLineAsserted = isAsserted
             TMS9901CRU.shared.setInterruptLine(level: ConsoleCRUBit.vdpInterrupt.rawValue, asserted: isAsserted)
         }
+    }
+
+    /// Runs the GPU for the time since it last ran, while the render loop runs. Caller holds `lock`.
+    private func serviceGPULocked() {
+        guard isGPUPaced, gpuInstructionsPerSecond > 0 else {
+            return
+        }
+        let now = DispatchTime.now().uptimeNanoseconds
+        let elapsed = min(now &- gpuServiceTime, Self.maxGPUServiceNanoseconds)
+        let instructions = elapsed * gpuInstructionsPerSecond / 1_000_000_000
+        guard instructions > 0 else {
+            // Leave the time to build up into whole instructions
+            return
+        }
+        gpuServiceTime = now
+        _ = pico9918_gpu_step_n(core, UInt32(instructions))
     }
 
     func detach() {
@@ -252,9 +282,12 @@ final class PICO9918VDP: VideoDisplayProcessor {
             if ((portAddress & 0x0002) != 0) {
                 let status = pico9918_read_status(core)
                 updateInterruptLine()
+                serviceGPULocked()
                 return status
             }
-            return pico9918_read_data(core)
+            let data = pico9918_read_data(core)
+            serviceGPULocked()
+            return data
         }
     }
 
@@ -267,6 +300,7 @@ final class PICO9918VDP: VideoDisplayProcessor {
             } else {
                 pico9918_write_data(core, value)
             }
+            serviceGPULocked()
         }
     }
 
@@ -275,12 +309,19 @@ final class PICO9918VDP: VideoDisplayProcessor {
     var isRenderLoopRunning: Bool { clock.isRunning }
 
     func startRenderLoop() {
+        lock.withLockUnchecked {
+            isGPUPaced = true
+            gpuServiceTime = DispatchTime.now().uptimeNanoseconds
+        }
         clock.start { [weak self] _ in
             self?.renderFrame(paced: true)
         }
     }
 
     func stopRenderLoop() {
+        lock.withLockUnchecked {
+            isGPUPaced = false
+        }
         clock.stop()
     }
 
@@ -308,6 +349,7 @@ final class PICO9918VDP: VideoDisplayProcessor {
             }
             lock.withLockUnchecked {
                 _ = pico9918_frame_scanline(core, UInt16(y), &scan, lineBuffer)
+                serviceGPULocked()
                 if (UInt32(y) == triggerScanline) {
                     pico9918_frame_end_of_scanline(core)
                     triggered = true
