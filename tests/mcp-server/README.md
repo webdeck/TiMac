@@ -1,6 +1,6 @@
 # MCP server
 
-Covers the `-MCPServer` launch flag and its tools (`docs/mcp.md`). Steps 9–15 cover phase 2.
+Covers the `-MCPServer` launch flag and its tools (`docs/mcp.md`). Steps 9–16 cover phase 2.
 
 ## Steps
 
@@ -40,8 +40,11 @@ call(){ curl -s -m 120 -X POST localhost:9950/mcp -d "$1" | python3 -c 'import j
     - Expected: a PNG (276×240 on pico9918-core) of the screen; `Running`; `Pause first`. `reset` returns to the title screen.
 15. `quit`
     - Expected: `Quitting`; the app and its built-in TIPI's Python processes exit.
+16. Launch as in step 9 (with the `carts` folder opened), then from the repo: `claude -p '<ask it to open extended_basic.rpk, type " 2{READY}", read_screen, pause, peek 8300, poke vram 02E2 "A8 A9", step 3, read_screen, screenshot, resume and quit>' --mcp-config .mcp.json --strict-mcp-config --allowedTools 'mcp__timac'`
+    - Expected: each call succeeds, the last row reads ` >HI`, it describes the screenshot (cyan screen, `* READY *`, `>HI`), and the app exits.
 
 ## Results
 
 2026-12-02: steps 2–8 passed (PICO9918 PRO, Extended BASIC; step 8 with Haiku).
 2026-12-02: steps 9–15 passed (PICO9918 PRO).
+2026-12-03: step 16 passed (with Haiku).
