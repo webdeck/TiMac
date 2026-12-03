@@ -2,7 +2,7 @@
 
 Export… and Import… in the Breakpoints window (see **Saved settings** in `docs/breakpoints.md`).
 
-Last run: 2026-12-02, passed (steps 1–7, all in the background; step 8 not run).
+Last run: 2026-12-02, passed: steps 1–7 in the background, step 8 by hand.
 
 ## Steps
 
