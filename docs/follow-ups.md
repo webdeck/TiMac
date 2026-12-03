@@ -1,6 +1,5 @@
 # Possible follow-ups
 
-- 9901: writes to CRU bits 11–15 are remapped to the P pins 27/25/24/23 (so SBO 15 drives the CS2 motor); MAME treats them as interrupt-mask writes (`tms9901_device::write_bit`)
 - Add ability to save and restore state
 - Add ability to export and import breakpoints
 - Add a CRU explorer

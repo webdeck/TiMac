@@ -205,7 +205,9 @@ class TMS9901CRU {
             return
         }
 
-        let cruAddr = getEffectiveAddress(cruAddress)
+        // INT7-15 share pins with P15-P7, but as in MAME a write to bits 1-15 sets only the
+        // interrupt mask and a write to bits 16-31 drives only that P pin, so no remapping
+        let cruAddr = getEffectiveAddress(cruAddress, remapMirrors: false)
         if (isConsoleBit(cruAddr)) {
             writeConsoleBit(cruAddr, bit)
         } else if ((cruAddr & 0x007f) == UInt16(0x0000)) {
@@ -274,7 +276,7 @@ class TMS9901CRU {
         let isMirror = isRepeat || Self.cruConsoleBitMode[consoleAddr] == .mirrored
         let effective = Self.cruConsoleBitRemapper[consoleAddr] ?? consoleAddr
         // Writes to bits 1-15 set interrupt masks, so only the P pins (16-31) can be input-only
-        return (isMirror, effective >= 16 && Self.cruConsoleBitMode[effective] == .input)
+        return (isMirror, consoleAddr >= 16 && Self.cruConsoleBitMode[effective] == .input)
     }
     
     // Returns the console bit (0-31) a raw address selects, before mirrored-bit remapping,
@@ -284,7 +286,7 @@ class TMS9901CRU {
         return (addr < UInt16(0x0400)) ? UInt16(addr & UInt16(0x001f)) : nil
     }
     
-    private func getEffectiveAddress(_ cruAddress: UInt16) -> UInt16 {
+    private func getEffectiveAddress(_ cruAddress: UInt16, remapMirrors: Bool = true) -> UInt16 {
         let addr: UInt16 = UInt16(cruAddress & UInt16(0x0fff))
         if (isDebug && addr != cruAddress) {
             print("CRU: invalid address mapped into address space: \(cruAddress.hex()) -> \(addr.hex())")
@@ -296,7 +298,7 @@ class TMS9901CRU {
                 print("CRU: remapped console cru bit to first 32 bits: \(addr.hex()) -> \(consoleAddr.hex())")
             }
             // Worse, some bits mirror others among these 32...
-            if let remappedAddr = Self.cruConsoleBitRemapper[consoleAddr] {
+            if remapMirrors, let remappedAddr = Self.cruConsoleBitRemapper[consoleAddr] {
                 if (isDebug) {
                     print("CRU: remapped mirrored console cru bit: \(addr.hex()) -> \(remappedAddr.hex())")
                 }

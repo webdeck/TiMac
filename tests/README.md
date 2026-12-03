@@ -4,6 +4,7 @@ In-app tests, run by hand or with the computer-use tools against a built TiMac (
 
 | Test | Covers |
 |---|---|
+| `9901-mask-writes/` | 9901 writes to CRU bits 1–15 set masks only, never the shared P pins (`docs/interrupts.md`) |
 | `paste-994/` | Pasted keys from power-up: the TI-99/4's title screen, menu and TI BASIC, and a 4A/4QI regression (`docs/input.md`) |
 | `step-over/` | CPU Explorer Step Over: BL return tracking, BLWP/XOP, interrupts, breakpoints (`docs/breakpoints.md`) |
 
