@@ -35,17 +35,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Unlike SwiftUI's onOpenURL, which gets only the first, this gets every file opened at once;
     /// each one's alert waits for the one before it.
     func application(_ application: NSApplication, open urls: [URL]) {
-        for url in urls {
-            if (Automation.isEnabled) && url.hasDirectoryPath {
-                Automation.folder = url
-                Automation.report("Folder \(url.path)")
-            } else if (DiskDrivesModel.isDiskImage(url)) {
-                DiskDrivesModel.shared.openDiskImageURL(url)
-            } else if (TapeDecksModel.isTape(url)) {
-                TapeDecksModel.shared.openTapeURL(url)
-            } else {
-                CartridgeModel.shared.openCartridgeURL(url)
-            }
+        urls.forEach(Self.open)
+    }
+
+    /// One opened file (also the MCP server's `open` tool)
+    @MainActor static func open(_ url: URL) {
+        if (Automation.isEnabled) && url.hasDirectoryPath {
+            Automation.folder = url
+            Automation.report("Folder \(url.path)")
+        } else if (DiskDrivesModel.isDiskImage(url)) {
+            DiskDrivesModel.shared.openDiskImageURL(url)
+        } else if (TapeDecksModel.isTape(url)) {
+            TapeDecksModel.shared.openTapeURL(url)
+        } else {
+            CartridgeModel.shared.openCartridgeURL(url)
         }
     }
 }

@@ -207,13 +207,16 @@ final class TMS9900CPU: @unchecked Sendable {
         CassettePort.shared.isMuted = muted
     }
 
-    func step() {
+    /// `count` Steps, with the UI refreshed once at the end (the MCP server's `step`)
+    func step(count: Int = 1) {
         if (!isRunning) {
-            // Stepping always executes the next instruction, which leaves IDLE
-            setIsIdling(false)
-            instructionDispatchTime = DispatchTime.now().uptimeNanoseconds
-            executeCurrentInstruction(isStepping: true)
-            VDP.current.stepFrame()
+            for _ in 0..<count {
+                // Stepping always executes the next instruction, which leaves IDLE
+                setIsIdling(false)
+                instructionDispatchTime = DispatchTime.now().uptimeNanoseconds
+                executeCurrentInstruction(isStepping: true)
+                VDP.current.stepFrame()
+            }
             refreshUI()
         }
     }

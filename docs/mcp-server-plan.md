@@ -1,6 +1,6 @@
 # Plan: built-in MCP server for testing
 
-Status: phase 1 built (`type`, `read_screen`, `state`; see `docs/mcp.md`), in one file, `TiMac/MCPServer.swift`, rather than the three below. Phases 2 and 3 not started.
+Status: phases 1 and 2 built (see `docs/mcp.md`), in one file, `TiMac/MCPServer.swift`, rather than the three below. Phase 2 differs from the table: `reset` has no `kind` (the CPU has only the system reset), `poke` needs a pause in every space, and `open` needs `-AutomationMenu YES`. Phase 3 not started.
 
 ## Goal
 

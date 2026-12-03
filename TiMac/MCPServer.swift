@@ -7,7 +7,7 @@
 //  screen and state. See docs/mcp.md.
 //
 
-import Foundation
+import AppKit
 import Network
 
 final class MCPServer {     // everything runs on the main queue
@@ -145,8 +145,8 @@ final class MCPServer {     // everything runs on the main queue
                 reply(Self.json(["jsonrpc": "2.0", "id": id, "error": ["code": -32602, "message": "Unknown tool \(name)"]]))
                 return
             }
-            tool.run(params["arguments"] as? [String: Any] ?? [:]) { text, isError in
-                result(["content": [["type": "text", "text": text]], "isError": isError])
+            tool.run(params["arguments"] as? [String: Any] ?? [:]) { content, isError in
+                result(["content": [content], "isError": isError])
             }
         default:
             reply(Self.json(["jsonrpc": "2.0", "id": id, "error": ["code": -32601, "message": "Method not found: \(method)"]]))
@@ -164,10 +164,12 @@ struct MCPTools {
     let name: String
     let description: String
     let inputSchema: [String: Any]
-    /// Replies with the text and whether it's an error
-    let run: (_ arguments: [String: Any], _ reply: @escaping (String, Bool) -> Void) -> Void
+    /// Replies with a content block (`text(_:)`, or an image) and whether it's an error
+    let run: (_ arguments: [String: Any], _ reply: @escaping ([String: Any], Bool) -> Void) -> Void
 
-    static let all: [MCPTools] = [typeText, readScreen, state]
+    static let all: [MCPTools] = [typeText, readScreen, state, peek, poke, open, reset, pause, resume, step, screenshot, quit]
+
+    static func text(_ text: String) -> [String: Any] { ["type": "text", "text": text] }
 
     static let typeText = MCPTools(
         name: "type",
@@ -188,18 +190,18 @@ struct MCPTools {
             "required": ["text"],
         ],
         run: { arguments, reply in
-            guard let text = arguments["text"] as? String else {
-                reply("text is required", true)
+            guard let typed = arguments["text"] as? String else {
+                reply(text("text is required"), true)
                 return
             }
             MainActor.assumeIsolated {
                 let paster = TextPaster.shared
-                paster.typeText(text)
+                paster.typeText(typed)
                 guard arguments["wait"] as? Bool ?? true else {
-                    reply("Typing", false)
+                    reply(text("Typing"), false)
                     return
                 }
-                paster.whenFinished { reply("Typed", false) }
+                paster.whenFinished { reply(text("Typed"), false) }
             }
         })
 
@@ -213,7 +215,7 @@ struct MCPTools {
             """,
         inputSchema: ["type": "object", "properties": [:] as [String: Any]],
         run: { _, reply in
-            reply(screenText(), false)
+            reply(text(screenText()), false)
         })
 
     static let state = MCPTools(
@@ -231,7 +233,242 @@ struct MCPTools {
         ],
         run: { arguments, reply in
             let watch = UInt16((arguments["watch"] as? String ?? "8300").trimmingCharacters(in: CharacterSet(charactersIn: " >")), radix: 16)
-            reply(MainActor.assumeIsolated { AutomationStateView.stateText(watch: watch) }, false)
+            reply(text(MainActor.assumeIsolated { AutomationStateView.stateText(watch: watch) }), false)
+        })
+
+    // MARK: Phase 2: memory, files, control
+
+    static let spaceSchema: [String: Any] = ["type": "string", "enum": ["cpu", "vram", "grom"], "description": "Address space (default cpu)"]
+
+    /// Reads `space` without side effects; nil past its end
+    static func readByte(_ space: String, _ address: Int) -> UInt8? {
+        switch space {
+        case "vram":
+            let vram = VDP.current.vram.bytes
+            return address < vram.count ? vram[address] : nil
+        case "grom":
+            return address <= 0xFFFF ? MemoryBus.shared.gromMemory.getByte(UInt16(address)) : nil
+        default:
+            return address <= 0xFFFF ? MemoryBus.shared.readByte(UInt16(address), ignoreSideEffects: true) : nil
+        }
+    }
+
+    static func hexArgument(_ value: Any?) -> Int? {
+        guard let string = value as? String else { return value as? Int }
+        return Int(string.trimmingCharacters(in: CharacterSet(charactersIn: " >$")), radix: 16)
+    }
+
+    static let peek = MCPTools(
+        name: "peek",
+        description: """
+            Hex dump of memory, 16 bytes a line with ASCII: cpu (the TMS9900's address space as it \
+            reads it, without side effects: memory-mapped ports show what a read would return, \
+            cartridge and SuperAMS pages as mapped), vram, or grom (console and cartridge GROMs).
+            """,
+        inputSchema: [
+            "type": "object",
+            "properties": [
+                "space": spaceSchema,
+                "address": ["type": "string", "description": "Hex start address"],
+                "length": ["type": "integer", "description": "Bytes, 1-4096 (default 256)"],
+            ],
+            "required": ["address"],
+        ],
+        run: { arguments, reply in
+            let space = arguments["space"] as? String ?? "cpu"
+            let length = arguments["length"] as? Int ?? 256
+            guard let start = hexArgument(arguments["address"]), (1...4096).contains(length) else {
+                reply(text("address must be hex and length 1-4096"), true)
+                return
+            }
+            let bytes = (start..<(start + length)).compactMap { readByte(space, $0) }
+            guard !bytes.isEmpty else {
+                reply(text("\(String(format: ">%04X", start)) is past the end of \(space)"), true)
+                return
+            }
+            let lines = stride(from: 0, to: bytes.count, by: 16).map { offset -> String in
+                let row = bytes[offset..<min(offset + 16, bytes.count)]
+                let hex = row.map { String(format: "%02X", $0) }.joined(separator: " ")
+                let ascii = String(row.map { (0x20...0x7E).contains($0) ? Character(UnicodeScalar($0)) : "." })
+                return String(format: ">%04X: ", start + offset) + hex.padding(toLength: 47, withPad: " ", startingAt: 0) + "  " + ascii
+            }
+            reply(text(lines.joined(separator: "\n")), false)
+        })
+
+    static let poke = MCPTools(
+        name: "poke",
+        description: """
+            Writes bytes, only while paused, as the memory views' edits do (no bus side effects): \
+            cpu (console ROM, scratchpad >8300->83FF, 32K expansion or SuperAMS RAM), grom (console \
+            GROMs >0000->5FFF), or vram (shown on the screen from the next step or resume). ROM and \
+            GROM edits last until the BIOS is next loaded.
+            """,
+        inputSchema: [
+            "type": "object",
+            "properties": [
+                "space": spaceSchema,
+                "address": ["type": "string", "description": "Hex start address"],
+                "bytes": ["type": "string", "description": "Hex bytes, spaces allowed, e.g. \"48 49\""],
+            ],
+            "required": ["address", "bytes"],
+        ],
+        run: { arguments, reply in
+            MainActor.assumeIsolated {
+                guard !TMS9900CPU.shared.isRunning else {
+                    reply(text("Pause first"), true)
+                    return
+                }
+                let space = arguments["space"] as? String ?? "cpu"
+                let digits = (arguments["bytes"] as? String ?? "").filter { !$0.isWhitespace }
+                let bytes = stride(from: 0, to: digits.count, by: 2).compactMap { offset -> UInt8? in
+                    let start = digits.index(digits.startIndex, offsetBy: offset)
+                    return UInt8(digits[start..<(digits.index(start, offsetBy: 2, limitedBy: digits.endIndex) ?? digits.endIndex)], radix: 16)
+                }
+                guard let start = hexArgument(arguments["address"]), !digits.isEmpty, digits.count % 2 == 0,
+                      bytes.count == digits.count / 2 else {
+                    reply(text("address and bytes must be hex, two digits a byte"), true)
+                    return
+                }
+                let editor: MemoryEditor = space == "vram" ? .vram : space == "grom" ? .grom : .cpu
+                let limit = space == "vram" ? VDP.current.vram.bytes.count : 0x10000
+                let addresses = start..<(start + bytes.count)
+                if let bad = addresses.first(where: { ($0 >= limit) || !editor.canEdit(UInt16($0)) }) {
+                    reply(text("\(space) \(String(format: ">%04X", bad)) can't be edited; nothing written"), true)
+                    return
+                }
+                zip(addresses, bytes).forEach { editor.write(UInt16($0), $1) }
+                AppModel.shared.refreshAllModels(force: true)
+                reply(text("Wrote \(bytes.count) bytes"), false)
+            }
+        })
+
+    static let open = MCPTools(
+        name: "open",
+        description: """
+            Opens a cartridge (.rpk, resets the console), disk image (first empty drive, else DSK1) or \
+            tape (.wav, CS1 or CS2), as opening it from Finder does. Needs the app launched with \
+            -AutomationMenu YES too, and the file inside the automation folder (a folder opened with \
+            `open -a TiMac <folder>`, which grants the sandbox access); a relative path is taken from \
+            that folder.
+            """,
+        inputSchema: [
+            "type": "object",
+            "properties": ["path": ["type": "string", "description": "File path, absolute or relative to the automation folder"]],
+            "required": ["path"],
+        ],
+        run: { arguments, reply in
+            guard Automation.isEnabled else {
+                reply(text("Launch with -AutomationMenu YES as well: it skips the confirmation alerts and provides the folder the sandbox can read"), true)
+                return
+            }
+            guard let path = arguments["path"] as? String, !path.isEmpty else {
+                reply(text("path is required"), true)
+                return
+            }
+            let url = path.hasPrefix("/") ? URL(fileURLWithPath: path)
+                : Automation.folder.map { $0.appendingPathComponent(path) } ?? URL(fileURLWithPath: path)
+            guard FileManager.default.isReadableFile(atPath: url.path), !url.hasDirectoryPath else {
+                let folder = Automation.folder?.path ?? "none; open one with open -a TiMac <folder>"
+                reply(text("Can't read \(url.path). The sandbox allows files in the automation folder (\(folder))"), true)
+                return
+            }
+            let isKnown = MainActor.assumeIsolated {
+                url.pathExtension.lowercased() == "rpk" || DiskDrivesModel.isDiskImage(url) || TapeDecksModel.isTape(url)
+            }
+            guard isKnown else {
+                reply(text("\(url.lastPathComponent) isn't a cartridge (.rpk), disk image or tape (.wav)"), true)
+                return
+            }
+            let message = Automation.lastMessage
+            MainActor.assumeIsolated { AppDelegate.open(url) }
+            // Loading runs once no alert is up; a failure lands in Automation.lastMessage
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                let failed = Automation.lastMessage != message
+                reply(text(failed ? Automation.lastMessage : "Opened \(url.lastPathComponent)"), failed)
+            }
+        })
+
+    static let reset = MCPTools(
+        name: "reset",
+        description: "System reset (the Reset button): CPU, 9901, VDP and sound chip, as inserting a cartridge does.",
+        inputSchema: ["type": "object", "properties": [:] as [String: Any]],
+        run: { _, reply in
+            TMS9900CPU.shared.reset()
+            reply(text("Reset"), false)
+        })
+
+    static func pcText() -> String {
+        String(format: "PC >%04X", TMS9900CPU.shared.synchronized { TMS9900CPU.shared.instrPC })
+    }
+
+    static let pause = MCPTools(
+        name: "pause",
+        description: "Pauses the CPU (and the VDP and sound) and replies once it has stopped, with the PC of the next instruction.",
+        inputSchema: ["type": "object", "properties": [:] as [String: Any]],
+        run: { _, reply in
+            MainActor.assumeIsolated { AppModel.shared.cpuViewModel.pause() }
+            // isRunning clears on the main queue once the run thread exits
+            func whenStopped(_ tries: Int) {
+                guard TMS9900CPU.shared.isRunning, tries > 0 else {
+                    reply(text(TMS9900CPU.shared.isRunning ? "Still stopping" : "Paused at \(pcText())"), TMS9900CPU.shared.isRunning)
+                    return
+                }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.01) { whenStopped(tries - 1) }
+            }
+            whenStopped(200)
+        })
+
+    static let resume = MCPTools(
+        name: "resume",
+        description: "Resumes the CPU.",
+        inputSchema: ["type": "object", "properties": [:] as [String: Any]],
+        run: { _, reply in
+            MainActor.assumeIsolated { AppModel.shared.cpuViewModel.resume() }
+            reply(text("Running"), false)
+        })
+
+    static let step = MCPTools(
+        name: "step",
+        description: "While paused, executes count instructions (default 1, up to 1000), each as a Step (one frame rendered per instruction), refreshing the UI once at the end. Replies with the next PC.",
+        inputSchema: [
+            "type": "object",
+            "properties": ["count": ["type": "integer", "description": "Instructions, 1-1000 (default 1)"]],
+        ],
+        run: { arguments, reply in
+            let count = arguments["count"] as? Int ?? 1
+            guard (1...1000).contains(count) else {
+                reply(text("count must be 1-1000"), true)
+                return
+            }
+            guard !TMS9900CPU.shared.isRunning else {
+                reply(text("Pause first"), true)
+                return
+            }
+            TMS9900CPU.shared.step(count: count)
+            reply(text(pcText()), false)
+        })
+
+    static let screenshot = MCPTools(
+        name: "screenshot",
+        description: "The latest finished frame as a PNG, at the VDP's own resolution (for bitmap screens, sprites and colours read_screen can't show).",
+        inputSchema: ["type": "object", "properties": [:] as [String: Any]],
+        run: { _, reply in
+            guard let image = VDP.current.latestFrame(ifNewerThan: -1)?.image,
+                  let png = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]) else {
+                reply(text("No frame (the screen is blanked)"), true)
+                return
+            }
+            reply(["type": "image", "data": png.base64EncodedString(), "mimeType": "image/png"], false)
+        })
+
+    static let quit = MCPTools(
+        name: "quit",
+        description: "Quits TiMac, as Quit in the menu does. Replies first; the server stops with the app.",
+        inputSchema: ["type": "object", "properties": [:] as [String: Any]],
+        run: { _, reply in
+            reply(text("Quitting"), false)
+            // After the reply has gone out
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { NSApp.terminate(nil) }
         })
 
     /// The name table as text. TI BASIC and Extended BASIC store characters >60 higher; the offset
