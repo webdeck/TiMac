@@ -4,34 +4,31 @@ TiMac is a TI-99/4A home computer emulator for macOS, written in Swift and Swift
 
 # Installation
 
-Download the .dmg disk image from the [GitHub Releases](https://github.com/webdeck/TiMac/releases) to your Mac.  Open the disk image and drage the **TiMac** application to your **Applications** folder, and then you can eject the disk image and put the .dmg disk image file into the trash.
+Download the .dmg disk image from the [GitHub Releases](https://github.com/webdeck/TiMac/releases) to your Mac.  Open the disk image and drag the **TiMac** application to your **Applications** folder, and then you can eject the disk image and put the .dmg disk image file into the trash.
 
 Double-click the **TiMac** application icon to launch it.
 
 On first launch, you will need to select a folder that contains all the ROM images for the console and peripheral devices.  You only need one file in that folder, the **ti99_complete.zip** file that contains the MAME ROM images.  You do not need to unzip this file.
 
-You can then open up the Settings menu to select the console you want to emulate, choose what peripherals are connected, and adjust the audio volume.  The Video tab under settings will allow you to select the type of Video Display Processor to emulate and choose between 60Hz (NTSC) or 50Hz (PAL.)  The Disks tab under settings will let you choose the disk controller to emulate.  The TIPI tab allows you to enable TIPI emulation, either running locally or connecting to a Raspberry Pi TIPI running in Emulation Mode.  The FinalGROM99 tab allows you to choose the folder that represents the contents of the FinalGROM99's SD card.  This folder should contain a tree of cartridge binaries, named according to the FInalGROM99's naming standards.  The BIOS tab lets you choose the folder for the ROM images and shows what images have been loaded correctly.
-
-You can insert or eject a floppy or hard disk image using the Disks menu or by clicking on the disk icons in the title bar of the main emulator window.  The emulator supports the DSK format for floppy disk images and the CHD format for hard disk images.
-
-You can insert or eject a cassette tape WAV file using the Tapes menu or by clicking on the cassette tape icons in the title bar of the main emulator window.  You can also rewind, fast forward, play, stop, record, and scrub using this menu.
-
-The Edit menu has a Paste to TI Keyboard that allows you to paste text to the emulator as if you typed the keys.  The emulator will run in "Turbo Mode" while pasting, where it runs as fast as your computer will let it.  You can turn Turbo Mode on at any time via the Settings window, but typically you should leave it turned off and let TiMac run at the same speed as the hardware it is emulating.
-
 # Features
 
 ## Consoles
-TiMac can emulate the original TI-99/4, the popular TI-99/4A, and the updated TI-99/4QI (Quality Improved, which removed support for ROM-only catrridges.)
+TiMac can emulate the original TI-99/4, the popular TI-99/4A, and the updated TI-99/4QI (Quality Improved, which removed support for ROM-only catrridges.)  You can select the console to emulate in the **Emulator** tab of the **Settings** window.
 
 ## Video Display Processors
 TiMac can emulate the TMS9918A video chip used in the TI-99/4A and TI-99/4QI, as well as the TMS9918 used in the TI-99/4. 
 
 It also can emulate modern replacements for the TMS9918A, including the F18A, the PICO9918, and the PICO9918 PRO, thanks to the pico9918-core library.
 
+You can select the Video Display Processor to use on the  **Video** tab of the **Settings** window.  You can also choose between 60Hz (NTSC) or 50Hz (PAL.)
+
 ## Console
 TiMac emulates the TMS9900 CPU, the TMS9919 sound chip, the TMS9901 CRU chip, the console memory map ()including ROM, Scratchpad RAM, GROM, and VDP memory), keyboard, joysticks (via both gamepads and keyboard), and the cassette interface (using WAV files.)
 
 ## Cartridges
+
+### MAME RPK Format
+
 TiMac supports all .rpk formats supported by MAME for cartridges:
 | Board Type | Description |
 | --- | --- |
@@ -57,7 +54,41 @@ In addition, TiMac supports additional expanded .rpk formats:
 | gigacart-grom | Gigacart with GROMs - 8KB banks by write address and data |
 | gigacart-cpld | Gogacart with CPLD - 8KB banks by write address and data, boot GROM in the last 256 bytes |
 
-.rpk cartridge images can be inserted by selecting **Open Cartridge...** from the **Emulator** menu.  Alternativelty, the FinalGROM99 can be inserted by selecting **Insert FinalGROM99**.  When the FinalGROM99 is first inserted, after exiting the title screen, it will display a menu of all of the cartridge images found in its folder (the folder can be specified in the Settings window.)  Once a cartridge is chosen, it will remain in place if the emulator is reset.  Choose **Reset FinalGROM99** to reset the console to the title screen and then press any key to return to the FinalGROM99 selection menu.
+.rpk cartridge images can be inserted by selecting **Open Cartridge...** from the **Emulator** menu.
+
+### FinalGROM99
+
+Alternativelty, TiMac includes support to emulate the popular FinalGROM99.
+
+In order to use the FinalGROM99, you must provide a folder on your computer that contains the cartridge images in the FinalGROM99 format and naming convention - this is effectively the SD card used with the FinalGROM99.  Select this folder on the **FinalGROM99** tab of the **Settings** window.
+
+The FinalGROM99 can be inserted by selecting **Insert FinalGROM99** from the **Emulator** menu.  When the FinalGROM99 is first inserted, after exiting the title screen, it will display a menu of all of the cartridge images found in its folder.  Once a cartridge is chosen, it will remain in place if the emulator is reset.  Choose **Reset FinalGROM99** to reset the console to the title screen and then press any key to return to the FinalGROM99 selection menu.
+
+## Keyboard
+
+When the main emulator window has focus, your Mac's keyboard will send equivalent key presses on the TI keyboard.  The Mac **Option** key acts as the TI **FCTN** key.  The Mac arrow keys act as the TI **FCTN** arrow keys.  Similarly, punctuation symbols on the keyboard will map to their TI **FCTN** or **SHIFT** equivalents automatically.  The Mac **Caps Lock** key will map to the TI **ALPHA LOCK** key.
+
+The Edit menu has a Paste to TI Keyboard that allows you to paste text to the emulator as if you typed the keys.  The emulator will run in "Turbo Mode" while pasting, where it runs as fast as your computer will let it.  You can turn Turbo Mode on at any time via the Settings window, but typically you should leave it turned off and let TiMac run at the same speed as the hardware it is emulating.
+
+## Disks
+
+The **Disks** tab in the **Settings** window will let you choose the disk controller to emulate.
+
+You can insert or eject a floppy or hard disk image using the Disks menu or by clicking on the disk icons in the title bar of the main emulator window.  The emulator supports the **DSK** format for floppy disk images and the **CHD** format for hard disk images.
+
+TiMac also includes a Quick Look extension for the Finder.  If you select a disk image in the finder and press the space bar, it will show a catalog of that disk image.
+
+## Cassette Tapes
+
+You can insert or eject a cassette tape WAV file using the Tapes menu or by clicking on the cassette tape icons in the title bar of the main emulator window.  You can also rewind, fast forward, play, stop, record, and scrub using this menu.
+
+## TIPI
+
+The **TIPI** tab in the **Settings** window allows you to enable TIPI emulation, either running locally or connecting to a Raspberry Pi TIPI running in Emulation Mode.
+
+When running locally, you must select the folder where the TIPI's files will reside.
+
+By default, the TIPI runs at CRU address **>1000** so that it is checked before any floppy or hard drives.  However, if you want to only use the TIPI and not use a hard or floppy controller, you can set the CRU address to **>1100** instead.
 
 ## Peripherals
 TiMac supports the following peripherals:
@@ -68,6 +99,8 @@ TiMac supports the following peripherals:
 - Myarc Hard and Floppy Disk Controller (HFDC)
 - TIPI (running locally on the Mac or connecting to a remote Raspberry Pi TIPI running in emulation mode)
 - Mechatronics Mouse
+
+Peripherals can be configured in the **Settings** window.
 
 ## Explorers
 TiMac has a number of "Explorer" windows that can give you insight into what the computer is doing as it works.  Many of these were designed to help test and debug the emulator itself, but are also quite handy for debugging software running on the emulator.
@@ -111,8 +144,6 @@ This window shows the contents of the floppy or hard disk drives.  It can show t
 
 In the catalog listing, individual files can be exported to your computer in TIFILES format.  The contents of ARC archives can also be viewed here.
 
-TiMac also includes a Quick Look extension for the Finder.  If you select a disk image in the finder and press the space bar, it will show a catalog of that disk image.
-
 ### Module Explorer
 This window shows the details about the currently inserted module.  It also provides a 256 byte window of the module's contents.  The starting address and bank can be edited at any time.  The contents of the module can be edited when the emulator is paused.
 
@@ -136,8 +167,8 @@ The types of breakpoints are:
 - **VRAM write**: When a video memory write matches the provided address range and optional value/mask.
 - **GROM/GRAM read**: When a GROM/GRAM memory read matches the provided address range and optional value/mask.
 - **GRAM write**: When a GRAM memory write matches the provided address range and optional value/mask.
-- **CRU read **: When a CRU read matches the provided address range and optional value/mask.
-- **CRU write **: When a CRU write matches the provided address range and optional value/mask.
+- **CRU read**: When a CRU read matches the provided address range and optional value/mask.
+- **CRU write**: When a CRU write matches the provided address range and optional value/mask.
 - **VDP register write**: When a VDP register write matches the provided register range and optional value/mask.
 - **ROM/RAM read word**: When a memory read matches the provided address range and optional value/mask.
 - **RAM write word**: When a memory write matches the provided address range and optional value/mask.
@@ -154,9 +185,6 @@ This window shows how well the emulator is running on your hardware.  It indicat
 
 ### Slow Opcode Stats
 This window shows the percentage of CPU instructions that were emulated too slowly, broken down by each different opcode.
-
-
-TI's ROMs, cartridges and disk images are copyrighted and are not included. See [docs/roms.md](docs/roms.md) for the ROMs TiMac needs.
 
 # License
 
