@@ -46,9 +46,7 @@
 		BC6A087230ACD57E00D20DA3 /* Module.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC6A087130ACD57E00D20DA3 /* Module.swift */; };
 		BC6A087430ACD65400D20DA3 /* FinalGROM99Board.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC6A087330ACD65400D20DA3 /* FinalGROM99Board.swift */; };
 		BC6A088D30AD19F900D20DA3 /* DiskDrivesModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC6A088C30AD19F900D20DA3 /* DiskDrivesModel.swift */; };
-		BCCA55E80000000200C0FFEE /* TapeDecksModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCCA55E70000000200C0FFEE /* TapeDecksModel.swift */; };
 		BC6A088F30AD1A0300D20DA3 /* DiskCommands.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC6A088E30AD1A0300D20DA3 /* DiskCommands.swift */; };
-		BCCA55E80000000300C0FFEE /* TapeCommands.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCCA55E70000000300C0FFEE /* TapeCommands.swift */; };
 		BC6B07512C3C947C0015D90F /* StringExtensions.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC6B07502C3C947C0015D90F /* StringExtensions.swift */; };
 		BC6C5DC730B2B949000C1919 /* TIPIWebSocketConnection.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC6C5DC630B2B949000C1919 /* TIPIWebSocketConnection.swift */; };
 		BC893F6C30BCB2CB00793192 /* AutomationCommands.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC893F6B30BCB2CB00793192 /* AutomationCommands.swift */; };
@@ -87,21 +85,23 @@
 		BCC2644F2C51FD1C0045A334 /* SettingsModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCC2644E2C51FD1C0045A334 /* SettingsModel.swift */; };
 		BCC44B1F2B703E90009665E0 /* MemoryPoolViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCC44B1E2B703E90009665E0 /* MemoryPoolViewModel.swift */; };
 		BCC44B212B705F96009665E0 /* TMS9918AVDP.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCC44B202B705F96009665E0 /* TMS9918AVDP.swift */; };
-		BCDA5D2730AD5DEC00646F21 /* DiskCatalogPanelPreview.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCDA5D2630AD5DEC00646F21 /* DiskCatalogPanelPreview.swift */; };
-		BCDF93F32D361F0200A0E7A2 /* DequeModule in Frameworks */ = {isa = PBXBuildFile; productRef = BCDF93F22D361F0200A0E7A2 /* DequeModule */; };
-		BCEABDAA2B72DC810008214F /* TimingStatsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCEABDA92B72DC810008214F /* TimingStatsView.swift */; };
-		BCEABDAC2B72DD220008214F /* TimingStatsViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCEABDAB2B72DD220008214F /* TimingStatsViewModel.swift */; };
-		BCECF1962C13A25F00610D4F /* TMS9919Sound.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCECF1952C13A25F00610D4F /* TMS9919Sound.swift */; };
-		BCCA55E80000000100C0FFEE /* CassettePort.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCCA55E70000000100C0FFEE /* CassettePort.swift */; };
 		BCCA55E80000000000C0FFEE /* Cassette.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCCA55E70000000000C0FFEE /* Cassette.swift */; };
-		BCF0F99A0000000000000002 /* FinalGROM99.rpk in Resources */ = {isa = PBXBuildFile; fileRef = BCF0F99A0000000000000001 /* FinalGROM99.rpk */; };
-		BCF918000000000000000A03 /* PICO9918Core in Frameworks */ = {isa = PBXBuildFile; productRef = BCF918000000000000000A02 /* PICO9918Core */; };
+		BCCA55E80000000100C0FFEE /* CassettePort.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCCA55E70000000100C0FFEE /* CassettePort.swift */; };
+		BCCA55E80000000200C0FFEE /* TapeDecksModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCCA55E70000000200C0FFEE /* TapeDecksModel.swift */; };
+		BCCA55E80000000300C0FFEE /* TapeCommands.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCCA55E70000000300C0FFEE /* TapeCommands.swift */; };
 		BCD0C5000000000000000002 /* README.md in Resources */ = {isa = PBXBuildFile; fileRef = BCD0C5000000000000000001 /* README.md */; };
 		BCD0C5000000000000000004 /* LICENSE.md in Resources */ = {isa = PBXBuildFile; fileRef = BCD0C5000000000000000003 /* LICENSE.md */; };
 		BCD0C5000000000000000006 /* Apache-2.0.txt in Resources */ = {isa = PBXBuildFile; fileRef = BCD0C5000000000000000005 /* Apache-2.0.txt */; };
 		BCD0C5000000000000000008 /* LGPL-2.1.txt in Resources */ = {isa = PBXBuildFile; fileRef = BCD0C5000000000000000007 /* LGPL-2.1.txt */; };
 		BCD0C5000000000000000010 /* swift-log-NOTICE.txt in Resources */ = {isa = PBXBuildFile; fileRef = BCD0C500000000000000000F /* swift-log-NOTICE.txt */; };
 		BCD0C5000000000000000012 /* AboutView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCD0C5000000000000000011 /* AboutView.swift */; };
+		BCDA5D2730AD5DEC00646F21 /* DiskCatalogPanelPreview.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCDA5D2630AD5DEC00646F21 /* DiskCatalogPanelPreview.swift */; };
+		BCDF93F32D361F0200A0E7A2 /* DequeModule in Frameworks */ = {isa = PBXBuildFile; productRef = BCDF93F22D361F0200A0E7A2 /* DequeModule */; };
+		BCEABDAA2B72DC810008214F /* TimingStatsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCEABDA92B72DC810008214F /* TimingStatsView.swift */; };
+		BCEABDAC2B72DD220008214F /* TimingStatsViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCEABDAB2B72DD220008214F /* TimingStatsViewModel.swift */; };
+		BCECF1962C13A25F00610D4F /* TMS9919Sound.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCECF1952C13A25F00610D4F /* TMS9919Sound.swift */; };
+		BCF0F99A0000000000000002 /* FinalGROM99.rpk in Resources */ = {isa = PBXBuildFile; fileRef = BCF0F99A0000000000000001 /* FinalGROM99.rpk */; };
+		BCF918000000000000000A03 /* PICO9918Core in Frameworks */ = {isa = PBXBuildFile; productRef = BCF918000000000000000A02 /* PICO9918Core */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -162,9 +162,7 @@
 		BC6A087130ACD57E00D20DA3 /* Module.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Module.swift; sourceTree = "<group>"; };
 		BC6A087330ACD65400D20DA3 /* FinalGROM99Board.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FinalGROM99Board.swift; sourceTree = "<group>"; };
 		BC6A088C30AD19F900D20DA3 /* DiskDrivesModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiskDrivesModel.swift; sourceTree = "<group>"; };
-		BCCA55E70000000200C0FFEE /* TapeDecksModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TapeDecksModel.swift; sourceTree = "<group>"; };
 		BC6A088E30AD1A0300D20DA3 /* DiskCommands.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiskCommands.swift; sourceTree = "<group>"; };
-		BCCA55E70000000300C0FFEE /* TapeCommands.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TapeCommands.swift; sourceTree = "<group>"; };
 		BC6B07502C3C947C0015D90F /* StringExtensions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StringExtensions.swift; sourceTree = "<group>"; };
 		BC6C5DC630B2B949000C1919 /* TIPIWebSocketConnection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TIPIWebSocketConnection.swift; sourceTree = "<group>"; };
 		BC893F6B30BCB2CB00793192 /* AutomationCommands.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AutomationCommands.swift; sourceTree = "<group>"; };
@@ -205,19 +203,21 @@
 		BCC2644E2C51FD1C0045A334 /* SettingsModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsModel.swift; sourceTree = "<group>"; };
 		BCC44B1E2B703E90009665E0 /* MemoryPoolViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MemoryPoolViewModel.swift; sourceTree = "<group>"; };
 		BCC44B202B705F96009665E0 /* TMS9918AVDP.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TMS9918AVDP.swift; sourceTree = "<group>"; };
+		BCCA55E70000000000C0FFEE /* Cassette.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Cassette.swift; sourceTree = "<group>"; };
+		BCCA55E70000000100C0FFEE /* CassettePort.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CassettePort.swift; sourceTree = "<group>"; };
+		BCCA55E70000000200C0FFEE /* TapeDecksModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TapeDecksModel.swift; sourceTree = "<group>"; };
+		BCCA55E70000000300C0FFEE /* TapeCommands.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TapeCommands.swift; sourceTree = "<group>"; };
+		BCD0C5000000000000000001 /* README.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = README.md; sourceTree = SOURCE_ROOT; };
+		BCD0C5000000000000000003 /* LICENSE.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = LICENSE.md; sourceTree = SOURCE_ROOT; };
+		BCD0C5000000000000000005 /* Apache-2.0.txt */ = {isa = PBXFileReference; lastKnownFileType = text; name = "Apache-2.0.txt"; path = "licenses/Apache-2.0.txt"; sourceTree = SOURCE_ROOT; };
+		BCD0C5000000000000000007 /* LGPL-2.1.txt */ = {isa = PBXFileReference; lastKnownFileType = text; name = "LGPL-2.1.txt"; path = "licenses/LGPL-2.1.txt"; sourceTree = SOURCE_ROOT; };
+		BCD0C500000000000000000F /* swift-log-NOTICE.txt */ = {isa = PBXFileReference; lastKnownFileType = text; name = "swift-log-NOTICE.txt"; path = "licenses/swift-log-NOTICE.txt"; sourceTree = SOURCE_ROOT; };
+		BCD0C5000000000000000011 /* AboutView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AboutView.swift; sourceTree = "<group>"; };
 		BCDA5D2630AD5DEC00646F21 /* DiskCatalogPanelPreview.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiskCatalogPanelPreview.swift; sourceTree = "<group>"; };
 		BCEABDA92B72DC810008214F /* TimingStatsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimingStatsView.swift; sourceTree = "<group>"; };
 		BCEABDAB2B72DD220008214F /* TimingStatsViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimingStatsViewModel.swift; sourceTree = "<group>"; };
 		BCECF1952C13A25F00610D4F /* TMS9919Sound.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TMS9919Sound.swift; sourceTree = "<group>"; };
-		BCCA55E70000000100C0FFEE /* CassettePort.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CassettePort.swift; sourceTree = "<group>"; };
-		BCCA55E70000000000C0FFEE /* Cassette.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Cassette.swift; sourceTree = "<group>"; };
 		BCF0F99A0000000000000001 /* FinalGROM99.rpk */ = {isa = PBXFileReference; lastKnownFileType = file; path = FinalGROM99.rpk; sourceTree = "<group>"; };
-		BCD0C5000000000000000001 /* README.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; name = README.md; path = README.md; sourceTree = SOURCE_ROOT; };
-		BCD0C5000000000000000003 /* LICENSE.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; name = LICENSE.md; path = LICENSE.md; sourceTree = SOURCE_ROOT; };
-		BCD0C5000000000000000005 /* Apache-2.0.txt */ = {isa = PBXFileReference; lastKnownFileType = text; name = Apache-2.0.txt; path = licenses/Apache-2.0.txt; sourceTree = SOURCE_ROOT; };
-		BCD0C5000000000000000007 /* LGPL-2.1.txt */ = {isa = PBXFileReference; lastKnownFileType = text; name = LGPL-2.1.txt; path = licenses/LGPL-2.1.txt; sourceTree = SOURCE_ROOT; };
-		BCD0C500000000000000000F /* swift-log-NOTICE.txt */ = {isa = PBXFileReference; lastKnownFileType = text; name = swift-log-NOTICE.txt; path = licenses/swift-log-NOTICE.txt; sourceTree = SOURCE_ROOT; };
-		BCD0C5000000000000000011 /* AboutView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AboutView.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -508,7 +508,7 @@
 			attributes = {
 				BuildIndependentTargetsInParallel = 1;
 				LastSwiftUpdateCheck = 2720;
-				LastUpgradeCheck = 1540;
+				LastUpgradeCheck = 2720;
 				TargetAttributes = {
 					BC59F6BE30AD252B00622E48 = {
 						CreatedOnToolsVersion = 27.2;
@@ -703,7 +703,6 @@
 			buildSettings = {
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
-				DEVELOPMENT_TEAM = CAHG9S7557;
 				ENABLE_APP_SANDBOX = YES;
 				ENABLE_HARDENED_RUNTIME = YES;
 				ENABLE_USER_SELECTED_FILES = readonly;
@@ -734,7 +733,6 @@
 			buildSettings = {
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
-				DEVELOPMENT_TEAM = CAHG9S7557;
 				ENABLE_APP_SANDBOX = YES;
 				ENABLE_HARDENED_RUNTIME = YES;
 				ENABLE_USER_SELECTED_FILES = readonly;
@@ -796,6 +794,7 @@
 				COPY_PHASE_STRIP = NO;
 				DEAD_CODE_STRIPPING = YES;
 				DEBUG_INFORMATION_FORMAT = dwarf;
+				DEVELOPMENT_TEAM = CAHG9S7557;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_TESTABILITY = YES;
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
@@ -819,6 +818,7 @@
 				MTL_FAST_MATH = YES;
 				ONLY_ACTIVE_ARCH = YES;
 				SDKROOT = macosx;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
 			};
@@ -860,6 +860,7 @@
 				COPY_PHASE_STRIP = NO;
 				DEAD_CODE_STRIPPING = YES;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				DEVELOPMENT_TEAM = CAHG9S7557;
 				ENABLE_NS_ASSERTIONS = NO;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
@@ -877,6 +878,7 @@
 				MTL_FAST_MATH = YES;
 				ONLY_ACTIVE_ARCH = YES;
 				SDKROOT = macosx;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
 				SWIFT_COMPILATION_MODE = wholemodule;
 			};
 			name = Release;
@@ -893,7 +895,6 @@
 				CURRENT_PROJECT_VERSION = 1;
 				DEAD_CODE_STRIPPING = YES;
 				DEVELOPMENT_ASSET_PATHS = "\"TiMac/Preview Content\"";
-				DEVELOPMENT_TEAM = CAHG9S7557;
 				ENABLE_HARDENED_RUNTIME = YES;
 				ENABLE_PREVIEWS = YES;
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;
@@ -927,7 +928,6 @@
 				CURRENT_PROJECT_VERSION = 1;
 				DEAD_CODE_STRIPPING = YES;
 				DEVELOPMENT_ASSET_PATHS = "\"TiMac/Preview Content\"";
-				DEVELOPMENT_TEAM = CAHG9S7557;
 				ENABLE_HARDENED_RUNTIME = YES;
 				ENABLE_PREVIEWS = YES;
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;
