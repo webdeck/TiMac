@@ -103,7 +103,7 @@ The TI-99/4A was my first computer and was my 8th grade graduation gift from my 
 
 Over 30 years ago, I attempted to write an emulator to run on a PowerPC Macintosh.  I got the emulation of the TMS9900 close to working, but there were bugs I couldn't figure out.  Eventually, it got shelved.
 
-Fast-forward to 2024 and I decided to take a look at that code and reimplement it using Swift and SwiftUI.  With the help of the [TI community](https://forums.atariage.com/topic/360883-29-year-old-bug/#comment-5407080), I finally found and fixed the bug in my original emulator.
+Fast-forward to 2024 and I decided to take a look at that code and reimplement it using Swift and SwiftUI.  With the help of the [TI community](https://forums.atariage.com/topic/360883-29-year-old-bug/), I finally found and fixed the bug in my original emulator.
 
 Progress came in fits and starts, getting the CPU, VDP, CRU, sound, cartridges, memory map, and TIPI support implemented and working, and then I hit a wall due to lack of time to really dive in to learn speech or disk support.
 
