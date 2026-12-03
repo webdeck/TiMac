@@ -27,4 +27,3 @@
 - Documentation
 - TIPI mouse: send `MOUSE buttons dx dy` from `TIPIDSR` (see `docs/tipi.md`)
 - Review Module Library support via alternative GROM bases (MAME -gromport multi)
-- 99/4 keyboard: right after a reset, pasted keys at the title menu are lost or misread (see `docs/input.md`). In the cassette tests, ` 1{READY}` opened the third entry (FinalGROM 99) instead of TI BASIC, twice, and once the menu picked the Equation Calculator with no `2` typed. `{READY} {READY}1{READY}` reached BASIC, with a stray `1` left on the input line. Find out why (key pacing vs. the 99/4 KSCAN after reset) and fix it

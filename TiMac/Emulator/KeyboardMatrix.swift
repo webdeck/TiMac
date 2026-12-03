@@ -524,6 +524,13 @@ class KeyboardMatrix {
     // clears one only on an empty scan run for that half, so one pass each way lost keys there
     private var holdPasses: Int { Console.current.hasFortyKeyKeyboard ? 2 : Self.pasteHoldPasses }
     private var releasePasses: Int { Console.current.hasFortyKeyKeyboard ? 2 : Self.pasteReleasePasses }
+    // The 99/4's GPL SCAN calls KSCAN up to three times, so its passes alone held a key well under
+    // a millisecond; the title screen and menu then never saw it down. Hold it, and keep it up, for
+    // emulated time as well: 20 ms of CPU cycles, so turbo still speeds the paste (5 ms was enough)
+    private var minPasteCycles: UInt64 { Console.current.hasFortyKeyKeyboard ? 20 * 3003 : 0 }
+    /// CPU cycles run since launch (CPU thread)
+    var cpuCycles: UInt64 = 0
+    private var pastePhaseStart: UInt64 = 0
 
     /// Called on the main queue as passes see the watched key, with watchPastedKey's id
     var onPasteScan: ((PasteScanEvent, Int) -> Void)?
@@ -596,18 +603,20 @@ class KeyboardMatrix {
             if (pastePhase == 1) && scanSawKey {
                 pastePasses += 1
                 if (pastePasses == 1) {
+                    pastePhaseStart = cpuCycles
                     postPasteScan(.seen)
                 }
                 if (isPasteHold) {
                     pastePhase = 0
-                } else if (pastePasses >= holdPasses) {
+                } else if (pastePasses >= holdPasses) && (cpuCycles &- pastePhaseStart >= minPasteCycles) {
                     isPasteGateClosed = true
                     pastePhase = 2
                     pastePasses = 0
+                    pastePhaseStart = cpuCycles
                 }
             } else if (pastePhase == 2) {
                 pastePasses += 1
-                if (pastePasses >= releasePasses) {
+                if (pastePasses >= releasePasses) && (cpuCycles &- pastePhaseStart >= minPasteCycles) {
                     pastePhase = 0
                     postPasteScan(.released)
                 }

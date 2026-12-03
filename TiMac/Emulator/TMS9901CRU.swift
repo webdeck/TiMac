@@ -495,6 +495,7 @@ class TMS9901CRU {
     // decrementer always runs (from >3FFF when the clock register is zero), but only
     // raises the interrupt when the clock register is nonzero.
     func advanceTimer(cycles: Int) {
+        keyboard.cpuCycles &+= UInt64(cycles)
         decrementerCycles += cycles
         while (decrementerCycles >= Self.cyclesPerDecrement) {
             decrementerCycles -= Self.cyclesPerDecrement
