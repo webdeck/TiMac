@@ -2,13 +2,163 @@
 
 TiMac is a TI-99/4A home computer emulator for macOS, written in Swift and SwiftUI. It requires macOS 14.6 or later and a Mac with Apple Silicon.
 
-TiMac emulates the TMS9900 CPU, the TMS9918A video chip (and, through pico9918-core, the F18A, PICO9918, and PICO9918PRO), the TMS9919 sound chip, the TMS9901 CRU, the speech synthesizer, the cassette decks, the TI disk controller, the Myarc HFDC, SuperAMS memory, TIPI, joysticks, the Mechatronic mouse, and cartridges including the FinalGROM99, UberGROM, and Gigacart.
+# Installation
 
-TiMac can emulate three different systems: The original TI-99/4 (using the TMS9918 video chip), the TI-99/4A, and the updated TI-99/4QI (which removed support for ROM-only cartridges.)
+Download the .dmg disk image from the [GitHub Releases](https://github.com/webdeck/TiMac/releases) to your Mac.  Open the disk image and drage the **TiMac** application to your **Applications** folder, and then you can eject the disk image and put the .dmg disk image file into the trash.
+
+Double-click the **TiMac** application icon to launch it.
+
+On first launch, you will need to select a folder that contains all the ROM images for the console and peripheral devices.  You only need one file in that folder, the **ti99_complete.zip** file that contains the MAME ROM images.  You do not need to unzip this file.
+
+You can then open up the Settings menu to select the console you want to emulate, choose what peripherals are connected, and adjust the audio volume.  The Video tab under settings will allow you to select the type of Video Display Processor to emulate and choose between 60Hz (NTSC) or 50Hz (PAL.)  The Disks tab under settings will let you choose the disk controller to emulate.  The TIPI tab allows you to enable TIPI emulation, either running locally or connecting to a Raspberry Pi TIPI running in Emulation Mode.  The FinalGROM99 tab allows you to choose the folder that represents the contents of the FinalGROM99's SD card.  This folder should contain a tree of cartridge binaries, named according to the FInalGROM99's naming standards.  The BIOS tab lets you choose the folder for the ROM images and shows what images have been loaded correctly.
+
+You can insert or eject a floppy or hard disk image using the Disks menu or by clicking on the disk icons in the title bar of the main emulator window.  The emulator supports the DSK format for floppy disk images and the CHD format for hard disk images.
+
+You can insert or eject a cassette tape WAV file using the Tapes menu or by clicking on the cassette tape icons in the title bar of the main emulator window.  You can also rewind, fast forward, play, stop, record, and scrub using this menu.
+
+The Edit menu has a Paste to TI Keyboard that allows you to paste text to the emulator as if you typed the keys.  The emulator will run in "Turbo Mode" while pasting, where it runs as fast as your computer will let it.  You can turn Turbo Mode on at any time via the Settings window, but typically you should leave it turned off and let TiMac run at the same speed as the hardware it is emulating.
+
+# Features
+
+## Consoles
+TiMac can emulate the original TI-99/4, the popular TI-99/4A, and the updated TI-99/4QI (Quality Improved, which removed support for ROM-only catrridges.)
+
+## Video Display Processors
+TiMac can emulate the TMS9918A video chip used in the TI-99/4A and TI-99/4QI, as well as the TMS9918 used in the TI-99/4. 
+
+It also can emulate modern replacements for the TMS9918A, including the F18A, the PICO9918, and the PICO9918 PRO, thanks to the pico9918-core library.
+
+## Console
+TiMac emulates the TMS9900 CPU, the TMS9919 sound chip, the TMS9901 CRU chip, the console memory map ()including ROM, Scratchpad RAM, GROM, and VDP memory), keyboard, joysticks (via both gamepads and keyboard), and the cassette interface (using WAV files.)
+
+## Cartridges
+TiMac supports all .rpk formats supported by MAME for cartridges:
+| Board Type | Description |
+| --- | --- |
+| standard | 8KB ROM, no banking |
+| paged | 2 x 8KB ROM banks, like Extended BASIC |
+| paged378 | Up to 512KB ROM, banked by writing to ROM addresses |
+| paged377 | Up to 2MB ROM, banked by writing to ROM addresses |
+| paged379i | Up to 128KB ROM, inverted banks |
+| gromemu | GROM emulation from >6000 to >FFFF, with ROM paged like 378 |
+| paged12k | Paged 12KB - 4KB fixed with two 4KB paged banks |
+| minimem | Mini Memory - 4KB ROM with 4KB battery-backed RAM |
+| super | Super Space - RAM banks switched by CRU bits |
+| mbx | MBX - ROM with 1KB RAM |
+| paged7 | TI-Calc style banks at >7000 |
+| pagedcru | Banks switched by CRU bits |
+
+In addition, TiMac supports additional expanded .rpk formats:
+| Board Type | Description |
+| --- | --- |
+| finalgrom99 | FinalGROM99 emulation, where the SD card files live in a designated folder |
+| ubergrom | UberGROM - GROM simulator: 120KB flash, 15KB GRAM, EEPROM config |
+| gigacart-rom | Gigacart - 8KB banks by write address and data, up to 8GB |
+| gigacart-grom | Gigacart with GROMs - 8KB banks by write address and data |
+| gigacart-cpld | Gogacart with CPLD - 8KB banks by write address and data, boot GROM in the last 256 bytes |
+
+.rpk cartridge images can be inserted by selecting **Open Cartridge...** from the **Emulator** menu.  Alternativelty, the FinalGROM99 can be inserted by selecting **Insert FinalGROM99**.  When the FinalGROM99 is first inserted, after exiting the title screen, it will display a menu of all of the cartridge images found in its folder (the folder can be specified in the Settings window.)  Once a cartridge is chosen, it will remain in place if the emulator is reset.  Choose **Reset FinalGROM99** to reset the console to the title screen and then press any key to return to the FinalGROM99 selection menu.
+
+## Peripherals
+TiMac supports the following peripherals:
+- Speech Synthesizer
+- 32k Expansion RAM
+- SuperAMS Memory Expansion (1MB, 2MB, 4MB, or 8MB)
+- TI Floppy Disk Controller
+- Myarc Hard and Floppy Disk Controller (HFDC)
+- TIPI (running locally on the Mac or connecting to a remote Raspberry Pi TIPI running in emulation mode)
+- Mechatronics Mouse
+
+## Explorers
+TiMac has a number of "Explorer" windows that can give you insight into what the computer is doing as it works.  Many of these were designed to help test and debug the emulator itself, but are also quite handy for debugging software running on the emulator.
+
+### CPU Explorer
+This window shows the current state of the CPU.
+- **ST**: The STatus register, decoded into its various bits.  This is editable when paused.
+- **PC**: The Program Counter, the address currently being executed.  This is editable when paused.
+- **WP**: The Workspace Pointer, the address where registers R0-R15 live.   This is editable when paused.
+- **R0-R15**: The values of the 16 workspace registers.   These are editable when paused.
+- **VDP Address**: Current address used for reading or writing to VDP memory.  This is editable when paused.
+- **GROM Address**: Current address used for reading from GROM memory.  This is editable when paused.
+- **Pause/Resume button**: Pauses or resumes CPU execution.  Audio is muted while paused.
+- **Single-step button**: Enabled when paused.  Executes the next instruction only.
+- **Step-over button**: Enabled when paused at a BL, BLWP, or XOP instruction.  Execute the BL/BLWP/XOP routine and pauses after it returns back to the caller.
+- **Reset button**: Resets the console via the unmaskable RESET interrupt.
+- **Load Int button**: Sends the unmaskable LOAD interrupt to the console.
+
+### VDP Explorer
+This window shows the current state of the video processor.  It contains several tabs:
+- **Registers**: Shows the value of the VDP registers R0-R7 and the status register.  These values are decoded to explain their meanings.  These are editable when paused.
+- **Enhanced**: Shows the enhanced F18A registers when the F18A has been unlocked.  These are editable when paused.
+- **Palette**: Shows the F18A palette.  This is editable when paused.
+- **Status**: Shows the enhanced F18A status registers when the F18A has been unlocked.  These values are decoded to explain their meanings.  These are editable when paused.
+- **GPU**: Shows the F18A GPU when the F18A has been unlocked.  This shows data similar to the **CPU Explorer**, including buttons to step 1, 10, or 100 instructions forward when paused.  It also shows a disassembled view of the GPU instructions.
+- **Tables**: Shows the Name Table and the Pattern Table with colors.
+- **Sprites**: Shows the Sprite Attribute and Pattern Tables.
+- **VRAM**: Shows a 256 byte window of video RAM memory.  The starting address can be edited at any time.  The contents of video RAM memory can be edited when paused.
+- **Config**: Shows PICO9918 configuration registers when using one of the PICO9918 variants (read-only.)
+
+### Memory Explorer
+This window shows a 256 byte window of CPU memory.  The data is displayed as side-by-side hex and ASCII, or TMS9900 disassembly.  The starting address can be edited at any time.
+
+If the Super AMS is enabled, a second tab allows the same view by memory page.
+
+### GROM Explorer
+This window shows a 256 byte window of GROM memory.  he data is displayed as side-by-side hex and ASCII.  The starting address can be edited at any time.
+
+### Disk Explorer
+This window shows the contents of the floppy or hard disk drives.  It can show the catalog listing of the drive, the raw sectors, the raw tracks, and a log of the disk controller activity.  The contents of the drive can be edited when the emulator is paused, but be careful, because it is easy to corrupt data if you are not careful. 
+
+In the catalog listing, individual files can be exported to your computer in TIFILES format.  The contents of ARC archives can also be viewed here.
+
+TiMac also includes a Quick Look extension for the Finder.  If you select a disk image in the finder and press the space bar, it will show a catalog of that disk image.
+
+### Module Explorer
+This window shows the details about the currently inserted module.  It also provides a 256 byte window of the module's contents.  The starting address and bank can be edited at any time.  The contents of the module can be edited when the emulator is paused.
+
+### Breakpoints
+This window allows you to set breakpoints for various conditions.  When a condition is met, the emulator pauses the CPU and shows the breakpoint that was triggered.  The on checkbox must be checked for a breakpoint to be active.
+
+The top section of the window is a user-defined list of breakpoints that can be added and removed via the **+** and **-** buttons.
+
+Breakpoints, with a few exceptions, support the following attributes:
+- **Address**: The starting address for triggering the breakpoint.
+- **End**: Optional ending address for triggering the breakpoint - if provided, all addresses between **Address** and **End** (including **Address** and **End** themselves) would trigger the breakpint.
+- **Value**: Optional value for triggering the breakpoint.  The value read or written must match this value in order to trigger the breakpoint.
+- **Mask**: Optional mask to apply to the value.  The mask is ANDed with the value being read or written and then is compared to **Value**.  For example, a value of **>FF** and a mask of **>10** would match all values from **>80** through **>FF**.
+- **Bank**: Optional bank number - only relevant if the address is within a banked memory space.
+
+The types of breakpoints are:
+- **PC at**: When the Program Counter matches that address.  This only applies to a single address - no range or values apply.
+- **ROM/RAM read byte**: When a memory read matches the provided address range and optional value/mask.
+- **RAM write byte**: When a memory write matches the provided address range and optional value/mask.
+- **VRAM read**: When a video memory read matches the provided address range and optional value/mask.
+- **VRAM write**: When a video memory write matches the provided address range and optional value/mask.
+- **GROM/GRAM read**: When a GROM/GRAM memory read matches the provided address range and optional value/mask.
+- **GRAM write**: When a GRAM memory write matches the provided address range and optional value/mask.
+- **CRU read **: When a CRU read matches the provided address range and optional value/mask.
+- **CRU write **: When a CRU write matches the provided address range and optional value/mask.
+- **VDP register write**: When a VDP register write matches the provided register range and optional value/mask.
+- **ROM/RAM read word**: When a memory read matches the provided address range and optional value/mask.
+- **RAM write word**: When a memory write matches the provided address range and optional value/mask.
+- **Interrupt mask change**: When the interrupt mask changes (and optionally matches the provided value/mask.)
+
+The bottom section of the window provides breakpoint triggers that can be used to help debug software running on the emulator.  These conditions are typically indications of software bugs.
+
+Each breakpoint has a Hits counter that tracks hoe many times the breakpoint has been triggered.
+
+There are also buttons to export the breakpoints to a file to save for later, and a button to import saved breakpoints.
+
+### Timing Stats
+This window shows how well the emulator is running on your hardware.  It indicates the current frame rate as well as an indication if instruction execution or frame rendering is happening too slowly.
+
+### Slow Opcode Stats
+This window shows the percentage of CPU instructions that were emulated too slowly, broken down by each different opcode.
+
 
 TI's ROMs, cartridges and disk images are copyrighted and are not included. See [docs/roms.md](docs/roms.md) for the ROMs TiMac needs.
 
-## License
+# License
 
 Copyright (C) 2026 WebDeck Software.
 
@@ -24,11 +174,11 @@ Some source files carry their own license, as their headers say:
 
 [docs/licensing.md](docs/licensing.md) has the full record of the terms.
 
-## Acknowledgements
+# Acknowledgements
 
 TiMac builds on the work of many people and would not be possible without their contributions to the community.  Thank you to the awesome TI community!
 
-### MAME
+## MAME
 
 [MAME](https://www.mamedev.org/) is TiMac's behavior reference, and much of its peripheral emulation is ported from MAME's source.
 
@@ -55,7 +205,7 @@ TiMac builds on the work of many people and would not be possible without their 
 
 TiMac also follows the behavior of MAME's `tms9901.cpp`, `samsmem.cpp`, `gromport/cartridges.cpp` and `ti99_4x.cpp` (Michael Zapf) without porting their code. The Gigacart support follows Jon Guidry's (hexbus) MAME pull request [16092](https://github.com/mamedev/mame/pull/16092), which also credits him with hardware observations and dump validation.
 
-### TI-99/4A hardware and software
+## TI-99/4A hardware and software
 
 - **TMS9918**, **TMS9918A**, **F18A**, **Pico9918**, and **Pico9918Pro** by Troy Schrapel via the [pico9918-core library] (https://github.com/visrealm/pico9918-core).
 - **UberGROM** and **Classic99** by Tursi (Mike Brent) ([harmlesslion.com](https://harmlesslion.com/)). `UberGROMBoard.swift` is derived from the UberGROM firmware and Classic99's `ubergrom.cpp`, used with permission. TiMac's SuperAMS over 1 MB follows Classic99 and js99er.
@@ -65,7 +215,7 @@ TiMac also follows the behavior of MAME's `tms9901.cpp`, `samsmem.cpp`, `grompor
 - **xdt99** by Ralph Benzinger ([github.com/endlos99/xdt99](https://github.com/endlos99/xdt99)), GPL-3.0, bundled with the built-in TIPI (tag 3.6.5).
 - **TIImageTool** by Michael Zapf ([github.com/mizapf/tiimagetool](https://github.com/mizapf/tiimagetool)). `TIArchive.swift` reads Archiver archives the way TIImageTool does.
 
-### Libraries
+## Libraries
 
 | Library | License | Copyright |
 |---|---|---|
@@ -83,25 +233,25 @@ TiMac also follows the behavior of MAME's `tms9901.cpp`, `samsmem.cpp`, `grompor
 
 The built-in TIPI also bundles [Python](https://www.python.org/) (from python-build-standalone, PSF License) and these Python packages: Flask, Werkzeug, Jinja2, MarkupSafe, itsdangerous, click and idna (BSD-3-Clause); Flask-SocketIO, python-socketio, python-engineio, simple-websocket, wsproto, h11, anyio, blinker, watchfiles, jmespath, PyYAML and netifaces (MIT); bidict (MPL-2.0); Unidecode (GPL-2.0-or-later); and crccheck (GPL-3.0-or-later). Its `libtipi_web` uses the public-domain clibs/sha1.
 
-### AtariAge TI-99/4A Computers Forums
+## AtariAge TI-99/4A Computers Forums
 
 Thank you to the members of the [AtariAge TI-99/4A Computers Forums](https://forums.atariage.com/forum/164-ti-994a-computers/) for their vast wealth of knowledge about all things Texas Instruments and their eagerness in helping others make the most of their TI computers. So many of my questions were answered there as I developed the emulator.
 
 Special shoutouts to folks who answered a lot of my questions, including: Tursi, Gary from OPA, wave motion, PeteE, JasonACT, mizapf, and MarkB
 
-### The TI-99/4A Tech Pages
+## The TI-99/4A Tech Pages
 
 The [TI-99/4A Tech Pages](https://www.unige.ch/medecine/nouspikel/ti99/titechpages.htm) are a phenomenal source of detailed technical information regarding the TI-99/4A and were considerably referenced to ensure the emulator is faithful to the original hardware.
 
-### CaDD Electronics The Cyc
+## CaDD Electronics The Cyc
 
 [The Cyc](https://caddelectronics.com/the-cyc/) is the most comprehensive collection of TI documentation and software, all fully licensed. Definitely worth the cost if you want to learn everything about Texas Instruments and the TI-99/4A ecosystem.
 
-### Western Horizon Technologies TI-99/4A And Geneve Archive
+## Western Horizon Technologies TI-99/4A And Geneve Archive
 
 [WHTech](https://ftp.whtech.com) is the definitive repository for all things related to the TI-99/4A and the Geneve 9640.
 
-### History
+# History
 
 The TI-99/4A was my first computer and was my 8th grade graduation gift from my parents.  For the year prior to receiving it, I learned how to code in BASIC using paper and pencil, and then spent my weekends at my local K-Mart where the TI sales rep kindly let me type in my programs and save them to cassette tape when nobody else was around.  My TI, expanded and eventually upgraded to a Geneve 9640, was my main computer up until college, and was my main source of income in high school.
 
@@ -113,7 +263,7 @@ Progress came in fits and starts, getting the CPU, VDP, CRU, sound, cartridges, 
 
 Fast forward to the present.  After seeing the wild success people were having using Claude AI to create TI software, I decided to enlist its support in fleshing out the remaining functionality.  It is impressive how it has accelerated my development on this project.
 
-### License texts
+# License texts
 
 The BSD 3-Clause License, for the files above marked BSD-3-Clause:
 
