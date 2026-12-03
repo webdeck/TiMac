@@ -104,6 +104,13 @@ struct EmulatorCommands: Commands {
             }
             .keyboardShortcut("o", modifiers: [.command, .shift])
             .disabled(cartridge.isFinalGROM99Inserted)
+
+            Button("Remove Cartridge") {
+                if (cartridge.confirmReset("Remove the cartridge?", detail: "This will reset the console", button: "Remove")) {
+                    cartridge.removeCartridge()
+                }
+            }
+            .disabled(cartridge.loadedModuleName == nil)
         }
     }
 }

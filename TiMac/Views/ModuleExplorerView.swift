@@ -23,6 +23,24 @@ struct ModuleExplorerView: View {
                 HStack(alignment: .top, spacing: 20) {
                     VStack(alignment: .leading, spacing: 10) {
                         Text(name).font(.title2).bold()
+                        if let url = model.rpkURL {
+                            HStack {
+                                Text(url.lastPathComponent).lineLimit(1).truncationMode(.middle)
+                                Spacer()
+                                Button("Show in Finder") {
+                                    NSWorkspace.shared.activateFileViewerSelecting([url])
+                                }
+                            }
+                        }
+                        if let image = model.imageURLs.first {
+                            HStack {
+                                Text("Image: \(image.lastPathComponent)").lineLimit(1).truncationMode(.middle)
+                                Spacer()
+                                Button("Show in Finder") {
+                                    NSWorkspace.shared.activateFileViewerSelecting(model.imageURLs)
+                                }
+                            }
+                        }
                         ModuleInfoList(info: model.infoRows, state: model.stateRows)
                             .frame(height: 300)
                         Text("Banks").bold()

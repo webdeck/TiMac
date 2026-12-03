@@ -1,9 +1,8 @@
 # Possible follow-ups
 
-- Bug: Module explorer shows last module inserted when none currently inserted
 - Bug: PC at breakpoint needs to support an optional bank number.
+- Allow PC breakpoint to have a end address for a breakpoint over the entire range.
 - Bug: When running with CPU explorer open (and maybe because of pausing for a long time), things became very sluggish
-- When FinalGROM99 is inserted, Module Explorer should reveal which module image is currently selected if one has been selected
 - Add ability to save and restore state
 - Add a CRU explorer
 - Add a sound chip explorer

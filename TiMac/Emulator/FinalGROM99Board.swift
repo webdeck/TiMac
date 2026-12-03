@@ -259,6 +259,14 @@ final class FinalGROM99Board: CartridgeBoard {
         return state == .image || state == .prepared
     }
 
+    /// The running image's files, for Show in Finder; they were found in the folder being browsed.
+    var loadedFileURLs: [URL] {
+        guard isImageLoaded, let folder = currentFolderURL else {
+            return []
+        }
+        return loadedFileNames.map { folder.appendingPathComponent($0) }
+    }
+
     override func inspectionBanks() -> [CartridgeBank] {
         if let banks = largeBanks {
             return banks

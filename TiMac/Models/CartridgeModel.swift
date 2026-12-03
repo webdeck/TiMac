@@ -170,6 +170,13 @@ final class CartridgeModel {
         return alert.runModal() == .alertFirstButtonReturn
     }
 
+    /// Pulls the cartridge out (resetting the console), so the next launch starts without one too.
+    func removeCartridge() {
+        loadModule(module: nil)
+        UserDefaults.standard.removeObject(forKey: Self.loadedModuleBookmarkKey)
+        UserDefaults.standard.removeObject(forKey: Self.loadedModuleIsBundledFinalGROM99Key)
+    }
+
     private func insertBundledFinalGROM99(_ module: Module) {
         loadModule(module: module)
         UserDefaults.standard.removeObject(forKey: Self.loadedModuleBookmarkKey)

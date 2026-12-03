@@ -167,7 +167,7 @@ struct MCPTools {
     /// Replies with a content block (`text(_:)`, or an image) and whether it's an error
     let run: (_ arguments: [String: Any], _ reply: @escaping ([String: Any], Bool) -> Void) -> Void
 
-    static let all: [MCPTools] = [typeText, readScreen, state, peek, poke, open, reset, pause, resume, step, screenshot, quit, waitForText, breakpoints, joystick]
+    static let all: [MCPTools] = [typeText, readScreen, state, peek, poke, open, removeCartridge, reset, pause, resume, step, screenshot, quit, waitForText, breakpoints, joystick]
 
     static func text(_ text: String) -> [String: Any] { ["type": "text", "text": text] }
 
@@ -395,6 +395,19 @@ struct MCPTools {
         run: { _, reply in
             TMS9900CPU.shared.reset()
             reply(text("Reset"), false)
+        })
+
+    static let removeCartridge = MCPTools(
+        name: "remove_cartridge",
+        description: "Removes the inserted cartridge (resets the console), as Emulator > Remove Cartridge does, without asking.",
+        inputSchema: ["type": "object", "properties": [:] as [String: Any]],
+        run: { _, reply in
+            let name = MainActor.assumeIsolated {
+                let name = CartridgeModel.shared.loadedModuleName
+                CartridgeModel.shared.removeCartridge()
+                return name
+            }
+            reply(text(name.map { "Removed \($0)" } ?? "No cartridge was inserted"), false)
         })
 
     static func pcText() -> String {

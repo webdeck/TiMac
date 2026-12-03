@@ -20,6 +20,10 @@ final class ModuleExplorerViewModel: RefreshableViewModel {
     private(set) var infoRows: [ModuleInfoRow] = []
     /// The board's live state: banks selected, and the FinalGROM 99's image.
     private(set) var stateRows: [ModuleInfoRow] = []
+    /// The .rpk, unless it's the FinalGROM 99 built into the app.
+    private(set) var rpkURL: URL? = nil
+    /// The FinalGROM 99's running image files.
+    private(set) var imageURLs: [URL] = []
     private(set) var banks: [CartridgeBank] = []
     private(set) var mappedBankIDs: Set<String> = []
     /// The first program named in each bank's header, by bank ID.
@@ -55,7 +59,8 @@ final class ModuleExplorerViewModel: RefreshableViewModel {
         return banks.first { $0.id == selectedBankID }
     }
 
-    @ObservationIgnored private var moduleID: ObjectIdentifier? = nil
+    /// Weak, so a freed module reads as nil: an ObjectIdentifier can be reused by the next module at the same address
+    @ObservationIgnored private weak var shownModule: Module? = nil
     @ObservationIgnored private var bytes: [UInt8] = []
     @ObservationIgnored private var bankImage = Data()
     @ObservationIgnored private var isRefreshing = false
@@ -70,10 +75,12 @@ final class ModuleExplorerViewModel: RefreshableViewModel {
         defer { isRefreshing = false }
 
         guard let module = CartridgeModel.shared.loadedModule else {
-            moduleID = nil
+            shownModule = nil
             update(\.moduleName, to: nil)
             update(\.infoRows, to: [])
             update(\.stateRows, to: [])
+            update(\.rpkURL, to: nil)
+            update(\.imageURLs, to: [])
             update(\.banks, to: [])
             update(\.mappedBankIDs, to: [])
             update(\.bankPrograms, to: [:])
@@ -84,22 +91,25 @@ final class ModuleExplorerViewModel: RefreshableViewModel {
             return
         }
 
-        let isNewModule = (ObjectIdentifier(module) != moduleID)
+        let isNewModule = (module !== shownModule)
         if (isNewModule) {
-            moduleID = ObjectIdentifier(module)
+            shownModule = module
             update(\.moduleName, to: module.displayName)
             update(\.infoRows, to: Self.describe(module))
+            let url = module.getURL()
+            update(\.rpkURL, to: (url == CartridgeModel.bundledFinalGROM99URL) ? nil : url)
             // A bank of the old cartridge can share an ID with one of the new
             update(\.selectedBankID, to: nil)
         }
 
         // Board state changes on the CPU thread; read it in one go between instructions
-        let (newBanks, mapped, state) = TMS9900CPU.shared.synchronized {
+        let (newBanks, mapped, state, imageFiles) = TMS9900CPU.shared.synchronized {
             let banks = module.inspectionBanks()
             let mapped = Set(module.mappedBanks(in: banks).map { $0.id })
-            return (banks, mapped, module.inspectionStateRows())
+            return (banks, mapped, module.inspectionStateRows(), (module.board as? FinalGROM99Board)?.loadedFileURLs ?? [])
         }
         update(\.stateRows, to: state)
+        update(\.imageURLs, to: imageFiles)
         update(\.mappedBankIDs, to: mapped)
         if (isNewModule || newBanks != banks) {
             update(\.banks, to: newBanks)

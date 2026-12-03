@@ -22,6 +22,7 @@ Streamable HTTP, JSON responses only: `POST` a JSON-RPC message, get one JSON re
 | `peek` | `space` (`cpu`, `vram`, `grom`; default cpu), `address` (hex), `length` (1–4096, default 256) | Hex dump, 16 bytes a line with ASCII. CPU through `MemoryBus.readByte(…, ignoreSideEffects: true)` (cartridge banks and SuperAMS pages as mapped), VRAM from `VDP.current.vram`, GROM from `gromMemory` (console and cartridge) |
 | `poke` | `space`, `address`, `bytes` (hex, spaces allowed) | Paused only. Writes through the memory views' `MemoryEditor` (`docs/ui.md`, **Memory edits**): the same editable ranges and no bus side effects. If any byte can't be edited, nothing is written. A VRAM edit shows from the next `step` or `resume` |
 | `open` | `path` | `AppDelegate.open`, as Finder does. Needs `-AutomationMenu YES` too (no confirmation alerts, and the automation folder: `open -g -a <app> <folder>` grants the sandbox access). A relative path is taken from that folder. Only `.rpk`, disk images and tapes; replies after 0.5 s with the State panel's last message if loading reported one |
+| `remove_cartridge` | none | `CartridgeModel.removeCartridge()`, as Emulator > Remove Cartridge, without asking: resets the console with no cartridge and forgets it for the next launch |
 | `reset` | none | `TMS9900CPU.reset()`: the system reset of the Reset button |
 | `pause` | none | Through `TMS9900ViewModel`, so the UI follows. Replies once the run thread has stopped (up to 2 s), with the next instruction's PC |
 | `resume` | none | Resumes |
