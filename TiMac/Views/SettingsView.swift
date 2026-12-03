@@ -64,6 +64,7 @@ struct EmulatorSettingsView: View {
     @AppStorage(SettingsModel.masterVolume) var masterVolume = 1.0
     @AppStorage(SettingsModel.appearance) var appearance = SettingsModel.Appearance.auto
     @AppStorage(ConsoleModel.defaultsKey) var consoleModel = ConsoleModel.defaultModel
+    @AppStorage(AppModel.explorerUpdatesPerSecondKey) var explorerUpdatesPerSecond = 20
     @State private var isDraggingVolume = false
 
     /// The memory expansion as one choice. The SuperAMS replaces the 32k expansion, so with
@@ -160,7 +161,17 @@ struct EmulatorSettingsView: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
 
-                Spacer().frame(height: 10)
+                Picker("Memory Expansion:", selection: memoryExpansion) {
+                    ForEach(MemoryExpansion.allCases) { expansion in
+                        Text(expansion.title).tag(expansion)
+                    }
+                }
+                .automationPickerStyle()
+                .fixedSize()
+
+
+                Divider()
+                    .padding(.vertical, 6)
 
                 HStack {
                     Text("Volume:")
@@ -183,24 +194,24 @@ struct EmulatorSettingsView: View {
                     Image(systemName: "speaker.wave.3.fill")
                 }
 
-                HStack(alignment: .top) {
-                    Text("Appearance:")
-                    AppearanceSelector(selection: $appearance)
+
+                Toggle("Enable Speech Synthesizer", isOn: $speechEnabled)
+                    .onChange(of: speechEnabled) { oldValue, newValue in
+                        SettingsModel.setSpeechEnabled(newValue)
+                    }
+                    .disabled(!TMS5220Speech.shared.isROMLoaded)
+                if (!TMS5220Speech.shared.isROMLoaded) {
+                    Text("No speech ROMs (ti99_speech.zip) in the BIOS folder")
+                        .foregroundColor(.gray)
                 }
-                .onChange(of: appearance) { oldValue, newValue in
-                    SettingsModel.setAppearance(newValue)
-                }
+
+                Toggle("Play Cassette Audio", isOn: $cassetteAudioEnabled)
+                    .onChange(of: cassetteAudioEnabled) { oldValue, newValue in
+                        SettingsModel.setCassetteAudioEnabled(newValue)
+                    }
 
                 Divider()
                     .padding(.vertical, 6)
-
-                Picker("Memory Expansion:", selection: memoryExpansion) {
-                    ForEach(MemoryExpansion.allCases) { expansion in
-                        Text(expansion.title).tag(expansion)
-                    }
-                }
-                .automationPickerStyle()
-                .fixedSize()
 
                 Picker("Joystick Port:", selection: $joystickPortMouse) {
                     Text("Joysticks").tag(false)
@@ -222,20 +233,31 @@ struct EmulatorSettingsView: View {
                         TMS9901CRU.shared.alphaLockBlocksJoystickUp = newValue
                     }
 
-                Toggle("Enable Speech Synthesizer", isOn: $speechEnabled)
-                    .onChange(of: speechEnabled) { oldValue, newValue in
-                        SettingsModel.setSpeechEnabled(newValue)
-                    }
-                    .disabled(!TMS5220Speech.shared.isROMLoaded)
-                if (!TMS5220Speech.shared.isROMLoaded) {
-                    Text("No speech ROMs (ti99_speech.zip) in the BIOS folder")
-                        .foregroundColor(.gray)
+                Divider()
+                    .padding(.vertical, 6)
+
+                HStack(alignment: .top) {
+                    Text("Appearance:")
+                    AppearanceSelector(selection: $appearance)
+                }
+                .onChange(of: appearance) { oldValue, newValue in
+                    SettingsModel.setAppearance(newValue)
                 }
 
-                Toggle("Play Cassette Audio", isOn: $cassetteAudioEnabled)
-                    .onChange(of: cassetteAudioEnabled) { oldValue, newValue in
-                        SettingsModel.setCassetteAudioEnabled(newValue)
+                Picker("Explorer Windows Update:", selection: $explorerUpdatesPerSecond) {
+                    ForEach(AppModel.explorerUpdateRates, id: \.self) { rate in
+                        Text(rate == 1 ? "Once a second" : "\(rate) times a second").tag(rate)
                     }
+                }
+                .automationPickerStyle()
+                .fixedSize()
+                .onChange(of: explorerUpdatesPerSecond) { _, newValue in
+                    AppModel.explorerUpdatesPerSecond = newValue
+                }
+                Text("How often the CPU, Memory, VDP and other explorer windows show new values while the emulator runs. On a slower Mac, fewer updates leave more time for the emulator's screen and sound. They always update at once when you pause, step or reset.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
 
                 Toggle("Enable CPU Turbo Mode", isOn: $cpuTurboMode)
                     .onChange(of: cpuTurboMode) { oldValue, newValue in

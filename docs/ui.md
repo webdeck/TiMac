@@ -8,7 +8,7 @@
   - Tested: entering and leaving from the menu with the emulator or the Module Explorer key, repeated cycles, typing into TI BASIC, quitting in full screen and relaunching. The green button works too.
 - **Refresh driver.** `AppModel` (`@MainActor`) drives all UI refresh from a `CADisplayLink` on the main run loop. The refresh is synchronous: no Tasks fan out per model.
   - The emulator window refreshes every tick.
-  - Explorer windows refresh at 20 Hz (`explorerRefreshIntervalNanoseconds`), and only while their window is open.
+  - Explorer windows refresh at 20 Hz by default, or 10, 5 or 1 (Settings > Emulator, `AppModel.explorerUpdatesPerSecond`), and only while their window is open. The interval is 4 ms short of the period: display link ticks jitter, and with the exact period a tick that came a little early waits for the next one, which can turn 20 Hz into 15 (not measured). Measured with the CPU, Memory and VDP Explorers open in a Parsec game: main thread about 40% idle at 20, 48% at 10, 70% at 5, 78% at 1.
 - **View models** are `@MainActor @Observable final` classes conforming to the `RefreshableViewModel` protocol.
   - `AppModel` owns exactly one instance per window, created lazily and registered once. Views reference these as `AppModel.shared.xViewModel`.
   - Never create a view model in a view initializer. That leaked registrations in the past.

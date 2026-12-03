@@ -32,9 +32,22 @@ enum AppWindowId: String {
 final class AppModel: NSObject {
     static let shared = AppModel()
 
+    /// How often explorer windows show new values while running (Settings > Video): fewer leave
+    /// a slower Mac's main thread more time for the emulator window. 20, 10, 5 or 1.
+    static let explorerUpdatesPerSecondKey = "ExplorerUpdatesPerSecond"
+    static let explorerUpdateRates = [20, 10, 5, 1]
+    static var explorerUpdatesPerSecond: Int = {
+        let saved = UserDefaults.standard.integer(forKey: explorerUpdatesPerSecondKey)
+        return explorerUpdateRates.contains(saved) ? saved : 20
+    }()
+
     /// Explorer windows refresh at most this often. The emulator screen itself is
     /// refreshed on every display link tick (it self-gates on new VDP frames).
-    private let explorerRefreshIntervalNanoseconds: UInt64 = 50_000_000   // 20 Hz
+    /// 4 ms short of the period: display link ticks jitter, and a tick that came a little early
+    /// waited for the next one, which can turn 20 a second into 15.
+    private var explorerRefreshIntervalNanoseconds: UInt64 {
+        return 1_000_000_000 / UInt64(Self.explorerUpdatesPerSecond) - 4_000_000
+    }
 
     private var displayLink: CADisplayLink?
     private var refreshableModels = [AppWindowId: [any RefreshableViewModel]]()

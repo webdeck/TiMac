@@ -120,7 +120,11 @@ Peripherals can be configured in the **Settings** window.
 
 ## Explorers
 
-TiMac has a number of **Explorer** windows that can give you insight into what the computer is doing as it works.  Many of these were designed to help test and debug the emulator itself, but are also quite handy for debugging software running on the emulator.
+TiMac has a number of **Explorer** windows that can be opened from the **Window** menu.  These explorers can give you insight into what the computer is doing as it works.  Many of these were designed to help test and debug the emulator itself, but are also quite handy for debugging software running on the emulator.
+
+Note that each open Explorer window consumes processing time from your Mac, so having too many open may cause the emulator to slow down, depending on how powerful your Mac is and what other apps are open on your Mac.
+
+If the Explorer windows are slowing down the emulator, you can adjust their update frequency in the **Emulator** tab in the **Settings** window.
 
 ### CPU Explorer
 
@@ -147,7 +151,7 @@ This window shows the current state of the video processor.  It contains several
 - **GPU**: Shows the state of the F18A GPU when the F18A has been unlocked.  This shows data similar to the **CPU Explorer**, including buttons to step 1, 10, or 100 instructions forward when paused.  It also shows a disassembled view of the GPU's instructions.
 - **Tables**: Shows the Name Table and the Pattern Table with colors.
 - **Sprites**: Shows the Sprite Attribute and Pattern Tables.
-- **VRAM**: Shows a 256 byte window of video RAM memory.  The data is displayed as side-by-side hex and ASCII.  The starting address can be edited at any time.  The contents of video RAM memory can be edited when paused.
+- **VRAM**: Shows a 256 byte window of video RAM memory.  The data is displayed as side-by-side hex and ASCII.  The starting address can be edited at any time.  The contents of video RAM memory can be edited when paused.  This tab only appears when the F18A is locked.  When the F18A is unlocked, it is replaced with the **Memory** tab that shows the full F18A memory address space.
 - **Config**: Shows PICO9918 configuration registers when using one of the PICO9918 variants (read-only.)
 
 ### Memory Explorer
