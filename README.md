@@ -8,7 +8,7 @@ Download the .dmg disk image from the [GitHub Releases](https://github.com/webde
 
 Double-click the **TiMac** application icon to launch it.
 
-On first launch, you will need to select a folder that contains all the ROM images for the console and peripheral devices.  You only need one file in that folder, the **ti99_complete.zip** file that contains the MAME ROM images.  You do not need to unzip this file.
+On first launch, you will need to select a folder that contains all the ROM images for the console and peripheral devices.  You only need one file in that folder, the **ti99_complete.zip** file that contains the MAME ROM images.  You do not need to unzip this file.  **This file is not included with the TiMac emulator.**  You must legally possess the physical device ROMs in order to use the ROM images with this emulator.
 
 # Features
 
@@ -26,6 +26,8 @@ You can select the Video Display Processor to use on the  **Video** tab of the *
 TiMac emulates the TMS9900 CPU, the TMS9919 sound chip, the TMS9901 CRU chip, the console memory map ()including ROM, Scratchpad RAM, GROM, and VDP memory), keyboard, joysticks (via both gamepads and keyboard), and the cassette interface (using WAV files.)
 
 ## Cartridges
+
+.rpk cartridge images can be inserted by selecting **Open Cartridge...** from the **Emulator** menu.  **Cartrige images are not included with TiMac.**  You must legally possess a copy of any cartridges used with this emulator.
 
 ### MAME RPK Format
 
@@ -54,13 +56,11 @@ In addition, TiMac supports additional expanded .rpk formats:
 | gigacart-grom | Gigacart with GROMs - 8KB banks by write address and data |
 | gigacart-cpld | Gogacart with CPLD - 8KB banks by write address and data, boot GROM in the last 256 bytes |
 
-.rpk cartridge images can be inserted by selecting **Open Cartridge...** from the **Emulator** menu.
-
 ### FinalGROM99
 
 Alternativelty, TiMac includes support to emulate the popular FinalGROM99.
 
-In order to use the FinalGROM99, you must provide a folder on your computer that contains the cartridge images in the FinalGROM99 format and naming convention - this is effectively the SD card used with the FinalGROM99.  Select this folder on the **FinalGROM99** tab of the **Settings** window.
+In order to use the FinalGROM99, you must provide a folder on your computer that contains the cartridge images in the FinalGROM99 format and naming convention - this is effectively the SD card used with the FinalGROM99.  Select this folder on the **FinalGROM99** tab of the **Settings** window.  **The FinalGROM99 cartridge image files are not included with TiMac.**  You must legally possess a copy of the cartriges in order to use them with this emulator.
 
 The FinalGROM99 can be inserted by selecting **Insert FinalGROM99** from the **Emulator** menu.  When the FinalGROM99 is first inserted, after exiting the title screen, it will display a menu of all of the cartridge images found in its folder.  Once a cartridge is chosen, it will remain in place if the emulator is reset.  Choose **Reset FinalGROM99** to reset the console to the title screen and then press any key to return to the FinalGROM99 selection menu.
 
@@ -74,19 +74,19 @@ The Edit menu has a Paste to TI Keyboard that allows you to paste text to the em
 
 The **Disks** tab in the **Settings** window will let you choose the disk controller to emulate.
 
-You can insert or eject a floppy or hard disk image using the Disks menu or by clicking on the disk icons in the title bar of the main emulator window.  The emulator supports the **DSK** format for floppy disk images and the **CHD** format for hard disk images.
+You can insert or eject a floppy or hard disk image using the Disks menu or by clicking on the disk icons in the title bar of the main emulator window.  The emulator supports the **DSK** format for floppy disk images and the **CHD** format for hard disk images.  **Disk images are not included with TiMac.**
 
 TiMac also includes a Quick Look extension for the Finder.  If you select a disk image in the finder and press the space bar, it will show a catalog of that disk image.
 
 ## Cassette Tapes
 
-You can insert or eject a cassette tape WAV file using the Tapes menu or by clicking on the cassette tape icons in the title bar of the main emulator window.  You can also rewind, fast forward, play, stop, record, and scrub using this menu.
+You can insert or eject a cassette tape WAV file using the Tapes menu or by clicking on the cassette tape icons in the title bar of the main emulator window.  You can also rewind, fast forward, play, stop, record, and scrub using this menu.  **Cassette tape WAV files are not included with TiMac.**
 
 ## TIPI
 
 The **TIPI** tab in the **Settings** window allows you to enable TIPI emulation, either running locally or connecting to a Raspberry Pi TIPI running in Emulation Mode.
 
-When running locally, you must select the folder where the TIPI's files will reside.
+When running locally, you must select the folder where the TIPI's files will reside.  **The contents of the tipi_drive folder are not included with TiMac.**
 
 By default, the TIPI runs at CRU address **>1000** so that it is checked before any floppy or hard drives.  However, if you want to only use the TIPI and not use a hard or floppy controller, you can set the CRU address to **>1100** instead.
 
