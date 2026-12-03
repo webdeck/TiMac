@@ -108,6 +108,10 @@ Every hook is `if Breakpoints.shared.isArmed { ... }`, one Bool load when nothin
 
 `BreakpointSettings` (the breakpoints and the checks) is JSON in the `Breakpoints` default (`SettingsModel.getBreakpoints`/`setBreakpoints`). `BreakpointKind` and `BreakpointCheck` raw values are saved: append new cases, don't reorder.
 
+**Version.** The JSON has a `version` (`BreakpointSettings.currentVersion`, now 1). Raise it when old files need converting (a kind or check renumbered, a field's meaning changed), and convert in `BreakpointSettings.init(from:)`, which reads the version first. Adding a case or an optional field doesn't need it. A file without one is version 1. A newer version is refused ("saved by a newer TiMac") instead of read wrongly; for the saved setting, that means an older TiMac starts with no breakpoints and overwrites the setting on the next edit.
+
+**Export… and Import…** (`BreakpointsViewModel.export`/`importFile`) write and read the same JSON as a `.json` file, breakpoints and checks together. Import replaces both, after asking when any breakpoint is defined or any check is on (no question under automation). A file that doesn't decode reports "Unable to import"; older files load, since the fields are optional and unknown checks are dropped. Breakpoints keep their saved `id`s. Test: `tests/breakpoints-export-import/`.
+
 ## Tested
 
 In the app, with Extended BASIC:

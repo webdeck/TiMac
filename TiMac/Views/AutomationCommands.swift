@@ -114,6 +114,53 @@ enum AutomationStatePanel {
     }
 }
 
+/// A text field whose value, when set through accessibility (computer-use `app_type` in the
+/// background), reaches its binding. SwiftUI's TextField only sees typed keys.
+private struct AccessibleTextField: NSViewRepresentable {
+    let placeholder: String
+    @Binding var text: String
+
+    final class Field: NSTextField {
+        var onSet: ((String) -> Void)?
+        // Overriding replaces AppKit's own handling, so set the text here
+        override func setAccessibilityValue(_ value: Any?) {
+            guard let string = value as? String else {
+                super.setAccessibilityValue(value)
+                return
+            }
+            stringValue = string
+            onSet?(string)
+        }
+    }
+
+    final class Coordinator: NSObject, NSTextFieldDelegate {
+        var text: Binding<String>
+        init(_ text: Binding<String>) { self.text = text }
+        func controlTextDidChange(_ notification: Notification) {
+            if let field = notification.object as? NSTextField {
+                text.wrappedValue = field.stringValue
+            }
+        }
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator($text) }
+
+    func makeNSView(context: Context) -> Field {
+        let field = Field(string: text)
+        field.placeholderString = placeholder
+        field.delegate = context.coordinator
+        field.onSet = { [coordinator = context.coordinator] in coordinator.text.wrappedValue = $0 }
+        return field
+    }
+
+    func updateNSView(_ field: Field, context: Context) {
+        context.coordinator.text = $text
+        if field.stringValue != text {
+            field.stringValue = text
+        }
+    }
+}
+
 private struct AutomationStateView: View {
     @State private var watchText = "8300"
     @State private var fileNames = Automation.fileNames
@@ -122,10 +169,10 @@ private struct AutomationStateView: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Text("Watch address (hex):")
-                TextField("8300", text: $watchText)
+                AccessibleTextField(placeholder: "8300", text: $watchText)
                     .frame(width: 80)
                 Text("File names:")
-                TextField("for Open/Save, in the folder", text: $fileNames)
+                AccessibleTextField(placeholder: "for Open/Save, in the folder", text: $fileNames)
                     .onChange(of: fileNames) { Automation.fileNames = fileNames }
             }
             TimelineView(.periodic(from: .now, by: 0.5)) { _ in

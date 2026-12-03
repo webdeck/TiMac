@@ -83,6 +83,19 @@ struct BreakpointsView: View {
                         Label("Remove", systemImage: "minus").frame(width: 14, height: 14)
                     }
                     .disabled(selection.isEmpty)
+
+                    Spacer()
+
+                    Button("Import…") {
+                        if model.importFile() {
+                            selection = []
+                        }
+                    }
+                    .labelStyle(.titleOnly)
+                    Button("Export…") {
+                        model.export()
+                    }
+                    .labelStyle(.titleOnly)
                 }
                 .labelStyle(.iconOnly)
 

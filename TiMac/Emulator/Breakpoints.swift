@@ -181,6 +181,20 @@ struct BreakpointHit: Equatable {
 
 /// The saved form of the Breakpoints window.
 struct BreakpointSettings: Codable {
+    /// The format of the saved JSON. Raise it when a change needs old files converted (a
+    /// `BreakpointKind` or `BreakpointCheck` renumbered, a field's meaning changed), and convert
+    /// older versions in `init(from:)`. Adding a case or an optional field doesn't need it.
+    /// Files without a version are version 1, the first format.
+    static let currentVersion = 1
+
+    struct NewerVersionError: LocalizedError {
+        let version: Int
+        var errorDescription: String? {
+            return "It was saved by a newer TiMac (breakpoints format \(version); this version reads up to \(BreakpointSettings.currentVersion))."
+        }
+    }
+
+    var version = Self.currentVersion
     var breakpoints: [Breakpoint] = []
     var checks: [BreakpointCheck] = []
 
@@ -192,6 +206,11 @@ struct BreakpointSettings: Codable {
     // Checks are decoded one by one, so a removed check doesn't lose the rest
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
+        let savedVersion = try container.decodeIfPresent(Int.self, forKey: .version) ?? 1
+        guard savedVersion <= Self.currentVersion else {
+            throw NewerVersionError(version: savedVersion)
+        }
+        // Convert older versions here, before decoding what changed
         breakpoints = try container.decodeIfPresent([Breakpoint].self, forKey: .breakpoints) ?? []
         let rawChecks = try container.decodeIfPresent([Int].self, forKey: .checks) ?? []
         checks = rawChecks.compactMap { BreakpointCheck(rawValue: $0) }
