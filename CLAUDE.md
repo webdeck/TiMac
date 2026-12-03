@@ -79,29 +79,42 @@ Details per area live in `docs/`. Read the file before working in that area, and
 
 ## Debugging the running app
 
-These don't work:
-- Device-interaction tools don't support macOS, and AppleScript and screencapture are blocked.
-- The computer-use tools refuse menu items that read the clipboard (Paste to TI Keyboard), and `app_key` sends only some keys in the background. Type into the emulator with `app_type` on its keyboard text input instead (see **Pasting text**); hooks are rarely needed: cartridges open with `open -a` (see **Cartridges**).
-- Pop-up and context menus can't be opened in the background. Launch with `open -g -a <built TiMac.app> --args -AutomationMenu YES` instead: pop-up pickers become radio groups, and an Automation menu (driven with `app_menu`) shows a state panel and holds joystick directions; alerts that only inform go to the panel and stderr, and Open/Save panels use a folder opened with `open -a`. See `docs/automation.md`.
-- The scheme builds Release, so RunCodeSnippet fails and lldb Swift expressions can't see app types.
-- The sandbox blocks `/tmp`, the app container, and `defaults write`, so external trigger files and preference keys don't work.
+**Use the MCP server first.** Launch with `open -g -a <built TiMac.app> --args -MCPServer YES -AutomationMenu YES` (the automation flag lets `open` load files without confirmation alerts), then `open -g -a <built TiMac.app> carts` (or `disks`) once to grant the sandbox that folder. The repo's `.mcp.json` connects Claude Code; a headless run uses `claude -p '…' --mcp-config .mcp.json --strict-mcp-config --allowedTools mcp__timac`. Tools and details: `docs/mcp.md`.
 
-These do:
-- The MCP server: launch with `--args -MCPServer YES` and use its tools (see `docs/mcp.md`): `type`, `read_screen`, `state`, `peek`/`poke`, `open`, `reset`, `pause`/`resume`/`step`, `screenshot`, `quit`, `wait_for_text`, `breakpoints`, `joystick`. Prefer it over screenshots, `app_type` and `open -g -a` for typing, reading the TI screen and memory, and opening files; `quit` it rather than `kill` (SIGTERM is ignored).
-- A temporary, clearly marked hook in the emulator window's `onAppear` in `TiMacApp.swift`. It sets `KeyboardMatrix.shared.matrix[row][col]` directly and prints state, which you read with GetConsoleOutput. Remove the hook afterwards.
-- Synthetic key events from such a hook. Build them with `NSEvent.keyEvent(with:...)` for the emulator window and queue them with `NSApp.postEvent(_:atStart:)`. The key handler takes press/release from the event type, and modifiers from `modifierFlags`. The emulator window must be key, and the app frontmost, for its key monitors to see them; `NSApp.activate(ignoringOtherApps:)` brings it forward.
+| To | Use | Instead of |
+|---|---|---|
+| Type keys, a program, `RUN` | `type` (same `{…}` escapes as `app_type`; returns when the last key is seen) | `app_type`, matrix hooks |
+| Wait for a program's output | `wait_for_text` on text the listing doesn't contain (`SUM 42`, not `SUM`) | `{WAIT}` guesses, polling screenshots |
+| Read the TI screen | `read_screen`; `screenshot` for bitmap screens, sprites and colours | `app_screenshot` |
+| Read registers, >8379, VDP state, scans per second | `state` | the Automation State panel, `onAppear` print hooks |
+| Read or patch memory, VRAM, GROM | `peek`; `poke` while paused | Memory/VRAM Explorer, hooks |
+| Insert a cartridge, disk or tape | `open` (a name in the granted folder) | `open -g -a <app> file` |
+| Stop, single-step, reset | `pause`, `step` (with `count`), `resume`, `reset` | the CPU Explorer buttons |
+| Stop on an access | `breakpoints` with `set` (Export's JSON), then `state`/`peek` | the Breakpoints window |
+| Hold joystick directions | `joystick` | the Automation menu's Hold/Release |
+| Quit the app | `quit` (the app ignores `kill`'s SIGTERM) | `kill -9` |
+
+Fallbacks, for what the MCP tools don't cover (windows, menus, settings):
+- **Automation menu** (`-AutomationMenu YES`): pop-up pickers become radio groups that background computer-use can click, an Automation menu (driven with `app_menu`) shows a state panel, alerts that only inform go to the panel and stderr, and Open/Save panels use a folder opened with `open -a`. See `docs/automation.md`.
+- **Computer-use `app_type`** into the emulator's keyboard text input (an AXTextArea) types anything in the background. The computer-use tools refuse menu items that read the clipboard (Paste to TI Keyboard), `app_key` sends only some keys in the background, and pop-up and context menus can't be opened in the background.
+- **A temporary, clearly marked hook** in the emulator window's `onAppear` in `TiMacApp.swift`, for state no tool shows. It can set `KeyboardMatrix.shared.matrix[row][col]` and print, which you read with GetConsoleOutput. Synthetic key events from such a hook: build them with `NSEvent.keyEvent(with:...)` for the emulator window and queue them with `NSApp.postEvent(_:atStart:)`; the window must be key and the app frontmost (`NSApp.activate(ignoringOtherApps:)`). Remove the hook afterwards.
 - `sample <pid> 3` to profile threads. To measure main-thread idle, count the `__CFRunLoopServiceMachPort` samples.
 - lldb Objective-C expressions with `@import AppKit;` on thread 1 for window and menu actions. Iterate over `[[NSApp windows] copy]`.
 - Compile pure emulator logic standalone with `swiftc` plus stubs, in a scratch directory.
+
+These don't work:
+- Device-interaction tools don't support macOS, and AppleScript and screencapture are blocked.
+- The scheme builds Release, so RunCodeSnippet fails and lldb Swift expressions can't see app types.
+- The sandbox blocks `/tmp`, the app container, and `defaults write`, so external trigger files and preference keys don't work.
+
 These help with tests:
 
-- **Choosing a cartridge or disk in tests:** the Open panel can't be driven, so run `open -g -a <built TiMac.app> carts/<name>.rpk` (or `disks/<name>.dsk`, or several files; `-g` keeps it in the background). A cartridge at launch inserts at once. Otherwise an alert asks (and `app_click` can't press it, as it counts as another process), so launch with `-AutomationMenu YES`: cartridges then insert without asking, and disks go in the first empty drive.
-- **Automated testing:** computer-use `app_type` into that AXTextArea types anything, in the background, with no hook. For example, ` 1` reaches TI BASIC from power-on. Tested: SHIFT, FCTN-3, FCTN-= (QUIT), `{{`, ALPHA ON, WAIT. The computer-use tools refuse menu items that read the clipboard, so they can't use Paste to TI Keyboard.
-- **Use Extended BASIC, not TI BASIC.** It's much faster (line entry, LIST), and lists XB programs correctly. Swap in `carts/extended_basic.rpk` with `open -g -a` if another cartridge is inserted; use TI BASIC only when the test is about TI BASIC.
+- **Use Extended BASIC, not TI BASIC.** It's much faster (line entry, LIST), and lists XB programs correctly. `open` `extended_basic.rpk` if another cartridge is inserted; use TI BASIC only when the test is about TI BASIC.
 - **Extended BASIC's startup delay.** After choosing it from the menu, it first searches for `DSK1.LOAD` (about 5 s, with no keyboard scans). Put `{READY}` after the menu choice instead of a fixed wait.
 - **No waits needed between lines.** `TextPaster` holds each key until the TI's keyboard scan has seen it (see **Pasting text** in `docs/input.md`), in turbo, so a key typed while the interpreter stores a line, or during a menu change, just waits. `" 1"` then a whole program reaches TI BASIC from the title screen with no `{WAIT}`. Turbo ends when the last key is seen, so `RUN` and `LIST` at the end run at normal speed. Use `{READY}` where the TI is busy or reads keys for itself: it waits until the keyboard is scanned steadily. For example ` 2{READY}` starts Extended BASIC and waits out its DSK1.LOAD search (XB scans once as it starts and discards that key), and `LIST{ENTER}{READY}RUN{ENTER}` keeps XB's LIST, which checks keys to pause, from eating the R.
+- **Without `-AutomationMenu`,** a cartridge opened after launch asks first (an alert background clicks can't press); one opened at launch inserts at once.
 
-To check interrupt delivery, print the byte at >8379 once a second. The console ISR increments it once per VDP interrupt, so it should grow by 60 per second (50 with Settings > Video at 50 Hz). The Automation State panel shows it; it refreshes twice a second, so readings step in 30s (25s at 50 Hz).
+To check interrupt delivery, read >8379 (`state` shows it, or `peek` it) a second apart. The console ISR increments it once per VDP interrupt, so it should grow by 60 per second (50 with Settings > Video at 50 Hz).
 
-Parsec start sequence through the matrix: space (row 1, col 0), then "2" (row 4, col 1), then space at the Parsec title, then Q (row 6, col 5).
+Parsec start sequence: `type` `" 2"`, then a space at the Parsec title, then `Q`. Through the matrix (a hook): space (row 1, col 0), "2" (row 4, col 1), space, then Q (row 6, col 5).
 
