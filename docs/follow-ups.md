@@ -1,5 +1,8 @@
 # Possible follow-ups
 
+- 9901: writes to CRU bits 11–15 are remapped to the P pins 27/25/24/23 (so SBO 15 drives the CS2 motor); MAME treats them as interrupt-mask writes (`tms9901_device::write_bit`)
+- Add ability to save and restore state
+- Add ability to export and import breakpoints
 - Add a CRU explorer
 - Add a sound chip explorer
 - Add a speech explorer (when speech is enabled)
@@ -11,19 +14,28 @@
 - Add undo/redo support for edits in the explorer window hex rows
 - Expose the memory heatmap - make the heatmap apply over a timerange with a slider between 1 second and some upper limit that is reasonable - provide option to reset the heat map (can be done even when emulator is running)
 - Add support for Grommy2 and TePhOS 9t9 (https://tephos.com)
-- 9901: writes to CRU bits 11–15 are remapped to the P pins 27/25/24/23 (so SBO 15 drives the CS2 motor); MAME treats them as interrupt-mask writes (`tms9901_device::write_bit`)
-- Add FIAD support (Files in a directory)
+- Add support for Myarc Memory Expansion Card MEXP-1
+- Add support for Horizon 4000 RamDisk
+- Add support for PGRAM(+) memory card
+- Add support for SNUG High-speed GPL card
+- Add support for TI Thermal Printer
 - Add support for P-Code card
 - Add support for GRAM Kracker
-- Add support for RS232 card
+- Add support for RS232 card (up to 2 with different CRU bases)
 - Add support for SID Master 99
-- Add support for FORTi card
+- Add support for FORTi Sound card
+- Add support for CorComp Disk Controller card
+- Add support for CorComp Disk Controller card Rev A
+- Add support for Myarc Disk Controller card
+- Add support for Nouspikel IDE interface
+- Add support for Western Horizon Technologies SCSI host adapter
+- Add support for Nouspikel USB/Smaertmedia card
+- Add support for Hexbus system - Hexbus peripheral interface and HX5012 Hexbus floppy drive
+- Add FIAD support (Files in a directory)
 - Add support for MBX
 - Add support for E/A debugger and single-step https://share.google/aimode/g0jIlAdxjr3ruI2Qe 
-- Add support for PPEB features not already supported otherwise: Math Co-Processor, Digi-Port audio, MYARC 512k memory, Action-Replay save-state system
 - Create a GPL debugger https://share.google/aimode/g0jIlAdxjr3ruI2Qe based off its user manual but adapted to work with the emulator instead of the DS990 mini computer.
 - Add support to emulate the Geneve 9640 (TMS9995 + V9938) (with or without GenMod + 2MB MEMEX card)
 - Add Bug99 debugger support
-- Documentation
 - TIPI mouse: send `MOUSE buttons dx dy` from `TIPIDSR` (see `docs/tipi.md`)
 - Review Module Library support via alternative GROM bases (MAME -gromport multi)

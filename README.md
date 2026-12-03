@@ -97,6 +97,10 @@ The [TI-99/4A Tech Pages](https://www.unige.ch/medecine/nouspikel/ti99/titechpag
 
 [The Cyc](https://caddelectronics.com/the-cyc/) is the most comprehensive collection of TI documentation and software, all fully licensed. Definitely worth the cost if you want to learn everything about Texas Instruments and the TI-99/4A ecosystem.
 
+### Western Horizon Technologies TI-99/4A And Geneve Archive
+
+[WHTech](https://ftp.whtech.com) is the definitive repository for all things related to the TI-99/4A and the Geneve 9640.
+
 ### History
 
 The TI-99/4A was my first computer and was my 8th grade graduation gift from my parents.  For the year prior to receiving it, I learned how to code in BASIC using paper and pencil, and then spent my weekends at my local K-Mart where the TI sales rep kindly let me type in my programs and save them to cassette tape when nobody else was around.  My TI, expanded and eventually upgraded to a Geneve 9640, was my main computer up until college, and was my main source of income in high school.
