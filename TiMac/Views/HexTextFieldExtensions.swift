@@ -142,6 +142,13 @@ struct HexTextField_Previews_Container: PreviewProvider {
     
 
 
+/// Generic types can't have stored statics, so HexField's shared formatters live here.
+@MainActor
+enum HexFormatters {
+    static let byte = HexByteFormatter()
+    static let word = HexWordFormatter()
+}
+
 /// A hex value that is editable only when `isEditable` is true.
 ///
 /// While the emulator runs, values change many times a second and edits are ignored
@@ -154,29 +161,57 @@ struct HexField<Value: FixedWidthInteger & UnsignedInteger>: View {
     @FocusState private var isFocused: Bool
 
     private var digits: Int { Value.bitWidth / 4 }
+    // Shared, so the field doesn't get a new formatter (and re-format) on every refresh
+    private static var byteFormatter: HexByteFormatter { HexFormatters.byte }
+    private static var wordFormatter: HexWordFormatter { HexFormatters.word }
 
     var body: some View {
         // A focused field keeps showing its own text, not the model's: let go after Return so it
         // shows what the edit actually set (the GPU PC, for one, can differ from what was typed)
-        let field = TextField("", value: $value, formatter: digits == 2 ? HexByteFormatter() : HexWordFormatter())
-            .focused($isFocused)
-            .onSubmit { isFocused = false }
-            .modifier(HexTextFieldSizeModifier(numCharacters: digits))
+        let formatter: Formatter = (digits == 2) ? Self.byteFormatter : Self.wordFormatter
         if isEditable {
-            field
+            TextField("", value: $value, formatter: formatter)
+                .focused($isFocused)
+                .onSubmit { isFocused = false }
+                .modifier(HexTextFieldSizeModifier(numCharacters: digits))
         } else {
             // The hidden field keeps the editable size, so layouts don't shift on pause/resume
-            field.hidden().overlay(alignment: .leading) {
-                Text(verbatim: hexString)
-                    .font(.body.monospaced())
-                    .padding(.leading, 6)   // line up with the text inset of the editable field (measured)
-            }
+            HiddenTextFieldSizer(width: 8 * CGFloat(digits) + 9)
+                .overlay(alignment: .leading) {
+                    Text(verbatim: hexString)
+                        .font(.body.monospaced())
+                        .padding(.leading, 6)   // line up with the text inset of the editable field (measured)
+                }
         }
     }
 
     private var hexString: String {
         let s = String(value, radix: 16, uppercase: true)
         return String(repeating: "0", count: max(0, digits - s.count)) + s
+    }
+}
+
+
+/// An empty, hidden text field: holds an editable field's size where a `Text` shows the value.
+/// A view of its own with only plain values, so SwiftUI skips it on every refresh; inline, the
+/// field's AppKit view was updated each time its parent re-rendered.
+struct HiddenTextFieldSizer: View {
+    let width: CGFloat
+    var isPlain = false
+
+    var body: some View {
+        let field = TextField("", text: .constant(""))
+            .font(.body.monospaced())
+        Group {
+            if (isPlain) {
+                field.textFieldStyle(.plain)
+            } else {
+                field
+            }
+        }
+        .frame(width: width)
+        .fixedSize()
+        .hidden()
     }
 }
 

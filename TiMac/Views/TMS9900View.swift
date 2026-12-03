@@ -8,8 +8,10 @@
 import SwiftUI
 
 struct TMS9900View: View {
-    @Bindable private var model = AppModel.shared.cpuViewModel
+    private let model = AppModel.shared.cpuViewModel
 
+    // Each part is a view of its own that reads only its own model values. In one body, every
+    // 20 Hz refresh re-rendered the whole window, updating its buttons, checkbox and fields too.
     var body: some View {
         ZStack {
             HostingWindowFinder { window in
@@ -22,102 +24,43 @@ struct TMS9900View: View {
                 VStack(alignment: .leading) {
                     HStack {
                         Text("ST:").bold()
-                        HexField(value: $model.st, isEditable: !model.isRunning)
+                        CPUHexField(model: model, value: \.st)
                         Spacer().frame(width: 10)
-                        TMS9900StatusView(st: model.st)
+                        CPUStatusBits(model: model)
                     }
 
                     Spacer().frame(height: 20)
 
                     HStack {
                         Text("PC:").bold()
-                        HexField(value: $model.instrPC, isEditable: !model.isRunning)
-                        if (model.isRunning) {
-                            Button("Pause", systemImage: "pause.fill") {
-                                model.pause()
-                            }
-                            .labelStyle(.iconOnly)
-                        }
-                        else {
-                            Button("Play", systemImage: "play.fill") {
-                                model.resume()
-                            }
-                            .labelStyle(.iconOnly)
-                        }
-                        Button("Step", systemImage: "forward.end.fill") {
-                            model.step();
-                        }
-                        .disabled(model.isRunning)
-                        .labelStyle(.iconOnly)
-                        Button("Step Over", systemImage: "forward.end.alt.fill") {
-                            model.stepOver()
-                        }
-                        .disabled(model.isRunning || !model.canStepOver)
-                        .labelStyle(.iconOnly)
-                        .help("Step Over: run a BL, BLWP or XOP until it returns")
+                        CPUHexField(model: model, value: \.instrPC)
+                        TMS9900RunButtons(model: model)
 
                         Spacer()
 
-                        HStack(spacing: 0.0) {
-                            Text("Idle").bold()
-                            Image(systemName: model.isIdling ? "circle.fill": "circle")
-                                .foregroundColor(model.isIdling ? .green : .primary)
-                        }
+                        TMS9900IdleLight(model: model)
 
                         TMS9900ResetButtons(model: model)
                     }
 
-                    HStack {
-                        if let previousInstruction = model.previousInstruction {
-                            Text(verbatim: previousInstruction.address).bold()
-                            Text(verbatim: previousInstruction.words)
-                            Text(verbatim: previousInstruction.description)
-                        }
-                        else {
-                            Text(" ")
-                        }
-                        Spacer()
-                    }
-                    .foregroundColor(.gray)
-
-                    HStack {
-                        Text(model.instrPC.hex()).bold()
-                        if let currentInstruction = model.currentInstruction {
-                            Text(verbatim: currentInstruction.words).foregroundColor(.gray)
-                            Text(verbatim: currentInstruction.description)
-                        }
-                        Spacer()
-                    }
+                    TMS9900Instructions(model: model)
 
                     Spacer().frame(height: 20)
 
                     HStack {
                         Text("WP:").bold()
-                        HexField(value: $model.wp, isEditable: !model.isRunning)
+                        CPUHexField(model: model, value: \.wp)
                         Spacer()
-                        Toggle(isOn: $model.debugInstructions) {
-                            Text("Debug Output")
-                        }
-                        .toggleStyle(.checkbox)
+                        TMS9900DebugToggle(model: model)
                     }
 
-                    ForEach((0...3), id: \.self) { row in
-                        HStack {
-                            ForEach((0...3), id: \.self) { col in
-                                let reg = row + (col * 4)
-                                Text(String(format: "R%02d:", reg)).bold()
-                                Text(model.registers[reg].hex())
-                                Spacer().frame(width: 36)
-                            }
-                            Spacer()
-                        }
-                    }
+                    TMS9900Registers(model: model)
 
                     Spacer().frame(height: 20)
 
                     HStack {
                         Text("VDP Address:").bold()
-                        HexField(value: $model.vdpAddress, isEditable: !model.isRunning)
+                        CPUHexField(model: model, value: \.vdpAddress)
                         Spacer()
                     }
 
@@ -125,7 +68,7 @@ struct TMS9900View: View {
 
                     HStack {
                         Text("GROM Address:").bold()
-                        HexField(value: $model.gromAddress, isEditable: !model.isRunning)
+                        CPUHexField(model: model, value: \.gromAddress)
                         Spacer()
                     }
                 }
@@ -136,6 +79,132 @@ struct TMS9900View: View {
             .font(.body.monospaced())
         }
         .padding(20.0)
+    }
+}
+
+
+/// One of the model's hex values, editable while paused.
+private struct CPUHexField: View {
+    let model: TMS9900ViewModel
+    let value: ReferenceWritableKeyPath<TMS9900ViewModel, UInt16>
+
+    var body: some View {
+        HexField(value: Binding(get: { model[keyPath: value] }, set: { model[keyPath: value] = $0 }),
+                 isEditable: !model.isRunning)
+    }
+}
+
+
+private struct CPUStatusBits: View {
+    let model: TMS9900ViewModel
+
+    var body: some View {
+        TMS9900StatusView(st: model.st)
+    }
+}
+
+
+private struct TMS9900RunButtons: View {
+    let model: TMS9900ViewModel
+
+    var body: some View {
+        if (model.isRunning) {
+            Button("Pause", systemImage: "pause.fill") {
+                model.pause()
+            }
+            .labelStyle(.iconOnly)
+        }
+        else {
+            Button("Play", systemImage: "play.fill") {
+                model.resume()
+            }
+            .labelStyle(.iconOnly)
+        }
+        Button("Step", systemImage: "forward.end.fill") {
+            model.step();
+        }
+        .disabled(model.isRunning)
+        .labelStyle(.iconOnly)
+        Button("Step Over", systemImage: "forward.end.alt.fill") {
+            model.stepOver()
+        }
+        .disabled(model.isRunning || !model.canStepOver)
+        .labelStyle(.iconOnly)
+        .help("Step Over: run a BL, BLWP or XOP until it returns")
+    }
+}
+
+
+private struct TMS9900IdleLight: View {
+    let model: TMS9900ViewModel
+
+    var body: some View {
+        HStack(spacing: 0.0) {
+            Text("Idle").bold()
+            Image(systemName: model.isIdling ? "circle.fill": "circle")
+                .foregroundColor(model.isIdling ? .green : .primary)
+        }
+    }
+}
+
+
+/// The previous and current instructions.
+private struct TMS9900Instructions: View {
+    let model: TMS9900ViewModel
+
+    var body: some View {
+        HStack {
+            if let previousInstruction = model.previousInstruction {
+                Text(verbatim: previousInstruction.address).bold()
+                Text(verbatim: previousInstruction.words)
+                Text(verbatim: previousInstruction.description)
+            }
+            else {
+                Text(" ")
+            }
+            Spacer()
+        }
+        .foregroundColor(.gray)
+
+        HStack {
+            Text(model.instrPC.hex()).bold()
+            if let currentInstruction = model.currentInstruction {
+                Text(verbatim: currentInstruction.words).foregroundColor(.gray)
+                Text(verbatim: currentInstruction.description)
+            }
+            Spacer()
+        }
+    }
+}
+
+
+private struct TMS9900DebugToggle: View {
+    @Bindable var model: TMS9900ViewModel
+
+    var body: some View {
+        Toggle(isOn: $model.debugInstructions) {
+            Text("Debug Output")
+        }
+        .toggleStyle(.checkbox)
+    }
+}
+
+
+private struct TMS9900Registers: View {
+    let model: TMS9900ViewModel
+
+    var body: some View {
+        ForEach((0...3), id: \.self) { row in
+            HStack {
+                ForEach((0...3), id: \.self) { col in
+                    let reg = row + (col * 4)
+                    Text(String(format: "R%02d:", reg)).bold()
+                    Text(model.registers[reg].hex())
+                    Spacer().frame(width: 36)
+                }
+                Spacer()
+            }
+        }
     }
 }
 

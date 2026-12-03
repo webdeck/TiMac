@@ -72,11 +72,6 @@ struct VDPTablesTab: View {
 struct VDPSpritesTab: View {
     let model: VDPViewModel
 
-    private static let colorNames = [
-        "Transparent", "Black", "Medium Green", "Light Green", "Dark Blue", "Light Blue", "Dark Red", "Cyan",
-        "Medium Red", "Light Red", "Dark Yellow", "Light Yellow", "Dark Green", "Magenta", "Gray", "White"
-    ]
-
     var body: some View {
         let isLarge = (model.reg1 & 0x02) != 0
         let isMagnified = (model.reg1 & 0x01) != 0
@@ -96,36 +91,77 @@ struct VDPSpritesTab: View {
                     Text("No sprites in this mode").foregroundStyle(.secondary)
                 }
             }
+            // Fixed columns, not a Grid: a Grid re-measured every cell to size its columns
+            // whenever a sprite changed, and each row here is skipped when its sprite didn't
             ScrollView {
-                Grid(alignment: .leading, horizontalSpacing: 14, verticalSpacing: 2) {
-                    GridRow {
-                        Text("#").bold()
-                        Text("Y").bold()
-                        Text("X").bold()
-                        Text("Char").bold()
-                        Text("Color").bold()
-                        Text("EC").bold()
-                        Text("Pattern").bold()
-                    }
+                VStack(alignment: .leading, spacing: 2) {
+                    VDPSpriteColumns(number: Text("#"), y: Text("Y"), x: Text("X"), pattern: Text("Char"),
+                                     color: Text("Color"), earlyClock: Text("EC"), image: Text("Pattern"))
+                        .bold()
                     ForEach(model.sprites) { sprite in
-                        GridRow {
-                            Text(verbatim: "\(sprite.number)".leftPad(toLength: 2))
-                            Text(verbatim: ">" + sprite.y.hex())
-                            Text(verbatim: ">" + sprite.x.hex())
-                            Text(verbatim: ">" + sprite.pattern.hex())
-                            Text(verbatim: String(format: "%X ", sprite.color & 0x0f) + Self.colorNames[Int(sprite.color & 0x0f)])
-                            Text(sprite.isEarlyClock ? "●" : "○")
-                            if let image = sprite.image {
-                                Image(decorative: image, scale: 0.5)
-                                    .interpolation(.none)
-                                    .background(Color.secondary.opacity(0.15))
-                            }
-                        }
-                        .opacity(sprite.skipReason != nil ? 0.35 : 1)
-                        .help(sprite.skipReason ?? "")
+                        VDPSpriteRowView(sprite: sprite)
+                            .equatable()
                     }
                 }
             }
         }
+    }
+}
+
+
+/// The Sprites tab's columns, as wide as their widest value in the monospaced font.
+private struct VDPSpriteColumns<Image: View>: View {
+    let number: Text
+    let y: Text
+    let x: Text
+    let pattern: Text
+    let color: Text
+    let earlyClock: Text
+    let image: Image
+
+    private static func width(_ characters: Int) -> CGFloat { CGFloat(characters) * 9 }
+
+    var body: some View {
+        HStack(spacing: 14) {
+            number.fixedSize().frame(width: Self.width(2), alignment: .trailing)
+            y.fixedSize().frame(width: Self.width(3), alignment: .leading)
+            x.fixedSize().frame(width: Self.width(3), alignment: .leading)
+            pattern.fixedSize().frame(width: Self.width(4), alignment: .leading)
+            color.fixedSize().frame(width: Self.width(14), alignment: .leading)
+            earlyClock.fixedSize().frame(width: Self.width(2), alignment: .leading)
+            image
+        }
+    }
+}
+
+
+/// One sprite. Equatable, so the rows of sprites that didn't change are skipped.
+private struct VDPSpriteRowView: View, Equatable {
+    let sprite: VDPSpriteRow
+
+    private static let colorNames = [
+        "Transparent", "Black", "Medium Green", "Light Green", "Dark Blue", "Light Blue", "Dark Red", "Cyan",
+        "Medium Red", "Light Red", "Dark Yellow", "Light Yellow", "Dark Green", "Magenta", "Gray", "White"
+    ]
+
+    nonisolated static func == (lhs: VDPSpriteRowView, rhs: VDPSpriteRowView) -> Bool {
+        return lhs.sprite == rhs.sprite
+    }
+
+    var body: some View {
+        VDPSpriteColumns(
+            number: Text(verbatim: "\(sprite.number)"),
+            y: Text(verbatim: ">" + sprite.y.hex()),
+            x: Text(verbatim: ">" + sprite.x.hex()),
+            pattern: Text(verbatim: ">" + sprite.pattern.hex()),
+            color: Text(verbatim: String(format: "%X ", sprite.color & 0x0f) + Self.colorNames[Int(sprite.color & 0x0f)]),
+            earlyClock: Text(sprite.isEarlyClock ? "●" : "○"),
+            image: sprite.image.map {
+                SwiftUI.Image(decorative: $0, scale: 0.5)
+                    .interpolation(.none)
+                    .background(Color.secondary.opacity(0.15))
+            })
+        .opacity(sprite.skipReason != nil ? 0.35 : 1)
+        .help(sprite.skipReason ?? "")
     }
 }

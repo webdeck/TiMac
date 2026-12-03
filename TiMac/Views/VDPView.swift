@@ -49,6 +49,18 @@ private struct VDPTabContent: View {
     let tab: VDPTab
 
     var body: some View {
+        // AppKit's tab view keeps every tab it has shown, and a kept tab still re-rendered on
+        // each refresh while hidden: with all tabs visited, they cost more than the one on screen.
+        // A hidden tab still needs a view: with none, TabView drops the tab from its bar
+        if (model.selectedTab == tab) {
+            content
+        } else {
+            Color.clear
+        }
+    }
+
+    @ViewBuilder
+    private var content: some View {
         switch tab {
         case .registers:
             VDPRegistersTab(model: model)

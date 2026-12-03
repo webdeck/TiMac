@@ -35,70 +35,103 @@ struct MemoryPoolView: View {
                 }
             }
 
+            // Each part is a view of its own that reads only its own model values, so the 20 Hz
+            // refresh re-renders just the rows: re-rendering the pickers and address fields with
+            // them updated their AppKit controls every time
             VStack(alignment: .leading) {
-                if (model.samsStatus != nil) {
-                    Picker("", selection: $model.source) {
-                        Text("CPU").tag(MemoryPoolViewModel.Source.cpu)
-                        Text("SAMS Page").tag(MemoryPoolViewModel.Source.samsPage)
-                    }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-                    .fixedSize()
-                }
+                MemoryPoolHeader(model: model, title: title)
 
-                HStack {
-                    if (model.isShowingSAMSPage) {
-                        Text("Page:").bold()
-                        TextField("", value: $model.samsPage, formatter: HexWordFormatter())
-                            .hexWordSize()
-                            .fixedSize()
-                        Text("Offset:").bold()
-                        TextField("", value: $model.samsOffset, formatter: HexWordFormatter())
-                            .hexWordSize()
-                            .fixedSize()
-                    } else {
-                        Text("\(title) Address:").bold()
-                        TextField("", value: $model.startAddress, formatter: HexWordFormatter())
-                            .hexWordSize()
-                            .fixedSize()
-                    }
-                    Spacer()
-                    if (model.canDisassemble) {
-                        Picker("", selection: $model.showsDisassembly) {
-                            Text("Hex").tag(false)
-                            Text("Disassembly").tag(true)
-                        }
-                        .pickerStyle(.segmented)
-                        .labelsHidden()
-                        .fixedSize()
-                    }
-                }
-
-                if let status = model.samsStatus {
-                    SAMSMapperView(status: status) { page in
-                        model.showSAMSPage(page)
-                    }
-                    .equatable()
-                }
+                MemoryPoolSAMSMapper(model: model)
 
                 Text("")
 
-                // Rows are preformatted by the model and only change when the bytes do.
-                // Equatable rows let SwiftUI skip the ones whose text is unchanged.
-                // While the CPU is paused, editable rows show their hex in a text field.
-                if (model.showsDisassembly) {
-                    MemoryDisassemblyView(lines: model.disassembly, pc: model.pc)
-                } else {
-                    ForEach(model.rows) { row in
-                        MemoryRowView(row: row, focus: rowFocus) { text in
-                            model.edit(row: row.id, text: text)
-                        }
-                        .equatable()
-                    }
-                }
+                MemoryPoolRows(model: model, focus: rowFocus)
             }
             .padding(20.0)
         .font(.body.monospaced())
+        }
+    }
+}
+
+
+/// The source and address controls, and the Hex/Disassembly picker.
+private struct MemoryPoolHeader: View {
+    @Bindable var model: MemoryPoolViewModel
+    let title: String
+
+    var body: some View {
+        if (model.samsStatus != nil) {
+            Picker("", selection: $model.source) {
+                Text("CPU").tag(MemoryPoolViewModel.Source.cpu)
+                Text("SAMS Page").tag(MemoryPoolViewModel.Source.samsPage)
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .fixedSize()
+        }
+
+        HStack {
+            if (model.isShowingSAMSPage) {
+                Text("Page:").bold()
+                TextField("", value: $model.samsPage, formatter: HexFormatters.word)
+                    .hexWordSize()
+                    .fixedSize()
+                Text("Offset:").bold()
+                TextField("", value: $model.samsOffset, formatter: HexFormatters.word)
+                    .hexWordSize()
+                    .fixedSize()
+            } else {
+                Text("\(title) Address:").bold()
+                TextField("", value: $model.startAddress, formatter: HexFormatters.word)
+                    .hexWordSize()
+                    .fixedSize()
+            }
+            Spacer()
+            if (model.canDisassemble) {
+                Picker("", selection: $model.showsDisassembly) {
+                    Text("Hex").tag(false)
+                    Text("Disassembly").tag(true)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .fixedSize()
+            }
+        }
+    }
+}
+
+
+private struct MemoryPoolSAMSMapper: View {
+    let model: MemoryPoolViewModel
+
+    var body: some View {
+        if let status = model.samsStatus {
+            SAMSMapperView(status: status) { page in
+                model.showSAMSPage(page)
+            }
+            .equatable()
+        }
+    }
+}
+
+
+/// The dump. Rows are preformatted by the model and only change when the bytes do.
+/// Equatable rows let SwiftUI skip the ones whose text is unchanged.
+/// While the CPU is paused, editable rows show their hex in a text field.
+private struct MemoryPoolRows: View {
+    let model: MemoryPoolViewModel
+    let focus: HexRowFocus
+
+    var body: some View {
+        if (model.showsDisassembly) {
+            MemoryDisassemblyView(lines: model.disassembly, pc: model.pc)
+        } else {
+            ForEach(model.rows) { row in
+                MemoryRowView(row: row, focus: focus) { text in
+                    model.edit(row: row.id, text: text)
+                }
+                .equatable()
+            }
         }
     }
 }
@@ -202,12 +235,8 @@ struct MemoryRowView: View, Equatable {
                     .frame(width: 8 * CGFloat(row.hex.count) + 9)
                     .fixedSize()
             } else {
-                // A hidden field keeps the editable row's height, so rows don't move on pause/resume
-                TextField("", text: .constant(row.hex))
-                    .textFieldStyle(.plain)
-                    .frame(width: 8 * CGFloat(row.hex.count) + 9)
-                    .fixedSize()
-                    .hidden()
+                // A hidden field keeps the editable row's height, so rows don't move on pause/resume.
+                HiddenTextFieldSizer(width: 8 * CGFloat(row.hex.count) + 9, isPlain: true)
                     .overlay(alignment: .leading) { Text(verbatim: row.hex) }
             }
             Text(" ")

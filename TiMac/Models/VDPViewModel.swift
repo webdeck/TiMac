@@ -272,8 +272,12 @@ final class VDPViewModel: RefreshableViewModel {
             nameTableImage = VDPTileRenderer.nameTable(vram: vram, registers: registers, palette: palette)
             patternTableImage = VDPTileRenderer.patternTable(vram: vram, registers: registers, palette: palette)
         } else {
-            sprites = VDPSpriteRow.rows(vram: vram, registers: registers,
-                                        enhanced: hasF18A ? f18aRegisters : nil, palette: palette)
+            // Rows that didn't change keep their old value (and image), so SwiftUI skips them:
+            // any VRAM write redraws all 32, and a new image made every row look changed
+            let rows = VDPSpriteRow.rows(vram: vram, registers: registers,
+                                         enhanced: hasF18A ? f18aRegisters : nil, palette: palette)
+            let old = sprites
+            update(\.sprites, to: rows.indices.map { (($0 < old.count) && (old[$0] == rows[$0])) ? old[$0] : rows[$0] })
         }
     }
 }
@@ -297,7 +301,7 @@ enum VDPTab: String, CaseIterable, Identifiable {
 
 
 /// One entry of the sprite attribute table.
-struct VDPSpriteRow: Identifiable {
+struct VDPSpriteRow: Identifiable, Equatable {
     let number: Int
     let y: UInt8
     let x: UInt8
@@ -310,6 +314,21 @@ struct VDPSpriteRow: Identifiable {
 
     /// Early clock: the sprite is drawn 32 pixels to the left.
     var isEarlyClock: Bool { (color & 0x80) != 0 }
+
+    /// Images compare by their pixels: every refresh draws new ones
+    static func == (lhs: VDPSpriteRow, rhs: VDPSpriteRow) -> Bool {
+        guard lhs.number == rhs.number, lhs.y == rhs.y, lhs.x == rhs.x, lhs.pattern == rhs.pattern,
+              lhs.color == rhs.color, lhs.skipReason == rhs.skipReason else {
+            return false
+        }
+        if (lhs.image === rhs.image) {
+            return true
+        }
+        guard let left = lhs.image, let right = rhs.image, left.width == right.width, left.height == right.height else {
+            return false
+        }
+        return (left.dataProvider?.data as Data?) == (right.dataProvider?.data as Data?)
+    }
 
     /// Why each of the 32 entries isn't drawn (nil when it is), walking the list as pico9918-core's
     /// collectSpriteRows does: VR51 caps the walk, >D0 ends it outside 30-row mode (VR49 bit >40),
