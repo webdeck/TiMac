@@ -37,27 +37,27 @@ TiMac emulates the TMS9900 CPU, the TMS9919 sound chip, the TMS9901 CRU chip, th
 TiMac supports all RPK formats supported by MAME for cartridges:
 | Board Type | Description |
 | --- | --- |
-| standard | 8KB ROM, no banking |
-| paged | 2 x 8KB ROM banks, like Extended BASIC |
-| paged378 | Up to 512KB ROM, banked by writing to ROM addresses |
-| paged377 | Up to 2MB ROM, banked by writing to ROM addresses |
-| paged379i | Up to 128KB ROM, inverted banks |
-| gromemu | GROM emulation from >6000 to >FFFF, with ROM paged like 378 |
-| paged12k | Paged 12KB - 4KB fixed with two 4KB paged banks |
-| minimem | Mini Memory - 4KB ROM with 4KB battery-backed RAM |
-| super | Super Space - RAM banks switched by CRU bits |
-| mbx | MBX - ROM with 1KB RAM |
-| paged7 | TI-Calc style banks at >7000 |
-| pagedcru | Banks switched by CRU bits |
+| `standard` | 8KB ROM, no banking |
+| `paged` | 2 x 8KB ROM banks, like Extended BASIC |
+| `paged378` | Up to 512KB ROM, banked by writing to ROM addresses |
+| `paged377` | Up to 2MB ROM, banked by writing to ROM addresses |
+| `paged379i` | Up to 128KB ROM, inverted banks |
+| `gromemu` | GROM emulation from >6000 to >FFFF, with ROM paged like 378 |
+| `paged12k` | Paged 12KB - 4KB fixed with two 4KB paged banks |
+| `minimem` | Mini Memory - 4KB ROM with 4KB battery-backed RAM |
+| `super` | Super Space - RAM banks switched by CRU bits |
+| `mbx` | MBX - ROM with 1KB RAM |
+| `paged7` | TI-Calc style banks at >7000 |
+| `pagedcru` | Banks switched by CRU bits |
 
 In addition, TiMac supports additional expanded .rpk formats:
 | Board Type | Description |
 | --- | --- |
-| finalgrom99 | FinalGROM99 emulation (see below), where the SD card files live in a designated folder |
-| ubergrom | UberGROM - GROM simulator: 120KB flash, 15KB GRAM, EEPROM config |
-| gigacart-rom | Gigacart - 8KB banks by write address and data, up to 8GB |
-| gigacart-grom | Gigacart with GROMs - 8KB banks by write address and data |
-| gigacart-cpld | Gogacart with CPLD - 8KB banks by write address and data, boot GROM in the last 256 bytes |
+| `finalgrom99` | FinalGROM99 emulation (see below), where the SD card files live in a designated folder |
+| `ubergrom` | UberGROM - GROM simulator: 120KB flash, 15KB GRAM, EEPROM config |
+| `gigacart-rom` | Gigacart - 8KB banks by write address and data, up to 8GB |
+| `gigacart-grom` | Gigacart with GROMs - 8KB banks by write address and data |
+| `gigacart-cpld` | Gogacart with CPLD - 8KB banks by write address and data, boot GROM in the last 256 bytes |
 
 TiMac also includes a Quick Look extension for the Finder.  If you select a cartridge image in the finder and press the space bar, it will show the details of the cartridge board and its contents.
 
@@ -91,7 +91,7 @@ Double-clicking a disk image in the Finder will automatically launch TiMac and a
 
 ## Cassette Tapes
 
-You can insert or eject a cassette tape `WAV` file using the **Tapes** menu or by clicking on the cassette tape icons in the title bar of the main emulator window.  You can also rewind, fast forward, play, stop, record, and scrub using this menu.  **Cassette tape WAV files are not included with TiMac and must be provided by you.**  You can insert a blank tape using the **Tapes** menu.
+You can insert or eject a cassette tape `WAV` file using the **Tapes** menu or by clicking on the cassette tape icons in the title bar of the main emulator window.  You can also rewind, fast forward, play, stop, record, and scrub using this menu.  **Cassette tape WAV files are not included with TiMac and must be provided by you.**  You can create and insert a new blank tape using the **Tapes** menu.
 
 ## TIPI
 
@@ -99,7 +99,7 @@ The **TIPI** tab in the **Settings** window allows you to enable TIPI emulation,
 
 When running locally, you must select the folder where the TIPI's files will reside.  This can be an empty folder, and TiMac will create the storage area for the TIPI inside.  You then can [place your TIFILES files or DSK images](https://github.com/jedimatt42/tipi/wiki/Disk-Images) into the `tipi_drive` subfolder inside of the folder location you selected.  **The contents of the tipi_drive folder are not included with TiMac and must be provided by you.**
 
-By default, the TIPI runs at CRU address `>1000` so that it is checked before any floppy or hard drives.  However, if you want to only use the TIPI and not use a hard or floppy controller, you can set the CRU address to `>1100` instead in the **TIPI** tab in the **Settings** window.  You can also set the CRU address to any other available CRU address.
+By default, the TIPI runs at CRU address `>1000` so that it is checked before any floppy or hard drives.  However, if you want to only use the TIPI and not use a hard or floppy controller, you can set the CRU address to `>1100` instead in the **TIPI** tab in the **Settings** window.  You can also set the TIPI's CRU address to any other available CRU address, as long as it doesn't conflict with another peripheral at that CRU address.
 
 ## Peripherals
 
@@ -111,21 +111,23 @@ TiMac supports the following peripherals:
 - Disk Controllers:
   - [TI Single Density Floppy Disk Controller](https://www.ninerpedia.org/wiki/Floppy_Disk_and_Hard_Disk_Controller_Cards#Single-Density_Floppy_Disk_Controller_Card)
   - [Myarc Hard and Floppy Disk Controller (HFDC)](https://www.ninerpedia.org/wiki/Floppy_Disk_and_Hard_Disk_Controller_Cards#Myarc_Hard_and_Floppy_Disk_Controller)
-- [TIPI](https://github.com/jedimatt42/tipi/wiki) (running locally on the Mac or connecting to a remote Raspberry Pi TIPI running in emulation mode)
+- [TIPI](https://github.com/jedimatt42/tipi/wiki):
+  - Running [locally on the Mac](https://github.com/jedimatt42/tipi/blob/main/emulation/local/README.md), or
+  - Connecting to a remote Raspberry Pi TIPI [running in emulation mode](https://github.com/jedimatt42/tipi/wiki/emulation-installation)
 - [Mechatronics Mouse](https://www.ninermame.org/using/mouse/mecmouse)
 
 Peripherals can be configured in the **Settings** window.
 
 ## Explorers
 
-TiMac has a number of "Explorer" windows that can give you insight into what the computer is doing as it works.  Many of these were designed to help test and debug the emulator itself, but are also quite handy for debugging software running on the emulator.
+TiMac has a number of **Explorer** windows that can give you insight into what the computer is doing as it works.  Many of these were designed to help test and debug the emulator itself, but are also quite handy for debugging software running on the emulator.
 
 ### CPU Explorer
 
 This window shows the current state of the CPU.
 - **ST**: The **ST**atus register, decoded into its various bits.  This is editable when paused.
 - **PC**: The **P**rogram **C**ounter, the address currently being executed.  This is editable when paused.
-- **WP**: The **W**orkspace **P**ointer, the address where registers R0-R15 live.   This is editable when paused.
+- **WP**: The **W**orkspace **P**ointer, the address where registers `R0-R15` live.   This is editable when paused.
 - **R0-R15**: The values of the 16 workspace registers.   These are editable when paused.
 - **VDP Address**: Current address used for reading or writing to VDP memory.  This is editable when paused.
 - **GROM Address**: Current address used for reading from GROM memory.  This is editable when paused.
@@ -152,7 +154,7 @@ This window shows the current state of the video processor.  It contains several
 
 This window shows a 256 byte window of CPU memory.  The data is displayed as side-by-side hex and ASCII, or TMS9900 code disassembly.  The starting address can be edited at any time.
 
-If the Super AMS is enabled, a second tab shows the same view by memory page.
+If the Super AMS is enabled, a second tab shows the same view by memory page, and shows which pages are currently mapped.
 
 ### GROM Explorer
 
@@ -162,7 +164,7 @@ This window shows a 256 byte window of GROM memory.  The data is displayed as si
 
 This window shows the contents of the inserted floppy or hard disks.  It can show the catalog listing of the drive, the raw sectors, the raw tracks, and a log of the disk controller activity.  The contents of the drive can be edited when the emulator is paused, but be careful, because it is easy to corrupt data on the disk by hand-editing it. 
 
-In the catalog listing, individual files can be exported to your computer in TIFILES format.  The contents of directories and [Archiver](https://www.arcadeshopper.com/wp/ti-99-4a-faq-archiver/) archives can also be viewed by double-clicking on them.
+In the catalog listing, individual files can be exported to your computer in TIFILES format.  The contents of directories and [Archiver](https://www.arcadeshopper.com/wp/ti-99-4a-faq-archiver/) archives can also be viewed by double-clicking on them.  The content of text files, data files, BASIC or Extended BASIC programs, and E/A option 3 or option 5 files can be viewed by double-clicking on them.
 
 ### Module Explorer
 
