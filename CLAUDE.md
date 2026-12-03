@@ -45,6 +45,7 @@ Details per area live in `docs/`. Read the file before working in that area, and
 | Settings tabs, SuperAMS sizes | `docs/settings.md` |
 | Breakpoints window, hooks, checks | `docs/breakpoints.md` |
 | Automation launch flag (background-clickable pickers, Automation menu) | `docs/automation.md` |
+| MCP server launch flag (`type`, `read_screen`, `state` tools) | `docs/mcp.md` |
 | Licenses of ported code, packages and bundled tools; what a release needs | `docs/licensing.md` |
 | Possible follow-ups | `docs/follow-ups.md` |
 
@@ -86,6 +87,7 @@ These don't work:
 - The sandbox blocks `/tmp`, the app container, and `defaults write`, so external trigger files and preference keys don't work.
 
 These do:
+- The MCP server: launch with `--args -MCPServer YES` and use its `type`, `read_screen` and `state` tools (see `docs/mcp.md`). Prefer it over screenshots and `app_type` for typing and reading the TI screen.
 - A temporary, clearly marked hook in the emulator window's `onAppear` in `TiMacApp.swift`. It sets `KeyboardMatrix.shared.matrix[row][col]` directly and prints state, which you read with GetConsoleOutput. Remove the hook afterwards.
 - Synthetic key events from such a hook. Build them with `NSEvent.keyEvent(with:...)` for the emulator window and queue them with `NSApp.postEvent(_:atStart:)`. The key handler takes press/release from the event type, and modifiers from `modifierFlags`. The emulator window must be key, and the app frontmost, for its key monitors to see them; `NSApp.activate(ignoringOtherApps:)` brings it forward.
 - `sample <pid> 3` to profile threads. To measure main-thread idle, count the `__CFRunLoopServiceMachPort` samples.

@@ -64,6 +64,7 @@
 		BC99B41A30B13D08003EE9BE /* TextPaster.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC99B41930B13D08003EE9BE /* TextPaster.swift */; };
 		BC99B41C30B13F57003EE9BE /* KeyboardTextInputView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC99B41B30B13F57003EE9BE /* KeyboardTextInputView.swift */; };
 		BC99B41E30B14CA2003EE9BE /* MechatronicMouse.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC99B41D30B14CA2003EE9BE /* MechatronicMouse.swift */; };
+		BC00AC0130F0000000000001 /* MCPServer.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC00AC0230F0000000000002 /* MCPServer.swift */; };
 		BC9AD9F72B5E31930087E044 /* TiMacApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC9AD9F62B5E31930087E044 /* TiMacApp.swift */; };
 		BC9AD9FB2B5E31940087E044 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = BC9AD9FA2B5E31940087E044 /* Assets.xcassets */; };
 		BC9AD9FE2B5E31940087E044 /* Preview Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = BC9AD9FD2B5E31940087E044 /* Preview Assets.xcassets */; };
@@ -181,6 +182,7 @@
 		BC99B41B30B13F57003EE9BE /* KeyboardTextInputView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardTextInputView.swift; sourceTree = "<group>"; };
 		BC99B41D30B14CA2003EE9BE /* MechatronicMouse.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MechatronicMouse.swift; sourceTree = "<group>"; };
 		BC9AD9F32B5E31930087E044 /* TiMac.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = TiMac.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		BC00AC0230F0000000000002 /* MCPServer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MCPServer.swift; sourceTree = "<group>"; };
 		BC9AD9F62B5E31930087E044 /* TiMacApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TiMacApp.swift; sourceTree = "<group>"; };
 		BC9AD9FA2B5E31940087E044 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		BC9AD9FD2B5E31940087E044 /* Preview Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = "Preview Assets.xcassets"; sourceTree = "<group>"; };
@@ -355,6 +357,7 @@
 			children = (
 				BC59F6FC30AD59A000622E48 /* Info.plist */,
 				BC9AD9F62B5E31930087E044 /* TiMacApp.swift */,
+				BC00AC0230F0000000000002 /* MCPServer.swift */,
 				BC9ADA052B5E31A80087E044 /* Views */,
 				BC9ADA062B5E31B20087E044 /* Models */,
 				BC55927E2B6F4E1200EDC0F8 /* Emulator */,
@@ -617,6 +620,7 @@
 				BC5592822B6F5C7F00EDC0F8 /* TiMacViewModel.swift in Sources */,
 				BCC2644D2C51F56B0045A334 /* SettingsView.swift in Sources */,
 				BC9AD9F72B5E31930087E044 /* TiMacApp.swift in Sources */,
+				BC00AC0130F0000000000001 /* MCPServer.swift in Sources */,
 				BC6A087430ACD65400D20DA3 /* FinalGROM99Board.swift in Sources */,
 				BC5592842B6F5D7C00EDC0F8 /* RefreshableViewModel.swift in Sources */,
 				BC93DB1630BB72CC005CC9EF /* TMS9900Disassembler.swift in Sources */,

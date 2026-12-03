@@ -41,7 +41,25 @@ import Observation
     private var isHolding = false
     private var heldKeys: [Stroke] = []
 
+    // Called once typing finishes or stops (the MCP server's type tool)
+    private var finishHandlers: [() -> Void] = []
+
     private init() {
+    }
+
+    /// Calls `handler` once nothing is left to type: at once if idle, else when typing finishes or stops.
+    func whenFinished(_ handler: @escaping () -> Void) {
+        if (isPasting) {
+            finishHandlers.append(handler)
+        } else {
+            handler()
+        }
+    }
+
+    private func callFinishHandlers() {
+        let handlers = finishHandlers
+        finishHandlers.removeAll()
+        handlers.forEach { $0() }
     }
 
     /// Pastes the Mac clipboard's text
@@ -90,6 +108,7 @@ import Observation
             isPasting = false
             keyboard.releaseAllKeys()
         }
+        callFinishHandlers()
     }
 
     private struct Stroke: Equatable {
@@ -281,6 +300,7 @@ import Observation
     private func finish() {
         keyboard.endPasteWatch()
         isPasting = false
+        callFinishHandlers()
     }
 
     /// The keys (Mac keys, US layout) that type the text. The 99/4 has upper-case letters only,

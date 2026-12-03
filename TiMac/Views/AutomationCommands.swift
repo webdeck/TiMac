@@ -161,7 +161,7 @@ private struct AccessibleTextField: NSViewRepresentable {
     }
 }
 
-private struct AutomationStateView: View {
+struct AutomationStateView: View {
     @State private var watchText = "8300"
     @State private var fileNames = Automation.fileNames
 
