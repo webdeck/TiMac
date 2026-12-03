@@ -27,6 +27,9 @@ Streamable HTTP, JSON responses only: `POST` a JSON-RPC message, get one JSON re
 | `resume` | none | Resumes |
 | `step` | `count` (1–1000, default 1) | Paused only. `TMS9900CPU.step(count:)`: each instruction renders a frame (`stepFrame`), as a Step does; the models refresh once at the end. Replies with the next PC |
 | `quit` | none | Replies, then `NSApp.terminate` 0.3 s later (the app ignores `kill`'s SIGTERM) |
+| `wait_for_text` | `text`, `timeout` (seconds, ≤ 300, default 10) | Checks `read_screen`'s text every 100 ms (`asyncAfter`, never blocking the main queue); replies with the screen, or on timeout with the screen as an error. Text already on screen matches at once, including the program listing and the typed `RUN` line |
+| `breakpoints` | `set` (object, optional) | Without `set`, lists. With it, replaces all breakpoints and checks through `BreakpointsViewModel` (no question; saved like an edit). The format is Export's JSON (`docs/breakpoints.md`); `id` and `isEnabled` (true) are filled in when missing. The reply is that JSON, the hit counts, the last hit, and the numbered checks |
+| `joystick` | `number` (1–2, default 1), `held` (Fire, Left, Right, Down, Up) | `GameControllerJoysticks.setHeld`, as the Automation menu's Hold/Release: exactly the listed rows stay down; `[]` releases the joystick |
 | `screenshot` | none | `latestFrame` as a PNG image block at the VDP's own resolution (pico9918-core includes the border). Errors while the built-in VDP is blanked |
 
 Check by hand:
@@ -34,5 +37,3 @@ Check by hand:
 ```bash
 curl -s -X POST localhost:9950/mcp -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"read_screen"}}'
 ```
-
-Phase 3 (`wait_for_text`, breakpoints, joysticks) is planned in `docs/mcp-server-plan.md`.

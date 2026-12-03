@@ -98,7 +98,7 @@ final class BreakpointsViewModel: RefreshableViewModel {
         return true
     }
 
-    private var settings: BreakpointSettings {
+    var settings: BreakpointSettings {
         return BreakpointSettings(breakpoints: breakpoints, checks: checks.sorted { $0.rawValue < $1.rawValue })
     }
 

@@ -167,7 +167,7 @@ struct MCPTools {
     /// Replies with a content block (`text(_:)`, or an image) and whether it's an error
     let run: (_ arguments: [String: Any], _ reply: @escaping ([String: Any], Bool) -> Void) -> Void
 
-    static let all: [MCPTools] = [typeText, readScreen, state, peek, poke, open, reset, pause, resume, step, screenshot, quit]
+    static let all: [MCPTools] = [typeText, readScreen, state, peek, poke, open, reset, pause, resume, step, screenshot, quit, waitForText, breakpoints, joystick]
 
     static func text(_ text: String) -> [String: Any] { ["type": "text", "text": text] }
 
@@ -469,6 +469,130 @@ struct MCPTools {
             reply(text("Quitting"), false)
             // After the reply has gone out
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { NSApp.terminate(nil) }
+        })
+
+    // MARK: Phase 3: waiting, breakpoints, joysticks
+
+    static let waitForText = MCPTools(
+        name: "wait_for_text",
+        description: """
+            Waits until read_screen's text contains text (checked every 100 ms), then replies with \
+            the screen. On timeout it replies with the screen as an error. Use after RUN instead \
+            of guessing a {WAIT}. Text already on screen matches at once, so wait for output \
+            that the program listing or the typed line doesn't contain.
+            """,
+        inputSchema: [
+            "type": "object",
+            "properties": [
+                "text": ["type": "string", "description": "Text to wait for, as read_screen shows it (within one row)"],
+                "timeout": ["type": "number", "description": "Seconds, up to 300 (default 10)"],
+            ],
+            "required": ["text"],
+        ],
+        run: { arguments, reply in
+            guard let wanted = arguments["text"] as? String, !wanted.isEmpty else {
+                reply(text("text is required"), true)
+                return
+            }
+            let timeout = min(arguments["timeout"] as? Double ?? 10, 300)
+            let deadline = Date(timeIntervalSinceNow: timeout)
+            func check() {
+                let screen = screenText()
+                if screen.contains(wanted) {
+                    reply(text(screen), false)
+                } else if Date() >= deadline {
+                    reply(text("Timed out after \(timeout) s waiting for \"\(wanted)\". Screen:\n\(screen)"), true)
+                } else {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.1, execute: check)
+                }
+            }
+            check()
+        })
+
+    static let breakpoints = MCPTools(
+        name: "breakpoints",
+        description: """
+            Lists or replaces the Breakpoints window's breakpoints and "Break on" checks, as the \
+            JSON its Export writes, plus hit counts and the last hit. A hit pauses the CPU. With set, \
+            replaces them all (no question asked); set {} clears them. A breakpoint is {"kind", \
+            "address", "endAddress", "value", "mask", "bank", "isEnabled", "id"}: numbers are decimal \
+            in JSON; only kind and address are needed (isEnabled defaults to true). kind: 0 PC, 1 \
+            memory read byte, 2 RAM write byte, 3 VRAM read, 4 VRAM write, 5 GROM read, 6 GRAM \
+            write, 7 CRU read, 8 CRU write (address = R12 value), 9 VDP register write (address = \
+            register), 10 memory read word, 11 RAM write word, 12 interrupt mask change. checks: \
+            numbers, as listed with their labels in the reply.
+            """,
+        inputSchema: [
+            "type": "object",
+            "properties": [
+                "set": ["type": "object", "description": "{\"breakpoints\": [...], \"checks\": [...]} to replace everything"],
+            ],
+        ],
+        run: { arguments, reply in
+            MainActor.assumeIsolated {
+                let model = AppModel.shared.breakpointsViewModel
+                if let set = arguments["set"] as? [String: Any] {
+                    var set = set
+                    set["breakpoints"] = (set["breakpoints"] as? [[String: Any]] ?? []).map { breakpoint in
+                        breakpoint.merging(["id": UUID().uuidString, "isEnabled": true]) { given, _ in given }
+                    }
+                    do {
+                        let data = try JSONSerialization.data(withJSONObject: set)
+                        let settings = try JSONDecoder().decode(BreakpointSettings.self, from: data)
+                        model.breakpoints = settings.breakpoints
+                        model.checks = Set(settings.checks)
+                    } catch {
+                        reply(text("Unable to read set: \(error)"), true)
+                        return
+                    }
+                }
+                model.refresh()
+                let encoder = JSONEncoder()
+                encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+                let json = (try? encoder.encode(model.settings)).flatMap { String(data: $0, encoding: .utf8) } ?? "{}"
+                let hits = model.breakpoints.map { breakpoint in
+                    "\(breakpoint.kind.label) \(String(format: ">%04X", breakpoint.address)): \(model.hits(.breakpoint(breakpoint.id)))"
+                } + model.checks.sorted { $0.rawValue < $1.rawValue }.map { "Check \($0.rawValue) \($0.label): \(model.hits(.check($0)))" }
+                let checkList = BreakpointCheck.allCases.map { "\($0.rawValue) \($0.label)" }.joined(separator: "\n")
+                reply(text("""
+                    \(json)
+                    Hits:
+                    \(hits.isEmpty ? "none set" : hits.joined(separator: "\n"))
+                    Last hit: \(model.lastHit?.description ?? "none")
+                    Checks available:
+                    \(checkList)
+                    """), false)
+            }
+        })
+
+    static let joystick = MCPTools(
+        name: "joystick",
+        description: """
+            Holds joystick directions and fire, as a game controller would, until changed: held \
+            lists what stays down (Fire, Left, Right, Down, Up); everything else on that joystick \
+            is released, so [] releases it.
+            """,
+        inputSchema: [
+            "type": "object",
+            "properties": [
+                "number": ["type": "integer", "description": "Joystick 1 or 2 (default 1)"],
+                "held": ["type": "array", "items": ["type": "string", "enum": GameControllerJoysticks.rowNames], "description": "What to hold"],
+            ],
+            "required": ["held"],
+        ],
+        run: { arguments, reply in
+            let number = arguments["number"] as? Int ?? 1
+            let held = (arguments["held"] as? [String] ?? []).map { $0.capitalized }
+            let names = GameControllerJoysticks.rowNames
+            guard (1...GameControllerJoysticks.joystickCount).contains(number),
+                  held.allSatisfy(names.contains) else {
+                reply(text("number must be 1 or 2, and held a list of \(names.joined(separator: ", "))"), true)
+                return
+            }
+            for (row, name) in names.enumerated() {
+                GameControllerJoysticks.shared.setHeld(joystick: number - 1, row: row, held.contains(name))
+            }
+            reply(text("Joystick \(number): \(held.isEmpty ? "released" : held.joined(separator: "+"))"), false)
         })
 
     /// The name table as text. TI BASIC and Extended BASIC store characters >60 higher; the offset
