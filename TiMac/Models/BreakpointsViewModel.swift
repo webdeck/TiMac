@@ -40,8 +40,10 @@ final class BreakpointsViewModel: RefreshableViewModel {
     func add() {
         // A new one starts at the stopped PC, the likeliest address wanted,
         // and off so it can't trip before it is fully defined
-        let pc = TMS9900CPU.shared.synchronized { TMS9900CPU.shared.instrPC }
-        breakpoints.append(Breakpoint(kind: .pc, address: pc, isEnabled: false))
+        let (pc, bank) = TMS9900CPU.shared.synchronized {
+            (TMS9900CPU.shared.instrPC, Breakpoints.bank(at: TMS9900CPU.shared.instrPC))
+        }
+        breakpoints.append(Breakpoint(kind: .pc, address: pc, bank: bank, isEnabled: false))
     }
 
     func remove(_ ids: Set<UUID>) {

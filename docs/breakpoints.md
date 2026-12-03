@@ -18,10 +18,10 @@ The Breakpoints window (⌘B, `BreakpointsView`, `BreakpointsViewModel`) lists a
 | Field | Meaning |
 |---|---|
 | Address | Every kind but interrupt mask change. PC, word and CRU addresses round down to even; PC and word max >FFFE. A VDP register is a decimal number after "#" (#7), as in the hit text |
-| End | Optional, inclusive: a range from Address. Not for PC or interrupt mask. Kept ≥ Address; a CRU range covers at most 16 bits (End ≤ Address + 30) |
+| End | Optional, inclusive: a range from Address. Not for interrupt mask. A PC range stops at any instruction that starts in it (so resuming inside it stops at the next one). Kept ≥ Address; a CRU range covers at most 16 bits (End ≤ Address + 30) |
 | Value | Optional: hit only when `(value read or written & mask) == (Value & mask)`. Every kind but PC. 1 hex digit for the interrupt mask, 2 for bytes (byte memory, VRAM, GROM, VDP register), 4 for words and CRU |
 | Mask | Optional, all bits when empty; only with a Value |
-| Bank | CPU memory kinds only |
+| Bank | PC and CPU memory kinds only. + fills it with the stopped PC's bank when it has one |
 
 All columns sort; an empty optional field sorts first. The fields are optional in the saved JSON, so settings saved before them still load.
 
@@ -48,12 +48,12 @@ Every hook is `if Breakpoints.shared.isArmed { ... }`, one Bool load when nothin
 - **Byte vs. word.** CPU memory has byte and word breakpoint kinds, and each catches both access sizes:
   - a byte breakpoint hit by a word access compares each byte of the word that is in its range;
   - a word breakpoint hit by a byte access compares the whole word holding the byte. For a write that's the word after the merge; at mapped I/O (>8400–>9FFF, no read-before-write) the other byte is 0.
-- **Bank.** Memory breakpoints take an optional bank:
+- **Bank.** PC and memory breakpoints take an optional bank:
   - at >6000–>7FFF, the cartridge ROM bank (`Module.currentRomBank`: the board's `romPage`, FinalGROM's `bank`, or the plain module's bank);
   - in SuperAMS RAM, the SAMS page;
   - empty means any bank;
   - outside banked memory the bank is ignored.
-  - A hit in banked memory names the bank, for example "Read >12 from >6000 (bank 1)".
+  - A hit in banked memory names the bank, for example "Read >12 from >6000 (bank 1)" or "PC reached >6010 (bank 2)".
 - **VRAM address.** It comes from `vdp.address`:
   - a data write goes to it;
   - a data read returns the byte prefetched one behind it.
@@ -123,6 +123,8 @@ In the app, with Extended BASIC:
 - **VRAM read** at >02A4 while XB scrolled: "Read >B2 from VRAM >02A4 by >7B1A MOVB @>8800,*R7+". The CPU stored >B2 ('R') too, and the VDP address was then >02A6.
 - **CRU write** at R12 >0024 and **CRU read** at R12 >0006 (before per-instruction matching): both stopped on the keyboard scan's LDCR and STCR.
 - **Memory read with a bank** at >7000 in XB: `CALL PEEK(28672,A)` hit "Read >D2 from >7000 (bank 0) by >6FA4 MOVB *R3+,*R5+". With the bank set to 1, the same PEEK's bank-0 read was skipped, and only XB's own "Read >0004 from >7000 (bank 1) by >7042 CZC @>7000,R0" stopped.
+- **PC with a bank** at >7042 in XB (`breakpoints` over MCP): bank 1 stopped at once with "PC reached >7042 (bank 1)"; bank 0 didn't stop through `PRINT 2`; no bank stopped in bank 1.
+- **PC range** >7040–>7080, bank 1, in XB: `PRINT 1` stopped with "PC reached >7042 (bank 1)"; the window showed End for the PC row. Typed in the window (full-screen control), End 7091 became >7090 and 7000 (below Address) became >7040.
 - **DSR ROM write:** a user ISR that turned on the card at CRU >1100 (the HFDC) and did `CLR @>4000` hit "Wrote >0000 to DSR ROM >4000 by >301A CLR @>4000". Changed to `MOV @>5FFC,@>5FFC` (the HFDC's buffer RAM), it stopped only on a RAM write breakpoint at >5FFC, and the check's count didn't move.
 - **GRAM write** at >6000: a user ISR that saved the GROM address, wrote >00 to GROM >6000 and restored it hit "Wrote >00 to GROM >6000 by >3060 MOVB R3,@>9C00". "Write to read-only GROM" counted it too.
 - **SuperAMS page as the bank** (8 MB, pass-through mode): a RAM write breakpoint at >A000, bank 10, hit `CALL LOAD(-24576,1)` with "Wrote >01 to >A000 (bank 10)". With bank 11 the same write didn't stop, and a PEEK showed it had landed.

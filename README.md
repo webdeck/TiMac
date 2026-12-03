@@ -184,7 +184,7 @@ Breakpoints, with a few exceptions, support the following attributes:
 - **Bank**: Optional bank number - only relevant if the address is within a banked memory space.
 
 The types of breakpoints are:
-- **PC at**: When the Program Counter matches that address.  This only applies to a single address - no range or values apply.
+- **PC at**: When the Program Counter matches the provided address range and optional bank.  Value and mask do not apply.
 - **ROM/RAM read byte**: When a memory read matches the provided address range and optional value/mask.
 - **RAM write byte**: When a memory write matches the provided address range and optional value/mask.
 - **VRAM read**: When a video memory read matches the provided address range and optional value/mask.

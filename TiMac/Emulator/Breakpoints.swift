@@ -46,12 +46,12 @@ enum BreakpointKind: Int, Codable, CaseIterable, Identifiable {
         }
     }
 
-    /// Memory breakpoints can be limited to a cartridge ROM bank (>6000->7FFF) or a SAMS page.
-    var hasBank: Bool { self == .memoryRead || self == .memoryWrite || self == .memoryReadWord || self == .memoryWriteWord }
+    /// PC and memory breakpoints can be limited to a cartridge ROM bank (>6000->7FFF) or a SAMS page.
+    var hasBank: Bool { self == .pc || self == .memoryRead || self == .memoryWrite || self == .memoryReadWord || self == .memoryWriteWord }
 
     var hasAddress: Bool { self != .interruptMask }
     var hasValue: Bool { self != .pc }
-    var hasRange: Bool { self != .pc && self != .interruptMask }
+    var hasRange: Bool { self != .interruptMask }
     /// Addresses round down to even: instructions, words, and CRU R12 values (bit number x 2).
     var isEven: Bool { self == .pc || self == .memoryReadWord || self == .memoryWriteWord || self == .cruRead || self == .cruWrite }
 
@@ -369,7 +369,10 @@ final class Breakpoints: @unchecked Sendable {
     /// Before the instruction at `pc` runs. True when it stops the CPU.
     func checkPC(_ pc: UInt16) -> Bool {
         let before = isHitPending
-        match(.pc, pc, 0, "PC reached >\(pc.hex())")
+        for bp in byKind[BreakpointKind.pc.rawValue] where bp.contains(pc) {
+            // A PC breakpoint stops before its instruction runs
+            hitIn(bp, Self.bank(at: pc), "PC reached >\(pc.hex())", byInstruction: false)
+        }
         return isHitPending && !before
     }
 
@@ -507,11 +510,11 @@ final class Breakpoints: @unchecked Sendable {
         }
     }
 
-    private func hitIn(_ bp: Breakpoint, _ bank: Int?, _ what: String) {
+    private func hitIn(_ bp: Breakpoint, _ bank: Int?, _ what: String, byInstruction: Bool = true) {
         if let wanted = bp.bank, let bank = bank, bank != wanted {
             return
         }
-        hit(.breakpoint(bp.id), what + (bank.map { " (bank \($0))" } ?? ""))
+        hit(.breakpoint(bp.id), what + (bank.map { " (bank \($0))" } ?? ""), byInstruction: byInstruction)
     }
 
     /// The cartridge ROM bank at >6000->7FFF, or the SAMS page of a SAMS RAM address.

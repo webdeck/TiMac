@@ -1,7 +1,5 @@
 # Possible follow-ups
 
-- Bug: PC at breakpoint needs to support an optional bank number.
-- Allow PC breakpoint to have a end address for a breakpoint over the entire range.
 - Bug: When running with CPU explorer open (and maybe because of pausing for a long time), things became very sluggish
 - Add ability to save and restore state
 - Add a CRU explorer
