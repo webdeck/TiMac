@@ -125,10 +125,12 @@ private struct VDPHeader: View {
                         Text(model.isCPURunning ? "Running" : "Paused, editable")
                             .foregroundStyle(.secondary)
                     }
-                Toggle(isOn: $model.debug) {
-                    Text("Debug Output")
+                if SettingsModel.isDebugEnabled {
+                    Toggle(isOn: $model.debug) {
+                        Text("Debug Output")
+                    }
+                    .toggleStyle(.checkbox)
                 }
-                .toggleStyle(.checkbox)
             }
             HStack {
                 Text("VDP Address:").bold()

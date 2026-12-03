@@ -1,6 +1,6 @@
 # Breakpoints
 
-The Breakpoints window (⌘B, `BreakpointsView`, `BreakpointsViewModel`) lists address breakpoints and the "Break on" checks. The model and every check live in `Emulator/Breakpoints.swift`.
+The Breakpoints window (⇧⌘B, `BreakpointsView`, `BreakpointsViewModel`) lists address breakpoints and the "Break on" checks. The model and every check live in `Emulator/Breakpoints.swift`.
 
 ## What a hit does
 

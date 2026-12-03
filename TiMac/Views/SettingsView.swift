@@ -40,11 +40,13 @@ struct SettingsView: View {
                     Image(systemName: "memorychip")
                     Text("BIOS")
                 }
-            DebugSettingsView()
-                .tabItem {
-                    Image(systemName: "ant.circle")
-                    Text("Debugging")
-                }
+            if SettingsModel.isDebugEnabled {
+                DebugSettingsView()
+                    .tabItem {
+                        Image(systemName: "ant.circle")
+                        Text("Debugging")
+                    }
+            }
         }
         .frame(width: 600, height: Automation.isEnabled ? nil : 400)  // radio groups need more room
         .padding(EdgeInsets(top: 20, leading: 15, bottom: 20, trailing: 15))

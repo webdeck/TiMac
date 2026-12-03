@@ -20,4 +20,10 @@
 - TIPI: see `docs/tipi.md`;
 - FinalGROM99: see `docs/finalgrom99.md`;
 - BIOS: the folder of MAME ROM set zips and what was found in each;
-- Debugging: per-subsystem debug logging. Logs go to `~/Library/Logs`.
+- Debugging: per-subsystem debug logging. Logs go to `~/Library/Logs`. Shown only with the debug flag (below).
+
+## Debug flag
+
+Launched with `--args -Debug YES` (`SettingsModel.isDebugEnabled`), the app shows the Debugging tab, the CPU and VDP Explorers' Debug Output checkboxes, and the Timing Stats and Slow Opcode Stats windows (at the bottom of the Window menu, with no shortcuts). Without it:
+- the debug getters (`SettingsModel.getDebug…`) return false, so saved debug logging doesn't run with no UI to turn it off;
+- SceneBuilder doesn't allow `if`, so both stats windows still exist; a `CommandGroup` on Timing Stats lists them at the end of the window list, only with the flag. One restored at launch closes again (`debugWindowOnAppear`).

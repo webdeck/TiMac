@@ -51,7 +51,9 @@ struct TMS9900View: View {
                         Text("WP:").bold()
                         CPUHexField(model: model, value: \.wp)
                         Spacer()
-                        TMS9900DebugToggle(model: model)
+                        if SettingsModel.isDebugEnabled {
+                            TMS9900DebugToggle(model: model)
+                        }
                     }
 
                     TMS9900Registers(model: model)

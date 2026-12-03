@@ -24,13 +24,15 @@ It also can emulate modern replacements for the TMS9918A, including the F18A, th
 
 You can select the Video Display Processor to use on the **Video** tab of the **Settings** window.  You can also choose between 60Hz (NTSC) or 50Hz (PAL).
 
+The **View** menu sets the size of the emulator screen: **Screen Size 1×** (`⌥⌘1`), **2×** (`⌥⌘2`) or **4×** (`⌥⌘4`), and **Enter Full Screen** (`⌃⌘F`).
+
 ## Console Functionality
 
 TiMac emulates the TMS9900 CPU, the TMS9919 sound chip, the TMS9901 CRU chip, the console memory map (including ROM, Scratchpad RAM, GROM, and VDP memory), keyboard, joysticks (via both gamepads and keyboard), the cassette interface (using WAV files), and the cartridge port.
 
 ## Cartridges
 
-[MAME RPK cartridge images](https://www.ninermame.org/setup/newrpkcarts) can be inserted by selecting **Open Cartridge...** from the **Emulator** menu.  **Cartridge images are not included with TiMac and must be provided by you.**  You must legally possess a copy of any cartridges used with this emulator.
+[MAME RPK cartridge images](https://www.ninermame.org/setup/newrpkcarts) can be inserted by selecting **Open Cartridge...** (`⌘O`) from the **Emulator** menu.  **Cartridge images are not included with TiMac and must be provided by you.**  You must legally possess a copy of any cartridges used with this emulator.
 
 ### MAME RPK Format
 
@@ -69,13 +71,13 @@ Alternatively, TiMac includes support to emulate the popular FinalGROM99 cartrid
 
 In order to use the FinalGROM99, you must provide a folder on your computer that contains the cartridge images in the [FinalGROM99 format and naming convention](https://endlos99.github.io/finalgrom99/) - this is effectively the SD card used with the FinalGROM99.  Select this folder on the **FinalGROM99** tab of the **Settings** window.  **The FinalGROM99's SD card cartridge image files are not included with TiMac and must be provided by you.**  You must legally possess a copy of the cartridges in order to use them with this emulator.
 
-The FinalGROM99 can be inserted by selecting **Insert FinalGROM99** from the **Emulator** menu.  When the FinalGROM99 is first inserted, after exiting the title screen, it will display a menu of all of the cartridge images found in its folder.  Once a cartridge is chosen, it will remain in place if the emulator is reset.  Choose **Reset FinalGROM99** from the **Emulator** menu to reset the console to the title screen and then press any key to return to the FinalGROM99 selection menu.
+The FinalGROM99 can be inserted by selecting **Insert FinalGROM99** (`⇧⌘O`) from the **Emulator** menu.  When the FinalGROM99 is first inserted, after exiting the title screen, it will display a menu of all of the cartridge images found in its folder.  Once a cartridge is chosen, it will remain in place if the emulator is reset.  Choose **Reset FinalGROM99** (`⇧⌘R`) from the **Emulator** menu to reset the console to the title screen and then press any key to return to the FinalGROM99 selection menu.
 
 ## Keyboard
 
-When the main emulator window has focus, your Mac's keyboard will send equivalent key presses on the TI keyboard.  The Mac's `Option` key acts as the TI `FCTN` key.  The Mac's arrow keys act as the TI `FCTN` arrow keys.  Similarly, punctuation symbols on the keyboard will map to their TI `FCTN` or `SHIFT` equivalents automatically.  The Mac `Caps Lock` key will map to the TI `ALPHA LOCK` key.
+When the main emulator window (**Window** > **TI-99/4A**, `⌘E`) has focus, your Mac's keyboard will send equivalent key presses on the TI keyboard.  The Mac's `Option` key acts as the TI `FCTN` key.  The Mac's arrow keys act as the TI `FCTN` arrow keys.  Similarly, punctuation symbols on the keyboard will map to their TI `FCTN` or `SHIFT` equivalents automatically.  The Mac `Caps Lock` key will map to the TI `ALPHA LOCK` key.
 
-The **Edit** menu has a **Paste to TI Keyboard** menu item that allows you to paste text into the emulator as if you typed the keys.  The emulator will run in **Turbo Mode** while pasting, where it runs as fast as your computer will let it.  (You can turn Turbo Mode on or off at any time via the **Emulator** tab in the **Settings** window, but typically you should leave it turned off and let TiMac run at the same speed as the hardware it is emulating.)
+The **Edit** menu has a **Paste to TI Keyboard** menu item (`⌥⇧⌘V`, or `⌘V` when the emulator window has focus) that allows you to paste text into the emulator as if you typed the keys.  While pasting, it becomes **Stop Pasting** (`⌘.`).  The emulator will run in **Turbo Mode** while pasting, where it runs as fast as your computer will let it.  (You can turn Turbo Mode on or off at any time via the **Emulator** tab in the **Settings** window, but typically you should leave it turned off and let TiMac run at the same speed as the hardware it is emulating.)
 
 ## Disks
 
@@ -128,57 +130,9 @@ Note that each open Explorer window consumes processing time from your Mac, so h
 
 If the Explorer windows are slowing down the emulator, you can adjust their update frequency in the **Emulator** tab in the **Settings** window.
 
-### CPU Explorer
-
-This window shows the current state of the CPU.
-- **ST**: The **ST**atus register, decoded into its various bits.  This is editable when paused.
-- **PC**: The **P**rogram **C**ounter, the address currently being executed.  This is editable when paused.
-- **WP**: The **W**orkspace **P**ointer, the address where registers `R0-R15` live.  This is editable when paused.
-- **R0-R15**: The values of the 16 workspace registers.  These are editable when paused.
-- **VDP Address**: Current address used for reading or writing to VDP memory.  This is editable when paused.
-- **GROM Address**: Current address used for reading from GROM memory.  This is editable when paused.
-- **Pause/Resume** button: Pauses or resumes CPU execution.  Audio is muted while paused.
-- **Single-Step** button: Enabled when paused.  Executes the next instruction only.
-- **Step-Over** button: Enabled when paused at a `BL`, `BLWP`, or `XOP` instruction.  Executes the subroutine and pauses after it returns to the caller.
-- **Reset** button: Resets the console via the unmaskable RESET interrupt.
-- **Load Int** button: Sends the unmaskable LOAD interrupt to the console.
-
-### VDP Explorer
-
-This window shows the current state of the video processor.  It contains several tabs:
-- **Registers**: Shows the values of the standard VDP registers `R0-R7` and the status register.  These values are decoded to explain their meanings.  These are editable when paused.
-- **Enhanced**: Shows the values of the enhanced F18A registers when the F18A has been unlocked.  These are editable when paused.
-- **Palette**: Shows the F18A palette.  This is editable when paused.
-- **Status**: Shows the values of the enhanced F18A status registers when the F18A has been unlocked.  These values are decoded to explain their meanings.  These are editable when paused.
-- **GPU**: Shows the state of the F18A GPU when the F18A has been unlocked.  This shows data similar to the **CPU Explorer**, including buttons to step 1, 10, or 100 instructions forward when paused.  It also shows a disassembled view of the GPU's instructions.
-- **Tables**: Shows the Name Table and the Pattern Table with colors.
-- **Sprites**: Shows the Sprite Attribute and Pattern Tables.
-- **VRAM**: Shows a 256-byte window of video RAM memory.  The data is displayed as side-by-side hex and ASCII.  The starting address can be edited at any time.  The contents of video RAM memory can be edited when paused.  This tab only appears when the F18A is locked.  When the F18A is unlocked, it is replaced with the **Memory** tab that shows the full F18A memory address space.
-- **Config**: Shows PICO9918 configuration registers when using one of the PICO9918 variants (read-only).
-
-### Memory Explorer
-
-This window shows a 256-byte window of CPU memory.  The data is displayed as side-by-side hex and ASCII, or TMS9900 code disassembly.  The starting address can be edited at any time.
-
-If the SuperAMS is enabled, a second tab shows the same view by memory page, and shows which pages are currently mapped.
-
-### GROM Explorer
-
-This window shows a 256-byte window of GROM memory.  The data is displayed as side-by-side hex and ASCII.  The starting address can be edited at any time.
-
-### Disk Explorer
-
-This window shows the contents of the inserted floppy or hard disks.  It can show the catalog listing of the drive, the raw sectors, the raw tracks, and a log of the disk controller activity.  The contents of the drive can be edited when the emulator is paused, but be careful, because it is easy to corrupt data on the disk by hand-editing it.
-
-In the catalog listing, individual files can be exported to your computer in TIFILES format.  The contents of directories and [Archiver](https://www.arcadeshopper.com/wp/ti-99-4a-faq-archiver/) archives can also be viewed by double-clicking on them.  The content of text files, data files, BASIC or Extended BASIC programs, and E/A option 3 or option 5 files can be viewed by double-clicking on them.
-
-### Module Explorer
-
-This window shows the details about the currently inserted module.  It also provides a 256-byte window of the module's contents, displayed as side-by-side hex and ASCII.  The starting address and bank can be edited at any time.  The contents of the module can be edited when the emulator is paused.  If you make edits to the RAM portion of a battery-backed cartridge, those edits will be preserved.
-
 ### Breakpoints
 
-This window allows you to set breakpoints for various conditions.  When a condition is met, the emulator pauses the CPU and shows the breakpoint that was triggered.  The **On** checkbox must be checked for a breakpoint to be active.
+`⇧⌘B` opens this window.  It allows you to set breakpoints for various conditions.  When a condition is met, the emulator pauses the CPU and shows the breakpoint that was triggered.  The **On** checkbox must be checked for a breakpoint to be active.
 
 The top section of the window is a user-defined list of breakpoints that can be added and removed via the `+` and `-` buttons.
 
@@ -210,13 +164,53 @@ Each breakpoint has a **Hits** counter that tracks how many times the breakpoint
 
 There is also a button to export the breakpoints to a file to save for later, and a button to import saved breakpoints (which will overwrite any breakpoints currently defined).
 
-### Timing Stats
+### CPU Explorer
 
-This window shows how well the emulator is running on your hardware.  It indicates the current frame rate as well as whether instruction execution or frame rendering is happening too slowly.
+`⇧⌘E` opens this window.  It shows the current state of the CPU.
+- **ST**: The **ST**atus register, decoded into its various bits.  This is editable when paused.
+- **PC**: The **P**rogram **C**ounter, the address currently being executed.  This is editable when paused.
+- **WP**: The **W**orkspace **P**ointer, the address where registers `R0-R15` live.  This is editable when paused.
+- **R0-R15**: The values of the 16 workspace registers.  These are editable when paused.
+- **VDP Address**: Current address used for reading or writing to VDP memory.  This is editable when paused.
+- **GROM Address**: Current address used for reading from GROM memory.  This is editable when paused.
+- **Pause/Resume** button (**Emulator** > **Pause**/**Resume**, `⌘P`): Pauses or resumes CPU execution.  Audio is muted while paused.
+- **Single-Step** button (**Emulator** > **Step**, `⌘S`): Enabled when paused.  Executes the next instruction only.
+- **Step-Over** button (**Emulator** > **Step Over**, `⇧⌘S`): Enabled when paused at a `BL`, `BLWP`, or `XOP` instruction.  Executes the subroutine and pauses after it returns to the caller.
+- **Reset** button (**Emulator** > **Reset Console**, `⌘R`): Resets the console via the unmaskable RESET interrupt.
+- **Load Int** button (**Emulator** > **Load Interrupt**): Sends the unmaskable LOAD interrupt to the console.
 
-### Slow Opcode Stats
+### Disk Explorer
 
-This window shows the percentage of CPU instructions that were emulated too slowly, broken down by each different opcode.
+`⇧⌘D` opens this window.  It shows the contents of the inserted floppy or hard disks.  It can show the catalog listing of the drive, the raw sectors, the raw tracks, and a log of the disk controller activity.  The contents of the drive can be edited when the emulator is paused, but be careful, because it is easy to corrupt data on the disk by hand-editing it.
+
+In the catalog listing, individual files can be exported to your computer in TIFILES format.  The contents of directories and [Archiver](https://www.arcadeshopper.com/wp/ti-99-4a-faq-archiver/) archives can also be viewed by double-clicking on them.  The content of text files, data files, BASIC or Extended BASIC programs, and E/A option 3 or option 5 files can be viewed by double-clicking on them.
+
+### GROM Explorer
+
+`⇧⌘G` opens this window.  It shows a 256-byte window of GROM memory.  The data is displayed as side-by-side hex and ASCII.  The starting address can be edited at any time.
+
+### Memory Explorer
+
+`⌥⇧⌘M` opens this window.  It shows a 256-byte window of CPU memory.  The data is displayed as side-by-side hex and ASCII, or TMS9900 code disassembly.  The starting address can be edited at any time.
+
+If the SuperAMS is enabled, a second tab shows the same view by memory page, and shows which pages are currently mapped.
+
+### Module Explorer
+
+`⇧⌘M` opens this window.  It shows the details about the currently inserted module.  It also provides a 256-byte window of the module's contents, displayed as side-by-side hex and ASCII.  The starting address and bank can be edited at any time.  The contents of the module can be edited when the emulator is paused.  If you make edits to the RAM portion of a battery-backed cartridge, those edits will be preserved.
+
+### VDP Explorer
+
+`⇧⌘V` opens this window.  It shows the current state of the video processor.  It contains several tabs:
+- **Registers**: Shows the values of the standard VDP registers `R0-R7` and the status register.  These values are decoded to explain their meanings.  These are editable when paused.
+- **Enhanced**: Shows the values of the enhanced F18A registers when the F18A has been unlocked.  These are editable when paused.
+- **Palette**: Shows the F18A palette.  This is editable when paused.
+- **Status**: Shows the values of the enhanced F18A status registers when the F18A has been unlocked.  These values are decoded to explain their meanings.  These are editable when paused.
+- **GPU**: Shows the state of the F18A GPU when the F18A has been unlocked.  This shows data similar to the **CPU Explorer**, including buttons to step 1, 10, or 100 instructions forward when paused.  It also shows a disassembled view of the GPU's instructions.
+- **Tables**: Shows the Name Table and the Pattern Table with colors.
+- **Sprites**: Shows the Sprite Attribute and Pattern Tables.
+- **VRAM**: Shows a 256-byte window of video RAM memory.  The data is displayed as side-by-side hex and ASCII.  The starting address can be edited at any time.  The contents of video RAM memory can be edited when paused.  This tab only appears when the F18A is locked.  When the F18A is unlocked, it is replaced with the **Memory** tab that shows the full F18A memory address space.
+- **Config**: Shows PICO9918 configuration registers when using one of the PICO9918 variants (read-only).
 
 # License
 

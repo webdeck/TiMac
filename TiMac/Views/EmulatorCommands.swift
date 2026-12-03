@@ -27,7 +27,7 @@ struct EmulatorCommands: Commands {
                 Button("Paste to TI Keyboard") {
                     paster.pasteClipboard()
                 }
-                .keyboardShortcut("v", modifiers: [.command, .shift])
+                .keyboardShortcut("v", modifiers: [.command, .option, .shift])
                 .disabled(!model.isRunning)
             }
         }
@@ -78,19 +78,11 @@ struct EmulatorCommands: Commands {
             }
             .keyboardShortcut("r")
 
-            Button("LOAD Interrupt") {
+            Button("Load Interrupt") {
                 if (cartridge.confirmReset("Issue a LOAD interrupt?", detail: "The CPU jumps through the vector at >FFFC", button: "Load")) {
                     model.loadInterrupt()
                 }
             }
-
-            Button("Reset FinalGROM99") {
-                if (cartridge.confirmReset(CartridgeModel.resetFinalGROM99Message, detail: CartridgeModel.resetFinalGROM99Detail)) {
-                    cartridge.resetFinalGROM99()
-                }
-            }
-            .keyboardShortcut("r", modifiers: [.command, .option])
-            .disabled(!cartridge.isFinalGROM99Inserted)
 
             Divider()
 
@@ -99,18 +91,26 @@ struct EmulatorCommands: Commands {
             }
             .keyboardShortcut("o")
 
-            Button("Insert FinalGROM99") {
-                cartridge.insertFinalGROM99()
-            }
-            .keyboardShortcut("o", modifiers: [.command, .shift])
-            .disabled(cartridge.isFinalGROM99Inserted)
-
             Button("Remove Cartridge") {
                 if (cartridge.confirmReset("Remove the cartridge?", detail: "This will reset the console", button: "Remove")) {
                     cartridge.removeCartridge()
                 }
             }
             .disabled(cartridge.loadedModuleName == nil)
+
+            Button("Insert FinalGROM99") {
+                cartridge.insertFinalGROM99()
+            }
+            .keyboardShortcut("o", modifiers: [.command, .shift])
+            .disabled(cartridge.isFinalGROM99Inserted)
+
+            Button("Reset FinalGROM99") {
+                if (cartridge.confirmReset(CartridgeModel.resetFinalGROM99Message, detail: CartridgeModel.resetFinalGROM99Detail)) {
+                    cartridge.resetFinalGROM99()
+                }
+            }
+            .keyboardShortcut("r", modifiers: [.command, .shift])
+            .disabled(!cartridge.isFinalGROM99Inserted)
         }
     }
 }

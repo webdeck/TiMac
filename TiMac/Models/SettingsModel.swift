@@ -31,6 +31,11 @@ class SettingsModel {
     
     static let breakpoints = "Breakpoints"
 
+    /// Launched with `--args -Debug YES`: shows the Debugging settings tab, the CPU and VDP
+    /// Explorers' Debug Output checkboxes and the Timing Stats and Slow Opcode Stats windows. Without it,
+    /// saved debug output settings are ignored, since there's no UI to turn them off.
+    static let isDebugEnabled = UserDefaults.standard.bool(forKey: "Debug")
+
     static let debugInstructions = "DebugInstructions"
     static let debugVDP = "DebugVDP"
     static let debugMemoryBus = "DebugMemoryBus"
@@ -355,14 +360,14 @@ class SettingsModel {
     }
 
     static func getDebugInstructions() -> Bool {
-        return UserDefaults.standard.bool(forKey: Self.debugInstructions)
+        return isDebugEnabled && UserDefaults.standard.bool(forKey: Self.debugInstructions)
     }
     static func setDebugInstructions(_ newValue: Bool) {
         TMS9900CPU.shared.debugInstructions = newValue
     }
     
     static func getDebugVDP() -> Bool {
-        return UserDefaults.standard.bool(forKey: Self.debugVDP)
+        return isDebugEnabled && UserDefaults.standard.bool(forKey: Self.debugVDP)
     }
     static func setDebugVDP(_ newValue: Bool) {
         TMS9918AVDP.shared.debug = newValue
@@ -403,49 +408,49 @@ class SettingsModel {
     }
     
     static func getDebugMemoryBus() -> Bool {
-        return UserDefaults.standard.bool(forKey: Self.debugMemoryBus)
+        return isDebugEnabled && UserDefaults.standard.bool(forKey: Self.debugMemoryBus)
     }
     static func setDebugMemoryBus(_ newValue: Bool) {
         MemoryBus.shared.isDebug = newValue
     }
     
     static func getDebugCRU() -> Bool {
-        return UserDefaults.standard.bool(forKey: Self.debugCRU)
+        return isDebugEnabled && UserDefaults.standard.bool(forKey: Self.debugCRU)
     }
     static func setDebugCRU(_ newValue: Bool) {
         TMS9901CRU.shared.isDebug = newValue
     }
     
     static func getDebugSound() -> Bool {
-        return UserDefaults.standard.bool(forKey: Self.debugSound)
+        return isDebugEnabled && UserDefaults.standard.bool(forKey: Self.debugSound)
     }
     static func setDebugSound(_ newValue: Bool) {
         TMS9919Sound.shared.debug = newValue
     }
     
     static func getDebugSpeech() -> Bool {
-        return UserDefaults.standard.bool(forKey: Self.debugSpeech)
+        return isDebugEnabled && UserDefaults.standard.bool(forKey: Self.debugSpeech)
     }
     static func setDebugSpeech(_ newValue: Bool) {
         TMS5220Speech.shared.debug = newValue
     }
     
     static func getDebugModules() -> Bool {
-        return UserDefaults.standard.bool(forKey: Self.debugModules)
+        return isDebugEnabled && UserDefaults.standard.bool(forKey: Self.debugModules)
     }
     static func setDebugModules(_ newValue: Bool) {
         Module.debug = newValue
     }
     
     static func getDebugTIPI() -> Bool {
-        return UserDefaults.standard.bool(forKey: Self.debugTIPI)
+        return isDebugEnabled && UserDefaults.standard.bool(forKey: Self.debugTIPI)
     }
     static func setDebugTIPI(_ newValue: Bool) {
         TIPIDSR.debug = newValue
     }
     
     static func getDebugHFDC() -> Bool {
-        return UserDefaults.standard.bool(forKey: Self.debugHFDC)
+        return isDebugEnabled && UserDefaults.standard.bool(forKey: Self.debugHFDC)
     }
     static func setDebugHFDC(_ newValue: Bool) {
         MyarcHFDC.debug = newValue

@@ -119,13 +119,22 @@ struct TiMacApp: App {
                 }
         }
         .windowResizability(.contentSize)
-        .keyboardShortcut("1")
+        .keyboardShortcut("e")
         .commands {
             EmulatorCommands()
             DiskCommands()
             TapeCommands()
             AutomationCommands()
         }
+
+        Window("Breakpoints", id: AppWindowId.breakpoints.rawValue) {
+            BreakpointsView()
+                .frame(minWidth: 830, minHeight: 560)
+                .onAppear {
+                    handleWindowOnAppear(.breakpoints)
+                }
+        }
+        .keyboardShortcut("b", modifiers: [.command, .shift])
 
         Window("CPU Explorer", id: AppWindowId.cpuExplorer.rawValue) {
             TMS9900View()
@@ -135,26 +144,17 @@ struct TiMacApp: App {
                 }
         }
         .windowResizability(.contentSize)
-        .keyboardShortcut("2")
+        .keyboardShortcut("e", modifiers: [.command, .shift])
 
-        Window("VDP Explorer", id: AppWindowId.vdpExplorer.rawValue) {
-            VDPView()
-                .fixedWindowContentSize(width: 980, height: 760)
+        Window("Disk Explorer", id: AppWindowId.diskExplorer.rawValue) {
+            DiskExplorerView()
+                .fixedWindowContentSize(width: 1300, height: 700)
                 .onAppear {
-                    handleWindowOnAppear(.vdpExplorer)
+                    handleWindowOnAppear(.diskExplorer)
                 }
         }
         .windowResizability(.contentSize)
-        .keyboardShortcut("3")
-
-        Window("Memory Explorer", id: AppWindowId.memoryExplorer.rawValue) {
-            MemoryExplorerWindowContent(model: model.cpuMemoryViewModel)
-                .onAppear {
-                    handleWindowOnAppear(.memoryExplorer)
-                }
-        }
-        .windowResizability(.contentSize)
-        .keyboardShortcut("4")
+        .keyboardShortcut("d", modifiers: [.command, .shift])
 
         Window("GROM Explorer", id: AppWindowId.gromExplorer.rawValue) {
             MemoryPoolView(model: model.gromMemoryViewModel, id: .gromExplorer, title: "GROM")
@@ -165,39 +165,16 @@ struct TiMacApp: App {
                 }
         }
         .windowResizability(.contentSize)
-        .keyboardShortcut("5")
-        
-        Window("Timing Stats", id: AppWindowId.timingStats.rawValue) {
-            TimingStatsView()
-                .frame(width: 320, alignment: .topLeading)
-                .fixedSize(horizontal: false, vertical: true)   // as tall as its text
-                .onAppear {
-                    handleWindowOnAppear(.timingStats)
-                }
-        }
-        .windowResizability(.contentSize)
-        .keyboardShortcut("6")
-        
-        Window("Slow Opcode Stats", id: AppWindowId.slowOpcodeStats.rawValue) {
-            SlowOpcodeStatsView()
-                .frame(width: 560, alignment: .topLeading)
-                .fixedSize(horizontal: false, vertical: true)   // as tall as its text
-                .onAppear {
-                    handleWindowOnAppear(.slowOpcodeStats)
-                }
-        }
-        .windowResizability(.contentSize)
-        .keyboardShortcut("7")
+        .keyboardShortcut("g", modifiers: [.command, .shift])
 
-        Window("Disk Explorer", id: AppWindowId.diskExplorer.rawValue) {
-            DiskExplorerView()
-                .fixedWindowContentSize(width: 1300, height: 700)
+        Window("Memory Explorer", id: AppWindowId.memoryExplorer.rawValue) {
+            MemoryExplorerWindowContent(model: model.cpuMemoryViewModel)
                 .onAppear {
-                    handleWindowOnAppear(.diskExplorer)
+                    handleWindowOnAppear(.memoryExplorer)
                 }
         }
         .windowResizability(.contentSize)
-        .keyboardShortcut("8")
+        .keyboardShortcut("m", modifiers: [.command, .option, .shift])
 
         Window("Module Explorer", id: AppWindowId.moduleExplorer.rawValue) {
             ModuleExplorerView()
@@ -207,16 +184,48 @@ struct TiMacApp: App {
                 }
         }
         .windowResizability(.contentSize)
-        .keyboardShortcut("9")
+        .keyboardShortcut("m", modifiers: [.command, .shift])
 
-        Window("Breakpoints", id: AppWindowId.breakpoints.rawValue) {
-            BreakpointsView()
-                .frame(minWidth: 830, minHeight: 560)
+        Window("VDP Explorer", id: AppWindowId.vdpExplorer.rawValue) {
+            VDPView()
+                .fixedWindowContentSize(width: 980, height: 760)
                 .onAppear {
-                    handleWindowOnAppear(.breakpoints)
+                    handleWindowOnAppear(.vdpExplorer)
                 }
         }
-        .keyboardShortcut("b")
+        .windowResizability(.contentSize)
+        .keyboardShortcut("v", modifiers: [.command, .shift])
+
+        Window("Timing Stats", id: AppWindowId.timingStats.rawValue) {
+            TimingStatsView()
+                .frame(width: 320, alignment: .topLeading)
+                .fixedSize(horizontal: false, vertical: true)   // as tall as its text
+                .onAppear {
+                    debugWindowOnAppear(.timingStats)
+                }
+        }
+        .windowResizability(.contentSize)
+        .commandsRemoved()   // listed by the group below only with -Debug YES
+        .commands {
+            CommandGroup(before: .windowList) {
+                // SceneBuilder doesn't allow `if`, so these windows always exist; only their menu items depend on the flag
+                if SettingsModel.isDebugEnabled {
+                    Button("Slow Opcode Stats") { openWindow(.slowOpcodeStats) }
+                    Button("Timing Stats") { openWindow(.timingStats) }
+                }
+            }
+        }
+
+        Window("Slow Opcode Stats", id: AppWindowId.slowOpcodeStats.rawValue) {
+            SlowOpcodeStatsView()
+                .frame(width: 560, alignment: .topLeading)
+                .fixedSize(horizontal: false, vertical: true)   // as tall as its text
+                .onAppear {
+                    debugWindowOnAppear(.slowOpcodeStats)
+                }
+        }
+        .windowResizability(.contentSize)
+        .commandsRemoved()   // listed with Timing Stats
 
         Window("About TiMac", id: AppWindowId.about.rawValue) {
             AboutView()
@@ -245,6 +254,15 @@ struct TiMacApp: App {
         dismissWindow(id: id.rawValue)
     }
 
+    /// A debug window restored at launch without -Debug YES closes again
+    func debugWindowOnAppear(_ id: AppWindowId) {
+        if SettingsModel.isDebugEnabled {
+            handleWindowOnAppear(id)
+        } else {
+            closeWindow(id)
+        }
+    }
+
     func handleWindowOnAppear(_ id: AppWindowId) {
         if (model.isWindowOpen(id)) {
             openWindow(id)
@@ -252,3 +270,4 @@ struct TiMacApp: App {
         }
     }
 }
+
