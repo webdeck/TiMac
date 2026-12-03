@@ -214,6 +214,17 @@ struct TiMacApp: App {
         }
         .keyboardShortcut("b")
 
+        Window("About TiMac", id: AppWindowId.about.rawValue) {
+            AboutView()
+        }
+        .windowResizability(.contentSize)
+        .commandsRemoved()   // not listed in the Window menu
+        .commands {
+            CommandGroup(replacing: .appInfo) {
+                Button("About TiMac") { openWindow(id: AppWindowId.about.rawValue) }
+            }
+        }
+
         Settings {
             SettingsView()
         }

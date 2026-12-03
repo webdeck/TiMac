@@ -19,6 +19,7 @@ enum AppWindowId: String {
     case diskExplorer = "diskExplorer"
     case moduleExplorer = "moduleExplorer"
     case breakpoints = "breakpoints"
+    case about = "about"
 }
 
 

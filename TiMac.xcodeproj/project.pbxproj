@@ -96,6 +96,12 @@
 		BCCA55E80000000000C0FFEE /* Cassette.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCCA55E70000000000C0FFEE /* Cassette.swift */; };
 		BCF0F99A0000000000000002 /* FinalGROM99.rpk in Resources */ = {isa = PBXBuildFile; fileRef = BCF0F99A0000000000000001 /* FinalGROM99.rpk */; };
 		BCF918000000000000000A03 /* PICO9918Core in Frameworks */ = {isa = PBXBuildFile; productRef = BCF918000000000000000A02 /* PICO9918Core */; };
+		BCD0C5000000000000000002 /* README.md in Resources */ = {isa = PBXBuildFile; fileRef = BCD0C5000000000000000001 /* README.md */; };
+		BCD0C5000000000000000004 /* LICENSE.md in Resources */ = {isa = PBXBuildFile; fileRef = BCD0C5000000000000000003 /* LICENSE.md */; };
+		BCD0C5000000000000000006 /* Apache-2.0.txt in Resources */ = {isa = PBXBuildFile; fileRef = BCD0C5000000000000000005 /* Apache-2.0.txt */; };
+		BCD0C5000000000000000008 /* LGPL-2.1.txt in Resources */ = {isa = PBXBuildFile; fileRef = BCD0C5000000000000000007 /* LGPL-2.1.txt */; };
+		BCD0C5000000000000000010 /* swift-log-NOTICE.txt in Resources */ = {isa = PBXBuildFile; fileRef = BCD0C500000000000000000F /* swift-log-NOTICE.txt */; };
+		BCD0C5000000000000000012 /* AboutView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCD0C5000000000000000011 /* AboutView.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -206,6 +212,12 @@
 		BCCA55E70000000100C0FFEE /* CassettePort.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CassettePort.swift; sourceTree = "<group>"; };
 		BCCA55E70000000000C0FFEE /* Cassette.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Cassette.swift; sourceTree = "<group>"; };
 		BCF0F99A0000000000000001 /* FinalGROM99.rpk */ = {isa = PBXFileReference; lastKnownFileType = file; path = FinalGROM99.rpk; sourceTree = "<group>"; };
+		BCD0C5000000000000000001 /* README.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; name = README.md; path = README.md; sourceTree = SOURCE_ROOT; };
+		BCD0C5000000000000000003 /* LICENSE.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; name = LICENSE.md; path = LICENSE.md; sourceTree = SOURCE_ROOT; };
+		BCD0C5000000000000000005 /* Apache-2.0.txt */ = {isa = PBXFileReference; lastKnownFileType = text; name = Apache-2.0.txt; path = licenses/Apache-2.0.txt; sourceTree = SOURCE_ROOT; };
+		BCD0C5000000000000000007 /* LGPL-2.1.txt */ = {isa = PBXFileReference; lastKnownFileType = text; name = LGPL-2.1.txt; path = licenses/LGPL-2.1.txt; sourceTree = SOURCE_ROOT; };
+		BCD0C500000000000000000F /* swift-log-NOTICE.txt */ = {isa = PBXFileReference; lastKnownFileType = text; name = swift-log-NOTICE.txt; path = licenses/swift-log-NOTICE.txt; sourceTree = SOURCE_ROOT; };
+		BCD0C5000000000000000011 /* AboutView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AboutView.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -370,6 +382,7 @@
 				BCAF73F92B5F90BF00A50344 /* TMS9900View.swift */,
 				BCB0A0E42B79E24700C1AA7E /* VDPView.swift */,
 				BCEABDA92B72DC810008214F /* TimingStatsView.swift */,
+				BCD0C5000000000000000011 /* AboutView.swift */,
 				BC069C762C3B1C89006698CE /* SlowOpcodeStatsView.swift */,
 				BC9ADA192B5E3D590087E044 /* MemoryPoolView.swift */,
 				BCC2644C2C51F56B0045A334 /* SettingsView.swift */,
@@ -420,6 +433,11 @@
 			isa = PBXGroup;
 			children = (
 				BCF0F99A0000000000000001 /* FinalGROM99.rpk */,
+				BCD0C5000000000000000001 /* README.md */,
+				BCD0C5000000000000000003 /* LICENSE.md */,
+				BCD0C5000000000000000005 /* Apache-2.0.txt */,
+				BCD0C5000000000000000007 /* LGPL-2.1.txt */,
+				BCD0C500000000000000000F /* swift-log-NOTICE.txt */,
 			);
 			path = Resources;
 			sourceTree = "<group>";
@@ -543,6 +561,11 @@
 				BC9AD9FE2B5E31940087E044 /* Preview Assets.xcassets in Resources */,
 				BC9AD9FB2B5E31940087E044 /* Assets.xcassets in Resources */,
 				BCF0F99A0000000000000002 /* FinalGROM99.rpk in Resources */,
+				BCD0C5000000000000000002 /* README.md in Resources */,
+				BCD0C5000000000000000004 /* LICENSE.md in Resources */,
+				BCD0C5000000000000000006 /* Apache-2.0.txt in Resources */,
+				BCD0C5000000000000000008 /* LGPL-2.1.txt in Resources */,
+				BCD0C5000000000000000010 /* swift-log-NOTICE.txt in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -648,6 +671,7 @@
 				BCC2644F2C51FD1C0045A334 /* SettingsModel.swift in Sources */,
 				BC6B07512C3C947C0015D90F /* StringExtensions.swift in Sources */,
 				BCEABDAA2B72DC810008214F /* TimingStatsView.swift in Sources */,
+				BCD0C5000000000000000012 /* AboutView.swift in Sources */,
 				BCBABF412B6B2CB00023DA5D /* KeyboardMatrix.swift in Sources */,
 				BC99B3EC30B13388003EE9BE /* CartridgeBank.swift in Sources */,
 				BC069C732C3AFD53006698CE /* Timing.swift in Sources */,
@@ -877,7 +901,7 @@
 				INFOPLIST_FILE = TiMac/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = TiMac;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.simulation-games";
-				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright © 2026 WebDeck Software. Licensed under the GNU GPL v3 or later.";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../Frameworks",
@@ -911,7 +935,7 @@
 				INFOPLIST_FILE = TiMac/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = TiMac;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.simulation-games";
-				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright © 2026 WebDeck Software. Licensed under the GNU GPL v3 or later.";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../Frameworks",

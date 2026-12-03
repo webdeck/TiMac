@@ -2,7 +2,7 @@
 
 The terms of the code and data the app is built from, and what each one requires if the app is distributed. Checked 2026-11-30 against the source headers, the package checkouts and the upstream repositories. This is a record of the terms, not legal advice.
 
-TiMac is licensed under GPL-3.0-or-later (`LICENSE.md`), the license the FinalGROM 99 port requires. Ported files keep their own LGPL-2.1+ or BSD-3-Clause terms. `README.md` holds the acknowledgements and the BSD and MIT license texts; the app itself shows no third-party notices yet (see **Open items**).
+TiMac is licensed under GPL-3.0-or-later (`LICENSE.md`), the license the FinalGROM 99 port requires. Ported files keep their own LGPL-2.1+ or BSD-3-Clause terms. `README.md` holds the acknowledgements and the BSD and MIT license texts.
 
 ## Restrictive terms (act before releasing)
 
@@ -38,7 +38,12 @@ TiMac is licensed under GPL-3.0-or-later (`LICENSE.md`), the license the FinalGR
 | Python packages installed by `tools/build-tipi-runtime.sh` from TIPI's `htdocs/requirements.txt` | Bundled in `Resources/TIPI/python` | Flask, Werkzeug, Jinja2, MarkupSafe, itsdangerous, click, idna: BSD-3-Clause. Flask-SocketIO, python-socketio, python-engineio, simple-websocket, wsproto, h11, anyio, blinker, watchfiles, jmespath, PyYAML, netifaces: MIT. bidict: MPL-2.0. Unidecode: GPL-2.0-or-later. crccheck: GPL-3.0-or-later (checked 2026-12-01 from each package's metadata) | Keep each package's bundled license file; offer the source of the GPL and MPL packages with the TIPI source |
 | sha1 (clibs/sha1) | Built into TIPI's `libtipi_web` | Public domain | None |
 
+## In the app and the disk image
+
+- The app bundles `README.md`, `LICENSE.md` and `licenses/` (the full Apache-2.0 and LGPL-2.1 texts, and swift-log's Apache `NOTICE.txt`) as resources. TiMac > About TiMac (`AboutView.swift`) shows the version, copyright, a GPL notice and the source link (github.com/webdeck/TiMac, which serves as the written offer for the GPL/LGPL sources once the repository is public), with tabs for the acknowledgements (`README.md`, rendered with its tables) and each license text.
+- `tools/make-dmg.sh` archives the app, exports it with Developer ID (`tools/ExportOptions.plist`) and builds `build/release/TiMac-<version>.dmg` with `TiMac.app`, an Applications link, `README.md` and `LICENSE.md`. With `NOTARY_PROFILE` set to a `notarytool` keychain profile it notarizes and staples the image. Run `tools/build-tipi-runtime.sh` first, or the app ships without the built-in TIPI.
+- Tursi gave written permission for the UberGROM support (`UberGROMBoard.swift`) under GPL-3.0-or-later.
+
 ## Open items
 
-1. Get Tursi's written permission to distribute the UberGROM support (`UberGROMBoard.swift`, written from his firmware and Classic99's `ubergrom.cpp`) under GPL-3.0-or-later. Requested 2026-12-01; `README.md` already assumes he agrees. If he doesn't, the UberGROM support can't ship in a GPL-3 build: remove it from public builds.
-2. Put the acknowledgements in the app bundle too (an About screen or a file built from `README.md`), with the full Apache-2.0 and LGPL-2.1 texts, and a written offer or link for the GPL/LGPL sources.
+- Make github.com/webdeck/TiMac public before distributing a build: the About window and `README.md` point there for the source.
