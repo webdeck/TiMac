@@ -6,7 +6,7 @@ Launched with `-MCPServer YES`, the app serves MCP at `http://127.0.0.1:9950/mcp
 open -g -a <built TiMac.app> --args -MCPServer YES
 ```
 
-It can be combined with `-AutomationMenu YES`. The repo's `.mcp.json` points Claude Code at it; the app must be running before the session connects (or reconnect with `/mcp`).
+It can be combined with `-AutomationMenu YES`. The repo's `.mcp.json` points Claude Code at it. Claude Code leaves a project's `.mcp.json` server pending until the user approves it once (`claude mcp list` shows "Pending approval"; run `claude` in the repo to approve). The app must be running before the session connects (or reconnect with `/mcp`). A headless run can load it without approval: `claude -p '…' --mcp-config .mcp.json --strict-mcp-config` (see `tests/mcp-server`).
 
 ## Transport
 

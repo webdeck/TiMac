@@ -22,8 +22,10 @@ call(){ curl -s -m 120 -X POST localhost:9950/mcp -d "$1" | python3 -c 'import j
 6. `call '{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"state","arguments":{"watch":"8370"}}}'`
    - Expected: `Running true`, `Pasting false`, and a `>8370:` dump line.
 7. Relaunch without `-MCPServer`.
-   - Expected: step 2 fails to connect.
+   - Expected: step 2 fails to connect (curl exit 7), and `lsof -nP -iTCP:9950 -sTCP:LISTEN` lists nothing.
+8. With the flag again, from the repo: `claude -p '<ask it to read_screen, type " 2{READY}PRINT 6*7\n{READY}", and read_screen again>' --mcp-config .mcp.json --strict-mcp-config --allowedTools 'mcp__timac__read_screen,mcp__timac__type'`
+   - Expected: it quotes the title screen, then reports that the TI printed 42.
 
 ## Results
 
-2026-12-02: steps 2–6 passed (PICO9918 PRO, Extended BASIC). Step 7 not run.
+2026-12-02: steps 2–8 passed (PICO9918 PRO, Extended BASIC; step 8 with Haiku).
