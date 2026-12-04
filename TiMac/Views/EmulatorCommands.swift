@@ -86,6 +86,20 @@ struct EmulatorCommands: Commands {
 
             Divider()
 
+            Button("Save State…") {
+                EmulatorStateModel.shared.saveWithPanel()
+            }
+            .keyboardShortcut("s", modifiers: [.command, .option])
+            .disabled(model.isRunning)
+
+            Button("Restore State…") {
+                EmulatorStateModel.shared.restoreWithPanel()
+            }
+            .keyboardShortcut("o", modifiers: [.command, .option])
+            .disabled(model.isRunning)
+
+            Divider()
+
             Button("Open Cartridge…") {
                 cartridge.openCartridge()
             }

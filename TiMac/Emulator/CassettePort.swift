@@ -115,3 +115,26 @@ final class CassettePort {
         }
     }
 }
+
+
+// MARK: - Saved state
+
+extension CassettePort {
+    struct SavedState: Codable {
+        var cycles: UInt64
+        var drives: [CassetteDrive.SavedState]
+    }
+
+    var savedState: SavedState {
+        SavedState(cycles: cycles, drives: drives.map { $0.savedState })
+    }
+
+    func restore(_ state: SavedState) {
+        cycles = state.cycles
+        nextPublish = 0
+        clockLock.withLock { publishedCycles = state.cycles }
+        for (drive, driveState) in zip(drives, state.drives) {
+            drive.restore(driveState)
+        }
+    }
+}

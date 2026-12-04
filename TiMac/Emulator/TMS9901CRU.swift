@@ -619,3 +619,48 @@ class TMS9901CRU {
         }
     }
 }
+
+
+// MARK: - Saved state
+
+extension TMS9901CRU {
+    struct SavedState: Codable {
+        var cruBits: Data
+        var isTimerMode: Bool
+        var interruptLines: UInt16
+        var interruptMask: UInt16
+        var clockRegister: UInt16
+        var decrementer: UInt16
+        var clockReadRegister: UInt16
+        var isTimerInterruptPending: Bool
+        var decrementerCycles: Int
+    }
+
+    var savedState: SavedState {
+        interruptLock.withLock {
+            SavedState(cruBits: Data(UnsafeBufferPointer(cruBits.bytes)), isTimerMode: isTimerMode,
+                       interruptLines: interruptLines, interruptMask: interruptMask,
+                       clockRegister: clockRegister, decrementer: decrementer, clockReadRegister: clockReadRegister,
+                       isTimerInterruptPending: isTimerInterruptPending, decrementerCycles: decrementerCycles)
+        }
+    }
+
+    /// Restore after the VDP, whose interrupt line this overrides, and tells the CPU about INTREQ*.
+    func restore(_ state: SavedState) {
+        let count = min(state.cruBits.count, cruBits.capacity)
+        state.cruBits.copyBytes(to: UnsafeMutableBufferPointer(rebasing: cruBits.bytes[0..<count]), count: count)
+        isTimerMode = state.isTimerMode
+        clockRegister = state.clockRegister
+        decrementer = state.decrementer
+        clockReadRegister = state.clockReadRegister
+        decrementerCycles = state.decrementerCycles
+        interruptLock.withLock {
+            interruptLines = state.interruptLines
+            interruptMask = state.interruptMask
+            isTimerInterruptPending = state.isTimerInterruptPending
+            isInterruptRequested = ((state.interruptLines & state.interruptMask & 0xfffe) != 0)
+            prioritizeInterrupts()
+            TMS9900CPU.shared.setInterruptRequest(isInterruptRequested)
+        }
+    }
+}

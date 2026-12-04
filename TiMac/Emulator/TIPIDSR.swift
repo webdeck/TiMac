@@ -757,3 +757,49 @@ class TIPIDSR : DSRMemoryPool, WebSocketConnectionDelegate {
     }
 }
 
+
+
+// MARK: - Saved state
+
+extension TIPIDSR {
+    /// The interface registers and a message in progress. The connection isn't part of it: the
+    /// TIPI's own session goes on from where it is.
+    struct SavedState: Codable {
+        var readControl: UInt8
+        var readData: UInt8
+        var writeControl: UInt8
+        var writeData: UInt8
+        var pendingRead: Bool
+        var pendingReset: Bool
+        var syncMode: Bool
+        var messageIndex: Int
+        var messageLength: Int
+        var messageBuffer: [UInt8]?
+        var readBuffer: [UInt8]
+    }
+
+    var savedState: SavedState {
+        connectionLock.withLock {
+            SavedState(readControl: readControl, readData: readData, writeControl: writeControl, writeData: writeData,
+                       pendingRead: pendingRead, pendingReset: pendingReset, syncMode: syncMode,
+                       messageIndex: messageIndex, messageLength: messageLength, messageBuffer: messageBuffer,
+                       readBuffer: Array(readBuffer))
+        }
+    }
+
+    func restore(_ state: SavedState) {
+        connectionLock.withLock {
+            readControl = state.readControl
+            readData = state.readData
+            writeControl = state.writeControl
+            writeData = state.writeData
+            pendingRead = state.pendingRead
+            pendingReset = state.pendingReset
+            syncMode = state.syncMode
+            messageIndex = state.messageIndex
+            messageLength = state.messageLength
+            messageBuffer = state.messageBuffer
+            readBuffer = Deque(state.readBuffer)
+        }
+    }
+}

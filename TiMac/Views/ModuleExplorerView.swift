@@ -23,6 +23,9 @@ struct ModuleExplorerView: View {
                 HStack(alignment: .top, spacing: 20) {
                     VStack(alignment: .leading, spacing: 10) {
                         Text(name).font(.title2).bold()
+                        if let image = model.imageName {
+                            Text(image).font(.title3)
+                        }
                         if let url = model.rpkURL {
                             HStack {
                                 Text(url.lastPathComponent).lineLimit(1).truncationMode(.middle)

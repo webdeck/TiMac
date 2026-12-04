@@ -225,3 +225,24 @@ final class MouseCapture {
         return nil
     }
 }
+
+
+// MARK: - Saved state
+
+extension MechatronicMouse {
+    struct SavedState: Codable {
+        var lastSelect: Int
+        var readYAxis: Bool
+        var stepBuffer: Int
+    }
+
+    var savedState: SavedState {
+        SavedState(lastSelect: lastSelect, readYAxis: readYAxis, stepBuffer: stepBuffer)
+    }
+
+    func restore(_ state: SavedState) {
+        lastSelect = state.lastSelect
+        readYAxis = state.readYAxis
+        stepBuffer = state.stepBuffer
+    }
+}

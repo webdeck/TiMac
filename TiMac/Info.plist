@@ -32,6 +32,18 @@
 		</dict>
 		<dict>
 			<key>CFBundleTypeName</key>
+			<string>TiMac Saved State</string>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>LSHandlerRank</key>
+			<string>Owner</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>com.webdeck.timac.state</string>
+			</array>
+		</dict>
+		<dict>
+			<key>CFBundleTypeName</key>
 			<string>TI-99/4A Cassette Tape</string>
 			<key>CFBundleTypeRole</key>
 			<string>Editor</string>
@@ -41,6 +53,26 @@
 			<array>
 				<string>com.microsoft.waveform-audio</string>
 			</array>
+		</dict>
+	</array>
+	<key>UTExportedTypeDeclarations</key>
+	<array>
+		<dict>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.data</string>
+			</array>
+			<key>UTTypeDescription</key>
+			<string>TiMac Saved State</string>
+			<key>UTTypeIdentifier</key>
+			<string>com.webdeck.timac.state</string>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>tistate</string>
+				</array>
+			</dict>
 		</dict>
 	</array>
 	<key>UTImportedTypeDeclarations</key>

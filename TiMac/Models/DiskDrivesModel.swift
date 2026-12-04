@@ -79,6 +79,11 @@ final class DiskDrivesModel {
             }
         }
 
+        insertFromBookmarks()
+    }
+
+    /// Inserts the images the settings' bookmarks name; one that can't be read is forgotten.
+    private func insertFromBookmarks() {
         for index in 0..<MyarcHFDC.floppyCount {
             if let url = Self.resolveBookmark(key: Self.floppyBookmarkKey(index)) {
                 if (!insertFloppy(index, url: url, showErrors: false)) {
@@ -93,6 +98,24 @@ final class DiskDrivesModel {
                 }
             }
         }
+    }
+
+    /// Replaces every drive's image with the ones the settings name, after a saved state replaced
+    /// them. Images are read again from their files.
+    func reloadFromDefaults() {
+        let defaults = UserDefaults.standard
+        let floppyBookmarks = (0..<MyarcHFDC.floppyCount).map { defaults.data(forKey: Self.floppyBookmarkKey($0)) }
+        let hardDiskBookmarks = (0..<MyarcHFDC.hardDiskCount).map { defaults.data(forKey: Self.hardDiskBookmarkKey($0)) }
+        // Ejecting forgets each drive's bookmark, so they're put back after
+        for index in 0..<MyarcHFDC.floppyCount {
+            ejectFloppy(index)
+            defaults.set(floppyBookmarks[index], forKey: Self.floppyBookmarkKey(index))
+        }
+        for index in 0..<MyarcHFDC.hardDiskCount {
+            ejectHardDisk(index)
+            defaults.set(hardDiskBookmarks[index], forKey: Self.hardDiskBookmarkKey(index))
+        }
+        insertFromBookmarks()
     }
 
     private static func resolveBookmark(key: String) -> URL? {

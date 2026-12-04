@@ -121,3 +121,32 @@ final class EmulatedScheduler {
         }
     }
 }
+
+
+// MARK: - Saved state
+
+/// A timer's expiry and period, for a saved state file.
+struct EmulatedTimerState: Codable {
+    var expiry: EmuTime
+    var period: EmuTime
+}
+
+extension EmulatedTimer {
+    var savedState: EmulatedTimerState {
+        EmulatedTimerState(expiry: expiry, period: period)
+    }
+
+    /// Restore the scheduler's `now` first: expiries are absolute.
+    func restore(_ state: EmulatedTimerState) {
+        expiry = state.expiry
+        period = state.period
+        scheduler.timerChanged(self)
+    }
+}
+
+extension EmulatedScheduler {
+    /// Emulated time, which every absolute time in the card's state is measured on.
+    func restoreNow(_ time: EmuTime) {
+        now = time
+    }
+}

@@ -122,6 +122,18 @@ TiMac supports the following peripherals:
 
 Peripherals can be configured in the **Settings** window.
 
+## Saved States
+
+You can save the complete state of the emulator to a file and restore it later, so you can pick up a game or program exactly where you left off.  The emulator must be paused first (**Emulator** > **Pause**, `⌘P`).  Then choose **Save State...** (`⌥⌘S`) from the **Emulator** menu to save a `.tistate` file.  When a cartridge is inserted, the file is named after it by default; with the FinalGROM99, it is named after the cartridge chosen from its menu.
+
+A saved state contains all of TiMac's settings (console, video processor, peripherals, and so on), and the state of the CPU, memory, video processor (including whether an F18A has been unlocked), sound and speech chips, disk controllers, cassette decks, and cartridge.  The cartridge, disk, and tape files themselves are not copied into the saved state; it refers to the files that were inserted when it was saved, so keep those files where they are.
+
+To restore a saved state, pause the emulator and choose **Restore State...** (`⌥⌘O`) from the **Emulator** menu, or double-click a `.tistate` file in the Finder.  TiMac asks before restoring, because restoring replaces the program that is running, your settings, and the inserted cartridge, disks, and tapes with the saved ones.  If a disk or tape file has been moved, deleted, or changed since the state was saved, TiMac tells you after restoring: a missing file leaves its drive empty.
+
+A few details are not restored exactly.  A TIPI reconnects from scratch.  The clock on the Myarc HFDC comes back with the time it had when the state was saved.  With a PICO9918 or F18A-class video processor, its startup splash briefly appears again, as it does after a reset.
+
+TiMac also includes a Quick Look extension for the Finder.  If you select a saved state in the Finder and press the space bar, it will show the screen as it was when the state was saved, the cartridge, the console and peripherals, and the disks and tapes that were inserted.
+
 ## Explorers
 
 TiMac has a number of **Explorer** windows that can be opened from the **Window** menu.  These explorers can give you insight into what the computer is doing as it works.  Many of these were designed to help test and debug the emulator itself, but are also quite handy for debugging software running on the emulator.
@@ -197,7 +209,7 @@ If the SuperAMS is enabled, a second tab shows the same view by memory page, and
 
 ### Module Explorer
 
-`⇧⌘M` opens this window.  It shows the details about the currently inserted module.  It also provides a 256-byte window of the module's contents, displayed as side-by-side hex and ASCII, or disassembly (GPL for GROM banks, TMS9900 for ROM and RAM banks), with the same arrow buttons (in hex, 256 bytes at a time within the bank).  The starting address and bank can be edited at any time.  The contents of the module can be edited when the emulator is paused.  If you make edits to the RAM portion of a battery-backed cartridge, those edits will be preserved.
+`⇧⌘M` opens this window.  It shows the details about the currently inserted module.  With the FinalGROM99, it also shows the name of the cartridge chosen from its menu.  It also provides a 256-byte window of the module's contents, displayed as side-by-side hex and ASCII, or disassembly (GPL for GROM banks, TMS9900 for ROM and RAM banks), with the same arrow buttons (in hex, 256 bytes at a time within the bank).  The starting address and bank can be edited at any time.  The contents of the module can be edited when the emulator is paused.  If you make edits to the RAM portion of a battery-backed cartridge, those edits will be preserved.
 
 ### VDP Explorer
 

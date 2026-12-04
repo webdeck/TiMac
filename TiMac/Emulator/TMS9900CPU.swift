@@ -693,3 +693,44 @@ final class ReturnTracker {
         return hasReturned
     }
 }
+
+
+// MARK: - Saved state
+
+extension TMS9900CPU {
+    struct SavedState: Codable {
+        var pc: UInt16
+        var wp: UInt16
+        var st: UInt16
+        var isIdling: Bool
+        var isInterruptRequested: Bool
+        var skipInterruptCheck: Bool
+    }
+
+    /// The registers while paused, where PC is the next instruction's address.
+    var savedState: SavedState {
+        lock.withLock {
+            SavedState(pc: pc, wp: wp, st: st.getRawBits(), isIdling: isIdling,
+                       isInterruptRequested: isInterruptRequested, skipInterruptCheck: skipInterruptCheck)
+        }
+    }
+
+    /// Paused only. Decodes the instruction at the restored PC, as a reset does.
+    func restore(_ state: SavedState) {
+        lock.withLock {
+            pc = state.pc
+            wp = state.wp
+            st.setRawBits(state.st)
+            isIdling = state.isIdling
+            isInterruptRequested = state.isInterruptRequested
+            skipInterruptCheck = state.skipInterruptCheck
+            resetPending = false
+            systemResetPending = false
+            systemResetPreparation = nil
+            loadInterruptPending = false
+            currentInstruction = nil
+            _ = decodeInstruction()
+            previousInstruction = nil
+        }
+    }
+}

@@ -1103,3 +1103,65 @@ extension MemoryBus {
         gromMemory.patchConsoleGROM(address, value)
     }
 }
+
+
+// MARK: - Saved state
+
+extension MemoryBus {
+    struct SavedState: Codable {
+        /// >2000->3FFF, >8000->83FF and >A000->FFFF of the 64K pool (the expansion RAM when the
+        /// SuperAMS isn't supplying it, and the scratchpad)
+        var lowRAM: Data
+        var scratchpad: Data
+        var highRAM: Data
+        var gromAddress: UInt16
+        var gromAddressChanging: Bool
+        var gromLastStepPrevious: UInt16?
+        var gromLastStepNext: UInt16?
+        var gromCurrentByte: UInt8
+        var gromCurrentByteAddress: UInt16
+        var vdpLatchedByte: UInt8?
+        /// The CRU address of the card whose DSR is paged in, if any
+        var activeDSR: UInt16?
+    }
+
+    private static func range(_ pool: MemoryPool, _ range: Range<Int>) -> Data {
+        return Data(UnsafeBufferPointer(rebasing: pool.bytes[range]))
+    }
+
+    private static func load(_ data: Data, into pool: MemoryPool, at start: Int) {
+        let count = min(data.count, pool.capacity - start)
+        data.copyBytes(to: UnsafeMutableBufferPointer(rebasing: pool.bytes[start..<(start + count)]), count: count)
+    }
+
+    var savedState: SavedState {
+        SavedState(lowRAM: Self.range(mainMemory, 0x2000..<0x4000),
+                   scratchpad: Self.range(mainMemory, 0x8000..<0x8400),
+                   highRAM: Self.range(mainMemory, 0xa000..<0x10000),
+                   gromAddress: gromAddress,
+                   gromAddressChanging: gromAddressChanging,
+                   gromLastStepPrevious: gromLastStep?.previous,
+                   gromLastStepNext: gromLastStep?.next,
+                   gromCurrentByte: gromCurrentByte,
+                   gromCurrentByteAddress: gromCurrentByteAddress,
+                   vdpLatchedByte: vdpLatchedByte,
+                   activeDSR: activeDSRMemory?.cruAddress)
+    }
+
+    func restore(_ state: SavedState) {
+        Self.load(state.lowRAM, into: mainMemory, at: 0x2000)
+        Self.load(state.scratchpad, into: mainMemory, at: 0x8000)
+        Self.load(state.highRAM, into: mainMemory, at: 0xa000)
+        gromAddress = state.gromAddress
+        gromAddressChanging = state.gromAddressChanging
+        if let previous = state.gromLastStepPrevious, let next = state.gromLastStepNext {
+            gromLastStep = (previous, next)
+        } else {
+            gromLastStep = nil
+        }
+        gromCurrentByte = state.gromCurrentByte
+        gromCurrentByteAddress = state.gromCurrentByteAddress
+        vdpLatchedByte = state.vdpLatchedByte
+        activeDSRMemory = state.activeDSR.flatMap { getDSRfor(cruAddress: $0) }
+    }
+}

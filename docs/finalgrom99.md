@@ -17,6 +17,7 @@
   - Folder and autostart entries show the Mac's name, upper-cased for the browser's >20–>5F font.
   - Reset Console keeps the loaded image, as on hardware: the TI menu then shows that image's own entries. Reset FinalGROM99 runs `resetCartridge()` inside a full system reset, back to the browser.
   - The last image loaded is saved in UserDefaults: its folders and file by Mac name (`FinalGROM99LastSelectionFolders`, `FinalGROM99LastSelectionFile`) and the 12-byte selection (`FinalGROM99LastSelection`). On restore the file's current short name replaces the saved one, since `~N` names can shift as files are added. When the cartridge is restored at launch, `restoresLastSelection` makes the power-on reset reload that image; if it's gone, the browser starts. Every other `resetCartridge()` (Open Cartridge…, Reset FinalGROM99, a new folder) clears it.
+  - **The image's name** (`loadedImageName`): the menu entry the TI picked, as the browser listed it (entry names are kept by their 12-byte selection while the menu is built), or the file's name when no menu named it. It's saved with the last selection (`FinalGROM99LastSelectionName`) so a relaunch keeps it, and in saved states. Module Explorer shows it under the card's name, and Save State… uses it as the default file name. A saved-state restore resets the card, which clears the last selection, so the board's restore saves it again.
 
 ## Settings > FinalGROM99
 

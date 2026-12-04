@@ -103,7 +103,7 @@ class TMS5220Speech {
 
     // MARK: TMS6100 VSM state
 
-    private enum VSMCommand {
+    fileprivate enum VSMCommand: Int, Codable {
         case nop
         case transferBit
         case loadAddress
@@ -896,5 +896,151 @@ class TMS5220Speech {
         }
         mixIndex += 1
         return mixBuffer[mixIndex - 1]
+    }
+}
+
+
+// MARK: - Saved state
+
+extension TMS5220Speech {
+    /// The VSM, the FIFO and the synthesizer: everything but the ROM and the output resampler.
+    struct SavedState: Codable {
+        fileprivate var vsmAddress: Int
+        fileprivate var vsmShifter: UInt8
+        fileprivate var vsmCount: Int
+        fileprivate var vsmPreviousCommand: VSMCommand
+        fileprivate var vsmDataBit: Int
+        fileprivate var fifo: [UInt8]
+        fileprivate var fifoHead: Int
+        fileprivate var fifoTail: Int
+        fileprivate var fifoCount: Int
+        fileprivate var fifoBitsTaken: Int
+        fileprivate var previousTalkStatus: Bool
+        fileprivate var speakEnable: Bool
+        fileprivate var speakExternal: Bool
+        fileprivate var talk: Bool
+        fileprivate var talkDelayed: Bool
+        fileprivate var bufferLow: Bool
+        fileprivate var bufferEmpty: Bool
+        fileprivate var commandRegister: UInt8
+        fileprivate var readByteRegister: UInt8
+        fileprivate var readByteFlag: Bool
+        fileprivate var scheduleDummyRead: Bool
+        fileprivate var oldFrameSilence: Bool
+        fileprivate var oldFrameUnvoiced: Bool
+        fileprivate var newFrameEnergyIndex: Int
+        fileprivate var newFramePitchIndex: Int
+        fileprivate var newFrameKIndex: [Int]
+        fileprivate var currentEnergy: Int
+        fileprivate var currentPitch: Int
+        fileprivate var currentK: [Int]
+        fileprivate var previousEnergy: Int
+        fileprivate var subcycle: Int
+        fileprivate var parameterCounter: Int
+        fileprivate var interpolationPeriod: Int
+        fileprivate var inhibit: Bool
+        fileprivate var uvZeroParameters: Bool
+        fileprivate var zeroParameters: Bool
+        fileprivate var pitchZero: Bool
+        fileprivate var pitchCount: Int
+        fileprivate var u: [Int]
+        fileprivate var x: [Int]
+        fileprivate var rng: UInt16
+        fileprivate var excitationData: Int
+    }
+
+    var savedState: SavedState {
+        lock.withLock {
+            SavedState(
+                       vsmAddress: vsmAddress,
+                       vsmShifter: vsmShifter,
+                       vsmCount: vsmCount,
+                       vsmPreviousCommand: vsmPreviousCommand,
+                       vsmDataBit: vsmDataBit,
+                       fifo: fifo,
+                       fifoHead: fifoHead,
+                       fifoTail: fifoTail,
+                       fifoCount: fifoCount,
+                       fifoBitsTaken: fifoBitsTaken,
+                       previousTalkStatus: previousTalkStatus,
+                       speakEnable: speakEnable,
+                       speakExternal: speakExternal,
+                       talk: talk,
+                       talkDelayed: talkDelayed,
+                       bufferLow: bufferLow,
+                       bufferEmpty: bufferEmpty,
+                       commandRegister: commandRegister,
+                       readByteRegister: readByteRegister,
+                       readByteFlag: readByteFlag,
+                       scheduleDummyRead: scheduleDummyRead,
+                       oldFrameSilence: oldFrameSilence,
+                       oldFrameUnvoiced: oldFrameUnvoiced,
+                       newFrameEnergyIndex: newFrameEnergyIndex,
+                       newFramePitchIndex: newFramePitchIndex,
+                       newFrameKIndex: newFrameKIndex,
+                       currentEnergy: currentEnergy,
+                       currentPitch: currentPitch,
+                       currentK: currentK,
+                       previousEnergy: previousEnergy,
+                       subcycle: subcycle,
+                       parameterCounter: parameterCounter,
+                       interpolationPeriod: interpolationPeriod,
+                       inhibit: inhibit,
+                       uvZeroParameters: uvZeroParameters,
+                       zeroParameters: zeroParameters,
+                       pitchZero: pitchZero,
+                       pitchCount: pitchCount,
+                       u: u,
+                       x: x,
+                       rng: rng,
+                       excitationData: excitationData)
+        }
+    }
+
+    func restore(_ state: SavedState) {
+        lock.withLock {
+            vsmAddress = state.vsmAddress
+            vsmShifter = state.vsmShifter
+            vsmCount = state.vsmCount
+            vsmPreviousCommand = state.vsmPreviousCommand
+            vsmDataBit = state.vsmDataBit
+            if (state.fifo.count == fifo.count) { fifo = state.fifo }
+            fifoHead = state.fifoHead
+            fifoTail = state.fifoTail
+            fifoCount = state.fifoCount
+            fifoBitsTaken = state.fifoBitsTaken
+            previousTalkStatus = state.previousTalkStatus
+            speakEnable = state.speakEnable
+            speakExternal = state.speakExternal
+            talk = state.talk
+            talkDelayed = state.talkDelayed
+            bufferLow = state.bufferLow
+            bufferEmpty = state.bufferEmpty
+            commandRegister = state.commandRegister
+            readByteRegister = state.readByteRegister
+            readByteFlag = state.readByteFlag
+            scheduleDummyRead = state.scheduleDummyRead
+            oldFrameSilence = state.oldFrameSilence
+            oldFrameUnvoiced = state.oldFrameUnvoiced
+            newFrameEnergyIndex = state.newFrameEnergyIndex
+            newFramePitchIndex = state.newFramePitchIndex
+            if (state.newFrameKIndex.count == newFrameKIndex.count) { newFrameKIndex = state.newFrameKIndex }
+            currentEnergy = state.currentEnergy
+            currentPitch = state.currentPitch
+            if (state.currentK.count == currentK.count) { currentK = state.currentK }
+            previousEnergy = state.previousEnergy
+            subcycle = state.subcycle
+            parameterCounter = state.parameterCounter
+            interpolationPeriod = state.interpolationPeriod
+            inhibit = state.inhibit
+            uvZeroParameters = state.uvZeroParameters
+            zeroParameters = state.zeroParameters
+            pitchZero = state.pitchZero
+            pitchCount = state.pitchCount
+            if (state.u.count == u.count) { u = state.u }
+            if (state.x.count == x.count) { x = state.x }
+            rng = state.rng
+            excitationData = state.excitationData
+        }
     }
 }

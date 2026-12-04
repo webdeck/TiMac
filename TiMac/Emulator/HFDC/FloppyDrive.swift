@@ -663,3 +663,62 @@ final class FloppyDrive {
         return image?.variant ?? 0
     }
 }
+
+
+// MARK: - Saved state
+
+extension FloppyDrive {
+    struct SavedState: Codable {
+        fileprivate var dir: Int
+        fileprivate var stp: Int
+        fileprivate var mon: Int
+        fileprivate var ss: Int
+        fileprivate var idx: Int
+        fileprivate var wpt: Int
+        fileprivate var ready: Bool
+        fileprivate var readyCounter: Int
+        fileprivate var dskchg: Int
+        fileprivate var cyl: Int
+        fileprivate var revolutionStartTime: EmuTime
+        fileprivate var revolutionCount: UInt32
+        fileprivate var indexTimer: EmulatedTimerState
+    }
+
+    var savedState: SavedState {
+        SavedState(
+                   dir: dir,
+                   stp: stp,
+                   mon: mon,
+                   ss: ss,
+                   idx: idx,
+                   wpt: wpt,
+                   ready: ready,
+                   readyCounter: readyCounter,
+                   dskchg: dskchg,
+                   cyl: cyl,
+                   revolutionStartTime: revolutionStartTime,
+                   revolutionCount: revolutionCount,
+                   indexTimer: indexTimer.savedState)
+    }
+
+    /// The mechanism, after the image was inserted again.
+    func restore(_ state: SavedState) {
+        dir = state.dir
+        stp = state.stp
+        mon = state.mon
+        ss = state.ss
+        idx = state.idx
+        wpt = state.wpt
+        ready = state.ready
+        readyCounter = state.readyCounter
+        dskchg = state.dskchg
+        cyl = state.cyl
+        revolutionStartTime = state.revolutionStartTime
+        revolutionCount = state.revolutionCount
+        indexTimer.restore(state.indexTimer)
+        if (cyl >= tracks) {
+            cyl = tracks - 1
+        }
+        cacheClear()
+    }
+}

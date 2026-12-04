@@ -117,6 +117,15 @@ class CartridgeBoard {
         return 0
     }
 
+    /// The state a board keeps beyond its RAM and pages, for a saved state file; nil when none.
+    func saveExtraState() -> Data? {
+        return nil
+    }
+
+    /// Puts back `saveExtraState()`'s state, on the same board freshly inserted.
+    func restoreExtraState(_ data: Data) {
+    }
+
     /// Writes battery-backed RAM to its file. Does nothing for volatile RAM.
     func saveRAM() {
         guard let ram = ram, let info = ramInfo, let url = info.saveURL else {
@@ -528,6 +537,38 @@ final class PagedCRUBoard: CartridgeBoard {
         let index = Int(bit & 0x000f)
         if (isBoardBit(bit) && value && index > 0) {
             setRomPage((index - 1) >> 1)
+        }
+    }
+}
+
+
+// MARK: - Saved state
+
+extension CartridgeBoard {
+    struct SavedState: Codable {
+        var ram: Data?
+        var romPage: Int
+        var ramPage: Int
+        var gromBase: Int
+        /// A board's own state (`saveExtraState()`)
+        var extra: Data?
+    }
+
+    var savedState: SavedState {
+        SavedState(ram: ram.map { Data(UnsafeBufferPointer($0.bytes)) }, romPage: romPage, ramPage: ramPage,
+                   gromBase: gromBase, extra: saveExtraState())
+    }
+
+    func restore(_ state: SavedState) {
+        if let ram = ram, let data = state.ram {
+            let count = min(data.count, ram.capacity)
+            data.copyBytes(to: UnsafeMutableBufferPointer(rebasing: ram.bytes[0..<count]), count: count)
+        }
+        setRomPage(state.romPage)
+        ramPage = state.ramPage
+        gromBase = state.gromBase
+        if let extra = state.extra {
+            restoreExtraState(extra)
         }
     }
 }

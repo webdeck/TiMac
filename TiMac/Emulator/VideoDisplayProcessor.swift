@@ -153,6 +153,13 @@ protocol VideoDisplayProcessor: AnyObject {
     func debugWrite(_ address: Int, _ value: UInt8)
     /// The PICO9918 configuration block (256 bytes), or nil for other chips.
     var configBytes: [UInt8]? { get }
+
+    // MARK: Saved state (paused only)
+
+    /// The chip's state for a saved state file.
+    func saveState() throws -> Data
+    /// Puts back a state from `saveState()` of the same chip, and publishes a frame of it.
+    func restoreState(_ data: Data) throws
 }
 
 

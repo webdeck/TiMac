@@ -700,3 +700,84 @@ final class MyarcHFDC: DSRMemoryPool, HDC9234Host {
         harddisks[index] = nil
     }
 }
+
+
+// MARK: - Saved state
+
+extension MyarcHFDC {
+    /// The card, its chips and the drives' mechanisms, on the emulated time they share with the
+    /// TI Disk Controller. The images themselves are in their files (flushed before saving).
+    struct SavedState: Codable {
+        var now: EmuTime
+        var bufferRAM: Data
+        var romPage: Int
+        var ramPage: [Int]
+        var statusLatch: UInt8
+        var dmaAddress: Int
+        var output1Latch: UInt8
+        var output2Latch: UInt8
+        var lastval: Int
+        var selected: Bool
+        var seeSwitches: Bool
+        var irq: Bool
+        var dip: Bool
+        var motorOn: Bool
+        var motorOnTimer: EmulatedTimerState
+        var currentFloppyIndex: Int
+        var currentHDIndex: Int
+        var hdc: HDC9234.SavedState
+        var clock: MM58274C.SavedState
+        var floppies: [FloppyDrive.SavedState]
+        var harddisks: [MFMHardDisk.SavedState?]
+    }
+
+    var savedState: SavedState {
+        SavedState(now: scheduler.now, bufferRAM: Data(bytes: bufferRAM, count: Self.ramSize), romPage: romPage,
+                   ramPage: ramPage, statusLatch: statusLatch, dmaAddress: dmaAddress, output1Latch: output1Latch,
+                   output2Latch: output2Latch, lastval: lastval, selected: selected, seeSwitches: seeSwitches, irq: irq,
+                   dip: dip, motorOn: motorOn, motorOnTimer: motorOnTimer.savedState,
+                   currentFloppyIndex: currentFloppyIndex, currentHDIndex: currentHDIndex,
+                   hdc: hdc.savedState, clock: clock.savedState,
+                   floppies: floppies.map { $0.savedState }, harddisks: harddisks.map { $0?.savedState })
+    }
+
+    /// After the disks were inserted again. Sets the emulated time the TI Disk Controller restores on too.
+    func restore(_ state: SavedState) {
+        scheduler.restoreNow(state.now)
+        state.bufferRAM.copyBytes(to: bufferRAM, count: min(state.bufferRAM.count, Self.ramSize))
+        for (drive, driveState) in zip(floppies, state.floppies) {
+            drive.restore(driveState)
+        }
+        for (disk, diskState) in zip(harddisks, state.harddisks) {
+            if let disk = disk, let diskState = diskState {
+                disk.restore(diskState)
+            }
+        }
+        disconnectFloppyDrives()
+        disconnectHardDrives()
+        hdc.connectFloppyDrive(nil)
+        hdc.connectHardDrive(nil)
+        if (state.currentFloppyIndex >= 0 && state.currentFloppyIndex < floppies.count) {
+            connectFloppyUnit(state.currentFloppyIndex)
+        } else if (state.currentHDIndex >= 0 && state.currentHDIndex < harddisks.count) {
+            connectHarddiskUnit(state.currentHDIndex)
+        }
+        hdc.restore(state.hdc)
+        clock.restore(state.clock)
+        if (state.ramPage.count == ramPage.count) {
+            ramPage = state.ramPage
+        }
+        romPage = state.romPage
+        statusLatch = state.statusLatch
+        dmaAddress = state.dmaAddress
+        output1Latch = state.output1Latch
+        output2Latch = state.output2Latch
+        lastval = state.lastval
+        selected = state.selected
+        seeSwitches = state.seeSwitches
+        irq = state.irq
+        dip = state.dip
+        motorOn = state.motorOn
+        motorOnTimer.restore(state.motorOnTimer)
+    }
+}

@@ -73,6 +73,7 @@ final class FinalGROM99Board: CartridgeBoard {
     private static let lastSelectionFoldersKey = "FinalGROM99LastSelectionFolders"
     private static let lastSelectionFileKey = "FinalGROM99LastSelectionFile"
     private static let lastSelectionKey = "FinalGROM99LastSelection"
+    private static let lastSelectionNameKey = "FinalGROM99LastSelectionName"
 
     // TI programs from the .rpk
     private let menuProgram: Data
@@ -98,7 +99,7 @@ final class FinalGROM99Board: CartridgeBoard {
     private var selectClock = false     // SCLK: follows A12 (>7000) of the last ROM-space write
 
     // Microcontroller state
-    private enum State {
+    fileprivate enum State: Int, Codable {
         case menu       // Waiting for a selection from the image browser
         case help       // Help viewer running; waiting for its one-byte "done" signal
         case image      // Image running; waiting for a reload or dump request
@@ -126,6 +127,10 @@ final class FinalGROM99Board: CartridgeBoard {
 
     // The running image, for the Module Explorer: its files (the Mac's names) and sizes
     private var loadedFileNames: [String] = []
+    /// The menu name of the image running (the file's name when no menu listed it), nil in the browser
+    private(set) var loadedImageName: String?
+    // Each menu entry's name, by its first 12 bytes (the selection the TI sends back)
+    private var entryNames: [[UInt8]: String] = [:]
     private var loadedGromSize = 0
     private var loadedRomSize = 0
 
@@ -436,6 +441,14 @@ final class FinalGROM99Board: CartridgeBoard {
         return cycles
     }
 
+    override func saveExtraState() -> Data? {
+        return encodeExtraState()
+    }
+
+    override func restoreExtraState(_ data: Data) {
+        decodeExtraState(data)
+    }
+
     /// Power-on, or the FG RESET button: back to menu mode in the folder's root.
     override func resetCartridge() {
         isOnline = true
@@ -448,6 +461,7 @@ final class FinalGROM99Board: CartridgeBoard {
         cachedListing = nil
         selection = [UInt8](repeating: 0, count: selection.count)
         isSelectionPending = false
+        loadedImageName = nil
         romDumpURL = nil
         gromDumpURL = nil
         imageSize = 0
@@ -492,12 +506,18 @@ final class FinalGROM99Board: CartridgeBoard {
         for index in 0..<8 {
             selection[index] = (index < name.count) ? name[index] : 0
         }
+        // No menu was built this time to name it; loadImage() saves the selection again
+        let savedName = UserDefaults.standard.string(forKey: Self.lastSelectionNameKey)
         loadImage()
         if (state != .image) {
             // The file couldn't be read: come back online in the browser instead of halting
             isOnline = true
             folderStack = []
             return false
+        }
+        if let name = savedName {
+            loadedImageName = name
+            UserDefaults.standard.set(name, forKey: Self.lastSelectionNameKey)
         }
         return true
     }
@@ -512,12 +532,14 @@ final class FinalGROM99Board: CartridgeBoard {
         UserDefaults.standard.set(folderStack.map { $0.name }, forKey: Self.lastSelectionFoldersKey)
         UserDefaults.standard.set(item.name, forKey: Self.lastSelectionFileKey)
         UserDefaults.standard.set(Data(selection.prefix(Self.selectionLength)), forKey: Self.lastSelectionKey)
+        UserDefaults.standard.set(loadedImageName, forKey: Self.lastSelectionNameKey)
     }
 
     private static func clearLastSelection() {
         UserDefaults.standard.removeObject(forKey: lastSelectionFoldersKey)
         UserDefaults.standard.removeObject(forKey: lastSelectionFileKey)
         UserDefaults.standard.removeObject(forKey: lastSelectionKey)
+        UserDefaults.standard.removeObject(forKey: lastSelectionNameKey)
     }
 
 
@@ -819,6 +841,7 @@ final class FinalGROM99Board: CartridgeBoard {
 
         cachedListing = nil
         totalEntries = 0
+        entryNames = [:]
         subprograms = 0
         entryOffset = Self.menuProgramSize
         var totalImages = 0
@@ -1024,6 +1047,10 @@ final class FinalGROM99Board: CartridgeBoard {
             return
         }
         copyIntoSRAM(Data(entry), at: entryOffset)
+        if (entry.count > Self.selectionLength) {
+            let name = String(decoding: entry[Self.selectionLength...], as: UTF8.self).trimmingCharacters(in: .whitespaces)
+            entryNames[Array(entry.prefix(Self.selectionLength))] = name
+        }
         entryOffset += Self.entrySize
         totalEntries += 1
     }
@@ -1128,6 +1155,7 @@ final class FinalGROM99Board: CartridgeBoard {
 
         imageSize = gromSize + romSize
         loadedFileNames = fileNames
+        rememberImageName()
         loadedGromSize = gromSize
         loadedRomSize = romSize
         if (imageSize == 0) {
@@ -1143,6 +1171,12 @@ final class FinalGROM99Board: CartridgeBoard {
         }
         startReceiving(.image)
         saveLastSelection()
+    }
+
+    private func rememberImageName() {
+        let fileName = loadedFileNames.first.map { ($0 as NSString).deletingPathExtension }
+        let name = entryNames[Array(selection.prefix(Self.selectionLength))] ?? fileName
+        loadedImageName = (name?.isEmpty ?? true) ? fileName : name
     }
 
     /// Copies a file into SRAM. Returns its size, or 0 if it's missing.
@@ -1485,6 +1519,7 @@ extension FinalGROM99Board {
             romDumpURL = nil
             gromDumpURL = nil
             loadedFileNames = prepared.fileNames
+            rememberImageName()
             fillSRAM(0, from: 0, to: 0x2000)
             copyIntoSRAM(prepared.bridge, at: 0)
             state = .prepared
@@ -1668,5 +1703,143 @@ extension FinalGROM99Board {
             crc = crcTable[Int((crc ^ UInt32(byte)) & 0xff)] ^ (crc >> 8)
         }
         return Int(crc ^ 0xffffffff)
+    }
+}
+
+
+// MARK: - Saved state
+
+extension FinalGROM99Board {
+    /// The CPLD and the microcontroller. Files are found again in the SD folder: the folders
+    /// browsed by name, a large or prepared image reopened.
+    private struct ExtraState: Codable {
+        var sram: Data
+        var isOnline: Bool
+        var bank: Int
+        var ramBank: Int
+        var bankMask: Int
+        var gromMask: Int
+        var isRAMMode: Bool
+        var isGRAMMode: Bool
+        var selectClock: Bool
+        var state: State
+        var selection: [UInt8]
+        var receivedCount: Int
+        var listenIndex: Int
+        var needsListenSequence: Bool
+        var isSelectionPending: Bool
+        var folders: [String]
+        var totalEntries: Int
+        var subprograms: Int
+        var entryOffset: Int
+        var romDumpPath: String?
+        var gromDumpPath: String?
+        var imageSize: Int
+        var loadedFileNames: [String]
+        var loadedGromSize: Int
+        var loadedRomSize: Int
+        var waitCycles: Int
+        var hasLargeImage: Bool
+        var statusText: String
+        var detailText: String
+        var hasPreparedImage: Bool
+        var logicalBank: Int
+        var isBankValid: Bool
+        var hasFault: Bool
+        var isMailboxSession: Bool
+        var isSelectArmed: Bool
+        var requestEpoch: Bool
+        var ackEpoch: Bool
+        var requestCount: Int
+        var loadedImageName: String?
+    }
+
+    fileprivate func encodeExtraState() -> Data? {
+        let state = ExtraState(sram: Data(UnsafeBufferPointer(sram.bytes)), isOnline: isOnline, bank: bank, ramBank: ramBank,
+                               bankMask: bankMask, gromMask: gromMask, isRAMMode: isRAMMode, isGRAMMode: isGRAMMode,
+                               selectClock: selectClock, state: self.state, selection: selection, receivedCount: receivedCount,
+                               listenIndex: listenIndex, needsListenSequence: needsListenSequence,
+                               isSelectionPending: isSelectionPending, folders: folderStack.map { $0.name },
+                               totalEntries: totalEntries, subprograms: subprograms, entryOffset: entryOffset,
+                               romDumpPath: romDumpURL?.path, gromDumpPath: gromDumpURL?.path, imageSize: imageSize,
+                               loadedFileNames: loadedFileNames, loadedGromSize: loadedGromSize, loadedRomSize: loadedRomSize,
+                               waitCycles: waitCycles, hasLargeImage: largeImage != nil, statusText: statusText,
+                               detailText: detailText, hasPreparedImage: preparedImage != nil, logicalBank: logicalBank,
+                               isBankValid: isBankValid, hasFault: hasFault, isMailboxSession: isMailboxSession,
+                               isSelectArmed: isSelectArmed, requestEpoch: requestEpoch, ackEpoch: ackEpoch,
+                               requestCount: requestCount, loadedImageName: loadedImageName)
+        return try? PropertyListEncoder().encode(state)
+    }
+
+    fileprivate func decodeExtraState(_ data: Data) {
+        guard let saved = try? PropertyListDecoder().decode(ExtraState.self, from: data),
+              saved.selection.count == selection.count else {
+            return
+        }
+        endPrepared()
+        endLargeImage()
+        cachedListing = nil
+        folderStack = []
+        for name in saved.folders {
+            guard let folder = currentListing().first(where: { $0.isDirectory && $0.name == name }) else {
+                print("FinalGROM99: Folder \(name) of the saved state is gone")
+                break
+            }
+            folderStack.append(folder)
+        }
+        selection = saved.selection
+        if (saved.hasLargeImage), let name = saved.loadedFileNames.first, let folder = currentFolderURL {
+            largeImage = MappedFile(folder.appendingPathComponent(name))
+            if (largeImage == nil) {
+                print("FinalGROM99: Unable to reopen \(name) for the saved state")
+            }
+        }
+        if (saved.hasPreparedImage) {
+            let kind = Int(selection[9] >> 4) & 0x03
+            if (kind < Self.preparedExtensions.count) {
+                preparedImage = try? readPreparedImage(selectionName(), extension: Self.preparedExtensions[kind])
+            }
+            if (preparedImage == nil) {
+                print("FinalGROM99: Unable to reopen the prepared image \(selectionName()) for the saved state")
+            }
+        }
+        let count = min(saved.sram.count, sram.capacity)
+        saved.sram.copyBytes(to: UnsafeMutableBufferPointer(rebasing: sram.bytes[0..<count]), count: count)
+        isOnline = saved.isOnline
+        bank = saved.bank
+        ramBank = saved.ramBank
+        bankMask = saved.bankMask
+        gromMask = saved.gromMask
+        isRAMMode = saved.isRAMMode
+        isGRAMMode = saved.isGRAMMode
+        selectClock = saved.selectClock
+        state = saved.state
+        receivedCount = saved.receivedCount
+        listenIndex = saved.listenIndex
+        needsListenSequence = saved.needsListenSequence
+        isSelectionPending = saved.isSelectionPending
+        totalEntries = saved.totalEntries
+        subprograms = saved.subprograms
+        entryOffset = saved.entryOffset
+        romDumpURL = saved.romDumpPath.map { URL(fileURLWithPath: $0) }
+        gromDumpURL = saved.gromDumpPath.map { URL(fileURLWithPath: $0) }
+        imageSize = saved.imageSize
+        loadedFileNames = saved.loadedFileNames
+        loadedImageName = saved.loadedImageName
+        loadedGromSize = saved.loadedGromSize
+        loadedRomSize = saved.loadedRomSize
+        waitCycles = saved.waitCycles
+        statusText = saved.statusText
+        detailText = saved.detailText
+        logicalBank = saved.logicalBank
+        isBankValid = saved.isBankValid
+        hasFault = saved.hasFault
+        isMailboxSession = saved.isMailboxSession
+        isSelectArmed = saved.isSelectArmed
+        requestEpoch = saved.requestEpoch
+        ackEpoch = saved.ackEpoch
+        requestCount = saved.requestCount
+        // The reset before this cleared the selection a relaunch reloads
+        saveLastSelection()
     }
 }

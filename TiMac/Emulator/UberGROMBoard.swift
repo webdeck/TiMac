@@ -91,6 +91,14 @@ final class UberGROMBoard: CartridgeBoard {
         setRomPage(0)
     }
 
+    override func saveExtraState() -> Data? {
+        return encodeExtraState()
+    }
+
+    override func restoreExtraState(_ data: Data) {
+        decodeExtraState(data)
+    }
+
     override func readByte(_ offset: Int) -> UInt8 {
         return rom?.getByte((romPage << 13) | (offset & 0x1fff)) ?? 0
     }
@@ -342,5 +350,58 @@ final class UberGROMBoard: CartridgeBoard {
             rows.append(ModuleInfoRow(label: String(format: ">%04X", address), value: value))
         }
         return rows
+    }
+}
+
+
+// MARK: - Saved state
+
+extension UberGROMBoard {
+    private struct ExtraState: Codable {
+        var flash: [UInt8]
+        var eeprom: [UInt8]
+        var gram: [UInt8]
+        var flashBuffer: [UInt8]
+        var flashSubpage: UInt8
+        var flashCommand: UInt8
+        var flashResult: UInt8
+        var flashBlock: UInt8
+        var eepromUnlockStep: Int
+        var timerMSB: UInt8
+        var uartRegisters: [UInt8]
+        var gpioDirection: UInt8
+        var gpioOutput: UInt8
+    }
+
+    fileprivate func encodeExtraState() -> Data? {
+        let state = ExtraState(flash: flash, eeprom: eeprom, gram: gram, flashBuffer: flashBuffer,
+                               flashSubpage: flashSubpage, flashCommand: flashCommand, flashResult: flashResult,
+                               flashBlock: flashBlock, eepromUnlockStep: eepromUnlockStep, timerMSB: timerMSB,
+                               uartRegisters: uartRegisters, gpioDirection: gpioDirection, gpioOutput: gpioOutput)
+        return try? PropertyListEncoder().encode(state)
+    }
+
+    fileprivate func decodeExtraState(_ data: Data) {
+        guard let state = try? PropertyListDecoder().decode(ExtraState.self, from: data),
+              state.flash.count == flash.count, state.eeprom.count == eeprom.count, state.gram.count == gram.count,
+              state.flashBuffer.count == flashBuffer.count, state.uartRegisters.count == uartRegisters.count else {
+            return
+        }
+        // Flash and EEPROM are saved to their files as they change, so a difference is written back too
+        flashChanged = flashChanged || (state.flash != flash)
+        eepromChanged = eepromChanged || (state.eeprom != eeprom)
+        flash = state.flash
+        eeprom = state.eeprom
+        gram = state.gram
+        flashBuffer = state.flashBuffer
+        flashSubpage = state.flashSubpage
+        flashCommand = state.flashCommand
+        flashResult = state.flashResult
+        flashBlock = state.flashBlock
+        eepromUnlockStep = state.eepromUnlockStep
+        timerMSB = state.timerMSB
+        uartRegisters = state.uartRegisters
+        gpioDirection = state.gpioDirection
+        gpioOutput = state.gpioOutput
     }
 }

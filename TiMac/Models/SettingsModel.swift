@@ -359,6 +359,59 @@ class SettingsModel {
         UserDefaults.standard.set(try? JSONEncoder().encode(newValue), forKey: Self.breakpoints)
     }
 
+    /// Applies every setting to the running machine after a saved state wrote them (`EmulatorStateModel`).
+    /// Run it as a `resetSystem` preparation, as the changes that reset the console are.
+    static func applySavedSettings() {
+        let bus = MemoryBus.shared
+        bus.has32kExpansion = getMemory32kEnabled()
+        bus.sams.isEnabled = getSAMSEnabled()
+        bus.sams.sizeInMB = getSAMSSize()
+        TMS9900CPU.shared.turboMode = getCPUTurboMode()
+        TMS9919Sound.shared.setMasterVolume(volume: Float(getMasterVolume()))
+        TMS5220Speech.shared.isEnabled = getSpeechEnabled()
+        CassettePort.shared.isAudioEnabled = getCassetteAudioEnabled()
+        TMS9901CRU.shared.alphaLockBlocksJoystickUp = UserDefaults.standard.bool(forKey: TMS9901CRU.alphaLockBlocksJoystickUpKey)
+        MechatronicMouse.shared.setAttached(UserDefaults.standard.bool(forKey: MechatronicMouse.defaultsKey))
+        VDPRenderClock.refreshRate = UserDefaults.standard.integer(forKey: VDPRenderClock.refreshRateKey) == 50 ? 50 : 60
+        MainActor.assumeIsolated {
+            setAppearance(getAppearance())
+            let rate = UserDefaults.standard.integer(forKey: AppModel.explorerUpdatesPerSecondKey)
+            AppModel.explorerUpdatesPerSecond = AppModel.explorerUpdateRates.contains(rate) ? rate : 20
+        }
+
+        // Cards: the TIPI moves first, as it may take the disk controller's address
+        let tipiAddress = getTIPICRUAddress() / 2
+        if (TIPIDSR.cruAddress != tipiAddress) {
+            bus.moveTIPI(to: tipiAddress)
+        }
+        bus.setDSREnabled(cruAddress: TIPIDSR.cruAddress, isEnabled: getTIPIEnabled())
+        bus.selectDiskController(DiskController.saved)
+
+        // Folders are resolved again from their bookmarks
+        finalGROM99FolderURL?.stopAccessingSecurityScopedResource()
+        finalGROM99FolderURL = nil
+        isFinalGROM99FolderResolved = false
+        tipiFolderLock.withLock {
+            tipiFolderURL?.stopAccessingSecurityScopedResource()
+            tipiFolderURL = nil
+        }
+        TIPILocalServer.shared.update(restart: true)
+        TIPIDSR.setTIPIAddress(getTIPIAddress(), force: true)
+
+        // The console's ROMs and its VDP
+        Console.select(Console.effectiveSaved)
+
+        setDebugInstructions(getDebugInstructions())
+        setDebugVDP(getDebugVDP())
+        setDebugMemoryBus(getDebugMemoryBus())
+        setDebugCRU(getDebugCRU())
+        setDebugSound(getDebugSound())
+        setDebugSpeech(getDebugSpeech())
+        setDebugModules(getDebugModules())
+        setDebugTIPI(getDebugTIPI())
+        setDebugHFDC(getDebugHFDC())
+    }
+
     static func getDebugInstructions() -> Bool {
         return isDebugEnabled && UserDefaults.standard.bool(forKey: Self.debugInstructions)
     }

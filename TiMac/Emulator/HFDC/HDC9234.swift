@@ -23,7 +23,7 @@ protocol HDC9234Host: AnyObject {
 
 
 /// MAME's fdc_pll_t: the analog PLL of a floppy data separator.
-struct FDCPLL {
+struct FDCPLL: Codable {
     var ctime: EmuTime = 0
     var period: EmuTime = 0
     var minPeriod: EmuTime = 0
@@ -326,7 +326,7 @@ final class HDC9234 {
     private static let ERROR = 3
     private static let SUCCESS = 4
 
-    private struct LiveInfo {
+    fileprivate struct LiveInfo: Codable {
         var time: EmuTime = .never
         var shiftReg: UInt16 = 0
         var shiftRegSave: UInt16 = 0
@@ -344,7 +344,7 @@ final class HDC9234 {
         var returnState = 0       // for formatting
     }
 
-    private enum Command {
+    fileprivate enum Command: Int, Codable {
         case resetController, driveDeselect, restoreDrive, stepDrive, tapeBackup, pollDrives, driveSelect
         case setRegisterPointer, seekReadID, readSectors, readTrack, formatTrack, writeSectors
     }
@@ -3024,5 +3024,168 @@ final class HDC9234 {
         setInterrupt(false)
         host.hdcDMAInProgress(false)
         host.hdcDMARequest(false)
+    }
+}
+
+
+// MARK: - Saved state
+
+extension HDC9234 {
+    struct SavedState: Codable {
+        fileprivate var registerPointer: Int
+        fileprivate var registerW: [UInt8]
+        fileprivate var registerR: [UInt8]
+        fileprivate var output1: UInt8
+        fileprivate var output1Old: UInt8
+        fileprivate var output2: UInt8
+        fileprivate var output2Old: UInt8
+        fileprivate var regvalue: UInt8
+        fileprivate var selectedDriveType: Int
+        fileprivate var selectedDriveNumber: Int
+        fileprivate var initialized: Bool
+        fileprivate var lineLevelAsserted: Bool
+        fileprivate var eventLine: Int
+        fileprivate var stateAfterLine: Int
+        fileprivate var timedWait: Bool
+        fileprivate var liveState: LiveInfo
+        fileprivate var checkpointState: LiveInfo
+        fileprivate var lastLiveState: Int
+        fileprivate var pll: FDCPLL
+        fileprivate var checkpointPLL: FDCPLL
+        fileprivate var clockDivider: UInt8
+        fileprivate var hdEncoding: MFMHDEncoding
+        fileprivate var substate: Int
+        fileprivate var executing: Bool
+        fileprivate var command: Command?
+        fileprivate var trackDelta: Int
+        fileprivate var retrySave: UInt8
+        fileprivate var precompensation: Int
+        fileprivate var multiSector: Bool
+        fileprivate var waitForIndex: Bool
+        fileprivate var stopAfterIndex: Bool
+        fileprivate var transferEnabled: Bool
+        fileprivate var write: Bool
+        fileprivate var deleted: Bool
+        fileprivate var reducedWriteCurrent: Bool
+        fileprivate var seekCount: Int
+        fileprivate var logical: Bool
+        fileprivate var bypass: Bool
+        fileprivate var stopwrite: Bool
+        fileprivate var firstSectorFound: Bool
+        fileprivate var sectorCount: Int
+        fileprivate var sectorSize: Int
+        fileprivate var gap0Size: Int
+        fileprivate var gap1Size: Int
+        fileprivate var gap2Size: Int
+        fileprivate var gap3Size: Int
+        fileprivate var syncSize: Int
+        fileprivate var timer: EmulatedTimerState
+        fileprivate var cmdTimer: EmulatedTimerState
+    }
+
+    var savedState: SavedState {
+        SavedState(
+                   registerPointer: registerPointer,
+                   registerW: registerW,
+                   registerR: registerR,
+                   output1: output1,
+                   output1Old: output1Old,
+                   output2: output2,
+                   output2Old: output2Old,
+                   regvalue: regvalue,
+                   selectedDriveType: selectedDriveType,
+                   selectedDriveNumber: selectedDriveNumber,
+                   initialized: initialized,
+                   lineLevelAsserted: lineLevelAsserted,
+                   eventLine: eventLine,
+                   stateAfterLine: stateAfterLine,
+                   timedWait: timedWait,
+                   liveState: liveState,
+                   checkpointState: checkpointState,
+                   lastLiveState: lastLiveState,
+                   pll: pll,
+                   checkpointPLL: checkpointPLL,
+                   clockDivider: clockDivider,
+                   hdEncoding: hdEncoding,
+                   substate: substate,
+                   executing: executing,
+                   command: command,
+                   trackDelta: trackDelta,
+                   retrySave: retrySave,
+                   precompensation: precompensation,
+                   multiSector: multiSector,
+                   waitForIndex: waitForIndex,
+                   stopAfterIndex: stopAfterIndex,
+                   transferEnabled: transferEnabled,
+                   write: write,
+                   deleted: deleted,
+                   reducedWriteCurrent: reducedWriteCurrent,
+                   seekCount: seekCount,
+                   logical: logical,
+                   bypass: bypass,
+                   stopwrite: stopwrite,
+                   firstSectorFound: firstSectorFound,
+                   sectorCount: sectorCount,
+                   sectorSize: sectorSize,
+                   gap0Size: gap0Size,
+                   gap1Size: gap1Size,
+                   gap2Size: gap2Size,
+                   gap3Size: gap3Size,
+                   syncSize: syncSize,
+                   timer: timer.savedState,
+                   cmdTimer: cmdTimer.savedState)
+    }
+
+    /// The card connects the selected drives again.
+    func restore(_ state: SavedState) {
+        registerPointer = state.registerPointer
+        if (state.registerW.count == registerW.count) { registerW = state.registerW }
+        if (state.registerR.count == registerR.count) { registerR = state.registerR }
+        output1 = state.output1
+        output1Old = state.output1Old
+        output2 = state.output2
+        output2Old = state.output2Old
+        regvalue = state.regvalue
+        selectedDriveType = state.selectedDriveType
+        selectedDriveNumber = state.selectedDriveNumber
+        initialized = state.initialized
+        lineLevelAsserted = state.lineLevelAsserted
+        eventLine = state.eventLine
+        stateAfterLine = state.stateAfterLine
+        timedWait = state.timedWait
+        liveState = state.liveState
+        checkpointState = state.checkpointState
+        lastLiveState = state.lastLiveState
+        pll = state.pll
+        checkpointPLL = state.checkpointPLL
+        clockDivider = state.clockDivider
+        hdEncoding = state.hdEncoding
+        substate = state.substate
+        executing = state.executing
+        command = state.command
+        trackDelta = state.trackDelta
+        retrySave = state.retrySave
+        precompensation = state.precompensation
+        multiSector = state.multiSector
+        waitForIndex = state.waitForIndex
+        stopAfterIndex = state.stopAfterIndex
+        transferEnabled = state.transferEnabled
+        write = state.write
+        deleted = state.deleted
+        reducedWriteCurrent = state.reducedWriteCurrent
+        seekCount = state.seekCount
+        logical = state.logical
+        bypass = state.bypass
+        stopwrite = state.stopwrite
+        firstSectorFound = state.firstSectorFound
+        sectorCount = state.sectorCount
+        sectorSize = state.sectorSize
+        gap0Size = state.gap0Size
+        gap1Size = state.gap1Size
+        gap2Size = state.gap2Size
+        gap3Size = state.gap3Size
+        syncSize = state.syncSize
+        timer.restore(state.timer)
+        cmdTimer.restore(state.cmdTimer)
     }
 }

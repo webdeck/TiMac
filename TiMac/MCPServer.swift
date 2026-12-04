@@ -167,7 +167,7 @@ struct MCPTools {
     /// Replies with a content block (`text(_:)`, or an image) and whether it's an error
     let run: (_ arguments: [String: Any], _ reply: @escaping ([String: Any], Bool) -> Void) -> Void
 
-    static let all: [MCPTools] = [typeText, readScreen, state, peek, poke, open, openWindow, closeWindow, removeCartridge, reset, pause, resume, step, screenshot, quit, waitForText, breakpoints, joystick]
+    static let all: [MCPTools] = [typeText, readScreen, state, peek, poke, open, saveState, loadState, openWindow, closeWindow, removeCartridge, reset, pause, resume, step, screenshot, quit, waitForText, breakpoints, joystick]
 
     static func text(_ text: String) -> [String: Any] { ["type": "text", "text": text] }
 
@@ -345,8 +345,8 @@ struct MCPTools {
     static let open = MCPTools(
         name: "open",
         description: """
-            Opens a cartridge (.rpk, resets the console), disk image (first empty drive, else DSK1) or \
-            tape (.wav, CS1 or CS2), as opening it from Finder does. Needs the app launched with \
+            Opens a cartridge (.rpk, resets the console), disk image (first empty drive, else DSK1), \
+            tape (.wav, CS1 or CS2) or saved state (.tistate, paused only), as opening it from Finder does. Needs the app launched with \
             -AutomationMenu YES too, and the file inside the automation folder (a folder opened with \
             `open -a TiMac <folder>`, which grants the sandbox access); a relative path is taken from \
             that folder.
@@ -374,9 +374,10 @@ struct MCPTools {
             }
             let isKnown = MainActor.assumeIsolated {
                 url.pathExtension.lowercased() == "rpk" || DiskDrivesModel.isDiskImage(url) || TapeDecksModel.isTape(url)
+                    || EmulatorStateModel.isStateFile(url)
             }
             guard isKnown else {
-                reply(text("\(url.lastPathComponent) isn't a cartridge (.rpk), disk image or tape (.wav)"), true)
+                reply(text("\(url.lastPathComponent) isn't a cartridge (.rpk), disk image, tape (.wav) or saved state (.tistate)"), true)
                 return
             }
             let message = Automation.lastMessage
@@ -385,6 +386,88 @@ struct MCPTools {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
                 let failed = Automation.lastMessage != message
                 reply(text(failed ? Automation.lastMessage : "Opened \(url.lastPathComponent)"), failed)
+            }
+        })
+
+    /// A file in the automation folder, for save_state and load_state
+    private static func stateURL(_ arguments: [String: Any]) -> URL? {
+        guard let path = arguments["path"] as? String, !path.isEmpty else { return nil }
+        var url = path.hasPrefix("/") ? URL(fileURLWithPath: path)
+            : Automation.folder.map { $0.appendingPathComponent(path) } ?? URL(fileURLWithPath: path)
+        if (url.pathExtension.isEmpty) {
+            url.appendPathExtension(EmulatorSnapshot.fileExtension)
+        }
+        return url
+    }
+
+    static let saveState = MCPTools(
+        name: "save_state",
+        description: """
+            Saves the emulator's state (settings, memory, registers, every chip, the F18A unlock) to a \
+            .tistate file, only while paused. Media is referenced, not copied. Needs -AutomationMenu YES \
+            and the file in the automation folder; a relative path is taken from that folder, and \
+            .tistate is added when there's no extension.
+            """,
+        inputSchema: [
+            "type": "object",
+            "properties": ["path": ["type": "string", "description": "File path, absolute or relative to the automation folder"]],
+            "required": ["path"],
+        ],
+        run: { arguments, reply in
+            MainActor.assumeIsolated {
+                guard Automation.isEnabled else {
+                    reply(text("Launch with -AutomationMenu YES as well: it provides the folder the sandbox can write"), true)
+                    return
+                }
+                guard !TMS9900CPU.shared.isRunning else {
+                    reply(text("Pause first"), true)
+                    return
+                }
+                guard let url = stateURL(arguments) else {
+                    reply(text("path is required"), true)
+                    return
+                }
+                do {
+                    try EmulatorStateModel.shared.save(to: url)
+                    reply(text("Saved \(url.path)"), false)
+                } catch {
+                    reply(text("Unable to save \(url.path): \(error.localizedDescription)"), true)
+                }
+            }
+        })
+
+    static let loadState = MCPTools(
+        name: "load_state",
+        description: """
+            Restores a .tistate file saved by save_state or Save State…, only while paused, without \
+            asking: settings, cartridge, disks and tapes, memory and every chip. Stays paused. Lists any \
+            media that is missing or changed since. Same path rules as save_state.
+            """,
+        inputSchema: [
+            "type": "object",
+            "properties": ["path": ["type": "string", "description": "File path, absolute or relative to the automation folder"]],
+            "required": ["path"],
+        ],
+        run: { arguments, reply in
+            MainActor.assumeIsolated {
+                guard Automation.isEnabled else {
+                    reply(text("Launch with -AutomationMenu YES as well: it provides the folder the sandbox can read"), true)
+                    return
+                }
+                guard !TMS9900CPU.shared.isRunning else {
+                    reply(text("Pause first"), true)
+                    return
+                }
+                guard let url = stateURL(arguments) else {
+                    reply(text("path is required"), true)
+                    return
+                }
+                do {
+                    let warnings = try EmulatorStateModel.shared.restore(from: url) { true } ?? []
+                    reply(text((["Restored \(url.lastPathComponent), paused at \(pcText())"] + warnings).joined(separator: "\n")), false)
+                } catch {
+                    reply(text("Unable to restore \(url.path): \(error.localizedDescription)"), true)
+                }
             }
         })
 

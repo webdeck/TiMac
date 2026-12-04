@@ -16,7 +16,7 @@
 import Foundation
 
 
-enum TapeTransport: Equatable {
+enum TapeTransport: String, Codable, Equatable {
     case stopped, play, record
 }
 
@@ -407,6 +407,40 @@ final class CassetteDrive {
                 scrubPosition += step * Double(count)
                 scrubSamplesRemaining -= count
             }
+        }
+    }
+}
+
+
+// MARK: - Saved state
+
+extension CassetteDrive {
+    /// Where the tape is and what the deck is doing. The tape is read again from its file (a
+    /// recording is written back before saving).
+    struct SavedState: Codable {
+        var transport: TapeTransport
+        var isMotorOn: Bool
+        var position: Double
+        var positionCycles: UInt64
+        var level: Int16
+    }
+
+    var savedState: SavedState {
+        lock.withLock {
+            SavedState(transport: transport, isMotorOn: isMotorOn, position: position,
+                       positionCycles: positionCycles, level: level)
+        }
+    }
+
+    /// After the tape was inserted again. A deck without its tape stays empty.
+    func restore(_ state: SavedState) {
+        lock.withLock {
+            guard let tape = tape else { return }
+            transport = (isReadOnly && state.transport == .record) ? .stopped : state.transport
+            isMotorOn = state.isMotorOn
+            position = min(max(state.position, 0), tape.length)
+            positionCycles = state.positionCycles
+            level = state.level
         }
     }
 }

@@ -183,3 +183,34 @@ class SAMSMemory {
         ram[offset + 1] = UInt8(value & UInt16(0x00ff))
     }
 }
+
+
+// MARK: - Saved state
+
+extension SAMSMemory {
+    struct SavedState: Codable {
+        var isMapperAccessEnabled: Bool
+        var isMappingEnabled: Bool
+        var mapperLow: [UInt8]
+        var mapperHigh: [UInt8]
+        /// The card's RAM at its size when saved
+        var ram: Data
+    }
+
+    var savedState: SavedState {
+        SavedState(isMapperAccessEnabled: isMapperAccessEnabled, isMappingEnabled: isMappingEnabled,
+                   mapperLow: mapperLow, mapperHigh: mapperHigh,
+                   ram: Data(UnsafeBufferPointer(rebasing: ram[0..<memorySize])))
+    }
+
+    func restore(_ state: SavedState) {
+        isMapperAccessEnabled = state.isMapperAccessEnabled
+        isMappingEnabled = state.isMappingEnabled
+        if (state.mapperLow.count == Self.registerCount && state.mapperHigh.count == Self.registerCount) {
+            mapperLow = state.mapperLow
+            mapperHigh = state.mapperHigh
+        }
+        let count = min(state.ram.count, Self.maxMemorySize)
+        state.ram.copyBytes(to: UnsafeMutableBufferPointer(rebasing: ram[0..<count]), count: count)
+    }
+}

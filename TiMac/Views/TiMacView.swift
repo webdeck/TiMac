@@ -84,8 +84,14 @@ struct TiMacView: View {
             // or app, so release them here. Caps Lock may change while away, so resync it.
             NotificationCenter.default.addObserver(forName: NSWindow.didResignKeyNotification, object: nil, queue: .main) { notification in
                 if ((notification.object as? NSWindow)?.windowNumber == self.windowNumber) {
-                    self.keyboard.releaseAllKeys()
-                    MainActor.assumeIsolated { MouseCapture.shared.release() }
+                    // Not during a paste: it holds its own keys, gets no key-ups from the Mac, and
+                    // would wait forever for a released key
+                    MainActor.assumeIsolated {
+                        if (!TextPaster.shared.isPasting) {
+                            self.keyboard.releaseAllKeys()
+                        }
+                        MouseCapture.shared.release()
+                    }
                 }
             }
             NotificationCenter.default.addObserver(forName: NSWindow.didBecomeKeyNotification, object: nil, queue: .main) { notification in

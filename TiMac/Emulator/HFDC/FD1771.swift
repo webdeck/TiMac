@@ -16,7 +16,7 @@ final class FD1771 {
 
     // MARK: States (MAME's enum, same order)
 
-    enum State {
+    enum State: Int, Codable {
         case idle
         case restore, seek, step, readSector, readTrack, readID, writeTrack, writeSector
         case spinup, spinupWait, spinupDone
@@ -39,9 +39,9 @@ final class FD1771 {
         case writeSectorPre, writeSectorPreByte
     }
 
-    private enum PreviousType { case none, crc1, crc2 }
+    fileprivate enum PreviousType: Int, Codable { case none, crc1, crc2 }
 
-    private struct LiveInfo {
+    fileprivate struct LiveInfo {
         var tm: EmuTime = .never
         var state: State = .idle
         var nextState: State? = nil
@@ -1655,5 +1655,157 @@ final class FD1771 {
             hldCallback?(hld)
             subState = temp
         }
+    }
+}
+
+
+// MARK: - Saved state
+
+extension FD1771.LiveInfo: Codable {
+    private enum CodingKeys: String, CodingKey {
+        case tm, state, nextState, shiftReg, crc, bitCounter, byteCounter, previousType
+        case dataSeparatorPhase, dataBitContext, dataReg, idbuf
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.init()
+        tm = try c.decode(EmuTime.self, forKey: .tm)
+        state = try c.decode(FD1771.State.self, forKey: .state)
+        nextState = try c.decodeIfPresent(FD1771.State.self, forKey: .nextState)
+        shiftReg = try c.decode(UInt32.self, forKey: .shiftReg)
+        crc = try c.decode(UInt16.self, forKey: .crc)
+        bitCounter = try c.decode(Int.self, forKey: .bitCounter)
+        byteCounter = try c.decode(Int.self, forKey: .byteCounter)
+        previousType = try c.decode(FD1771.PreviousType.self, forKey: .previousType)
+        dataSeparatorPhase = try c.decode(Bool.self, forKey: .dataSeparatorPhase)
+        dataBitContext = try c.decode(Bool.self, forKey: .dataBitContext)
+        dataReg = try c.decode(UInt8.self, forKey: .dataReg)
+        let id = try c.decode([UInt8].self, forKey: .idbuf)
+        for (index, value) in id.prefix(6).enumerated() {
+            setID(index, value)
+        }
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(tm, forKey: .tm)
+        try c.encode(state, forKey: .state)
+        try c.encodeIfPresent(nextState, forKey: .nextState)
+        try c.encode(shiftReg, forKey: .shiftReg)
+        try c.encode(crc, forKey: .crc)
+        try c.encode(bitCounter, forKey: .bitCounter)
+        try c.encode(byteCounter, forKey: .byteCounter)
+        try c.encode(previousType, forKey: .previousType)
+        try c.encode(dataSeparatorPhase, forKey: .dataSeparatorPhase)
+        try c.encode(dataBitContext, forKey: .dataBitContext)
+        try c.encode(dataReg, forKey: .dataReg)
+        try c.encode((0..<6).map { id($0) }, forKey: .idbuf)
+    }
+}
+
+extension FD1771 {
+    struct SavedState: Codable {
+        fileprivate var forceReady: Bool
+        fileprivate var hlt: Bool
+        fileprivate var mainState: State
+        fileprivate var subState: State
+        fileprivate var command: UInt8
+        fileprivate var status: UInt8
+        fileprivate var track: UInt8
+        fileprivate var sector: UInt8
+        fileprivate var data: UInt8
+        fileprivate var intrqCond: Int
+        fileprivate var cmdBuffer: Int
+        fileprivate var trackBuffer: Int
+        fileprivate var sectorBuffer: Int
+        fileprivate var counter: Int
+        fileprivate var motorTimeout: Int
+        fileprivate var sectorSize: Int
+        fileprivate var statusType1: Bool
+        fileprivate var lastDir: Int
+        fileprivate var mr: Bool
+        fileprivate var delayInt: Bool
+        fileprivate var intrq: Bool
+        fileprivate var drq: Bool
+        fileprivate var hld: Bool
+        fileprivate var curLive: LiveInfo
+        fileprivate var checkpointLive: LiveInfo
+        fileprivate var curPLL: FDCPLL
+        fileprivate var checkpointPLL: FDCPLL
+        fileprivate var tGen: EmulatedTimerState
+        fileprivate var tCmd: EmulatedTimerState
+        fileprivate var tTrack: EmulatedTimerState
+        fileprivate var tSector: EmulatedTimerState
+    }
+
+    var savedState: SavedState {
+        SavedState(
+                   forceReady: forceReady,
+                   hlt: hlt,
+                   mainState: mainState,
+                   subState: subState,
+                   command: command,
+                   status: status,
+                   track: track,
+                   sector: sector,
+                   data: data,
+                   intrqCond: intrqCond,
+                   cmdBuffer: cmdBuffer,
+                   trackBuffer: trackBuffer,
+                   sectorBuffer: sectorBuffer,
+                   counter: counter,
+                   motorTimeout: motorTimeout,
+                   sectorSize: sectorSize,
+                   statusType1: statusType1,
+                   lastDir: lastDir,
+                   mr: mr,
+                   delayInt: delayInt,
+                   intrq: intrq,
+                   drq: drq,
+                   hld: hld,
+                   curLive: curLive,
+                   checkpointLive: checkpointLive,
+                   curPLL: curPLL,
+                   checkpointPLL: checkpointPLL,
+                   tGen: tGen.savedState,
+                   tCmd: tCmd.savedState,
+                   tTrack: tTrack.savedState,
+                   tSector: tSector.savedState)
+    }
+
+    /// The drive is selected again by the card. The lines out aren't signalled: the card restores its own.
+    func restore(_ state: SavedState) {
+        forceReady = state.forceReady
+        hlt = state.hlt
+        mainState = state.mainState
+        subState = state.subState
+        command = state.command
+        status = state.status
+        track = state.track
+        sector = state.sector
+        data = state.data
+        intrqCond = state.intrqCond
+        cmdBuffer = state.cmdBuffer
+        trackBuffer = state.trackBuffer
+        sectorBuffer = state.sectorBuffer
+        counter = state.counter
+        motorTimeout = state.motorTimeout
+        sectorSize = state.sectorSize
+        statusType1 = state.statusType1
+        lastDir = state.lastDir
+        mr = state.mr
+        delayInt = state.delayInt
+        intrq = state.intrq
+        drq = state.drq
+        hld = state.hld
+        curLive = state.curLive
+        checkpointLive = state.checkpointLive
+        curPLL = state.curPLL
+        checkpointPLL = state.checkpointPLL
+        tGen.restore(state.tGen)
+        tCmd.restore(state.tCmd)
+        tTrack.restore(state.tTrack)
+        tSector.restore(state.tSector)
     }
 }

@@ -580,3 +580,116 @@ final class PICO9918VDP: VideoDisplayProcessor {
         }
     }
 }
+
+
+// MARK: - Saved state
+
+extension PICO9918VDP {
+    /// What pico9918-core's public debug API can read back. Not kept: a half-written address or
+    /// palette write and the exact read-ahead byte (the address is set again as a read address).
+    private struct SavedState: Codable {
+        var type: String
+        /// The whole debug map: VRAM, GPU RAM, palette, registers, status
+        var map: Data
+        var registers: [UInt8]
+        var status: [UInt8]
+        var isUnlocked: Bool
+        var vramAddress: UInt16
+        var gpuPC: UInt16
+        var gpuWP: UInt16
+        var gpuStatus: UInt16
+        var isGPUArmed: Bool
+        var vPixelScale: UInt8
+        var vVirtualPixels: UInt16
+        var triggerScanline: UInt32
+    }
+
+    private static var fullMapSize: Int { Int(pico9918_gpu_mem_size()) }
+
+    func saveState() throws -> Data {
+        let state = lock.withLockUnchecked { () -> SavedState in
+            var map = Data(count: Self.fullMapSize)
+            map.withUnsafeMutableBytes { raw in
+                _ = pico9918_debug_read(core, 0, raw.bindMemory(to: UInt8.self).baseAddress, raw.count)
+            }
+            return SavedState(type: type.rawValue, map: map,
+                              registers: (0..<64).map { pico9918_debug_reg(core, UInt8($0)) },
+                              status: (0..<16).map { pico9918_status_value(core, pico9918_status_register_t(rawValue: UInt32($0))) },
+                              isUnlocked: pico9918_unlocked(core),
+                              vramAddress: pico9918_debug_vram_address(core),
+                              gpuPC: pico9918_gpu_pc(core), gpuWP: pico9918_gpu_wp(core), gpuStatus: pico9918_gpu_status(core),
+                              isGPUArmed: pico9918_debug_gpu_armed(core),
+                              vPixelScale: vPixelScale, vVirtualPixels: vVirtualPixels, triggerScanline: triggerScanline)
+        }
+        return try PropertyListEncoder().encode(state)
+    }
+
+    func restoreState(_ data: Data) throws {
+        let state = try PropertyListDecoder().decode(SavedState.self, from: data)
+        lock.withLockUnchecked {
+            resetLocked()
+            if (state.isUnlocked && hasGPU) {
+                // The unlock handshake, as a program performs it; the registers are all put back below
+                for _ in 0..<2 {
+                    pico9918_write_addr(core, UInt8(PICO9918_R57_UNLOCK))
+                    pico9918_write_addr(core, 0x80 | UInt8(PICO9918_REG_UNLOCK.rawValue))
+                }
+                if (!pico9918_unlocked(core)) {
+                    print("PICO9918VDP: The saved state was unlocked, but the unlock didn't take")
+                }
+            }
+            // Every writable span of the map (the register and status windows refuse writes)
+            state.map.withUnsafeBytes { raw in
+                guard let base = raw.bindMemory(to: UInt8.self).baseAddress else { return }
+                var start: UInt32 = 0
+                while (Int(start) < raw.count) {
+                    var end: UInt32 = 0
+                    let flags = pico9918_debug_region(start, &end)
+                    guard flags != 0, end > start else { break }
+                    let stop = min(Int(end), raw.count)
+                    if ((flags & UInt32(PICO9918_DEBUG_WRITABLE)) != 0) {
+                        _ = pico9918_debug_write(core, start, base + Int(start), stop - Int(start))
+                    }
+                    start = end
+                }
+            }
+            if (state.isGPUArmed && hasGPU) {
+                // Arms the GPU at its PC, the way a program starts it (R54, then R55)
+                pico9918_write_addr(core, UInt8(state.gpuPC >> 8))
+                pico9918_write_addr(core, 0x80 | UInt8(PICO9918_REG_GPU_PC_MSB.rawValue))
+                pico9918_write_addr(core, UInt8(state.gpuPC & 0xff))
+                pico9918_write_addr(core, 0x80 | UInt8(PICO9918_REG_GPU_PC_LSB.rawValue))
+            }
+            for (register, value) in state.registers.prefix(64).enumerated() {
+                _ = pico9918_debug_reg_write(core, UInt8(register), value)
+            }
+            if (hasGPU) {
+                _ = pico9918_debug_gpu_set_wp(core, state.gpuWP)
+                pico9918_debug_gpu_set_status(core, state.gpuStatus)
+                pico9918_debug_gpu_set_pc(core, state.gpuPC)
+            }
+            // Set as a read address one back, so its prefetch leaves the address where it was
+            let address = (state.vramAddress &- 1) & 0x3fff
+            pico9918_write_addr(core, UInt8(address & 0xff))
+            pico9918_write_addr(core, UInt8(address >> 8))
+            restoreFrameLocked(state)
+        }
+        // Draw it (unpaced), then put back what drawing moved: status, geometry
+        renderFrame(paced: false)
+        lock.withLockUnchecked {
+            restoreFrameLocked(state)
+            refreshCopiesLocked()
+        }
+    }
+
+    /// Caller holds `lock`.
+    private func restoreFrameLocked(_ state: SavedState) {
+        for (register, value) in state.status.prefix(16).enumerated() {
+            _ = pico9918_debug_status_write(core, UInt8(register), value)
+        }
+        vPixelScale = state.vPixelScale
+        vVirtualPixels = state.vVirtualPixels
+        triggerScanline = state.triggerScanline
+        updateInterruptLine()
+    }
+}

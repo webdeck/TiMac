@@ -394,3 +394,31 @@ extension Module {
         return [ModuleInfoRow(label: "ROM bank", value: "\(rom.currentBank) of \(rom.numBanks)\(inverted)")]
     }
 }
+
+
+// MARK: - Saved state
+
+extension Module {
+    struct SavedState: Codable {
+        var gromBank: Int?
+        var romBank: Int?
+        var board: CartridgeBoard.SavedState?
+    }
+
+    var savedState: SavedState {
+        SavedState(gromBank: grom?.currentBank, romBank: rom?.currentBank, board: board?.savedState)
+    }
+
+    /// Put back onto the same cartridge, freshly inserted. Banks past this image's end are ignored.
+    func restore(_ state: SavedState) {
+        if let grom = grom, let bank = state.gromBank, bank >= 0, bank < grom.numBanks {
+            grom.currentBank = bank
+        }
+        if let rom = rom, let bank = state.romBank, bank >= 0, bank < rom.numBanks {
+            rom.currentBank = bank
+        }
+        if let board = board, let boardState = state.board {
+            board.restore(boardState)
+        }
+    }
+}

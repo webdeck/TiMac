@@ -67,6 +67,11 @@ final class TapeDecksModel {
             }
         }
 
+        insertFromBookmarks()
+    }
+
+    /// Inserts the tapes the settings' bookmarks name; one that can't be read is forgotten.
+    private func insertFromBookmarks() {
         for index in 0..<CassettePort.driveCount {
             if let url = Self.resolveBookmark(key: Self.bookmarkKey(index)) {
                 if (!insertTape(index, url: url, showErrors: false)) {
@@ -74,6 +79,18 @@ final class TapeDecksModel {
                 }
             }
         }
+    }
+
+    /// Replaces both tapes with the ones the settings name, after a saved state replaced them.
+    func reloadFromDefaults() {
+        let defaults = UserDefaults.standard
+        let bookmarks = (0..<CassettePort.driveCount).map { defaults.data(forKey: Self.bookmarkKey($0)) }
+        // Ejecting forgets each deck's bookmark, so they're put back after
+        for index in 0..<CassettePort.driveCount {
+            eject(index)
+            defaults.set(bookmarks[index], forKey: Self.bookmarkKey(index))
+        }
+        insertFromBookmarks()
     }
 
     private static func resolveBookmark(key: String) -> URL? {

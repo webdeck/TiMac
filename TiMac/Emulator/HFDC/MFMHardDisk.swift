@@ -11,7 +11,7 @@ import Foundation
 
 
 /// How the encoded track words look (MAME's mfmhd_enc_t). The HFDC uses MFM_BYTE.
-enum MFMHDEncoding {
+enum MFMHDEncoding: Int, Codable {
     case mfmBits
     case mfmByte
     case separated
@@ -1102,5 +1102,72 @@ private final class TrackImageCache {
             return nil
         }
         return getTrackImage(cylinder, head)
+    }
+}
+
+
+// MARK: - Saved state
+
+extension MFMHardDisk {
+    struct SavedState: Codable {
+        fileprivate var ready: Bool
+        fileprivate var currentCylinder: Int
+        fileprivate var currentHead: Int
+        fileprivate var trackDelta: Int
+        fileprivate var stepPhase: Int
+        fileprivate var seekComplete: Bool
+        fileprivate var seekInward: Bool
+        fileprivate var autotruncation: Bool
+        fileprivate var recalibrated: Bool
+        fileprivate var stepLineAsserted: Bool
+        fileprivate var revolutionStartTime: EmuTime
+        fileprivate var settleTime: EmuTime
+        fileprivate var stepTime: EmuTime
+        fileprivate var indexTimer: EmulatedTimerState
+        fileprivate var spinupTimer: EmulatedTimerState
+        fileprivate var seekTimer: EmulatedTimerState
+        fileprivate var cacheTimer: EmulatedTimerState
+    }
+
+    var savedState: SavedState {
+        SavedState(
+                   ready: ready,
+                   currentCylinder: currentCylinder,
+                   currentHead: currentHead,
+                   trackDelta: trackDelta,
+                   stepPhase: stepPhase,
+                   seekComplete: seekComplete,
+                   seekInward: seekInward,
+                   autotruncation: autotruncation,
+                   recalibrated: recalibrated,
+                   stepLineAsserted: stepLineAsserted,
+                   revolutionStartTime: revolutionStartTime,
+                   settleTime: settleTime,
+                   stepTime: stepTime,
+                   indexTimer: indexTimer.savedState,
+                   spinupTimer: spinupTimer.savedState,
+                   seekTimer: seekTimer.savedState,
+                   cacheTimer: cacheTimer.savedState)
+    }
+
+    /// The mechanism, after the image was inserted again.
+    func restore(_ state: SavedState) {
+        ready = state.ready
+        currentCylinder = state.currentCylinder
+        currentHead = state.currentHead
+        trackDelta = state.trackDelta
+        stepPhase = state.stepPhase
+        seekComplete = state.seekComplete
+        seekInward = state.seekInward
+        autotruncation = state.autotruncation
+        recalibrated = state.recalibrated
+        stepLineAsserted = state.stepLineAsserted
+        revolutionStartTime = state.revolutionStartTime
+        settleTime = state.settleTime
+        stepTime = state.stepTime
+        indexTimer.restore(state.indexTimer)
+        spinupTimer.restore(state.spinupTimer)
+        seekTimer.restore(state.seekTimer)
+        cacheTimer.restore(state.cacheTimer)
     }
 }

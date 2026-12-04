@@ -420,3 +420,51 @@ class TMS9919Sound {
         return "TMS9919Sound: SDL Error: " + String(cString: SDL_GetError())
     }
 }
+
+
+// MARK: - Saved state
+
+extension TMS9919Sound {
+    struct SavedState: Codable {
+        var registers: [UInt16]
+        var lastRegister: Int
+        var channelCount: [UInt16]
+        var channelBit: [Bool]
+        var clockCounter: UInt32
+        var noiseShifter: UInt32
+    }
+
+    /// Writes still waiting for their play time are applied first: they're part of the chip's state.
+    var savedState: SavedState {
+        lock.withLock {
+            let writes = writeLock.withLock {
+                defer { pendingWrites.removeAll(keepingCapacity: true) }
+                return pendingWrites
+            }
+            writes.forEach { applyWrite($0.byte) }
+            return SavedState(registers: registers, lastRegister: lastRegister, channelCount: channelCount,
+                              channelBit: channelBit, clockCounter: clockCounter, noiseShifter: noiseShifter)
+        }
+    }
+
+    func restore(_ state: SavedState) {
+        guard (state.registers.count == registers.count), (state.channelCount.count == numChannels),
+              (state.channelBit.count == numChannels) else {
+            return
+        }
+        lock.withLock {
+            writeLock.withLock {
+                pendingWrites.removeAll(keepingCapacity: true)
+            }
+            // setRegister derives each channel's volume and period; the noise register resets the shifter
+            for register in 0..<registers.count {
+                setRegister(register, state.registers[register])
+            }
+            lastRegister = state.lastRegister & 0x07
+            channelCount = state.channelCount
+            channelBit = state.channelBit
+            clockCounter = state.clockCounter
+            noiseShifter = state.noiseShifter
+        }
+    }
+}

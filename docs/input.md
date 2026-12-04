@@ -20,7 +20,7 @@ Testing with `open -g -a` and `app_type` is in CLAUDE.md (**Debugging the runnin
 
 ## Key event pacing
 
-- Mac key events go through `KeyboardMatrix.applyKeyEvent`, which stretches taps too short for KSCAN: a key is held at least 60 ms, a later press waits until a stretched key has been up 30 ms, and a modifier's release waits 10 ms past the last key released under it. Bursts of events (synthetic ones send key-down and key-up together) are typed one key at a time, in order. Ordinary typing is never delayed. `releaseAllKeys()` cancels anything scheduled.
+- Mac key events go through `KeyboardMatrix.applyKeyEvent`, which stretches taps too short for KSCAN: a key is held at least 60 ms, a later press waits until a stretched key has been up 30 ms, and a modifier's release waits 10 ms past the last key released under it. Bursts of events (synthetic ones send key-down and key-up together) are typed one key at a time, in order. Ordinary typing is never delayed. `releaseAllKeys()` cancels anything scheduled. The emulator window losing key focus releases all keys (their key-ups would go elsewhere), except while pasting: the paste's held key would be released under it, and it would wait in turbo forever for the TI to see it. A saved-state restore stops a paste for the same reason.
 - Background key events from the computer-use `app_key` tool reach the emulator window this way: letters (always unshifted), digits, space, Return, and the arrows (joystick 1). The tool won't send punctuation or Shift in the background; for those, use `app_type` into the keyboard text input (see **Pasting text**).
 
 ## Joysticks

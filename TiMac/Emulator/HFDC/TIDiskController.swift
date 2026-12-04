@@ -344,3 +344,44 @@ final class TIDiskController: DSRMemoryPool {
         hfdc.noteFloppyActivity(selectedFloppy - 1, kind: isRead ? .read : .write, id: fdc.lastID)
     }
 }
+
+
+// MARK: - Saved state
+
+extension TIDiskController {
+    /// Restored after the HFDC, which sets the emulated time and the drives' mechanisms.
+    struct SavedState: Codable {
+        var motorTimer: EmulatedTimerState
+        var motorTriggerTime: EmuTime
+        var crulatch: UInt8
+        var dvena: Bool
+        var drqLine: Bool
+        var irqLine: Bool
+        var hldLine: Bool
+        var selectedFloppy: Int
+        var waitCycles: Int
+        var prepaidCycles: Int
+        var fdc: FD1771.SavedState
+    }
+
+    var savedState: SavedState {
+        SavedState(motorTimer: motorTimer.savedState, motorTriggerTime: motorTriggerTime, crulatch: crulatch,
+                   dvena: dvena, drqLine: drqLine, irqLine: irqLine, hldLine: hldLine, selectedFloppy: selectedFloppy,
+                   waitCycles: waitCycles, prepaidCycles: prepaidCycles, fdc: fdc.savedState)
+    }
+
+    func restore(_ state: SavedState) {
+        motorTimer.restore(state.motorTimer)
+        motorTriggerTime = state.motorTriggerTime
+        crulatch = state.crulatch
+        dvena = state.dvena
+        drqLine = state.drqLine
+        irqLine = state.irqLine
+        hldLine = state.hldLine
+        waitCycles = state.waitCycles
+        prepaidCycles = state.prepaidCycles
+        selectedFloppy = (1...Self.driveCount).contains(state.selectedFloppy) ? state.selectedFloppy : 0
+        fdc.setFloppy(selectedFloppy > 0 ? hfdc.floppies[selectedFloppy - 1] : nil)
+        fdc.restore(state.fdc)
+    }
+}

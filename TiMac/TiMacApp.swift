@@ -31,7 +31,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         SDL_Quit()
     }
 
-    /// Cartridges, disk images and tapes opened from Finder or `open -a TiMac file…`, at launch or later.
+    /// Cartridges, disk images, tapes and saved states opened from Finder or `open -a TiMac file…`, at launch or later.
     /// Unlike SwiftUI's onOpenURL, which gets only the first, this gets every file opened at once;
     /// each one's alert waits for the one before it.
     func application(_ application: NSApplication, open urls: [URL]) {
@@ -43,6 +43,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if (Automation.isEnabled) && url.hasDirectoryPath {
             Automation.folder = url
             Automation.report("Folder \(url.path)")
+        } else if (EmulatorStateModel.isStateFile(url)) {
+            EmulatorStateModel.shared.openStateURL(url)
         } else if (DiskDrivesModel.isDiskImage(url)) {
             DiskDrivesModel.shared.openDiskImageURL(url)
         } else if (TapeDecksModel.isTape(url)) {

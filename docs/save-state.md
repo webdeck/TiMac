@@ -1,0 +1,38 @@
+# Saved states
+
+Emulator > Save State… (⌥⌘S) and Restore State… (⌥⌘O) write and read a `.tistate` file: the settings plus every chip's internal state, the F18A unlock included. Both need the CPU paused (the items are disabled while it runs). Code: `TiMac/Models/EmulatorStateModel.swift`, plus a `SavedState` extension in each component's own file. The Save panel's default name is the cartridge's, or the FinalGROM 99 image's menu name while one runs.
+
+Other ways in:
+- Finder double-click, or `AppDelegate.open` (the MCP `open` tool): `.tistate` is an exported type (`com.webdeck.timac.state`, Info.plist). Refused with an alert while running.
+- MCP `save_state` / `load_state` (`docs/mcp.md`).
+
+## Restore
+
+1. Read and version-check the file. A bad or newer file shows an error and changes nothing.
+2. Confirm ("Restore the state in …?"). Skipped with `-AutomationMenu YES`; refused while another modal is up.
+3. End any paste (`TextPaster.stop()`): its held key is about to be released, and it would wait for it forever.
+4. Write the saved settings over UserDefaults (they replace the user's, by design).
+5. `resetSystem { SettingsModel.applySavedSettings() }`: console, VDP, memory, SAMS, TIPI, disk controller etc. as the settings say.
+6. Reload the cartridge, disks and tapes from their bookmarks (`reloadFromDefaults()` on `CartridgeModel`, `DiskDrivesModel`, `TapeDecksModel`). FinalGROM 99 doesn't restore its last selection here: its board state does.
+7. Restore each component, the CPU last (`decodeInstruction()`), and publish a frame.
+8. Show one warning alert listing what didn't match (below), then carry on.
+
+## File format
+
+A binary plist (`PropertyListEncoder`) of `EmulatorSnapshot`: `version` (1; a newer file is refused), app version, date, `settings` (a plist `Data` of the filtered UserDefaults domain), `media` (path, size, modification date per media bookmark), console model, VDP type, for Quick Look the screen (`screen`, a PNG of the last finished frame) and the cartridge's name (`cartridge`; both optional, so older files still read), then one `SavedState` per component. The VDP's is opaque `Data` (`VideoDisplayProcessor.saveState()`), since the two VDPs differ.
+
+## What is saved
+
+- **Settings:** the app's UserDefaults domain, except per-Mac keys: the BIOS folder bookmark, Quick Look's disk preview folders, the Settings tab, window scale, breakpoints, `Debug`, `MCPServer`, `MCPPort`, `AutomationMenu`, and `NS*`/`Apple*`/`com.apple.*`/`com_apple_*` (window frames, SwiftUI state).
+- **Media is referenced, not copied.** Disks and tapes are flushed (and cartridge RAM saved) before saving, so the files match the snapshot. On restore, a missing file leaves its drive empty and is listed; a file whose size or date changed (1 ms tolerance) is listed but used. A tape recording when saved shows as changed if the motor stopped since (a reset does), since that writes the recording out. The FinalGROM 99 and TIPI folders are bookmarks in the settings.
+- **Exact:** CPU (PC, WP, ST, idle), RAM (>2000–3FFF, >8000–83FF, >A000–FFFF), GROM address and prefetch, the active DSR, SAMS, 9901 (bits, timer), sound (registers, counters, noise shifter; pending writes are applied first), speech (whole TMS5200/VSM state), the built-in VDP, cartridge banks and board state (UberGROM, FinalGROM 99 with its folder stack), FD1771 and TI Disk Controller, HFDC (HDC9234, clock chip, drives, pending timers by absolute expiry), cassette transport and position, TIPI registers and buffers, mechatronic mouse.
+
+## What is not exact
+
+- **PICO9918 / F18A** goes through the public `pico9918_debug_*` API: reset, replay the GLASSWORK unlock (R57 = >1C twice) when unlocked, write VRAM/GPU RAM/palette, re-arm the GPU, set the 64 registers, GPU WP/status/PC, the VRAM address, render a frame, then the status registers. Lost: a half-written address or palette write and the read-ahead byte. The core's reset re-arms its splash, so the PICO splash overlay shows after a restore, as after Reset.
+- **TIPI** reconnects fresh; a message in flight is lost.
+- **The clock chip** comes back with the saved time.
+- **The keyboard matrix** isn't saved (keys come up released).
+- **Mismatches warn and continue:** a console model whose ROMs aren't in the BIOS folder, or a VDP type that differs from the saved one (an edited file), starts from reset.
+
+Tested: `tests/save-state`.

@@ -24,6 +24,8 @@ final class ModuleExplorerViewModel: RefreshableViewModel {
     private(set) var rpkURL: URL? = nil
     /// The FinalGROM 99's running image files.
     private(set) var imageURLs: [URL] = []
+    /// The FinalGROM 99's running image, as its menu named it.
+    private(set) var imageName: String? = nil
     private(set) var banks: [CartridgeBank] = []
     private(set) var mappedBankIDs: Set<String> = []
     /// The first program named in each bank's header, by bank ID.
@@ -158,6 +160,7 @@ final class ModuleExplorerViewModel: RefreshableViewModel {
             update(\.stateRows, to: [])
             update(\.rpkURL, to: nil)
             update(\.imageURLs, to: [])
+            update(\.imageName, to: nil)
             update(\.banks, to: [])
             update(\.mappedBankIDs, to: [])
             update(\.bankPrograms, to: [:])
@@ -182,13 +185,16 @@ final class ModuleExplorerViewModel: RefreshableViewModel {
         }
 
         // Board state changes on the CPU thread; read it in one go between instructions
-        let (newBanks, mapped, state, imageFiles) = TMS9900CPU.shared.synchronized {
+        let (newBanks, mapped, state, imageFiles, imageTitle) = TMS9900CPU.shared.synchronized {
             let banks = module.inspectionBanks()
             let mapped = Set(module.mappedBanks(in: banks).map { $0.id })
-            return (banks, mapped, module.inspectionStateRows(), (module.board as? FinalGROM99Board)?.loadedFileURLs ?? [])
+            let finalGROM = module.board as? FinalGROM99Board
+            return (banks, mapped, module.inspectionStateRows(), finalGROM?.loadedFileURLs ?? [],
+                    finalGROM.flatMap { $0.isImageLoaded ? $0.loadedImageName : nil })
         }
         update(\.stateRows, to: state)
         update(\.imageURLs, to: imageFiles)
+        update(\.imageName, to: imageTitle)
         update(\.mappedBankIDs, to: mapped)
         if (isNewModule || newBanks != banks) {
             update(\.banks, to: newBanks)

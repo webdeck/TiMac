@@ -59,6 +59,18 @@ final class CartridgeModel {
         }
         Self.isInitialized = true
     }
+
+    /// Inserts the cartridge the settings name (or none), after a saved state replaced them. A
+    /// FinalGROM 99 starts in its browser: the state puts back the image it was running.
+    func reloadFromDefaults() {
+        if UserDefaults.standard.bool(forKey: Self.loadedModuleIsBundledFinalGROM99Key) {
+            restoreBundledFinalGROM99(restoresLastSelection: false)
+        } else if let bookmark = UserDefaults.standard.data(forKey: Self.loadedModuleBookmarkKey) {
+            restoreModuleFile(bookmark: bookmark, restoresLastSelection: false)
+        } else {
+            loadModule(module: nil)
+        }
+    }
     
     /// Shows the file picker, confirms, and inserts the chosen .rpk (resetting the console).
     func openCartridge() {
@@ -183,13 +195,13 @@ final class CartridgeModel {
         UserDefaults.standard.set(true, forKey: Self.loadedModuleIsBundledFinalGROM99Key)
     }
 
-    private func restoreBundledFinalGROM99() {
+    private func restoreBundledFinalGROM99(restoresLastSelection: Bool = true) {
         do {
             guard let url = Self.bundledFinalGROM99URL else {
                 throw RPKError.invalidLayout("FinalGROM99.rpk is missing from the app bundle")
             }
             let module = try readModuleFile(url: url)
-            (module.board as? FinalGROM99Board)?.restoresLastSelection = true
+            (module.board as? FinalGROM99Board)?.restoresLastSelection = restoresLastSelection
             insertBundledFinalGROM99(module)
         } catch {
             print("CartridgeModel: Unable to restore the FinalGROM 99: \(error.localizedDescription)")
@@ -229,7 +241,7 @@ final class CartridgeModel {
         UserDefaults.standard.removeObject(forKey: Self.loadedModuleIsBundledFinalGROM99Key)
     }
     
-    private func restoreModuleFile(bookmark: Data) {
+    private func restoreModuleFile(bookmark: Data, restoresLastSelection: Bool = true) {
         do {
             var isStale = false
             let url = try URL(resolvingBookmarkData: bookmark, options: [.withSecurityScope],
@@ -242,7 +254,7 @@ final class CartridgeModel {
                 module = bundled
             }
             // A FinalGROM 99 picks up the image it was running when the app quit
-            (module.board as? FinalGROM99Board)?.restoresLastSelection = true
+            (module.board as? FinalGROM99Board)?.restoresLastSelection = restoresLastSelection
             if (isFinalGROM99 && module.getURL() == Self.bundledFinalGROM99URL) {
                 insertBundledFinalGROM99(module)
             } else {

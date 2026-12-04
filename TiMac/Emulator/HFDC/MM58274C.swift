@@ -315,3 +315,79 @@ final class MM58274C {
         }
     }
 }
+
+
+// MARK: - Saved state
+
+extension MM58274C {
+    struct SavedState: Codable {
+        fileprivate var status: Int
+        fileprivate var control: Int
+        fileprivate var clkSet: Int
+        fileprivate var intCtl: Int
+        fileprivate var wday: Int
+        fileprivate var years1: Int
+        fileprivate var years2: Int
+        fileprivate var months1: Int
+        fileprivate var months2: Int
+        fileprivate var days1: Int
+        fileprivate var days2: Int
+        fileprivate var hours1: Int
+        fileprivate var hours2: Int
+        fileprivate var minutes1: Int
+        fileprivate var minutes2: Int
+        fileprivate var seconds1: Int
+        fileprivate var seconds2: Int
+        fileprivate var tenths: Int
+        fileprivate var incrementTimer: EmulatedTimerState
+        fileprivate var interruptTimer: EmulatedTimerState
+    }
+
+    var savedState: SavedState {
+        SavedState(
+                   status: status,
+                   control: control,
+                   clkSet: clkSet,
+                   intCtl: intCtl,
+                   wday: wday,
+                   years1: years1,
+                   years2: years2,
+                   months1: months1,
+                   months2: months2,
+                   days1: days1,
+                   days2: days2,
+                   hours1: hours1,
+                   hours2: hours2,
+                   minutes1: minutes1,
+                   minutes2: minutes2,
+                   seconds1: seconds1,
+                   seconds2: seconds2,
+                   tenths: tenths,
+                   incrementTimer: incrementTimer.savedState,
+                   interruptTimer: interruptTimer.savedState)
+    }
+
+    /// The clock reads the saved time, not the Mac's.
+    func restore(_ state: SavedState) {
+        status = state.status
+        control = state.control
+        clkSet = state.clkSet
+        intCtl = state.intCtl
+        wday = state.wday
+        years1 = state.years1
+        years2 = state.years2
+        months1 = state.months1
+        months2 = state.months2
+        days1 = state.days1
+        days2 = state.days2
+        hours1 = state.hours1
+        hours2 = state.hours2
+        minutes1 = state.minutes1
+        minutes2 = state.minutes2
+        seconds1 = state.seconds1
+        seconds2 = state.seconds2
+        tenths = state.tenths
+        incrementTimer.restore(state.incrementTimer)
+        interruptTimer.restore(state.interruptTimer)
+    }
+}

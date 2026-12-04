@@ -793,3 +793,50 @@ extension Color {
         )
     }
 }
+
+
+// MARK: - Saved state
+
+extension TMS9918AVDP {
+    private struct SavedState: Codable {
+        var vram: Data
+        var prefetchedByte: UInt8
+        var address: UInt16
+        var registers: [UInt8]
+        var statusRegister: UInt8
+        var isAddressChanging: Bool
+        var isInterruptLineAsserted: Bool
+    }
+
+    func saveState() throws -> Data {
+        let state = statusRegisterLock.withLock {
+            SavedState(vram: Data(UnsafeBufferPointer(memory.bytes)), prefetchedByte: prefetchedByte, address: address,
+                       registers: registers, statusRegister: statusRegister, isAddressChanging: isAddressChanging,
+                       isInterruptLineAsserted: isInterruptLineAsserted)
+        }
+        return try PropertyListEncoder().encode(state)
+    }
+
+    func restoreState(_ data: Data) throws {
+        let state = try PropertyListDecoder().decode(SavedState.self, from: data)
+        let count = min(state.vram.count, memorySize)
+        state.vram.copyBytes(to: UnsafeMutableBufferPointer(rebasing: memory.bytes[0..<count]), count: count)
+        for (register, value) in state.registers.prefix(registers.count).enumerated() {
+            setRegister(register, value)
+        }
+        // Draw the restored screen at once (no raster pacing); drawing can set sprite status
+        // flags, so the status is put back afterwards
+        frameStartTime = 0
+        renderScreen()
+        frameStartTime = DispatchTime.now().uptimeNanoseconds
+        frameUpdateCounter += 1
+        publishFrame()
+        address = state.address
+        prefetchedByte = state.prefetchedByte
+        isAddressChanging = state.isAddressChanging
+        statusRegisterLock.withLock {
+            statusRegister = state.statusRegister
+            updateInterruptLine()
+        }
+    }
+}
