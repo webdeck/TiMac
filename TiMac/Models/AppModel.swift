@@ -8,7 +8,7 @@
 import SwiftUI
 import QuartzCore
 
-enum AppWindowId: String {
+enum AppWindowId: String, CaseIterable {
     case emulator = "main"
     case cpuExplorer = "cpuExplorer"
     case vdpExplorer = "vdpExplorer"
@@ -92,6 +92,10 @@ final class AppModel: NSObject {
 
     /// SwiftUI's openWindow, set by the app.
     var openWindowAction: ((AppWindowId) -> Void)?
+    /// SwiftUI's dismissWindow, set by the app.
+    var closeWindowAction: ((AppWindowId) -> Void)?
+    /// SwiftUI's openSettings, set by the app.
+    var openSettingsAction: (() -> Void)?
 
     /// A breakpoint stopped the CPU: show which one, then bring the CPU Explorer to the front.
     func showBreakpointHit() {

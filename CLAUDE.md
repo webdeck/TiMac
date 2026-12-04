@@ -45,7 +45,7 @@ Details per area live in `docs/`. Read the file before working in that area, and
 | Settings tabs, SuperAMS sizes, `-Debug YES` flag | `docs/settings.md` |
 | Breakpoints window, hooks, checks | `docs/breakpoints.md` |
 | Automation launch flag (background-clickable pickers, Automation menu) | `docs/automation.md` |
-| MCP server launch flag (`type`, `read_screen`, `state`, `peek`/`poke`, `open`, `remove_cartridge`, `pause`/`step`, `screenshot`, `quit`, `wait_for_text`, `breakpoints`, `joystick` tools) | `docs/mcp.md` |
+| MCP server launch flag (`type`, `read_screen`, `state`, `peek`/`poke`, `open`, `open_window`/`close_window`, `remove_cartridge`, `pause`/`step`, `screenshot`, `quit`, `wait_for_text`, `breakpoints`, `joystick` tools) | `docs/mcp.md` |
 | Licenses of ported code, packages and bundled tools; what a release needs | `docs/licensing.md` |
 | Possible follow-ups | `docs/follow-ups.md` |
 
@@ -90,6 +90,7 @@ Details per area live in `docs/`. Read the file before working in that area, and
 | Read or patch memory, VRAM, GROM | `peek`; `poke` while paused | Memory/VRAM Explorer, hooks |
 | Insert a cartridge, disk or tape | `open` (a name in the granted folder) | `open -g -a <app> file` |
 | Remove the cartridge | `remove_cartridge` | Emulator > Remove Cartridge |
+| Open, close an explorer or Settings, or pick its tab | `open_window` (with `tab`), `close_window` | the Window menu, tab clicks |
 | Stop, single-step, reset | `pause`, `step` (with `count`), `resume`, `reset` | the CPU Explorer buttons |
 | Stop on an access | `breakpoints` with `set` (Export's JSON), then `state`/`peek` | the Breakpoints window |
 | Hold joystick directions | `joystick` | the Automation menu's Hold/Release |

@@ -167,7 +167,7 @@ struct MCPTools {
     /// Replies with a content block (`text(_:)`, or an image) and whether it's an error
     let run: (_ arguments: [String: Any], _ reply: @escaping ([String: Any], Bool) -> Void) -> Void
 
-    static let all: [MCPTools] = [typeText, readScreen, state, peek, poke, open, removeCartridge, reset, pause, resume, step, screenshot, quit, waitForText, breakpoints, joystick]
+    static let all: [MCPTools] = [typeText, readScreen, state, peek, poke, open, openWindow, closeWindow, removeCartridge, reset, pause, resume, step, screenshot, quit, waitForText, breakpoints, joystick]
 
     static func text(_ text: String) -> [String: Any] { ["type": "text", "text": text] }
 
@@ -395,6 +395,115 @@ struct MCPTools {
         run: { _, reply in
             TMS9900CPU.shared.reset()
             reply(text("Reset"), false)
+        })
+
+    static let windowNames = AppWindowId.allCases.map(\.rawValue) + ["settings"]
+
+    /// The open Settings window: SwiftUI's Settings scene has no id for dismissWindow
+    @MainActor static var settingsWindow: NSWindow? {
+        NSApp.windows.first { $0.identifier?.rawValue == "com_apple_SwiftUI_Settings_window" && $0.isVisible }
+    }
+
+    /// The settings window, opened on a tab (any case) of SettingsView's, or an error
+    @MainActor static func openSettings(tab: String?) -> String? {
+        guard let open = AppModel.shared.openSettingsAction else { return "The emulator window hasn't appeared yet" }
+        if let tab {
+            guard let match = SettingsView.tabs.first(where: { $0.caseInsensitiveCompare(tab) == .orderedSame }) else {
+                return "tab must be one of \(SettingsView.tabs.joined(separator: ", "))"
+            }
+            UserDefaults.standard.set(match, forKey: SettingsView.tabKey)
+        }
+        open()
+        return nil
+    }
+
+    static let openWindow = MCPTools(
+        name: "open_window",
+        description: """
+            Opens (or brings forward) an app window, as the Window menu does: main (the emulator), \
+            cpuExplorer, vdpExplorer, memoryExplorer, gromExplorer, diskExplorer, moduleExplorer, \
+            breakpoints, about, settings; timingStats and slowOpcodeStats only with -Debug YES (else they close again). \
+            tab picks a tab: Settings' (Emulator, Video, Disks, TIPI, FinalGROM99, BIOS; Debugging with -Debug YES), the VDP Explorer's (Registers, Enhanced, Palette, Status, GPU, Tables, Sprites, \
+            VRAM, Memory, Config; F18A tabs only while unlocked, Config only on a PICO9918) or the Disk \
+            Explorer's (Catalog, Sectors, Track, Log).
+            """,
+        inputSchema: [
+            "type": "object",
+            "properties": [
+                "window": ["type": "string", "enum": windowNames],
+                "tab": ["type": "string", "description": "Tab name (settings, vdpExplorer, diskExplorer only)"],
+            ],
+            "required": ["window"],
+        ],
+        run: { arguments, reply in
+            let tab = arguments["tab"] as? String
+            if arguments["window"] as? String == "settings" {
+                let error = MainActor.assumeIsolated { openSettings(tab: tab) }
+                reply(text(error ?? "Opened settings\(tab.map { " on \($0)" } ?? "")"), error != nil)
+                return
+            }
+            guard let id = (arguments["window"] as? String).flatMap(AppWindowId.init(rawValue:)) else {
+                reply(text("window must be one of \(windowNames.joined(separator: ", "))"), true)
+                return
+            }
+            let error: String? = MainActor.assumeIsolated {
+                let app = AppModel.shared
+                guard let open = app.openWindowAction else { return "The emulator window hasn't appeared yet" }
+                func find<Tab: RawRepresentable<String> & CaseIterable>(_ tabs: [Tab]) -> Tab? {
+                    tabs.first { $0.rawValue.caseInsensitiveCompare(tab ?? "") == .orderedSame }
+                }
+                if let tab {
+                    switch id {
+                    case .vdpExplorer:
+                        let tabs = app.vdpViewModel.tabs
+                        guard let match = find(tabs) else {
+                            return "\(tab) isn't a tab of this VDP: \(tabs.map(\.rawValue).joined(separator: ", "))"
+                        }
+                        app.vdpViewModel.selectedTab = match
+                    case .diskExplorer:
+                        guard let match = find(DiskExplorerTab.allCases) else {
+                            return "tab must be one of \(DiskExplorerTab.allCases.map(\.rawValue).joined(separator: ", "))"
+                        }
+                        app.diskExplorerViewModel.tab = match
+                    default:
+                        return "Only settings, vdpExplorer and diskExplorer have tabs"
+                    }
+                }
+                open(id)
+                app.refreshAllModels(force: true)
+                return nil
+            }
+            reply(text(error ?? "Opened \(id.rawValue)\(tab.map { " on \($0)" } ?? "")"), error != nil)
+        })
+
+    static let closeWindow = MCPTools(
+        name: "close_window",
+        description: "Closes an app window (same names as open_window, except main: the emulator window can't be closed).",
+        inputSchema: [
+            "type": "object",
+            "properties": ["window": ["type": "string", "enum": windowNames]],
+            "required": ["window"],
+        ],
+        run: { arguments, reply in
+            if arguments["window"] as? String == "settings" {
+                let closed = MainActor.assumeIsolated { settingsWindow.map { $0.close(); return true } ?? false }
+                reply(text(closed ? "Closed settings" : "Settings isn't open"), false)
+                return
+            }
+            guard let id = (arguments["window"] as? String).flatMap(AppWindowId.init(rawValue:)) else {
+                reply(text("window must be one of \(windowNames.joined(separator: ", "))"), true)
+                return
+            }
+            guard id != .emulator else {
+                reply(text("The emulator window can't be closed"), true)
+                return
+            }
+            let closed = MainActor.assumeIsolated {
+                guard let close = AppModel.shared.closeWindowAction else { return false }
+                close(id)
+                return true
+            }
+            reply(text(closed ? "Closed \(id.rawValue)" : "The emulator window hasn't appeared yet"), !closed)
         })
 
     static let removeCartridge = MCPTools(

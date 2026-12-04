@@ -178,8 +178,11 @@ final class EmulatorWindowScale {
     /// SwiftUI gives a `.contentSize` window `fullScreenNone`, no `.resizable` and a full-screen size
     /// no bigger than the window, and AppKit refuses full screen for each. The content's fixed frame
     /// still sets the window's minimum and maximum size, so the window can't be resized by hand.
+    /// Also takes away the close button (and Close, ⌘W): the emulator window stays open.
+    /// SwiftUI resets the flags at times, so this runs again then.
     private func allowFullScreen() {
         guard let window = window else { return }
+        window.styleMask.remove(.closable)
         window.collectionBehavior.remove(.fullScreenNone)
         window.collectionBehavior.insert(.fullScreenPrimary)
         window.styleMask.insert(.resizable)

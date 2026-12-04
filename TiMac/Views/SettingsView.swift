@@ -8,44 +8,58 @@
 import SwiftUI
 
 struct SettingsView: View {
+    /// The tabs' names, also their tags; MCP `open_window` sets the selection through the same key
+    static let tabKey = "SettingsTab"
+    static var tabs: [String] {
+        ["Emulator", "Video", "Disks", "TIPI", "FinalGROM99", "BIOS"] + (SettingsModel.isDebugEnabled ? ["Debugging"] : [])
+    }
+    @AppStorage(tabKey) private var tab = "Emulator"
+
     var body: some View {
-        TabView {
+        TabView(selection: $tab) {
             EmulatorSettingsView()
                 .tabItem {
                     Image(systemName: "cpu")
                     Text("Emulator")
                 }
+                .tag("Emulator")
             VideoSettingsView()
                 .tabItem {
                     Image(systemName: "tv")
                     Text("Video")
                 }
+                .tag("Video")
             DiskSettingsView()
                 .tabItem {
                     Image(systemName: "internaldrive")
                     Text("Disks")
                 }
+                .tag("Disks")
             TIPISettingsView()
                 .tabItem {
                     Image(systemName: "externaldrive.connected.to.line.below")
                     Text("TIPI")
                 }
+                .tag("TIPI")
             FinalGROM99SettingsView()
                 .tabItem {
                     Image(systemName: "folder")
                     Text("FinalGROM99")
                 }
+                .tag("FinalGROM99")
             BIOSSettingsView()
                 .tabItem {
                     Image(systemName: "memorychip")
                     Text("BIOS")
                 }
+                .tag("BIOS")
             if SettingsModel.isDebugEnabled {
                 DebugSettingsView()
                     .tabItem {
                         Image(systemName: "ant.circle")
                         Text("Debugging")
                     }
+                    .tag("Debugging")
             }
         }
         .frame(width: 600, height: Automation.isEnabled ? nil : 400)  // radio groups need more room

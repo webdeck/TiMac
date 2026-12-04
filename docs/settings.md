@@ -2,6 +2,8 @@
 
 ## Settings
 
+The window reopens on the last tab shown (`@AppStorage` `SettingsTab`, tagged by the tab names; MCP `open_window` sets it).
+
 `SettingsModel` and `SettingsView` cover, tab by tab:
 - Emulator, in groups split by dividers: Console and Memory Expansion; Volume, Enable Speech Synthesizer and Play Cassette Audio; Joystick Port and Alpha Lock Blocks Joystick Up; Appearance, Explorer Windows Update and Enable CPU Turbo Mode:
   - Explorer Windows Update: 20 (default), 10 or 5 times a second, or once a second (`AppModel.explorerUpdatesPerSecond`, saved as `ExplorerUpdatesPerSecond`), for slower Macs: each explorer refresh runs on the main thread, which also draws the emulator window. Worded in times a second, not Hz, for users who don't know the unit. Takes effect at once;

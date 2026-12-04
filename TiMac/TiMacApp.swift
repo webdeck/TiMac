@@ -59,6 +59,7 @@ struct TiMacApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @Environment(\.openWindow) private var openWindow
     @Environment(\.dismissWindow) private var dismissWindow
+    @Environment(\.openSettings) private var openSettings
     private let model = AppModel.shared
     // Opening a file (Finder, open -a) makes SwiftUI take this view away and show it again
     // in the same window, so it resumes only a CPU that was running when the view went away
@@ -96,6 +97,12 @@ struct TiMacApp: App {
                     model.openWindowAction = { id in
                         openWindow(id: id.rawValue)
                         model.setWindowOpen(id, true)
+                    }
+                    model.openSettingsAction = { [openSettings] in openSettings() }
+                    let dismissWindow = self.dismissWindow
+                    model.closeWindowAction = { id in
+                        model.setWindowOpen(id, false)
+                        dismissWindow(id: id.rawValue)
                     }
                     // Go through the view model so the Emulator menu's enabled state
                     // tracks the CPU even when the CPU Explorer window is closed.
