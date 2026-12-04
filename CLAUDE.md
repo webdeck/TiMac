@@ -117,5 +117,7 @@ These help with tests:
 
 To check interrupt delivery, read >8379 (`state` shows it, or `peek` it) a second apart. The console ISR increments it once per VDP interrupt, so it should grow by 60 per second (50 with Settings > Video at 50 Hz).
 
+F18A testing: GLASSWORK unlocks an F18A-class chip (F18A, PICO9918, PICO9918 PRO in Settings > Video) and leaves it unlocked, for the VDP Explorer's Enhanced, Palette, Status, GPU and Memory tabs. Emulator > Insert FinalGROM99, then `type` `" 2{READY}"`, `D{READY}` (the F18A folder) and `O` (GLASSWORK) in the browser; `read_screen` shows each list. The image is `FinalGROM99/F18A/glasswork-v4-8.bin`.
+
 Parsec start sequence: `type` `" 2"`, then a space at the Parsec title, then `Q`. Through the matrix (a hook): space (row 1, col 0), "2" (row 4, col 1), space, then Q (row 6, col 5).
 

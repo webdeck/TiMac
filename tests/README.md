@@ -6,6 +6,7 @@ In-app tests, run by hand or with the computer-use tools against a built TiMac (
 |---|---|
 | `9901-mask-writes/` | 9901 writes to CRU bits 1–15 set masks only, never the shared P pins (`docs/interrupts.md`) |
 | `breakpoints-export-import/` | Breakpoints window Export… and Import…: round trip, replace, bad file (`docs/breakpoints.md`) |
+| `gpl-disassembly/` | GPL disassembly in the GROM Explorer and the Module Explorer's GROM banks; TMS9900 for ROM banks; the disassembly arrows (`docs/ui.md`) |
 | `mcp-server/` | The `-MCPServer` flag: protocol replies, `type`, `read_screen`, `state` (`docs/mcp.md`) |
 | `paste-994/` | Pasted keys from power-up: the TI-99/4's title screen, menu and TI BASIC, and a 4A/4QI regression (`docs/input.md`) |
 | `step-over/` | CPU Explorer Step Over: BL return tracking, BLWP/XOP, interrupts, breakpoints (`docs/breakpoints.md`) |

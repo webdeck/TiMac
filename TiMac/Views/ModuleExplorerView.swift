@@ -157,15 +157,29 @@ private struct ModuleBankDump: View {
                         .hexWordSize()
                         .fixedSize()
                     Spacer()
+                    PagingButtons(isDisassembly: model.showsDisassembly, canGoBack: model.canPageBack,
+                                  canGoForward: model.canPageForward, back: model.pageBack, forward: model.pageForward)
+                    Picker("", selection: $model.showsDisassembly) {
+                        Text("Hex").tag(false)
+                        Text("Disassembly").tag(true)
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    .fixedSize()
+                    .help(bank.isGROM ? "GPL disassembly" : "TMS9900 disassembly")
                 }
                 .padding(.top, 6)
 
                 VStack(alignment: .leading) {
-                    ForEach(model.rows) { row in
-                        MemoryRowView(row: row, focus: rowFocus) { text in
-                            model.edit(row: row.id, text: text)
+                    if (model.showsDisassembly) {
+                        MemoryDisassemblyView(lines: model.disassembly, pc: nil)
+                    } else {
+                        ForEach(model.rows) { row in
+                            MemoryRowView(row: row, focus: rowFocus) { text in
+                                model.edit(row: row.id, text: text)
+                            }
+                            .equatable()
                         }
-                        .equatable()
                     }
                 }
                 .font(.body.monospaced())

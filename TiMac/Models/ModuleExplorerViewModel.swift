@@ -32,6 +32,7 @@ final class ModuleExplorerViewModel: RefreshableViewModel {
     var selectedBankID: String? = nil {
         didSet {
             if (!isRefreshing && selectedBankID != oldValue) {
+                disassemblyHistory.removeAll()
                 startAddress = UInt16(selectedBank?.address ?? 0x6000)
             }
         }
@@ -41,6 +42,7 @@ final class ModuleExplorerViewModel: RefreshableViewModel {
     var startAddress: UInt16 = 0x6000 {
         didSet {
             if (!isRefreshing) {
+                if (startAddress != oldValue) { disassemblyHistory.removeAll() }
                 let clamped = clampedStart(startAddress)
                 if (clamped != startAddress) {
                     startAddress = clamped
@@ -49,6 +51,81 @@ final class ModuleExplorerViewModel: RefreshableViewModel {
                 refresh(force: true)
             }
         }
+    }
+
+    /// Shows a disassembly from the start address instead of the hex rows: GPL for a GROM
+    /// bank, TMS9900 for ROM and RAM.
+    var showsDisassembly = false {
+        didSet {
+            if (!isRefreshing && showsDisassembly != oldValue) {
+                disassemblyHistory.removeAll()
+                // Back in hex, the start snaps to a row again
+                let clamped = clampedStart(startAddress)
+                if (clamped != startAddress) {
+                    startAddress = clamped
+                } else {
+                    refresh(force: true)
+                }
+            }
+        }
+    }
+
+    private(set) var disassembly: [MemoryPoolViewModel.DisassemblyLine] = []
+
+    /// Start addresses left by the forward arrow, for the back arrow. Any other change of start,
+    /// bank or cartridge empties it.
+    private(set) var disassemblyHistory: [UInt16] = []
+
+    /// The arrows. In the disassembly, forward continues after the last line (until it's past
+    /// the end of the bank) and back retraces forward's steps. In hex they move 256 bytes,
+    /// stopping at the bank's first and last full window.
+    var canPageBack: Bool {
+        showsDisassembly ? !disassemblyHistory.isEmpty : (selectedBank.map { Int(startAddress) > $0.address } ?? false)
+    }
+    var canPageForward: Bool {
+        showsDisassembly ? nextDisassemblyStart != nil : (lastHexStart.map { Int(startAddress) < $0 } ?? false)
+    }
+
+    /// The start of the bank's last full window.
+    private var lastHexStart: Int? {
+        selectedBank.map { $0.address + max(0, $0.size - Self.size) }
+    }
+
+    private var nextDisassemblyStart: UInt16? {
+        guard let bank = selectedBank, let last = disassembly.last else { return nil }
+        let next = Int(last.address) + last.length
+        return (next < bank.address + bank.size) ? clampedStart(UInt16(truncatingIfNeeded: next)) : nil
+    }
+
+    func pageForward() {
+        guard showsDisassembly else {
+            if let last = lastHexStart {
+                show(at: UInt16(min(Int(startAddress) + Self.size, last)))
+            }
+            return
+        }
+        guard let next = nextDisassemblyStart else { return }
+        disassemblyHistory.append(startAddress)
+        show(at: next)
+    }
+
+    func pageBack() {
+        guard showsDisassembly else {
+            if let bank = selectedBank {
+                show(at: UInt16(max(Int(startAddress) - Self.size, bank.address)))
+            }
+            return
+        }
+        guard let previous = disassemblyHistory.popLast() else { return }
+        show(at: previous)
+    }
+
+    /// Moves the start without the observer, which would empty the history.
+    private func show(at address: UInt16) {
+        isRefreshing = true
+        startAddress = address
+        isRefreshing = false
+        refresh(force: true)
     }
 
     private(set) var headerSummary: String? = nil
@@ -87,12 +164,14 @@ final class ModuleExplorerViewModel: RefreshableViewModel {
             update(\.selectedBankID, to: nil)
             update(\.headerSummary, to: nil)
             update(\.rows, to: [])
+            update(\.disassembly, to: [])
             bytes = []
             return
         }
 
         let isNewModule = (module !== shownModule)
         if (isNewModule) {
+            disassemblyHistory.removeAll()
             shownModule = module
             update(\.moduleName, to: module.displayName)
             update(\.infoRows, to: Self.describe(module))
@@ -116,6 +195,7 @@ final class ModuleExplorerViewModel: RefreshableViewModel {
             update(\.bankPrograms, to: Self.programs(in: newBanks, of: module))
         }
         if (selectedBank == nil) {
+            disassemblyHistory.removeAll()
             update(\.selectedBankID, to: newBanks.first?.id)
             update(\.startAddress, to: UInt16(newBanks.first?.address ?? 0x6000))
         }
@@ -123,6 +203,7 @@ final class ModuleExplorerViewModel: RefreshableViewModel {
         guard let bank = selectedBank else {
             update(\.headerSummary, to: nil)
             update(\.rows, to: [])
+            update(\.disassembly, to: [])
             bytes = []
             return
         }
@@ -132,6 +213,10 @@ final class ModuleExplorerViewModel: RefreshableViewModel {
         if (image != bankImage) {
             bankImage = image
             update(\.headerSummary, to: RPKCatalog.Header(image: image, at: 0, base: bank.address)?.summary)
+        }
+
+        if (showsDisassembly) {
+            update(\.disassembly, to: buildDisassembly(bank: bank, image: image))
         }
 
         let start = Int(clampedStart(startAddress)) - bank.address
@@ -174,14 +259,38 @@ final class ModuleExplorerViewModel: RefreshableViewModel {
         refresh(force: true)
     }
 
-    /// Keeps the dump inside the selected bank, on a 16-byte boundary.
+    /// Keeps the dump inside the selected bank, on a 16-byte boundary (an instruction boundary
+    /// in the disassembly: any byte for GPL, a word for TMS9900).
     private func clampedStart(_ address: UInt16) -> UInt16 {
         guard let bank = selectedBank else {
             return address
         }
-        let last = bank.address + max(0, bank.size - Self.size)
-        let aligned = Int(address) & ~(Self.bytesPerRow - 1)
+        let alignment = showsDisassembly ? (bank.isGROM ? 1 : 2) : Self.bytesPerRow
+        let last = bank.address + max(0, bank.size - (showsDisassembly ? alignment : Self.size))
+        let aligned = Int(address) & ~(alignment - 1)
         return UInt16(min(max(aligned, bank.address), last))
+    }
+
+    /// Decodes from the start address up to the bank's last byte. An instruction that runs past
+    /// the end reads 0 for the missing bytes.
+    private func buildDisassembly(bank: CartridgeBank, image: Data) -> [MemoryPoolViewModel.DisassemblyLine] {
+        func byte(_ address: UInt16) -> UInt8 {
+            let offset = Int(address) - bank.address
+            return (offset >= 0 && offset < image.count) ? image[offset] : 0
+        }
+        // Also stops at a wrap past >FFFF (a bank ending there)
+        func isInBank(_ address: UInt16) -> Bool { (bank.address..<(bank.address + bank.size)) ~= Int(address) }
+        let start = clampedStart(startAddress)
+        let count = MemoryPoolViewModel.disassemblyLines
+        if (bank.isGROM) {
+            return GPLDisassembler.disassemble(from: start, count: count, read: byte)
+                .prefix { isInBank($0.address) }
+                .map { .init(label: ">" + $0.address.hex() + ":", line: $0) }
+        }
+        return TMS9900Disassembler.disassemble(from: start, count: count, f18a: false) { address in
+            UInt16(byte(address)) << 8 | UInt16(byte(address &+ 1))
+        }.prefix { isInBank($0.address) }
+            .map { .init(label: ">" + $0.address.hex() + ":", line: $0) }
     }
 
     private func buildRows(bank: CartridgeBank, start: Int) -> [MemoryRow] {

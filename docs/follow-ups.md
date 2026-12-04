@@ -4,7 +4,7 @@
 - Add a CRU explorer
 - Add a sound chip explorer
 - Add a speech explorer (when speech is enabled)
-- Add a GPL explorer with GPL disassembly and a view of what the GPL interpreter is doing (when the PC is within the GPL interpreter code)
+- Add a view of what the GPL interpreter is doing (when the PC is within the GPL interpreter code), using `GPLDisassembler`
 - Add a TI Basic explorer
 - Add a TI Extended Basic explorer
 - Add Find in hex row explorer windows (hex with command-F or ascii with command-option-F - add search again forward and backward options as well with appropriate key bindings)

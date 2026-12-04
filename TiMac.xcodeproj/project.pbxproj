@@ -53,6 +53,7 @@
 		BC893F6E30BCD59200793192 /* UberGROMBoard.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC893F6D30BCD59200793192 /* UberGROMBoard.swift */; };
 		BC8943502B816EC300C533F0 /* CartridgeModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC89434F2B816EC300C533F0 /* CartridgeModel.swift */; };
 		BC93DB1630BB72CC005CC9EF /* TMS9900Disassembler.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC93DB1530BB72CC005CC9EF /* TMS9900Disassembler.swift */; };
+		BC93DB1830BB72CC005CC9EF /* GPLDisassembler.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC93DB1730BB72CC005CC9EF /* GPLDisassembler.swift */; };
 		BC93DB1830BB7364005CC9EF /* VDPTileRenderer.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC93DB1730BB7364005CC9EF /* VDPTileRenderer.swift */; };
 		BC93DB1A30BB73F6005CC9EF /* VDPGPUView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC93DB1930BB73F6005CC9EF /* VDPGPUView.swift */; };
 		BC93DB1C30BB740B005CC9EF /* VDPTablesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC93DB1B30BB740B005CC9EF /* VDPTablesView.swift */; };
@@ -170,6 +171,7 @@
 		BC893F6D30BCD59200793192 /* UberGROMBoard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UberGROMBoard.swift; sourceTree = "<group>"; };
 		BC89434F2B816EC300C533F0 /* CartridgeModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CartridgeModel.swift; sourceTree = "<group>"; };
 		BC93DB1530BB72CC005CC9EF /* TMS9900Disassembler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TMS9900Disassembler.swift; sourceTree = "<group>"; };
+		BC93DB1730BB72CC005CC9EF /* GPLDisassembler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GPLDisassembler.swift; sourceTree = "<group>"; };
 		BC93DB1730BB7364005CC9EF /* VDPTileRenderer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VDPTileRenderer.swift; sourceTree = "<group>"; };
 		BC93DB1930BB73F6005CC9EF /* VDPGPUView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VDPGPUView.swift; sourceTree = "<group>"; };
 		BC93DB1B30BB740B005CC9EF /* VDPTablesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VDPTablesView.swift; sourceTree = "<group>"; };
@@ -320,6 +322,7 @@
 				BCA3482A30B8E2E400C23F6F /* TIPILocalServer.swift */,
 				BC51FDC230BA189700E613EA /* Breakpoints.swift */,
 				BC93DB1530BB72CC005CC9EF /* TMS9900Disassembler.swift */,
+				BC93DB1730BB72CC005CC9EF /* GPLDisassembler.swift */,
 				BC893F6D30BCD59200793192 /* UberGROMBoard.swift */,
 			);
 			path = Emulator;
@@ -624,6 +627,7 @@
 				BC6A087430ACD65400D20DA3 /* FinalGROM99Board.swift in Sources */,
 				BC5592842B6F5D7C00EDC0F8 /* RefreshableViewModel.swift in Sources */,
 				BC93DB1630BB72CC005CC9EF /* TMS9900Disassembler.swift in Sources */,
+				BC93DB1830BB72CC005CC9EF /* GPLDisassembler.swift in Sources */,
 				BCC44B1F2B703E90009665E0 /* MemoryPoolViewModel.swift in Sources */,
 				BC069C752C3B14FA006698CE /* TimingStats.swift in Sources */,
 				BC6A086C30AC99C000D20DA3 /* ZipArchive.swift in Sources */,

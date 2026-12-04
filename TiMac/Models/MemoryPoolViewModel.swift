@@ -84,13 +84,17 @@ final class MemoryPoolViewModel: RefreshableViewModel {
     @ObservationIgnored private var bytes = [UInt8](repeating: 0, count: MemoryPoolViewModel.size)
     @ObservationIgnored private var isRefreshing = false
 
-    /// First address shown. Always word aligned.
+    /// First address shown. Word aligned in word-oriented views.
     var startAddress: UInt16 {
         didSet {
             guard !isRefreshing else { return }
+            if (startAddress != oldValue) { disassemblyHistory.removeAll() }
             // Re-align without re-entering this observer, then rebuild the rows.
             isRefreshing = true
-            startAddress &= 0xfffe
+            // GPL instructions can start at any byte
+            startAddress &= wordOriented ? 0xfffe : 0xffff
+            // Rows past the end would wrap around to the start under higher labels
+            if (!showsDisassembly) { startAddress = min(startAddress, lastHexStart) }
             isRefreshing = false
             refresh(force: true)
         }
@@ -102,7 +106,12 @@ final class MemoryPoolViewModel: RefreshableViewModel {
     private(set) var samsStatus: SAMSStatus? = nil
 
     var source: Source = .cpu {
-        didSet { if (!isRefreshing && source != oldValue) { refresh(force: true) } }
+        didSet {
+            if (!isRefreshing && source != oldValue) {
+                disassemblyHistory.removeAll()
+                refresh(force: true)
+            }
+        }
     }
 
     /// The SAMS page shown when `source` is `.samsPage`.
@@ -110,9 +119,12 @@ final class MemoryPoolViewModel: RefreshableViewModel {
         didSet {
             guard !isRefreshing else { return }
             isRefreshing = true
-            samsPage &= UInt16((samsStatus?.pageCount ?? SAMSMemory.maxMemorySize / SAMSMemory.pageSize) - 1)
+            samsPage &= samsPageMask
             isRefreshing = false
-            if (samsPage != oldValue) { refresh(force: true) }
+            if (samsPage != oldValue) {
+                disassemblyHistory.removeAll()
+                refresh(force: true)
+            }
         }
     }
 
@@ -120,6 +132,7 @@ final class MemoryPoolViewModel: RefreshableViewModel {
     var samsOffset: UInt16 = 0 {
         didSet {
             guard !isRefreshing else { return }
+            if (samsOffset != oldValue) { disassemblyHistory.removeAll() }
             isRefreshing = true
             samsOffset &= 0x0ffe
             isRefreshing = false
@@ -127,24 +140,138 @@ final class MemoryPoolViewModel: RefreshableViewModel {
         }
     }
 
-    /// This view offers a TMS9900 disassembly (CPU memory only).
-    @ObservationIgnored let canDisassemble: Bool
+    /// What a view's disassembly decodes: TMS9900 for CPU memory, GPL for GROM.
+    enum Disassembler {
+        case tms9900
+        case gpl
+    }
+
+    @ObservationIgnored let disassembler: Disassembler?
+    /// Hex paging stays inside banks of this size (the GROM Explorer's 8K GROMs).
+    @ObservationIgnored private let hexPageBank: Int?
+    var canDisassemble: Bool { disassembler != nil }
     static let disassemblyLines = 24
 
     /// Shows a disassembly from the start address instead of the hex rows.
     var showsDisassembly = false {
-        didSet { if (showsDisassembly != oldValue) { refresh(force: true) } }
+        didSet {
+            if (showsDisassembly != oldValue) {
+                disassemblyHistory.removeAll()
+                if (!showsDisassembly && startAddress > lastHexStart) {
+                    isRefreshing = true
+                    startAddress = lastHexStart
+                    isRefreshing = false
+                }
+                refresh(force: true)
+            }
+        }
+    }
+
+    /// Start positions left by the forward arrow, for the back arrow: a CPU address, or a SAMS
+    /// physical address in the SAMS Page view. Any other change of start empties it.
+    private(set) var disassemblyHistory: [Int] = []
+
+    /// The arrows. In the disassembly, forward continues after the last line and back retraces
+    /// forward's steps. In hex they move 256 bytes, stopping at the first and last full window
+    /// (of the pool, the SAMS card, or the GROM bank holding the start).
+    var canPageBack: Bool {
+        showsDisassembly ? !disassemblyHistory.isEmpty : position > hexBounds.lowerBound
+    }
+    var canPageForward: Bool {
+        showsDisassembly ? true : position < hexBounds.upperBound
+    }
+
+    func pageForward() {
+        guard showsDisassembly else {
+            show(at: min(position + Self.size, hexBounds.upperBound))
+            return
+        }
+        guard let last = disassembly.last else { return }
+        let next = Int(last.address) + last.length
+        disassemblyHistory.append(position)
+        // SAMS lines count from the page shown and may run on into the next page
+        show(at: isShowingSAMSPage ? Int(samsPage) * SAMSMemory.pageSize + next : next)
+    }
+
+    func pageBack() {
+        guard showsDisassembly else {
+            show(at: max(position - Self.size, hexBounds.lowerBound))
+            return
+        }
+        guard let previous = disassemblyHistory.popLast() else { return }
+        show(at: previous)
+    }
+
+    /// The start: a CPU address, or a SAMS physical address in the SAMS Page view.
+    private var position: Int {
+        isShowingSAMSPage ? Int(samsPage) * SAMSMemory.pageSize + Int(samsOffset) : Int(startAddress)
+    }
+
+    /// First and last start of a full hex window.
+    private var hexBounds: ClosedRange<Int> {
+        if isShowingSAMSPage {
+            return 0...((samsStatus?.pageCount ?? 0x100) * SAMSMemory.pageSize - Self.size)
+        }
+        if let bank = hexPageBank {
+            let first = Int(startAddress) & ~(bank - 1)
+            return first...(first + bank - Self.size)
+        }
+        return 0...Int(lastHexStart)
+    }
+
+    /// The start of the pool's last full hex window (>3F00 for 16K of VRAM).
+    private var lastHexStart: UInt16 {
+        UInt16(min(pool.capacity, 0x10000) - Self.size)
+    }
+
+    /// Moves the start without the observers, which would empty the history.
+    private func show(at position: Int) {
+        isRefreshing = true
+        if (isShowingSAMSPage) {
+            samsPage = UInt16(truncatingIfNeeded: position / SAMSMemory.pageSize) & samsPageMask
+            samsOffset = UInt16(position % SAMSMemory.pageSize) & 0x0ffe
+        } else {
+            startAddress = UInt16(truncatingIfNeeded: position) & (wordOriented ? 0xfffe : 0xffff)
+        }
+        isRefreshing = false
+        refresh(force: true)
+    }
+
+    private var samsPageMask: UInt16 {
+        UInt16((samsStatus?.pageCount ?? SAMSMemory.maxMemorySize / SAMSMemory.pageSize) - 1)
     }
 
     /// A disassembled instruction and its address label, formatted like the hex rows'.
     struct DisassemblyLine: Equatable, Identifiable {
         let label: String
-        let line: TMS9900Disassembler.Line
-        var id: UInt16 { line.address }
+        let address: UInt16
+        /// The instruction's words or bytes, in hex
+        let code: String
+        let text: String
+        /// Bytes in the instruction
+        let length: Int
+        var id: UInt16 { address }
+
+        init(label: String, line: TMS9900Disassembler.Line) {
+            self.label = label
+            address = line.address
+            code = line.words.map { $0.hex() }.joined(separator: " ")
+            text = line.text
+            length = line.words.count * 2
+        }
+
+        /// Bytes run together like an assembler listing; a long MOVE or FMT text is cut short.
+        init(label: String, line: GPLDisassembler.Line) {
+            self.label = label
+            address = line.address
+            code = line.bytes.prefix(7).map { $0.hex() }.joined() + (line.bytes.count > 7 ? "…" : "")
+            text = line.text
+            length = line.bytes.count
+        }
     }
 
     private(set) var disassembly: [DisassemblyLine] = []
-    /// The CPU's PC, marked in the disassembly (nil in the SAMS Page view).
+    /// The CPU's PC, marked in the disassembly (nil in the SAMS Page and GPL views).
     private(set) var pc: UInt16? = nil
 
     /// The SAMS page view is in use (it falls back to the CPU view while the card is off).
@@ -153,13 +280,15 @@ final class MemoryPoolViewModel: RefreshableViewModel {
 
     /// - Parameter sams: The SuperAMS card, for the CPU memory pool only.
     init(pool: @autoclosure @escaping () -> MemoryPool, wordOriented: Bool, startAddress: UInt16 = 0,
-         sams: SAMSMemory? = nil, editor: MemoryEditor, canDisassemble: Bool = false) {
+         sams: SAMSMemory? = nil, editor: MemoryEditor, disassembler: Disassembler? = nil, hexPageBank: Int? = nil) {
         self.poolProvider = pool
-        self.canDisassemble = canDisassemble
+        self.disassembler = disassembler
+        self.hexPageBank = hexPageBank
         self.sams = sams
         self.editor = editor
         self.wordOriented = wordOriented
         self.startAddress = startAddress & 0xfffe
+        self.startAddress = min(self.startAddress, lastHexStart)
         refresh(force: true)
     }
 
@@ -170,6 +299,7 @@ final class MemoryPoolViewModel: RefreshableViewModel {
 
     /// Shows a SAMS page from its start (from the mapper strip's block buttons).
     func showSAMSPage(_ page: Int) {
+        disassemblyHistory.removeAll()
         isRefreshing = true
         samsPage = UInt16(page)
         samsOffset = 0
@@ -214,7 +344,7 @@ final class MemoryPoolViewModel: RefreshableViewModel {
 
         if (showsDisassembly) {
             update(\.disassembly, to: buildDisassembly(showsSAMSPage: showsSAMSPage))
-            update(\.pc, to: showsSAMSPage ? nil : TMS9900CPU.shared.instrPC & 0xfffe)
+            update(\.pc, to: (showsSAMSPage || disassembler == .gpl) ? nil : TMS9900CPU.shared.instrPC & 0xfffe)
         }
 
         guard force || modeChanged || newBytes != bytes else { return }
@@ -225,6 +355,13 @@ final class MemoryPoolViewModel: RefreshableViewModel {
     /// Decodes plain TMS9900 (no F18A GPU opcodes). In the SAMS Page view it runs on into the next
     /// page like the hex rows; instruction addresses (and jump targets) count from the page's start.
     private func buildDisassembly(showsSAMSPage: Bool) -> [DisassemblyLine] {
+        if (disassembler == .gpl) {
+            let pool = pool
+            let capacity = pool.capacity
+            return GPLDisassembler.disassemble(from: startAddress, count: Self.disassemblyLines) { address in
+                pool.getByte(UInt16(Int(address) % capacity))
+            }.map { DisassemblyLine(label: ">" + $0.address.hex() + ":", line: $0) }
+        }
         if showsSAMSPage, let sams = sams {
             let page = Int(samsPage) * SAMSMemory.pageSize
             return TMS9900Disassembler.disassemble(from: samsOffset, count: Self.disassemblyLines, f18a: false) { address in

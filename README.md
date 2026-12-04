@@ -187,17 +187,17 @@ In the catalog listing, individual files can be exported to your computer in TIF
 
 ### GROM Explorer
 
-`⇧⌘G` opens this window.  It shows a 256-byte window of GROM memory.  The data is displayed as side-by-side hex and ASCII.  The starting address can be edited at any time.
+`⇧⌘G` opens this window.  It shows a 256-byte window of GROM memory.  The data is displayed as side-by-side hex and ASCII, or GPL code disassembly.  The starting address can be edited at any time.  The arrow buttons move 256 bytes back or forward, staying within the 8K GROM shown.  In disassembly, they continue from the line after the last one shown, and go back to the previous starting address.
 
 ### Memory Explorer
 
-`⌥⇧⌘M` opens this window.  It shows a 256-byte window of CPU memory.  The data is displayed as side-by-side hex and ASCII, or TMS9900 code disassembly.  The starting address can be edited at any time.
+`⌥⇧⌘M` opens this window.  It shows a 256-byte window of CPU memory.  The data is displayed as side-by-side hex and ASCII, or TMS9900 code disassembly, with the same arrow buttons (in hex, 256 bytes at a time).  The starting address can be edited at any time.
 
 If the SuperAMS is enabled, a second tab shows the same view by memory page, and shows which pages are currently mapped.
 
 ### Module Explorer
 
-`⇧⌘M` opens this window.  It shows the details about the currently inserted module.  It also provides a 256-byte window of the module's contents, displayed as side-by-side hex and ASCII.  The starting address and bank can be edited at any time.  The contents of the module can be edited when the emulator is paused.  If you make edits to the RAM portion of a battery-backed cartridge, those edits will be preserved.
+`⇧⌘M` opens this window.  It shows the details about the currently inserted module.  It also provides a 256-byte window of the module's contents, displayed as side-by-side hex and ASCII, or disassembly (GPL for GROM banks, TMS9900 for ROM and RAM banks), with the same arrow buttons (in hex, 256 bytes at a time within the bank).  The starting address and bank can be edited at any time.  The contents of the module can be edited when the emulator is paused.  If you make edits to the RAM portion of a battery-backed cartridge, those edits will be preserved.
 
 ### VDP Explorer
 

@@ -87,6 +87,8 @@ private struct MemoryPoolHeader: View {
                     .fixedSize()
             }
             Spacer()
+            PagingButtons(isDisassembly: model.showsDisassembly, canGoBack: model.canPageBack,
+                          canGoForward: model.canPageForward, back: model.pageBack, forward: model.pageForward)
             if (model.canDisassemble) {
                 Picker("", selection: $model.showsDisassembly) {
                     Text("Hex").tag(false)
@@ -179,23 +181,80 @@ private struct SAMSMapperView: View, Equatable {
 }
 
 
-/// TMS9900 disassembly from the start address; words that don't decode show as DATA.
-private struct MemoryDisassemblyView: View {
+/// Back and forward arrows. In hex they move 256 bytes. In a disassembly forward starts at the
+/// line after the last one shown, and back returns to where the last forward step began.
+struct PagingButtons: View {
+    let isDisassembly: Bool
+    let canGoBack: Bool
+    let canGoForward: Bool
+    let back: () -> Void
+    let forward: () -> Void
+    @State private var anchor = WindowAnchor()
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Button(action: { anchor.endEditing(); back() }) {
+                Image(systemName: "chevron.left")
+            }
+            .disabled(!canGoBack)
+            .help(isDisassembly ? "Back to the previous start address" : "Previous 256 bytes")
+            Button(action: { anchor.endEditing(); forward() }) {
+                Image(systemName: "chevron.right")
+            }
+            .disabled(!canGoForward)
+            .help(isDisassembly ? "Continue from the line after the last one shown" : "Next 256 bytes")
+        }
+        .fixedSize()
+        .background(WindowAnchorView(anchor: anchor))
+    }
+}
+
+
+/// The arrows' window. A text field being edited keeps showing its own text, so after typing
+/// an address and Return the field would go on showing it while the arrows moved the rows.
+@MainActor
+private final class WindowAnchor {
+    weak var view: NSView?
+
+    /// Ends the edit (applying it, as leaving the field does) so the field follows the model again.
+    func endEditing() {
+        if let window = view?.window, (window.firstResponder as? NSTextView)?.isFieldEditor == true {
+            window.makeFirstResponder(nil)
+        }
+    }
+}
+
+
+private struct WindowAnchorView: NSViewRepresentable {
+    let anchor: WindowAnchor
+
+    func makeNSView(context: Context) -> NSView {
+        let view = NSView()
+        anchor.view = view
+        return view
+    }
+
+    func updateNSView(_ nsView: NSView, context: Context) {}
+}
+
+
+/// TMS9900 or GPL disassembly from the start address; what doesn't decode shows as DATA.
+struct MemoryDisassemblyView: View {
     let lines: [MemoryPoolViewModel.DisassemblyLine]
     let pc: UInt16?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             ForEach(lines) { entry in
-                let line = entry.line
                 HStack(spacing: 8) {
-                    Text(line.address == pc ? "▶" : " ")
+                    Text(entry.address == pc ? "▶" : " ")
                         .foregroundStyle(Color.accentColor)
                     Text(verbatim: entry.label).bold()
-                    Text(verbatim: line.words.map { $0.hex() }.joined(separator: " "))
+                    Text(verbatim: entry.code)
                         .frame(width: 130, alignment: .leading)
                         .foregroundStyle(.secondary)
-                    Text(verbatim: line.text)
+                    Text(verbatim: entry.text)
+                        .lineLimit(1)
                 }
             }
         }
