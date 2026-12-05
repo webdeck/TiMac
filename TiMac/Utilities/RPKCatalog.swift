@@ -233,6 +233,90 @@ struct RPKCatalog {
         return (space, pages)
     }
 
+    /// A FinalGROM 99 `.bin` image's description, or nil when it isn't one. The name's last
+    /// character says what it is, as on the card: G is GROMs from >6000 (a header in any 8K bank),
+    /// C ROM followed by an 8K D bank, anything else ROM (header at >6000 of the first bank, or the
+    /// last). A C, D or G file is shown with the rest of its set, which the card loads together:
+    /// every file's role and the headers in all of them (TIFilePreview.entitlements lets the
+    /// extension read the files beside the one previewed).
+    static func finalGROMListing(url: URL) -> String? {
+        let stem = (url.lastPathComponent as NSString).deletingPathExtension
+        let prefix = stem.dropLast().uppercased()
+        guard let role = stem.uppercased().last else {
+            return nil
+        }
+        // The set's files, found by name with case ignored (FAT names on the card are upper case)
+        var files: [Character: URL] = [role: url]
+        if ("CDG".contains(role)) {
+            let folder = url.deletingLastPathComponent()
+            for name in (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? [] {
+                let other = (name as NSString).deletingPathExtension.uppercased()
+                if ((name as NSString).pathExtension.uppercased() == "BIN"), (other.count == stem.count),
+                   (other.dropLast() == prefix), let otherRole = other.last, "CDG".contains(otherRole) {
+                    files[otherRole] = folder.appendingPathComponent(name)
+                }
+            }
+        }
+
+        func gromHeaders(_ data: Data) -> [String] {
+            (0..<min((data.count + bankSize - 1) / bankSize, 8)).compactMap { bank in
+                Header(image: data, at: bank * bankSize).map { "GROM \(bank + 3): \($0.summary)" }
+            }
+        }
+        func romHeader(_ data: Data) -> String? {
+            let banks = (data.count + bankSize - 1) / bankSize
+            for bank in Set([0, banks - 1]).sorted() {
+                // Only the bank's bytes: a Gigacart video can be gigabytes
+                let bankData = data.subdata(in: (bank * bankSize)..<min(data.count, (bank + 1) * bankSize))
+                if let header = Header(image: bankData, at: 0) {
+                    return "ROM bank \(bank): \(header.summary)"
+                }
+            }
+            return nil
+        }
+
+        var listed: [String] = []
+        var headers: [String] = []
+        var romHasHeader = false
+        for fileRole in (files.count > 1 ? Array("CDG") : [role]) {
+            guard let fileURL = files[fileRole], let data = try? Data(contentsOf: fileURL, options: .alwaysMapped) else {
+                continue
+            }
+            let name = fileURL.lastPathComponent
+            let kind: String
+            if (fileRole == "G") {
+                kind = "GROM, \((data.count + bankSize - 1) / bankSize) × 8K from >6000"
+                headers += gromHeaders(data).map { "\(name) \($0)" }
+            } else if (fileRole == "D" && data.count == bankSize) {
+                kind = "second ROM bank, after the C file"
+            } else {
+                kind = "ROM, \((data.count + bankSize - 1) / bankSize) × 8K at >6000"
+                if let header = romHeader(data) {
+                    headers.append("\(name) \(header)")
+                    romHasHeader = true
+                }
+            }
+            listed.append("  \(name.padding(toLength: 16, withPad: " ", startingAt: 0)) \(sizeText(data.count).padding(toLength: 7, withPad: " ", startingAt: 0)) \(kind)")
+        }
+        // What the set still needs: D follows a C; a C without a header is the ROM of a GROM cartridge
+        let needed = prefix.isEmpty ? "" : String(stem.dropLast())
+        if (files["D"] != nil && files["C"] == nil) {
+            listed.append("  \(needed)C.\(url.pathExtension) missing: the first ROM bank")
+        }
+        if (files["C"] != nil && !romHasHeader && files["G"] == nil) {
+            listed.append("  \(needed)G.\(url.pathExtension) missing: the GROMs, which have the header")
+        }
+        guard (!headers.isEmpty || "CD".contains(role)) else {
+            return nil
+        }
+        var lines = ["File:     \(url.lastPathComponent)", "", files.count > 1 || listed.count > 1 ? "Files loaded together:" : "Image:"]
+        lines += listed
+        if (!headers.isEmpty) {
+            lines += ["", "Headers:"] + headers.map { "  " + $0 }
+        }
+        return lines.joined(separator: "\n")
+    }
+
     private static func sizeText(_ size: Int) -> String {
         return (size >= 1024 && size % 1024 == 0) ? "\(size / 1024)K" : "\(size) bytes"
     }

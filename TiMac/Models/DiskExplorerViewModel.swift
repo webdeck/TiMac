@@ -1206,7 +1206,7 @@ final class DiskExplorerViewModel: RefreshableViewModel {
             Automation.show(alert)
             return
         }
-        save(bytes, name: row.file.name, title: "Export \(row.file.name) as TIFILES")
+        save(bytes, name: row.file.name + ".tfi", title: "Export \(row.file.name) as TIFILES")
     }
 
     /// Reads a catalog file's data sectors and decodes them for the contents sheet.
@@ -1272,7 +1272,7 @@ final class DiskExplorerViewModel: RefreshableViewModel {
         guard !NSApp.isShowingModal, let members = viewedFile?.contents.members, index < members.count else { return }
         let member = members[index]
         save(TIDiskCatalog.tifilesHeader(member.file.fdr) + member.data,
-             name: member.file.name.replacingOccurrences(of: "/", with: "_"), title: "Export \(member.file.name) as TIFILES")
+             name: member.file.name.replacingOccurrences(of: "/", with: "_") + ".tfi", title: "Export \(member.file.name) as TIFILES")
     }
 
     /// Saves the viewed file's GIF image, without its record padding.

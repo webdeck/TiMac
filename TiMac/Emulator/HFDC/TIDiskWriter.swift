@@ -171,7 +171,7 @@ enum TIDiskWriter {
     }
 
     /// The descriptor fields every FDR shares (>00->13)
-    private static func baseFDR(_ file: TIFilesImage, name: String) -> [UInt8] {
+    static func baseFDR(_ file: TIFilesImage, name: String) -> [UInt8] {
         var fdr = [UInt8](repeating: 0, count: 256)
         fdr.replaceSubrange(0..<10, with: paddedName(name))
         fdr[0x0c] = file.flags

@@ -4,7 +4,8 @@
 //
 //  Quick Look previews of TI-99 disk images: a catalog of the files on a floppy (V9T9, PC99,
 //  HFE) or an HFDC hard disk (uncompressed CHD). Also describes .rpk cartridges (RPKCatalog,
-//  shared with the app's Open Cartridge panel) and saved states (.tistate: the screen and setup).
+//  shared with the app's Open Cartridge panel), saved states (.tistate: the screen and setup),
+//  FinalGROM 99 .bin images (their GROM and ROM headers) and TIFILES files (.tfi: decoded contents).
 //
 
 import Cocoa
@@ -19,6 +20,13 @@ class PreviewProvider: QLPreviewProvider, QLPreviewingController {
         switch url.pathExtension.lowercased() {
         case "rpk":     html = Self.cartridgeHTML(url: url)
         case "tistate": html = Self.stateHTML(url: url)
+        case "tfi", "tifiles": html = Self.tifilesHTML(url: url)
+        case "bin":
+            // .bin is any binary: decline what isn't a TI image, so Quick Look shows its usual preview
+            guard let listing = RPKCatalog.finalGROMListing(url: url) else {
+                throw CocoaError(.fileReadCorruptFile)
+            }
+            html = Self.page(title: url.lastPathComponent, body: Self.escape(listing))
         default:        html = Self.catalogHTML(url: url)
         }
         // A saved state's screen is shown at twice its size (up to 280 × 240, pico9918-core's with the border)
@@ -51,6 +59,33 @@ class PreviewProvider: QLPreviewProvider, QLPreviewingController {
 
         return page(title: catalog.title(fileName: url.lastPathComponent),
                     body: escape(catalog.listing(fileName: url.lastPathComponent)))
+    }
+
+    // MARK: TIFILES
+
+    /// The most lines shown, so a big file's dump stays quick
+    private static let maxLines = 4000
+
+    /// A TIFILES file: its header, then its contents as the Disk Explorer decodes them.
+    static func tifilesHTML(url: URL) -> String {
+        let parsed = TIFilesImage.parse([UInt8]((try? Data(contentsOf: url)) ?? Data()))
+        guard let image = parsed.image else {
+            return page(title: url.lastPathComponent, body: escape(parsed.problem ?? "Not a TIFILES file."))
+        }
+        let name = image.name ?? TIFilesImage.nameFromFileName(url.lastPathComponent)
+        let fdr = TIDiskWriter.baseFDR(image, name: name)
+        let file = TIDiskFile(name: name, sectors: image.sectors + 1, type: TIDiskCatalog.fileType(fdr),
+                              isProtected: (fdr[0x0c] & 0x08) != 0, fdr: fdr, dataSectors: Array(0..<image.sectors))
+        let contents = TIFileDecoder.decode(file, data: image.data)
+
+        var lines = ["Name:     \(name)", "Type:     \(file.type)\(file.isProtected ? ", protected" : "")",
+                     "Sectors:  \(image.sectors)", "", contents.description, ""]
+        lines += contents.lines.prefix(maxLines)
+        if (contents.lines.count > maxLines) {
+            lines.append("… \(contents.lines.count - maxLines) more lines")
+        }
+        let picture = contents.image.map { "<img src=\"data:image/gif;base64,\(Data($0).base64EncodedString())\">" } ?? ""
+        return page(title: url.lastPathComponent, body: escape(lines.joined(separator: "\n")), picture: picture)
     }
 
     // MARK: Saved states

@@ -58,6 +58,7 @@ Details per area live in `docs/`. Read the file before working in that area, and
 - ROMs, cartridge images and disk images must never be committed (`roms/` and `FinalGROM99/` are git-ignored; ROMs and images were expunged from the history).
 - `HFDC/` is compiled into the `TIFilePreview` extension too, except `HDC9234`, `MFMHardDisk`, `MM58274C` and `MyarcHFDC`, so app-only code that uses the card goes outside that folder.
 - Keep HFDC scheduler times whole nanoseconds (`MFMHardDisk` counts 100 ns cells by division).
+- A new user-visible feature must be documented in `README.md` and tested in the running app (the MCP server, or computer use for things like Finder and Quick Look) before offering to commit it.
 
 ## Build and run
 
