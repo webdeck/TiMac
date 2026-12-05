@@ -11,7 +11,7 @@ struct SettingsView: View {
     /// The tabs' names, also their tags; MCP `open_window` sets the selection through the same key
     static let tabKey = "SettingsTab"
     static var tabs: [String] {
-        ["Emulator", "Video", "Disks", "TIPI", "FinalGROM99", "Updates", "BIOS"] + (SettingsModel.isDebugEnabled ? ["Debugging"] : [])
+        ["Emulator", "Video", "Disks", "TIPI", "FinalGROM99", "Updates", "ROMs"] + (SettingsModel.isDebugEnabled ? ["Debugging"] : [])
     }
     @AppStorage(tabKey) private var tab = "Emulator"
 
@@ -56,9 +56,9 @@ struct SettingsView: View {
             BIOSSettingsView()
                 .tabItem {
                     Image(systemName: "memorychip")
-                    Text("BIOS")
+                    Text("ROMs")
                 }
-                .tag("BIOS")
+                .tag("ROMs")
             if SettingsModel.isDebugEnabled {
                 DebugSettingsView()
                     .tabItem {
@@ -68,6 +68,7 @@ struct SettingsView: View {
                     .tag("Debugging")
             }
         }
+        .onAppear { if tab == "BIOS" { tab = "ROMs" } }   // the tab was called BIOS before
         .frame(width: 600, height: Automation.isEnabled ? nil : 400)  // radio groups need more room
         .padding(EdgeInsets(top: 20, leading: 15, bottom: 20, trailing: 15))
     }
@@ -416,7 +417,7 @@ struct BIOSSettingsView: View {
     var body: some View {
         HStack(alignment: .top) {
             VStack(alignment: .leading, content: {
-                Text("BIOS Folder:").bold()
+                Text("ROMs Folder:").bold()
                 HStack(alignment: .center) {
                     if let path = folderPath {
                         Text(path)

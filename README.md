@@ -10,7 +10,7 @@ Double-click the **TiMac** application icon to launch it.
 
 After that, TiMac tells you when there's a new version and can install it for you (see **Updates**).
 
-On first launch, you will need to select a folder that contains all the ROM images for the console and peripheral devices.  You only need one file in that folder, the `ti99_complete.zip` file that contains all of the TI MAME ROM images.  You do not need to unzip this file.  **This file is not included with the TiMac emulator and must be provided by you.**  You must legally possess the physical device ROMs in order to use the ROM images with this emulator.
+On first launch, you will need to select a folder that contains all the ROM images for the console and peripheral devices.  You only need one file in that folder, the `ti99_complete.zip` file that contains all of the TI MAME ROM images.  You do not need to unzip this file.  You can change the folder later in the **ROMs** tab of the **Settings** window, which also shows which ROM sets were found.  **This file is not included with the TiMac emulator and must be provided by you.**  You must legally possess the physical device ROMs in order to use the ROM images with this emulator.
 
 # Features
 

@@ -21,7 +21,7 @@ The window reopens on the last tab shown (`@AppStorage` `SettingsTab`, tagged by
 - TIPI: see `docs/tipi.md`;
 - FinalGROM99: see `docs/finalgrom99.md`;
 - Updates: check on launch, include betas, Check for Updates Now, last check time; see `docs/updates.md`;
-- BIOS: the folder of MAME ROM set zips and what was found in each;
+- ROMs (called BIOS before; a saved BIOS selection opens ROMs): the folder of MAME ROM set zips and what was found in each;
 - Debugging: per-subsystem debug logging. Logs go to `~/Library/Logs`. Shown only with the debug flag (below).
 
 ## Debug flag

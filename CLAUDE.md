@@ -30,7 +30,7 @@ Details per area live in `docs/`. Read the file before working in that area, and
 
 | Area | File |
 |---|---|
-| ROM sets, `BIOSStore`, BIOS folder | `docs/roms.md` |
+| ROM sets, `BIOSStore`, the ROMs folder (Settings > ROMs) | `docs/roms.md` |
 | Cartridges, `.rpk`, PCB boards, Gigacart, Module Explorer | `docs/cartridges.md` |
 | FinalGROM 99 board, SD folder, selection restore | `docs/finalgrom99.md` |
 | Disk controllers (FD1771, HFDC), disk formats, CHD, title bar lights, Quick Look | `docs/disks.md` |
