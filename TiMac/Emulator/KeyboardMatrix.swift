@@ -484,16 +484,17 @@ class KeyboardMatrix {
     }
 
     // Columns 6 and 7 are joysticks 1 and 2; game controllers add to the keyboard's joystick keys
-    func isKeyPressed(row: Int, col: Int) -> Bool {
-        let isPressed = isCellPressed(row: row, col: col)
-        guard (col < keyColumnCount) else {
+    /// `peek` (the CRU Explorer) reads without counting as a scan: no paste pacing, no joystick scan time.
+    func isKeyPressed(row: Int, col: Int, peek: Bool = false) -> Bool {
+        let isPressed = isCellPressed(row: row, col: col, peek: peek)
+        guard (col < keyColumnCount), !peek else {
             return isPressed
         }
         return trackScan(row: row, col: col, isPressed: isPressed)
     }
 
-    private func isCellPressed(row: Int, col: Int) -> Bool {
-        if (col >= 6) && (col <= 7) {
+    private func isCellPressed(row: Int, col: Int, peek: Bool = false) -> Bool {
+        if (col >= 6) && (col <= 7) && !peek {
             lastJoystickScanTime[col - 6] = DispatchTime.now().uptimeNanoseconds
         }
         if (matrix[row][col]) || ((col < 6) && isJoystickKeyCellPressed(row: row, col: col)) {

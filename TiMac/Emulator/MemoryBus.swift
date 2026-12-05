@@ -248,6 +248,11 @@ class DSRMemoryPool : MemoryPool {
     func writeCRUBit(_ cruAddress: UInt16, _ bit: Bool) {
         // no-op
     }
+
+    /// What bit 0-127 of the card does, for the CRU Explorer's tooltips; nil if unknown or unused.
+    func cruBitName(_ bit: Int) -> String? {
+        return (bit == 0) ? "card select (ROM at >4000)" : nil
+    }
     
     /// Whether a write to byte `address` (>0000->1FFF in the card's space) reaches a register or RAM,
     /// for the write-to-ROM breakpoint check. ROM by default.
@@ -837,6 +842,47 @@ class MemoryBus {
         }
     }
     
+    /// A card or cartridge that answers CRU bits, for the CRU Explorer. `cruBase` is a bit number (R12 / 2).
+    struct CRUDevice: Equatable {
+        var name: String
+        var cruBase: UInt16
+        var bitCount: UInt16
+        var isROMMapped: Bool?
+        /// What each bit does, "" where unknown, for tooltips
+        var bitNames: [String] = []
+    }
+
+    /// The installed CRU devices, in address order. Call under the CPU lock or while paused.
+    var installedCRUDevices: [CRUDevice] {
+        var devices = dsrMemory.values.filter { $0.isEnabled }.map {
+            CRUDevice(name: Self.cruDeviceName($0), cruBase: $0.cruAddress, bitCount: 0x80,
+                      isROMMapped: $0 === activeDSRMemory, bitNames: Self.names(0x80, $0.cruBitName))
+        }
+        if (sams.isEnabled) {
+            devices.append(CRUDevice(name: "SuperAMS \(sams.sizeInMB) MB", cruBase: SAMSMemory.cruAddress, bitCount: 0x80,
+                                     bitNames: Self.names(0x80, SAMSMemory.cruBitName)))
+        }
+        if Console.current.routesCRUToCartridge, let board = module?.board,
+           (board is SuperSpaceBoard) || (board is PagedCRUBoard) {
+            devices.append(CRUDevice(name: "Cartridge", cruBase: CartridgeBoard.cruBase, bitCount: 0x10,
+                                     bitNames: Self.names(0x10, board.cruBitName)))
+        }
+        return devices.sorted { $0.cruBase < $1.cruBase }
+    }
+
+    private static func names(_ count: Int, _ name: (Int) -> String?) -> [String] {
+        (0..<count).map { name($0) ?? "" }
+    }
+
+    private static func cruDeviceName(_ dsr: DSRMemoryPool) -> String {
+        switch dsr {
+        case is TIPIDSR: return "TIPI"
+        case is MyarcHFDC: return "Myarc HFDC"
+        case is TIDiskController: return "TI Disk Controller"
+        default: return String(describing: type(of: dsr))
+        }
+    }
+
     func readDeviceCRUBit(cruAddress: UInt16) -> Bool? {
         // The TI-99/4QI doesn't pass CRU accesses to the cartridge slot
         if (Console.current.routesCRUToCartridge), let result = module?.readCRUBit(cruAddress) {

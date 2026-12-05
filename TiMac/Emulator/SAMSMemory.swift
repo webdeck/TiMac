@@ -88,6 +88,17 @@ class SAMSMemory {
 
     // MARK: CRU
 
+    /// What bit 0-127 does, for the CRU Explorer's tooltips (bits repeat every 16)
+    static func cruBitName(_ bit: Int) -> String? {
+        let decoded = bit & 0x0f
+        let repeated = (decoded != bit) ? " (as bit \(decoded))" : ""
+        switch decoded {
+        case 0: return "mapper registers at >4000" + repeated
+        case 1: return "mapping on" + repeated
+        default: return nil
+        }
+    }
+
     func writeCRUBit(_ bit: UInt16, _ value: Bool) {
         switch (bit & UInt16(0x000f)) {
         case 0:

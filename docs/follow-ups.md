@@ -1,6 +1,5 @@
 # Possible follow-ups
 
-- Add a CRU explorer
 - Add a sound chip explorer
 - Add a speech explorer (when speech is enabled)
 - Add a TI Basic explorer

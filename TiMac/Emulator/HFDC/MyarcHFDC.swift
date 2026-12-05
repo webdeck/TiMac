@@ -272,6 +272,31 @@ final class MyarcHFDC: DSRMemoryPool, HDC9234Host {
 
     /// CRU bits 0-7: the DIP switches (inverted) when CSEL is set, otherwise IRQ, DMA in progress,
     /// MON*, and WAIT for WDS1.
+    override func cruBitName(_ bit: Int) -> String? {
+        // Reads: bits 0-7 are status, or the DIP switches while bit 4 is written 1
+        let reads = ["IRQ", "DMA in progress", "motor off", "waiting for HD1"]
+        let read = (bit < 4) ? "; read: \(reads[bit]) (or DIP switch \(bit))"
+                 : (bit < 8) ? "; read: DIP switch \(bit)" : ""
+        // Writes decode bits 0-31, repeating
+        let decoded = bit & 0x1f
+        let write: String?
+        switch decoded {
+        case 0: write = "card select (ROM at >4000)"
+        case 1: write = "controller reset (0 resets)"
+        case 2: write = "floppy motor on"
+        case 3: write = "ROM page bit 1"
+        case 4: write = "ROM page bit 0, show DIP switches"
+        case 9...23:
+            let window = ["5400", "5800", "5C00"][(decoded - 9) / 5]
+            write = "RAM page at >\(window), bit \((decoded - 9) % 5)"
+        default: write = nil
+        }
+        if let write {
+            return write + ((decoded != bit) ? " (as bit \(decoded))" : "") + read
+        }
+        return read.isEmpty ? nil : String(read.dropFirst(2))
+    }
+
     override func readCRUBit(_ cruAddress: UInt16) -> Bool? {
         let bit = Int(cruAddress & 0x7f)
         if (bit < 8) {

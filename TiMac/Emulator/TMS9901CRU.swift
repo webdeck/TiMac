@@ -103,6 +103,11 @@ class TMS9901CRU {
     ]
 
     private(set) var cruBits: MemoryPool
+    /// The last value each bit (by effective address) gave the CPU, or `neverRead`, for the CRU Explorer
+    static let neverRead: UInt8 = 0xff
+    private(set) var lastRead = [UInt8](repeating: TMS9901CRU.neverRead, count: TMS9901CRU.cruBitsSize)
+    /// Whether each bit (by effective address) was written since reset: `cruBits` starts every bit at 1
+    private(set) var wasWritten = [Bool](repeating: false, count: TMS9901CRU.cruBitsSize)
     private(set) var isTimerMode = false
 
     // Interrupts, modeled on MAME tms9901.cpp: devices drive INT1*-INT15* as levels, and
@@ -140,6 +145,8 @@ class TMS9901CRU {
     
     func reset() {
         cruBits.reset(toValue: UInt8(0x01))
+        lastRead = [UInt8](repeating: Self.neverRead, count: Self.cruBitsSize)
+        wasWritten = [Bool](repeating: false, count: Self.cruBitsSize)
         for bit in Self.cruBitsToInitializeToZero {
             cruBits.setByte(bit, UInt8(0x00))
         }
@@ -160,14 +167,21 @@ class TMS9901CRU {
     
     func readBit(_ cruAddress: UInt16) -> Bool {
         let bit = readBitUnchecked(cruAddress)
+        lastRead[Int(cruAddress & 0x0fff)] = bit ? 1 : 0
         if (Breakpoints.shared.isArmed) {
             Breakpoints.shared.cruRead(cruAddress, bit)
         }
         return bit
     }
 
+    /// For the CRU Explorer: the bit as the CPU would read it, without side effects. Keyboard
+    /// rows don't count as scans, and card bits give the last value read (or written, if never read).
+    func peekBit(_ cruAddress: UInt16) -> Bool {
+        return readBitUnchecked(cruAddress, peek: true)
+    }
+
     /// A read without breakpoint checks, which run once the bit is known.
-    private func readBitUnchecked(_ cruAddress: UInt16) -> Bool {
+    private func readBitUnchecked(_ cruAddress: UInt16, peek: Bool = false) -> Bool {
         // Clock mode is checked before mirrored-bit remapping: bits 1-15 address the 9901's
         // internal clock registers, not its shared INT/P pins. Bits 16-31 (the I/O pins)
         // stay accessible in clock mode.
@@ -186,8 +200,12 @@ class TMS9901CRU {
 
         let cruAddr = getEffectiveAddress(cruAddress)
         if (isConsoleBit(cruAddr)) {
-            return readConsoleBit(cruAddr)
+            return readConsoleBit(cruAddr, peek: peek)
         } else {
+            if peek {
+                let read = lastRead[Int(cruAddr)]
+                return (read == Self.neverRead) ? getRawBit(cruAddr) : (read != 0)
+            }
             if let result = memoryBus.readDeviceCRUBit(cruAddress: cruAddr) {
                 return result
             }
@@ -215,6 +233,7 @@ class TMS9901CRU {
         }
         
         setRawBit(cruAddr, bit)
+        wasWritten[Int(cruAddr)] = true
         memoryBus.writeDeviceCRUBit(cruAddress: cruAddr, cruBit: bit)
     }
     
@@ -238,6 +257,33 @@ class TMS9901CRU {
         }
     }
     
+    /// INT1*-INT15* (bit n set = asserted), for the CRU Explorer
+    var interruptLineBits: UInt16 {
+        interruptLock.withLock { interruptLines }
+    }
+
+    /// Whether a write to console bit 0-31 does anything: bits 0-15 set the clock mode and
+    /// interrupt mask, bits 16-31 drive the output pins. For the CRU Explorer's toggles.
+    static func isConsoleBitWritable(_ consoleBit: UInt16) -> Bool {
+        guard consoleBit >= 16 else { return true }
+        let mode = cruConsoleBitMode[consoleBit]
+        return (mode == .output) || (mode == .inputOutput) || (mode == .interrupt)
+    }
+
+    /// A name for console bit 0-31: the 9901 pin and what the TI-99/4A wires to it. The "reads"
+    /// bits are mirrors (`cruConsoleBitRemapper`).
+    static func consoleBitName(_ consoleBit: UInt16) -> String {
+        let names = ["Clock mode", "INT1 peripheral", "INT2 VDP", "INT3 timer, key row 0",
+                     "INT4 key row 1", "INT5 key row 2", "INT6 key row 3", "INT7 key row 4",
+                     "INT8 key row 5", "INT9 key row 6", "INT10 key row 7", "INT11 (reads bit 27)",
+                     "INT12", "INT13 (reads bit 25)", "INT14 (reads bit 24)", "INT15 (reads bit 23)",
+                     "P0", "P1", "P2 key column (1)", "P3 key column (2)",
+                     "P4 key column (4)", "P5 Alpha Lock select", "P6 CS1 motor", "P7 CS2 motor",
+                     "P8 audio gate", "P9 cassette out", "P10 (reads bit 18)", "P11 cassette in",
+                     "P12", "P13 (reads bit 9)", "P14 (reads bit 8)", "P15 (reads bit 7)"]
+        return (consoleBit < names.count) ? names[Int(consoleBit)] : ""
+    }
+
     private func isInterruptLineAsserted(_ level: UInt16) -> Bool {
         return interruptLock.withLock { (interruptLines & (UInt16(1) << level)) != 0 }
     }
@@ -339,7 +385,7 @@ class TMS9901CRU {
         return (effectiveCruAddress < ConsoleCRUBit.count.rawValue)
     }
     
-    private func readConsoleBit(_ effectiveCruAddress: UInt16) -> Bool {
+    private func readConsoleBit(_ effectiveCruAddress: UInt16, peek: Bool = false) -> Bool {
         // The TI-99/4's P1 is the IR handset's input (MAME `psi_input_4`: joyport bit 5). With
         // joysticks instead of a handset it reads 1. The console ROM's KSCAN waits for it.
         if ((effectiveCruAddress == ConsoleCRUBit.notConnected17.rawValue) && Console.current.hasFortyKeyKeyboard) {
@@ -362,10 +408,13 @@ class TMS9901CRU {
         }
         
         if (isKeyboardRow(effectiveCruAddress)) {
-            return readKeyboardRow(Int(effectiveCruAddress - ConsoleCRUBit.keyboardRow0.rawValue))
+            return readKeyboardRow(Int(effectiveCruAddress - ConsoleCRUBit.keyboardRow0.rawValue), peek: peek)
         }
 
         if (effectiveCruAddress == ConsoleCRUBit.csMicrophontInput.rawValue) {
+            if peek {
+                return lastRead[Int(effectiveCruAddress)] == 1
+            }
             return CassettePort.shared.input()
         }
         
@@ -535,14 +584,14 @@ class TMS9901CRU {
     /// Settings > Emulator. Read on the CPU thread without a lock, as the mouse setting is.
     var alphaLockBlocksJoystickUp = UserDefaults.standard.bool(forKey: TMS9901CRU.alphaLockBlocksJoystickUpKey)
 
-    private func readKeyboardRow(_ row: Int) -> Bool {
+    private func readKeyboardRow(_ row: Int, peek: Bool = false) -> Bool {
         if (Console.current.hasFortyKeyKeyboard) {
-            return readFortyKeyKeyboardRow(row)
+            return readFortyKeyKeyboardRow(row, peek: peek)
         }
         // As MAME's psi_input_4a: P2-P4 select the column. P5 low (checking Alpha Lock) replaces
         // only INT7 (row 4) on keyboard columns; the other rows still read the selected column.
         let col = keyboardColumn()
-        let isAlphaLocked = keyboard.isKeyPressed(row: 4, col: 8)
+        let isAlphaLocked = keyboard.isKeyPressed(row: 4, col: 8, peek: peek)
         if (col >= 6) {
             // Joysticks have no lines after /INT7
             if (row > 4) {
@@ -556,16 +605,16 @@ class TMS9901CRU {
             if MechatronicMouse.shared.isAttached {
                 return ((MechatronicMouse.shared.readPort() >> row) & 1) != 0
             }
-            return !keyboard.isKeyPressed(row: row, col: col)
+            return !keyboard.isKeyPressed(row: row, col: col, peek: peek)
         }
         if (row == 4) && !getRawBit(ConsoleCRUBit.keyboardColumnBit0.rawValue, logging: false) {
             return !isAlphaLocked
         }
-        return !keyboard.isKeyPressed(row: row, col: col)
+        return !keyboard.isKeyPressed(row: row, col: col, peek: peek)
     }
 
     /// The column select lines P2-P4 (bits 18-20) as a number: 1 for bit 18, 2 for 19, 4 for 20.
-    private func keyboardColumn() -> Int {
+    func keyboardColumn() -> Int {
         var col = 0
         if (getRawBit(ConsoleCRUBit.keyboardColumnBit1.rawValue, logging: false)) {
             col = col | 4
@@ -594,7 +643,7 @@ class TMS9901CRU {
 
     /// The TI-99/4 (MAME `psi_input_4`): keys on columns 0-4 and joysticks 1 and 2 on columns
     /// 5 and 6, which are the matrix's joystick columns 6 and 7. There's no Alpha Lock line.
-    private func readFortyKeyKeyboardRow(_ row: Int) -> Bool {
+    private func readFortyKeyKeyboardRow(_ row: Int, peek: Bool) -> Bool {
         var col = 0
         if (getRawBit(ConsoleCRUBit.keyboardColumnBit1.rawValue, logging: false)) {
             col = col | 4
@@ -607,13 +656,13 @@ class TMS9901CRU {
         }
         switch col {
         case 0...4:
-            return !keyboard.isKeyPressed(row: row, col: col)
+            return !keyboard.isKeyPressed(row: row, col: col, peek: peek)
         case 5, 6:
             // Joysticks have no lines after /INT7
             if (MechatronicMouse.shared.isAttached) {
                 return (row > 4) || ((MechatronicMouse.shared.readPort() >> row) & 1) != 0
             }
-            return (row > 4) || !keyboard.isKeyPressed(row: row, col: col + 1)
+            return (row > 4) || !keyboard.isKeyPressed(row: row, col: col + 1, peek: peek)
         default:
             return true
         }
@@ -649,6 +698,9 @@ extension TMS9901CRU {
     func restore(_ state: SavedState) {
         let count = min(state.cruBits.count, cruBits.capacity)
         state.cruBits.copyBytes(to: UnsafeMutableBufferPointer(rebasing: cruBits.bytes[0..<count]), count: count)
+        // Not saved: the CRU Explorer starts over
+        lastRead = [UInt8](repeating: Self.neverRead, count: Self.cruBitsSize)
+        wasWritten = [Bool](repeating: false, count: Self.cruBitsSize)
         isTimerMode = state.isTimerMode
         clockRegister = state.clockRegister
         decrementer = state.decrementer

@@ -124,7 +124,7 @@ The **TIPI** tab in the **Settings** window allows you to enable TIPI emulation,
 
 When running locally, you must select the folder where the TIPI's files will reside.  This can be an empty folder, and TiMac will create the storage area for the TIPI inside.  You then can [place your TIFILES files or DSK images](https://github.com/jedimatt42/tipi/wiki/Disk-Images) into the `tipi_drive` subfolder inside of the folder location you selected.  **The contents of the tipi_drive folder are not included with TiMac and must be provided by you.**
 
-By default, the TIPI runs at CRU address `>1000` so that it is checked before any floppy or hard drives.  However, if you want to only use the TIPI and not use a hard or floppy controller, you can set the CRU address to `>1100` instead in the **TIPI** tab in the **Settings** window.  You can also set the TIPI's CRU address to any other available CRU address, as long as it doesn't conflict with another peripheral at that CRU address.
+By default, the TIPI runs at CRU address `>1000` so that it is checked before any floppy or hard drives.  However, if you want to only use the TIPI and not use a hard or floppy controller, you can set the CRU address to `>1100` instead in the **TIPI** tab in the **Settings** window.  You can also set the TIPI's CRU address to any other CRU address from `>1000` to `>1F00`. Two cards can't share an address: choosing `>1100` while a disk controller is fitted, or `>1E00` while the SuperAMS is on, shows an error, and so does fitting a disk controller or turning on the SuperAMS while the TIPI is at its address. To put the TIPI at `>1100`, first choose **None** in the **Disks** tab.
 
 ## Peripherals
 
@@ -232,7 +232,7 @@ A list of every menu item.  Items that need a paused emulator, a cartridge, a di
 
 **Window**
 - **TI-99/4A** (`⌘E`): the emulator window.
-- **Breakpoints** (`⇧⌘B`), **CPU Explorer** (`⇧⌘E`), **GPL Explorer** (`⌥⇧⌘E`), **Disk Explorer** (`⇧⌘D`), **GROM Explorer** (`⇧⌘G`), **Memory Explorer** (`⌥⇧⌘M`), **Module Explorer** (`⇧⌘M`) and **VDP Explorer** (`⇧⌘V`): see **Explorers** below.
+- **Breakpoints** (`⇧⌘B`), **CPU Explorer** (`⇧⌘E`), **CRU Explorer**, **GPL Explorer** (`⌥⇧⌘E`), **Disk Explorer** (`⇧⌘D`), **GROM Explorer** (`⇧⌘G`), **Memory Explorer** (`⌥⇧⌘M`), **Module Explorer** (`⇧⌘M`) and **VDP Explorer** (`⇧⌘V`): see **Explorers** below.
 
 **Emulator window title bar**
 
@@ -299,6 +299,13 @@ There is also a button to export the breakpoints to a file to save for later, an
 - **Step-Over** button (**Emulator** > **Step Over**, `⇧⌘S`): Enabled when paused at a `BL`, `BLWP`, or `XOP` instruction.  Executes the subroutine and pauses after it returns to the caller.
 - **Reset** button (**Emulator** > **Reset Console**, `⌘R`): Resets the console via the unmaskable RESET interrupt.
 - **Load Int** button (**Emulator** > **Load Interrupt**): Sends the unmaskable LOAD interrupt to the console.
+
+### CRU Explorer
+
+**Window** > **CRU Explorer** opens this window.  It shows the CRU (Communications Register Unit), the TI's serial I/O bus: the TMS9901 chip in the console, and the peripheral cards and cartridges that answer CRU bits.  CRU addresses are shown as `R12` values, as in an `SBO`, `SBZ`, `TB`, `LDCR` or `STCR` instruction.
+- **9901**: Interrupt or clock mode, the clock register, decrementer and clock read register, whether a timer interrupt is pending, and INTREQ.  For each interrupt INT1–INT15, the line a device drives and whether its mask bit lets it through.  Also the keyboard column selected, the Alpha Lock select line, the cassette motors, audio gate, cassette out and cassette in.
+- **Bits**: Every bit of the console and of each card or cartridge that answers CRU bits (TIPI, disk controller, SuperAMS, a cartridge that switches banks through the CRU), 16 to a row.  Each card has a heading with its name, its `R12` address, and whether its ROM is mapped in at `>4000`.  **R** is what the CPU reads: live for the console (reading it here never counts as a keyboard scan), the last value read for cards.  **W** is the last value written.  `·` means the bit hasn't been read or written yet.  Hover over a bit to see what it does: the 9901 pin and its use in the console, or for a card what writing and reading the bit does, where known.  When paused, click a **W** bit to write the other value, as `SBO`/`SBZ` would.
+- **Log**: Click **Record** to log each CRU instruction: the PC, the instruction, `R12`, the number of bits, the value and whether it read or wrote.  **Hide console bits** leaves out the 9901 (the keyboard scan alone fills the log), and **R12 from**/**to** keeps only a range.  Set them before recording.  The log keeps the last 10,000 instructions.  **Stop** ends recording, and **Clear** empties the log.
 
 ### GPL Explorer
 

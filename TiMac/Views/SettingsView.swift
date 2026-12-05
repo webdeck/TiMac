@@ -147,6 +147,7 @@ struct EmulatorSettingsView: View {
                 guard expansion != currentMemoryExpansion else { return }
                 // Asked after the click is handled; the reset lets software size the new card at start-up
                 DispatchQueue.main.async {
+                    if case .sams = expansion, SettingsModel.reportCRUConflict(samsEnabled: true) { return }
                     guard SettingsModel.confirmResettingChange("Change the memory expansion to \(expansion.title)?") else { return }
                     memory32kEnabled = (expansion != .none)
                     if case .sams(let megabytes) = expansion {
@@ -595,7 +596,8 @@ struct TIPISettingsView: View {
         Binding(get: { tipiCRUAddress }, set: { newValue in
             guard newValue != tipiCRUAddress else { return }
             DispatchQueue.main.async {
-                guard SettingsModel.confirmTIPICRUChange(UInt16(newValue)) else { return }
+                guard !SettingsModel.reportCRUConflict(tipiCRU: UInt16(newValue)),
+                      SettingsModel.confirmTIPICRUChange(UInt16(newValue)) else { return }
                 tipiCRUAddress = newValue
                 SettingsModel.setTIPICRUAddress(UInt16(newValue))
             }
@@ -654,13 +656,14 @@ struct TIPISettingsView: View {
 
                 Picker("CRU Address:", selection: tipiCRUSelection) {
                     ForEach(SettingsModel.tipiCRUChoices, id: \.self) { address in
-                        Text(">" + String(format: "%04X", address) + (address == 0x1100 ? " (replaces the disk controller)" : ""))
+                        Text(">" + String(format: "%04X", address)
+                             + (address == 0x1100 ? " (disk controller)" : (address == 0x1e00 ? " (SuperAMS)" : "")))
                             .tag(Int(address))
                     }
                 }
                 .automationPickerStyle()
                 .fixedSize()
-                .help("At >1100 the TIPI stands in for the disk controller: it handles CALL FILES and sets up disk buffers. Changing this resets the console.")
+                .help("At >1100, with Settings > Disks on None, the TIPI stands in for the disk controller: it handles CALL FILES and sets up disk buffers. >1E00 needs the SuperAMS off. Changing this resets the console.")
 
                 Button("Open TIPI Web Page") {
                     if let url = SettingsModel.tipiWebPageURL(address: tipiAddress) {
@@ -905,7 +908,8 @@ struct DiskSettingsView: View {
         Binding(get: { diskController }, set: { newValue in
             guard newValue != diskController else { return }
             DispatchQueue.main.async {
-                guard SettingsModel.confirmDiskControllerChange(newValue) else { return }
+                guard (newValue == .none) || !SettingsModel.reportCRUConflict(diskController: newValue),
+                      SettingsModel.confirmDiskControllerChange(newValue) else { return }
                 diskController = newValue
                 SettingsModel.setDiskController(newValue)
             }
@@ -922,10 +926,8 @@ struct DiskSettingsView: View {
                 }
                 .pickerStyle(.radioGroup)
                 .fixedSize()
-                // .disabled on single radio items has no effect, so the whole group is locked (on None)
-                .disabled(tipiCRUAddress == 0x1100)
                 if (tipiCRUAddress == 0x1100) {
-                    Text("The TIPI is at CRU >1100 (Settings > TIPI), in the disk controller's place.")
+                    Text("The TIPI is at CRU >1100 (Settings > TIPI), in the disk controller's place. Move it to fit a controller.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }

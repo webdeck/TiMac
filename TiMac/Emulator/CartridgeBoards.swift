@@ -81,6 +81,11 @@ class CartridgeBoard {
     func writeCRUBit(_ bit: UInt16, _ value: Bool) {
     }
 
+    /// What bit 0-15 at R12 >0800 does, for the CRU Explorer's tooltips
+    func cruBitName(_ bit: Int) -> String? {
+        return nil
+    }
+
     /// The GROM base (0-15, from address bits >003C of the GROM port) of the current GROM access.
     var gromBase = 0
 
@@ -302,6 +307,10 @@ final class SuperSpaceBoard: CartridgeBoard {
         // Reads back the bank's select pattern: >02, >08, >20 or >80
         let pattern = 0x02 << (ramPage << 1)
         return ((pattern >> Int(bit & 0x0007)) & 1) != 0
+    }
+
+    override func cruBitName(_ bit: Int) -> String? {
+        return (bit % 2 == 1 && bit < 8) ? "select RAM bank \(bit >> 1)" : nil
     }
 
     override func writeCRUBit(_ bit: UInt16, _ value: Bool) {
@@ -531,6 +540,10 @@ final class PagedCRUBoard: CartridgeBoard {
         }
         // The selected bank's bit reads back as set
         return Int(bit & 0x000f) == (romPage << 1) + 1
+    }
+
+    override func cruBitName(_ bit: Int) -> String? {
+        return (bit % 2 == 1) ? "select ROM bank \(bit >> 1)" : nil
     }
 
     override func writeCRUBit(_ bit: UInt16, _ value: Bool) {

@@ -312,6 +312,10 @@ class TIPIDSR : DSRMemoryPool, WebSocketConnectionDelegate {
         return nil
     }
     
+    override func cruBitName(_ bit: Int) -> String? {
+        return (bit == 1) ? "reset the TIPI (write 1)" : super.cruBitName(bit)
+    }
+
     override func writeCRUBit(_ cruAddress: UInt16, _ bit: Bool) {
         // Only bit is bit 1 which sends reset
         if (cruAddress == UInt16(0x0001) && bit) {

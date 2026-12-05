@@ -160,6 +160,14 @@ final class TIDiskController: DSRMemoryPool {
 
     /// CRU read bits: 0 HLD, 1-3 drive 1-3 selected (with the motor on), 4 DVENA*, 5 0, 6 1,
     /// 7 side.
+    override func cruBitName(_ bit: Int) -> String? {
+        let writes = ["card select (ROM at >4000)", "motor strobe", "wait states", "HLT (not wired)",
+                      "select drive 1", "select drive 2", "select drive 3", "side select"]
+        let reads = ["head loaded", "drive 1 selected", "drive 2 selected", "drive 3 selected",
+                     "motor off", "always 0", "always 1", "side"]
+        return (bit < 8) ? "\(writes[bit]); read: \(reads[bit])" : nil
+    }
+
     override func readCRUBit(_ cruAddress: UInt16) -> Bool? {
         let bit = Int(cruAddress & 0x7f)
         guard bit < 8 else {

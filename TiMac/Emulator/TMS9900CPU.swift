@@ -647,6 +647,17 @@ final class TMS9900CPU: @unchecked Sendable {
         }
     }
     
+    /// The CRU Explorer's bit toggles: a write through the normal CRU path, as SBO or SBZ would.
+    /// Returns false while running.
+    @discardableResult
+    func writeCRUBitIfPaused(_ cruAddress: UInt16, _ bit: Bool) -> Bool {
+        lock.withLock {
+            guard !isRunning else { return false }
+            cru.writeBit(cruAddress & 0x0fff, bit)
+            return true
+        }
+    }
+
     func setGromAddressIfPaused(_ addr: UInt16) -> UInt16 {
         lock.withLock {
             if (!isRunning) {

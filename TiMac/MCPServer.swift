@@ -167,7 +167,7 @@ struct MCPTools {
     /// Replies with a content block (`text(_:)`, or an image) and whether it's an error
     let run: (_ arguments: [String: Any], _ reply: @escaping ([String: Any], Bool) -> Void) -> Void
 
-    static let all: [MCPTools] = [typeText, readScreen, state, peek, poke, open, saveState, loadState, openWindow, closeWindow, removeCartridge, reset, pause, resume, step, screenshot, quit, waitForText, breakpoints, joystick]
+    static let all: [MCPTools] = [typeText, readScreen, state, peek, poke, open, saveState, loadState, openWindow, closeWindow, cru, removeCartridge, reset, pause, resume, step, screenshot, quit, waitForText, breakpoints, joystick]
 
     static func text(_ text: String) -> [String: Any] { ["type": "text", "text": text] }
 
@@ -506,17 +506,17 @@ struct MCPTools {
         name: "open_window",
         description: """
             Opens (or brings forward) an app window, as the Window menu does: main (the emulator), \
-            cpuExplorer, gplExplorer, vdpExplorer, memoryExplorer, gromExplorer, diskExplorer, moduleExplorer, \
+            cpuExplorer, cruExplorer, gplExplorer, vdpExplorer, memoryExplorer, gromExplorer, diskExplorer, moduleExplorer, \
             breakpoints, about, settings; timingStats and slowOpcodeStats only with -Debug YES (else they close again). \
             tab picks a tab: Settings' (Emulator, Video, Disks, TIPI, FinalGROM99, Updates, ROMs; Debugging with -Debug YES), the VDP Explorer's (Registers, Enhanced, Palette, Status, GPU, Tables, Sprites, \
-            VRAM, Memory, Config; F18A tabs only while unlocked, Config only on a PICO9918) or the Disk \
-            Explorer's (Catalog, Sectors, Track, Log).
+            VRAM, Memory, Config; F18A tabs only while unlocked, Config only on a PICO9918), the Disk \
+            Explorer's (Catalog, Sectors, Track, Log) or the CRU Explorer's (9901, Bits, Log).
             """,
         inputSchema: [
             "type": "object",
             "properties": [
                 "window": ["type": "string", "enum": windowNames],
-                "tab": ["type": "string", "description": "Tab name (settings, vdpExplorer, diskExplorer only)"],
+                "tab": ["type": "string", "description": "Tab name (settings, vdpExplorer, diskExplorer, cruExplorer only)"],
             ],
             "required": ["window"],
         ],
@@ -552,8 +552,13 @@ struct MCPTools {
                             return "tab must be one of \(DiskExplorerTab.allCases.map(\.rawValue).joined(separator: ", "))"
                         }
                         app.diskExplorerViewModel.tab = match
+                    case .cruExplorer:
+                        guard let match = find(CRUTab.allCases) else {
+                            return "tab must be one of \(CRUTab.allCases.map(\.rawValue).joined(separator: ", "))"
+                        }
+                        app.cruViewModel.selectedTab = match
                     default:
-                        return "Only settings, vdpExplorer and diskExplorer have tabs"
+                        return "Only settings, vdpExplorer, diskExplorer and cruExplorer have tabs"
                     }
                 }
                 open(id)
@@ -591,6 +596,104 @@ struct MCPTools {
                 return true
             }
             reply(text(closed ? "Closed \(id.rawValue)" : "The emulator window hasn't appeared yet"), !closed)
+        })
+
+    static func cruStateText(names: Bool = false) -> String {
+        let s = CRUSnapshot.take()
+        func bits(_ value: UInt16) -> String { (1..<16).map { (value >> $0) & 1 != 0 ? "1" : "0" }.joined() }
+        func flag(_ value: Bool?) -> String { value.map { $0 ? "1" : "0" } ?? "." }
+        let mode = s.isTimerMode ? "clock" : "interrupt"
+        let timer = s.isTimerInterruptPending ? "pending" : "no"
+        let intreq = s.isInterruptRequested ? "asserted" : "no"
+        let cards: [String] = s.devices.map { device in
+            let mapped = (device.isROMMapped == true) ? " (ROM mapped)" : ""
+            return "\(device.name) R12 >\((device.cruBase << 1).hex())\(mapped)"
+        }
+        var lines: [String] = []
+        lines.append("9901: \(mode) mode, clock register >\(s.clockRegister.hex()), decrementer >\(s.decrementer.hex()), " +
+                     "read register >\(s.clockReadRegister.hex()), timer interrupt \(timer), INTREQ \(intreq)")
+        lines.append("INT1-15 lines: \(bits(s.interruptLines))  mask: \(bits(s.interruptMask))")
+        lines.append("Keyboard column: \(s.keyboardColumn)")
+        lines.append("Cards: " + (cards.isEmpty ? "none" : cards.joined(separator: "; ")))
+        lines.append("Bits (bit 0 first; R = read, W = written, . = not yet):")
+        for row in s.rows {
+            let read = row.cells.map { flag($0.read) }.joined()
+            let written = row.cells.map { $0.wasWritten ? flag($0.written) : "." }.joined()
+            lines.append(">\(row.r12.hex()) R \(read)  W \(written)  \(row.label)")
+        }
+        if names {
+            lines.append("Bit names:")
+            for row in s.rows {
+                for cell in row.cells where !cell.name.isEmpty {
+                    lines.append(">\(cell.r12.hex()) \(cell.name)")
+                }
+            }
+        }
+        let log = CRULog.shared
+        lines.append("Log: \(log.isRecording ? "recording" : "stopped"), \(log.total) recorded")
+        return lines.joined(separator: "\n")
+    }
+
+    static let cru = MCPTools(
+        name: "cru",
+        description: """
+            The CRU, as the CRU Explorer shows it. action state (default): the 9901 (mode, clock, \
+            interrupt lines and mask), the cards that answer CRU bits, and each bit of the console \
+            and those cards, 16 to a row by R12: R what the CPU reads (live for the console, without \
+            side effects; the last read for cards), W the last write. record starts the log (hideConsole, \
+            from, to as hex R12), stop, clear; log returns its last entries (limit, default 100), one per \
+            SBO, SBZ, TB, LDCR or STCR. names (with state) lists each bit's name. set writes value (0 or 1) to the bit at r12, only while paused.
+            """,
+        inputSchema: [
+            "type": "object",
+            "properties": [
+                "action": ["type": "string", "enum": ["state", "record", "stop", "clear", "log", "set"]],
+                "hideConsole": ["type": "boolean", "description": "record: skip the 9901's bits (R12 below >0800)"],
+                "from": ["type": "string", "description": "record: hex R12 to start at (default 0000)"],
+                "to": ["type": "string", "description": "record: hex R12 to end at (default 1FFE)"],
+                "limit": ["type": "integer", "description": "log: entries to return (default 100)"],
+                "names": ["type": "boolean", "description": "state: also list each bit's name, as the explorer's tooltips show it"],
+                "r12": ["type": "string", "description": "set: hex R12 of the bit"],
+                "value": ["type": "integer", "description": "set: 0 or 1"],
+            ],
+        ],
+        run: { arguments, reply in
+            let log = CRULog.shared
+            switch arguments["action"] as? String ?? "state" {
+            case "record":
+                let hide = arguments["hideConsole"] as? Bool ?? false
+                let from = UInt16(hexArgument(arguments["from"]) ?? 0) & 0x1ffe
+                let to = UInt16(hexArgument(arguments["to"]) ?? 0x1ffe) & 0x1ffe
+                log.start(hideConsole: hide, fromR12: from, toR12: to)
+                reply(text("Recording R12 >\(from.hex())->\(to.hex())\(hide ? " without console bits" : "")"), false)
+            case "stop":
+                log.stop()
+                reply(text("Stopped, \(log.total) recorded"), false)
+            case "clear":
+                log.clear()
+                reply(text("Cleared"), false)
+            case "log":
+                let limit = max(1, arguments["limit"] as? Int ?? 100)
+                let (entries, total) = log.snapshot()
+                let lines = entries.suffix(limit).map {
+                    "#\($0.sequence) PC >\($0.pc.hex()) \($0.opcode) R12 >\($0.r12.hex()) " +
+                    "\($0.count) bit\($0.count == 1 ? "" : "s") >\($0.bits.hex()) \($0.isWrite ? "write" : "read")"
+                }
+                reply(text(([ "\(total) recorded, \(entries.count) kept\(log.isRecording ? ", recording" : "")" ] + lines).joined(separator: "\n")), false)
+            case "set":
+                guard let r12 = hexArgument(arguments["r12"]), r12 <= 0x1fff,
+                      let value = arguments["value"] as? Int, value == 0 || value == 1 else {
+                    reply(text("set needs r12 (hex, 0000-1FFE) and value 0 or 1"), true)
+                    return
+                }
+                let written = TMS9900CPU.shared.writeCRUBitIfPaused(UInt16(r12 >> 1), value == 1)
+                MainActor.assumeIsolated { AppModel.shared.refreshAllModels(force: true) }
+                reply(text(written ? "Wrote \(value) to R12 >\(UInt16(r12 & 0x1ffe).hex())" : "Pause first: bits can only be set while paused"), !written)
+            case "state":
+                reply(text(cruStateText(names: arguments["names"] as? Bool ?? false)), false)
+            default:
+                reply(text("action must be state, record, stop, clear, log or set"), true)
+            }
         })
 
     static let removeCartridge = MCPTools(

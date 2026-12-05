@@ -181,40 +181,57 @@ class SettingsModel {
         TIPILocalServer.shared.update()
     }
 
-    /// The TIPI card's CRU base as R12 holds it. >1E00 is left out: the SuperAMS is there.
-    static let tipiCRUChoices: [UInt16] = (0x10...0x1f).filter { $0 != 0x1e }.map { UInt16($0) << 8 }
+    /// The TIPI card's CRU base as R12 holds it. >1100 and >1E00 are the disk controller's and
+    /// the SuperAMS's, so `cruConflict` refuses them while that card is fitted.
+    static let tipiCRUChoices: [UInt16] = (0x10...0x1f).map { UInt16($0) << 8 }
+
+    /// Why the cards can't all be fitted at their CRU bases, or nil. Two cards at one base would
+    /// both answer it. The TIPI counts wherever it is set, enabled or not: it holds that slot.
+    static func cruConflict(tipiCRU: UInt16 = getTIPICRUAddress(), diskController: DiskController = .saved,
+                            samsEnabled: Bool = getSAMSEnabled()) -> String? {
+        if (tipiCRU == 0x1100 && diskController != .none) {
+            return "The TIPI and the \(diskController.title) would both be at CRU >1100. Move the TIPI in Settings > TIPI, or choose None in Settings > Disks."
+        }
+        if (tipiCRU == 0x1e00 && samsEnabled) {
+            return "The TIPI and the SuperAMS would both be at CRU >1E00. Move the TIPI in Settings > TIPI, or choose another memory expansion in Settings > Emulator."
+        }
+        return nil
+    }
+
+    /// Shows `cruConflict`'s error, if any, and returns true when there is one.
+    @MainActor static func reportCRUConflict(tipiCRU: UInt16 = getTIPICRUAddress(), diskController: DiskController = .saved,
+                                             samsEnabled: Bool = getSAMSEnabled()) -> Bool {
+        guard let conflict = cruConflict(tipiCRU: tipiCRU, diskController: diskController, samsEnabled: samsEnabled) else { return false }
+        let alert = NSAlert()
+        alert.alertStyle = .critical
+        alert.messageText = "CRU address conflict"
+        alert.informativeText = conflict
+        Automation.show(alert)
+        return true
+    }
 
     static func getTIPICRUAddress() -> UInt16 {
         let value = UInt16(truncatingIfNeeded: UserDefaults.standard.integer(forKey: Self.tipiCRUAddress))
         return tipiCRUChoices.contains(value) ? value : 0x1000
     }
 
-    /// Asks before moving the TIPI, which resets the console (and at >1100 removes the disk controller).
+    /// Asks before moving the TIPI, which resets the console.
     @MainActor static func confirmTIPICRUChange(_ newValue: UInt16) -> Bool {
         guard !Automation.isEnabled else { return true }  // automation launch: no confirmation
         guard !NSApp.isShowingModal else { return false }
         let alert = NSAlert()
         alert.messageText = "Move the TIPI to CRU >\(String(format: "%04X", newValue))?"
-        let removesController = (newValue == 0x1100 && DiskController.saved != .none)
-        alert.informativeText = (removesController ? "The TIPI takes the disk controller's place, so the \(DiskController.saved.title) is removed. " : "")
-            + "This will reset the console, and the running program will be lost."
+        alert.informativeText = "This will reset the console, and the running program will be lost."
         alert.addButton(withTitle: "Reset")
         alert.addButton(withTitle: "Cancel")
         return alert.runModal() == .alertFirstButtonReturn
     }
 
     /// The console looks for cards' DSRs at power-up, so moving the TIPI resets it.
-    /// At >1100 it stands in for the disk controller, so the controller becomes None.
+    /// At >1100 it stands in for the disk controller, which must be None (`cruConflict`).
     static func setTIPICRUAddress(_ newValue: UInt16) {
         UserDefaults.standard.set(Int(newValue), forKey: Self.tipiCRUAddress)
-        let removesController = (newValue == 0x1100)
-        if (removesController) {
-            UserDefaults.standard.set(DiskController.none.rawValue, forKey: DiskController.defaultsKey)
-        }
         TMS9900CPU.shared.resetSystem {
-            if (removesController) {
-                MemoryBus.shared.selectDiskController(.none)
-            }
             MemoryBus.shared.moveTIPI(to: newValue / 2)
         }
     }

@@ -159,6 +159,15 @@ struct TiMacApp: App {
         .windowResizability(.contentSize)
         .keyboardShortcut("e", modifiers: [.command, .shift])
 
+        Window("CRU Explorer", id: AppWindowId.cruExplorer.rawValue) {
+            CRUView()
+                .fixedWindowContentSize(width: 560, height: 640)
+                .onAppear {
+                    handleWindowOnAppear(.cruExplorer)
+                }
+        }
+        .windowResizability(.contentSize)
+
         Window("GPL Explorer", id: AppWindowId.gplExplorer.rawValue) {
             GPLView()
                 .fixedWindowContentSize(width: 640, height: 540)
