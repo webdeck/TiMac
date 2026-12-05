@@ -11,6 +11,7 @@ import QuartzCore
 enum AppWindowId: String, CaseIterable {
     case emulator = "main"
     case cpuExplorer = "cpuExplorer"
+    case gplExplorer = "gplExplorer"
     case vdpExplorer = "vdpExplorer"
     case memoryExplorer = "memoryExplorer"
     case gromExplorer = "gromExplorer"
@@ -67,6 +68,8 @@ final class AppModel: NSObject {
         register(TiMacViewModel(), for: .emulator)
     private(set) lazy var cpuViewModel =
         register(TMS9900ViewModel(), for: .cpuExplorer)
+    private(set) lazy var gplViewModel =
+        register(GPLViewModel(), for: .gplExplorer)
     private(set) lazy var vdpViewModel =
         register(VDPViewModel(), for: .vdpExplorer)
     private(set) lazy var vdpMemoryViewModel =

@@ -506,7 +506,7 @@ struct MCPTools {
         name: "open_window",
         description: """
             Opens (or brings forward) an app window, as the Window menu does: main (the emulator), \
-            cpuExplorer, vdpExplorer, memoryExplorer, gromExplorer, diskExplorer, moduleExplorer, \
+            cpuExplorer, gplExplorer, vdpExplorer, memoryExplorer, gromExplorer, diskExplorer, moduleExplorer, \
             breakpoints, about, settings; timingStats and slowOpcodeStats only with -Debug YES (else they close again). \
             tab picks a tab: Settings' (Emulator, Video, Disks, TIPI, FinalGROM99, Updates, ROMs; Debugging with -Debug YES), the VDP Explorer's (Registers, Enhanced, Palette, Status, GPU, Tables, Sprites, \
             VRAM, Memory, Config; F18A tabs only while unlocked, Config only on a PICO9918) or the Disk \
@@ -728,7 +728,8 @@ struct MCPTools {
             in JSON; only kind and address are needed (isEnabled defaults to true). kind: 0 PC, 1 \
             memory read byte, 2 RAM write byte, 3 VRAM read, 4 VRAM write, 5 GROM read, 6 GRAM \
             write, 7 CRU read, 8 CRU write (address = R12 value), 9 VDP register write (address = \
-            register), 10 memory read word, 11 RAM write word, 12 interrupt mask change. checks: \
+            register), 10 memory read word, 11 RAM write word, 12 interrupt mask change, 13 GPL PC (address = GROM address of a \
+            GPL instruction). checks: \
             numbers, as listed with their labels in the reply.
             """,
         inputSchema: [

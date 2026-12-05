@@ -54,6 +54,13 @@ final class TMS9900CPU: @unchecked Sendable {
     private var skipPCBreakpoint: Bool = false
     /// Set while a Step Over runs; CPU thread under lock, cleared by the run loop's exit block
     private(set) var returnTracker: ReturnTracker?
+    /// The GROM addresses of the last two GPL instructions the interpreter fetched (at
+    /// `GPL.fetchPC`), latest first; nil until it fetches one. CPU thread under lock.
+    private(set) var gplPC: UInt16?
+    private(set) var previousGPLPC: UInt16?
+    /// Set while a GPL Step or Step Over runs; cleared by the run loop's exit block
+    private var gplStep: GPLStep?
+    private var hasGPLStepStopped = false
     // Work queued by other threads for the next instruction boundary; guarded by lock
     private var pendingActions: [() -> Void] = []
     private var hasPendingActions: Bool = false
@@ -114,6 +121,82 @@ final class TMS9900CPU: @unchecked Sendable {
         resume(skipPCBreakpoint: false)
     }
 
+    // MARK: GPL
+
+    /// The GPL instruction about to be fetched (paused at `GPL.fetchPC`), else the one in progress.
+    var gplInstructionAddress: UInt16? {
+        lock.withLock { pc == GPL.fetchPC ? memory.gromCurrentByteAddress : gplPC }
+    }
+
+    /// Paused where Step Over applies: the GPL instruction about to run or in progress is a CALL.
+    var isGPLCallAtPC: Bool {
+        lock.withLock {
+            guard let address = gplInstructionAddress else { return false }
+            return memory.gromMemory.getByte(address) == GPL.callOpcode
+        }
+    }
+
+    /// Moves the GPL PC while paused at `GPL.fetchPC`; returns the GPL PC that took effect.
+    func setGPLPCIfPaused(_ address: UInt16) -> UInt16? {
+        lock.withLock {
+            if (!isRunning && pc == GPL.fetchPC) {
+                memory.setGromReadAddress(address)
+            }
+            return gplInstructionAddress
+        }
+    }
+
+    /// CPU RAM bytes the GPL Explorer edits while paused: STATUS, DATSTK, SUBSTK, FAC, ARG.
+    func setGPLBytesIfPaused(_ address: UInt16, _ bytes: [UInt8]) {
+        lock.withLock {
+            if (!isRunning) {
+                for (i, byte) in bytes.enumerated() {
+                    memory.editCPUByte(address &+ UInt16(i), byte)
+                }
+            }
+        }
+    }
+
+    /// Runs until the interpreter is about to fetch the next GPL instruction.
+    func stepGPL() {
+        guard !isRunning else { return }
+        lock.withLock { gplStep = GPLStep(returnAddress: nil, subroutineStack: 0, hasLeftFetch: pc != GPL.fetchPC) }
+        resume()
+    }
+
+    /// Like `stepGPL`, but a CALL runs until it returns: the fetch after the CALL, with the
+    /// subroutine stack pointer back where it was (so a recursive call doesn't stop early).
+    func stepOverGPL() {
+        guard !isRunning else { return }
+        guard isGPLCallAtPC, let call = gplInstructionAddress else {
+            stepGPL()
+            return
+        }
+        lock.withLock {
+            gplStep = GPLStep(returnAddress: call &+ 3, subroutineStack: memory.readByte(GPL.subroutineStackPointer, ignoreSideEffects: true),
+                              hasLeftFetch: pc != GPL.fetchPC)
+        }
+        resume()
+    }
+
+    /// Before the instruction at `pc` runs, under the lock. True when the GPL step is done.
+    private func isGPLStepDone() -> Bool {
+        guard var step = gplStep else { return false }
+        if (pc != GPL.fetchPC) {
+            if (!step.hasLeftFetch) {
+                step.hasLeftFetch = true
+                gplStep = step
+            }
+            return false
+        }
+        guard step.hasLeftFetch else { return false }
+        if let returnAddress = step.returnAddress {
+            return memory.gromCurrentByteAddress == returnAddress
+                && memory.readByte(GPL.subroutineStackPointer, ignoreSideEffects: true) == step.subroutineStack
+        }
+        return true
+    }
+
     func resume(skipPCBreakpoint: Bool = true)  {
         if (isRunning && stopRunning) {
             // A pause is still taking effect (for example the emulator window's
@@ -146,6 +229,10 @@ final class TMS9900CPU: @unchecked Sendable {
                     if (self.isIdling) {
                         self.executeIdleStep()
                     } else {
+                        if (self.gplStep != nil && self.lock.withLock({ self.isGPLStepDone() })) {
+                            self.hasGPLStepStopped = true
+                            break
+                        }
                         if (Breakpoints.shared.isArmed && !self.skipPCBreakpoint) {
                             if (self.lock.withLock({ Breakpoints.shared.checkPC(self.pc) })) {
                                 break
@@ -176,12 +263,14 @@ final class TMS9900CPU: @unchecked Sendable {
                             // Show the instruction about to run, with the one that hit as the previous
                             isBreakpointHit = true
                             _ = self.decodeInstruction()
-                        } else if (self.returnTracker?.hasReturned == true) {
+                        } else if (self.returnTracker?.hasReturned == true || self.hasGPLStepStopped) {
                             // Step Over: show the return point as current, the returning instruction as previous
                             _ = self.decodeInstruction()
                         }
                         // Any stop (return, Pause, breakpoint, reset) ends a step-over
                         self.returnTracker = nil
+                        self.gplStep = nil
+                        self.hasGPLStepStopped = false
                         self.runPendingActions()
                     }
                     AppModel.shared.stopRefreshing()
@@ -291,6 +380,8 @@ final class TMS9900CPU: @unchecked Sendable {
     
     private func resetInternal() {
         resetPending = false
+        gplPC = nil
+        previousGPLPC = nil
         Breakpoints.shared.resetHitCounts()
         let systemReset = systemResetPending
         if (systemResetPending) {
@@ -374,6 +465,10 @@ final class TMS9900CPU: @unchecked Sendable {
 
         lock.withLock {
             let instruction = decodeInstruction(isStepping: isStepping)
+            if (instruction.address == GPL.fetchPC) {
+                previousGPLPC = gplPC
+                gplPC = memory.gromCurrentByteAddress
+            }
             if (debugInstructions) {
                 lastInstructions[lastInstructionIndex] = "\(instruction.address.hex()): \(instruction.description)"
                 lastInstructionIndex = (lastInstructionIndex + 1) % lastInstructions.count
@@ -733,4 +828,26 @@ extension TMS9900CPU {
             previousInstruction = nil
         }
     }
+}
+
+
+/// The console ROM's GPL interpreter (99/4A, 99/4 and QI alike).
+enum GPL {
+    /// The interpreter fetches each GPL opcode here: `MOVB *R13,R9`, after its `LIMI 2`/`LIMI 0`
+    /// interrupt window. The prefetched GROM byte's address is the GPL PC.
+    static let fetchPC: UInt16 = 0x0078
+    static let callOpcode: UInt8 = 0x06
+    /// Status Block bytes (GPL Programmer's Guide, table 3.5)
+    static let dataStackPointer: UInt16 = 0x8372
+    static let subroutineStackPointer: UInt16 = 0x8373
+    static let status: UInt16 = 0x837c
+}
+
+
+private struct GPLStep {
+    /// Step Over a CALL: stop at this fetch, with the subroutine stack pointer at `subroutineStack`
+    let returnAddress: UInt16?
+    let subroutineStack: UInt8
+    /// The CPU has left `GPL.fetchPC`, so the next time it gets there is the next GPL instruction
+    var hasLeftFetch: Bool
 }

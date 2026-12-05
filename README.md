@@ -196,7 +196,7 @@ A list of every menu item.  Items that need a paused emulator, a cartridge, a di
 
 **Window**
 - **TI-99/4A** (`⌘E`): the emulator window.
-- **Breakpoints** (`⇧⌘B`), **CPU Explorer** (`⇧⌘E`), **Disk Explorer** (`⇧⌘D`), **GROM Explorer** (`⇧⌘G`), **Memory Explorer** (`⌥⇧⌘M`), **Module Explorer** (`⇧⌘M`) and **VDP Explorer** (`⇧⌘V`): see **Explorers** below.
+- **Breakpoints** (`⇧⌘B`), **CPU Explorer** (`⇧⌘E`), **GPL Explorer** (`⌥⇧⌘E`), **Disk Explorer** (`⇧⌘D`), **GROM Explorer** (`⇧⌘G`), **Memory Explorer** (`⌥⇧⌘M`), **Module Explorer** (`⇧⌘M`) and **VDP Explorer** (`⇧⌘V`): see **Explorers** below.
 
 **Emulator window title bar**
 
@@ -241,6 +241,7 @@ The types of breakpoints are:
 - **ROM/RAM read word**: When a memory read matches the provided address range and optional value/mask.
 - **RAM write word**: When a memory write matches the provided address range and optional value/mask.
 - **Interrupt mask change**: When the interrupt mask changes (and optionally matches the provided value/mask).
+- **GPL PC at**: When the GPL interpreter is about to fetch a GPL instruction in the provided GROM address range.  Value, mask and bank do not apply.
 
 The bottom section of the window provides breakpoint triggers that can be used to help debug software running on the emulator.  These conditions are typically indications of software bugs.  Note that the console ROMs actually have some bugs that would trigger these breakpoints, but those are explicitly excluded from the breakpoint triggers to avoid false positives.
 
@@ -262,6 +263,21 @@ There is also a button to export the breakpoints to a file to save for later, an
 - **Step-Over** button (**Emulator** > **Step Over**, `⇧⌘S`): Enabled when paused at a `BL`, `BLWP`, or `XOP` instruction.  Executes the subroutine and pauses after it returns to the caller.
 - **Reset** button (**Emulator** > **Reset Console**, `⌘R`): Resets the console via the unmaskable RESET interrupt.
 - **Load Int** button (**Emulator** > **Load Interrupt**): Sends the unmaskable LOAD interrupt to the console.
+
+### GPL Explorer
+
+`⌥⇧⌘E` opens this window.  Much of the console's software, including TI BASIC, Extended BASIC and the title screen and menu, is written in GPL (Graphics Programming Language), which the console ROM interprets.  This window shows the state of that interpreter.
+- **GPL PC**: The GROM address of the GPL instruction about to be fetched, or the one in progress.  This is editable when paused with **At Fetch** lit.
+- **At Fetch**: Lit when the CPU is paused just as the interpreter fetches the next GPL instruction.  When it is not lit, the CPU is in the middle of a GPL instruction, an interrupt, or a program outside the interpreter.
+- The previous and current GPL instructions, disassembled.
+- **STATUS**: The GPL status byte, decoded into its **H**, **GT**, **COND**, **CARRY** and **OVF** bits.  This is editable when paused.
+- **Status Block**: The interpreter's variables at `>8370`-`>837F`, such as the timer, the key and joystick values, and the stack pointers.  **DATSTK** and **SUBSTK** are editable when paused.
+- **Subroutine stack** and **Data stack**: The return addresses pushed by `CALL` and the bytes pushed by `PUSH`, most recent first.
+- **Workspace**: The interpreter's registers at `>83E0`.  Registers with a fixed role are underlined; hover over one to see its role.
+- **FAC** and **ARG**: The floating point accumulator and argument: their 8 bytes, and the number they hold.  The number is editable when paused.
+- **Pause/Resume** button: Pauses or resumes CPU execution.
+- **Step** button: Enabled when paused.  Runs until the interpreter fetches the next GPL instruction.
+- **Step Over** button: Enabled when paused at a GPL `CALL`.  Runs the subroutine and pauses after it returns.
 
 ### Disk Explorer
 

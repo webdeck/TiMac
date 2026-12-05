@@ -555,6 +555,67 @@ enum TISectorDecoder {
         return String(format: "%.14g", negative ? -value : value).uppercased()
     }
 
+    /// The 8 radix-100 bytes of a decimal number (`-1.5`, `3E-7`), rounded to the 7 mantissa bytes
+    /// as TI does, or nil if it isn't one or is out of range (about 1E-128 to 9.99E127). Works on
+    /// the decimal digits, not a Double, so what's typed isn't changed in the last digit.
+    static func radix100Bytes(_ text: String) -> [UInt8]? {
+        var s = Substring(text.trimmingCharacters(in: .whitespaces).uppercased())
+        let negative = s.hasPrefix("-")
+        if (negative || s.hasPrefix("+")) {
+            s = s.dropFirst()
+        }
+        var exponent = 0
+        if let e = s.firstIndex(of: "E") {
+            guard let value = Int(s[s.index(after: e)...]) else { return nil }
+            exponent = value
+            s = s[..<e]
+        }
+        let parts = s.split(separator: ".", omittingEmptySubsequences: false)
+        guard parts.count <= 2, !s.isEmpty, s != ".", s.allSatisfy({ $0.isNumber || $0 == "." }) else { return nil }
+        var digits = (parts[0] + (parts.count == 2 ? parts[1] : "")).map { Int($0.asciiValue! - 48) }
+        // Digits before the decimal point
+        var integerDigits = parts[0].count + exponent
+        while (digits.first == 0) {
+            digits.removeFirst()
+            integerDigits -= 1
+        }
+        if (digits.isEmpty) {
+            return [UInt8](repeating: 0, count: 8)
+        }
+        // Radix-100 digits pair up from the decimal point: an odd count before it gets a leading 0
+        if (integerDigits % 2 != 0) {
+            digits.insert(0, at: 0)
+            integerDigits += 1
+        }
+        if (digits.count > 14) {
+            let roundUp = digits[14] >= 5
+            digits = Array(digits[..<14])
+            var i = 13
+            while (roundUp && i >= 0) {
+                digits[i] += 1
+                if (digits[i] < 10) { break }
+                digits[i] = 0
+                i -= 1
+            }
+            if (roundUp && i < 0) {
+                // 99.99... rounded up to 100: one more digit, so the leading pad changes
+                digits = [0, 1] + [Int](repeating: 0, count: 12)
+                integerDigits += 2
+            }
+        }
+        digits += [Int](repeating: 0, count: 14 - digits.count)
+        let radixExponent = integerDigits / 2 - 1
+        guard radixExponent >= -64 && radixExponent <= 63 else { return nil }
+        var bytes = [UInt8(radixExponent + 64)] + (0..<7).map { UInt8(digits[$0 * 2] * 10 + digits[$0 * 2 + 1]) }
+        if (negative) {
+            // Negative: the first word is negated
+            let word = ~(UInt16(bytes[0]) << 8 | UInt16(bytes[1])) &+ 1
+            bytes[0] = UInt8(word >> 8)
+            bytes[1] = UInt8(word & 0xff)
+        }
+        return bytes
+    }
+
     /// PROGRAM files: the image offset, and the first sector's header when it looks like one.
     private static func programData(_ b: inout Builder, file: TIDiskFile, index: Int, isLast: Bool) {
         let imageOffset = index * 256

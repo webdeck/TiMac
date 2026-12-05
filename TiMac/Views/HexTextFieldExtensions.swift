@@ -169,7 +169,17 @@ struct HexField<Value: FixedWidthInteger & UnsignedInteger>: View {
         // A focused field keeps showing its own text, not the model's: let go after Return so it
         // shows what the edit actually set (the GPU PC, for one, can differ from what was typed)
         let formatter: Formatter = (digits == 2) ? Self.byteFormatter : Self.wordFormatter
-        if isEditable {
+        if isEditable && Automation.isEnabled {
+            // Background computer-use sets the value through accessibility, which a SwiftUI
+            // TextField shows but never passes to its binding
+            CommitTextField(text: hexString) { text in
+                let hex = text.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: ">", with: "")
+                if let newValue = Value(hex, radix: 16) {
+                    value = newValue
+                }
+            }
+                .modifier(HexTextFieldSizeModifier(numCharacters: digits))
+        } else if isEditable {
             TextField("", value: $value, formatter: formatter)
                 .focused($isFocused)
                 .onSubmit { isFocused = false }
@@ -188,6 +198,90 @@ struct HexField<Value: FixedWidthInteger & UnsignedInteger>: View {
     private var hexString: String {
         let s = String(value, radix: 16, uppercase: true)
         return String(repeating: "0", count: max(0, digits - s.count)) + s
+    }
+}
+
+
+extension NSTextField {
+    /// The field's text with its selection replaced by `text`: what an accessibility selected-text
+    /// set (computer-use `app_type`) makes it. AppKit puts that text in the field editor only
+    /// later, so a field that applies it builds the result itself.
+    func replacingSelection(with text: String?) -> String {
+        let editor = currentEditor()
+        let current = (editor?.string ?? stringValue) as NSString
+        let selection = editor?.selectedRange ?? NSRange(location: 0, length: current.length)
+        let range = (NSMaxRange(selection) <= current.length) ? selection : NSRange(location: 0, length: current.length)
+        return current.replacingCharacters(in: range, with: text ?? "")
+    }
+
+    /// Ends the edit on the next run-loop pass, after AppKit's own handling, then applies.
+    func afterAccessibilityEdit(_ apply: @escaping () -> Void) {
+        DispatchQueue.main.async { [weak self] in
+            self?.abortEditing()
+            apply()
+        }
+    }
+}
+
+
+/// A text field that hands its text to `onCommit` when an edit ends (Return or leaving it), or at
+/// once when the text is set through accessibility (computer-use `app_type` in the background,
+/// which a SwiftUI TextField shows but never passes on). It then shows `text` again, so it always
+/// shows what the edit actually set. Used by `HexField` with `-AutomationMenu YES`, and the GPL
+/// Explorer's FAC and ARG.
+struct CommitTextField: NSViewRepresentable {
+    let text: String
+    let onCommit: (String) -> Void
+
+    final class Field: NSTextField {
+        var onSet: ((String) -> Void)?
+        // Overriding replaces AppKit's own handling, so set the text here
+        override func setAccessibilityValue(_ newValue: Any?) {
+            guard let string = newValue as? String else {
+                super.setAccessibilityValue(newValue)
+                return
+            }
+            stringValue = string
+            onSet?(string)
+        }
+
+        // app_type replaces the selection when the field can take it: apply the result too
+        override func setAccessibilitySelectedText(_ text: String?) {
+            let string = replacingSelection(with: text)
+            super.setAccessibilitySelectedText(text)
+            afterAccessibilityEdit { [weak self] in self?.onSet?(string) }
+        }
+    }
+
+    final class Coordinator: NSObject, NSTextFieldDelegate {
+        var parent: CommitTextField
+        init(_ parent: CommitTextField) { self.parent = parent }
+
+        func controlTextDidEndEditing(_ notification: Notification) {
+            guard let field = notification.object as? NSTextField else { return }
+            parent.onCommit(field.stringValue)
+            field.stringValue = parent.text
+        }
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+
+    func makeNSView(context: Context) -> Field {
+        let field = Field(string: text)
+        field.font = NSFont.monospacedSystemFont(ofSize: NSFont.systemFontSize, weight: .regular)
+        field.delegate = context.coordinator
+        field.onSet = { [coordinator = context.coordinator, weak field] string in
+            coordinator.parent.onCommit(string)
+            field?.stringValue = coordinator.parent.text
+        }
+        return field
+    }
+
+    func updateNSView(_ field: Field, context: Context) {
+        context.coordinator.parent = self
+        if field.currentEditor() == nil && field.stringValue != text {
+            field.stringValue = text
+        }
     }
 }
 
@@ -351,6 +445,27 @@ final class HexRowTextField: NSTextField {
         super.mouseDown(with: event)
         guard let editor = currentEditor() as? HexRowFieldEditor else { return }
         editor.selectToken(at: editor.characterIndexForInsertion(at: editor.convert(event.locationInWindow, from: nil)))
+    }
+
+    /// A row set through accessibility (computer-use `app_type` in the background, as the value or
+    /// the selected text) is committed at once, as ending an edit commits a typed one. Overriding
+    /// the value setter replaces AppKit's own handling.
+    override func setAccessibilityValue(_ value: Any?) {
+        guard let string = value as? String else {
+            super.setAccessibilityValue(value)
+            return
+        }
+        stringValue = string
+        commit(string)
+    }
+
+    override func setAccessibilitySelectedText(_ text: String?) {
+        let string = replacingSelection(with: text)
+        super.setAccessibilitySelectedText(text)
+        afterAccessibilityEdit { [weak self] in
+            self?.stringValue = string
+            self?.commit(string)
+        }
     }
 
     override func textDidEndEditing(_ notification: Notification) {

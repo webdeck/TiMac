@@ -75,7 +75,9 @@ struct TiMacApp: App {
         LoggingSystem.bootstrap(fileFactory.makeFileLogHandler)
 
         // View has its own Enter Full Screen for the emulator window (AppKit's acts only on the key window)
-        UserDefaults.standard.register(defaults: ["NSFullScreenMenuItemEverywhere": false])
+        // Tooltips (the GPL Explorer's register roles) after 0.75 s, half AppKit's 1.5 s (in ms)
+        UserDefaults.standard.register(defaults: ["NSFullScreenMenuItemEverywhere": false,
+                                                  "NSInitialToolTipDelay": 750])
 
         // Insert the previously selected cartridge now, before the console starts.
         // Creating the cartridge model is what loads it.
@@ -155,6 +157,16 @@ struct TiMacApp: App {
         }
         .windowResizability(.contentSize)
         .keyboardShortcut("e", modifiers: [.command, .shift])
+
+        Window("GPL Explorer", id: AppWindowId.gplExplorer.rawValue) {
+            GPLView()
+                .fixedWindowContentSize(width: 640, height: 540)
+                .onAppear {
+                    handleWindowOnAppear(.gplExplorer)
+                }
+        }
+        .windowResizability(.contentSize)
+        .keyboardShortcut("e", modifiers: [.command, .option, .shift])
 
         Window("Disk Explorer", id: AppWindowId.diskExplorer.rawValue) {
             DiskExplorerView()

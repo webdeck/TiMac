@@ -28,6 +28,7 @@
 		BC51FDC730BA189700E613EA /* BreakpointsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC51FDC630BA189700E613EA /* BreakpointsView.swift */; };
 		BC5541042B6D5F9D001CF9C9 /* AppModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC5541032B6D5F9D001CF9C9 /* AppModel.swift */; };
 		BC5592802B6F4EDD00EDC0F8 /* TMS9900ViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC55927F2B6F4EDD00EDC0F8 /* TMS9900ViewModel.swift */; };
+		26146847363B878A9FF36A7E /* GPLViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 380C077965D6B1E68C0123C4 /* GPLViewModel.swift */; };
 		BC5592822B6F5C7F00EDC0F8 /* TiMacViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC5592812B6F5C7F00EDC0F8 /* TiMacViewModel.swift */; };
 		BC5592842B6F5D7C00EDC0F8 /* RefreshableViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC5592832B6F5D7C00EDC0F8 /* RefreshableViewModel.swift */; };
 		BC59F6C230AD252C00622E48 /* Quartz.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = BC59F6C130AD252B00622E48 /* Quartz.framework */; };
@@ -78,6 +79,7 @@
 		BCACFB8F30AFC505005D1A77 /* PICO9918VDP.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCACFB8E30AFC505005D1A77 /* PICO9918VDP.swift */; };
 		BCAF73F82B5F7A3600A50344 /* TMS9900CPU.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCAF73F72B5F7A3600A50344 /* TMS9900CPU.swift */; };
 		BCAF73FA2B5F90BF00A50344 /* TMS9900View.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCAF73F92B5F90BF00A50344 /* TMS9900View.swift */; };
+		8C1E0B1DA0C0A55A8451CA5A /* GPLView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 31518826E8096926F29F97FA /* GPLView.swift */; };
 		BCB0A0E32B797F5600C1AA7E /* VDPViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCB0A0E22B797F5600C1AA7E /* VDPViewModel.swift */; };
 		BCB0A0E52B79E24700C1AA7E /* VDPView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCB0A0E42B79E24700C1AA7E /* VDPView.swift */; };
 		BCBABF3B2B6AAFB40023DA5D /* TMS9900Status.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCBABF3A2B6AAFB40023DA5D /* TMS9900Status.swift */; };
@@ -150,6 +152,7 @@
 		BC51FDC630BA189700E613EA /* BreakpointsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BreakpointsView.swift; sourceTree = "<group>"; };
 		BC5541032B6D5F9D001CF9C9 /* AppModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppModel.swift; sourceTree = "<group>"; };
 		BC55927F2B6F4EDD00EDC0F8 /* TMS9900ViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TMS9900ViewModel.swift; sourceTree = "<group>"; };
+		380C077965D6B1E68C0123C4 /* GPLViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GPLViewModel.swift; sourceTree = "<group>"; };
 		BC5592812B6F5C7F00EDC0F8 /* TiMacViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TiMacViewModel.swift; sourceTree = "<group>"; };
 		BC5592832B6F5D7C00EDC0F8 /* RefreshableViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RefreshableViewModel.swift; sourceTree = "<group>"; };
 		BC59F6BF30AD252B00622E48 /* TIFilePreview.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = TIFilePreview.appex; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -201,6 +204,7 @@
 		BCACFB8E30AFC505005D1A77 /* PICO9918VDP.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PICO9918VDP.swift; sourceTree = "<group>"; };
 		BCAF73F72B5F7A3600A50344 /* TMS9900CPU.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TMS9900CPU.swift; sourceTree = "<group>"; };
 		BCAF73F92B5F90BF00A50344 /* TMS9900View.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TMS9900View.swift; sourceTree = "<group>"; };
+		31518826E8096926F29F97FA /* GPLView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GPLView.swift; sourceTree = "<group>"; };
 		BCB0A0E22B797F5600C1AA7E /* VDPViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VDPViewModel.swift; sourceTree = "<group>"; };
 		BCB0A0E42B79E24700C1AA7E /* VDPView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VDPView.swift; sourceTree = "<group>"; };
 		BCBABF3A2B6AAFB40023DA5D /* TMS9900Status.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TMS9900Status.swift; sourceTree = "<group>"; };
@@ -392,6 +396,7 @@
 			children = (
 				BCBABF3E2B6B1BA90023DA5D /* TiMacView.swift */,
 				BCAF73F92B5F90BF00A50344 /* TMS9900View.swift */,
+				31518826E8096926F29F97FA /* GPLView.swift */,
 				BCB0A0E42B79E24700C1AA7E /* VDPView.swift */,
 				BCEABDA92B72DC810008214F /* TimingStatsView.swift */,
 				BCD0C5000000000000000011 /* AboutView.swift */,
@@ -423,6 +428,7 @@
 				BC5592832B6F5D7C00EDC0F8 /* RefreshableViewModel.swift */,
 				BC5592812B6F5C7F00EDC0F8 /* TiMacViewModel.swift */,
 				BC55927F2B6F4EDD00EDC0F8 /* TMS9900ViewModel.swift */,
+				380C077965D6B1E68C0123C4 /* GPLViewModel.swift */,
 				BCB0A0E22B797F5600C1AA7E /* VDPViewModel.swift */,
 				BCC44B1E2B703E90009665E0 /* MemoryPoolViewModel.swift */,
 				BC89434F2B816EC300C533F0 /* CartridgeModel.swift */,
@@ -670,6 +676,7 @@
 				BC51FDC530BA189700E613EA /* BreakpointsViewModel.swift in Sources */,
 				BC35BEFB30ABF0930070BB83 /* TMS5220Speech.swift in Sources */,
 				BC5592802B6F4EDD00EDC0F8 /* TMS9900ViewModel.swift in Sources */,
+				26146847363B878A9FF36A7E /* GPLViewModel.swift in Sources */,
 				BC6A086A30AC95F800D20DA3 /* SAMSMemory.swift in Sources */,
 				BCDA5D2730AD5DEC00646F21 /* DiskCatalogPanelPreview.swift in Sources */,
 				BC5541042B6D5F9D001CF9C9 /* AppModel.swift in Sources */,
@@ -698,6 +705,7 @@
 				BC59F6FE30AD5A1900622E48 /* HFDCSectorAccess.swift in Sources */,
 				BC9ADA1A2B5E3D590087E044 /* MemoryPoolView.swift in Sources */,
 				BCAF73FA2B5F90BF00A50344 /* TMS9900View.swift in Sources */,
+				8C1E0B1DA0C0A55A8451CA5A /* GPLView.swift in Sources */,
 				BCC44B212B705F96009665E0 /* TMS9918AVDP.swift in Sources */,
 				BC6A088F30AD1A0300D20DA3 /* DiskCommands.swift in Sources */,
 				BCCA55E80000000300C0FFEE /* TapeCommands.swift in Sources */,

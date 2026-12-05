@@ -1102,6 +1102,16 @@ extension MemoryBus {
         guard canEditGROMByte(address) else { return }
         gromMemory.patchConsoleGROM(address, value)
     }
+
+    /// A GPL Explorer edit of the GPL PC: sets the GROM address as the CPU does (address then
+    /// prefetch), so the next data read returns the byte at `address`.
+    func setGromReadAddress(_ address: UInt16) {
+        gromAddressChanging = false
+        gromCurrentByte = gromMemory.getByte(address)
+        gromCurrentByteAddress = address
+        gromAddress = address
+        advanceGromAddress()
+    }
 }
 
 

@@ -25,6 +25,7 @@ enum BreakpointKind: Int, Codable, CaseIterable, Identifiable {
     case memoryReadWord
     case memoryWriteWord
     case interruptMask
+    case gplPC
 
     var id: Int { rawValue }
 
@@ -43,6 +44,7 @@ enum BreakpointKind: Int, Codable, CaseIterable, Identifiable {
         case .cruWrite:         return "CRU write"
         case .vdpRegisterWrite: return "VDP register write"
         case .interruptMask:    return "Interrupt mask change"
+        case .gplPC:            return "GPL PC at"
         }
     }
 
@@ -50,7 +52,7 @@ enum BreakpointKind: Int, Codable, CaseIterable, Identifiable {
     var hasBank: Bool { self == .pc || self == .memoryRead || self == .memoryWrite || self == .memoryReadWord || self == .memoryWriteWord }
 
     var hasAddress: Bool { self != .interruptMask }
-    var hasValue: Bool { self != .pc }
+    var hasValue: Bool { self != .pc && self != .gplPC }
     var hasRange: Bool { self != .interruptMask }
     /// Addresses round down to even: instructions, words, and CRU R12 values (bit number x 2).
     var isEven: Bool { self == .pc || self == .memoryReadWord || self == .memoryWriteWord || self == .cruRead || self == .cruWrite }
@@ -88,7 +90,7 @@ struct Breakpoint: Codable, Identifiable, Equatable {
     /// The largest value (and mask) the breakpoint takes.
     var valueMax: UInt16 {
         switch kind {
-        case .pc:                            return 0
+        case .pc, .gplPC:                    return 0
         case .interruptMask:                 return 0xf
         case .memoryReadWord, .memoryWriteWord: return 0xffff
         case .cruRead, .cruWrite:
@@ -372,6 +374,13 @@ final class Breakpoints: @unchecked Sendable {
         for bp in byKind[BreakpointKind.pc.rawValue] where bp.contains(pc) {
             // A PC breakpoint stops before its instruction runs
             hitIn(bp, Self.bank(at: pc), "PC reached >\(pc.hex())", byInstruction: false)
+        }
+        if (pc == GPL.fetchPC) {
+            // The interpreter is about to fetch the GPL opcode at the prefetched GROM byte
+            let gplPC = MemoryBus.shared.gromCurrentByteAddress
+            for bp in byKind[BreakpointKind.gplPC.rawValue] where bp.contains(gplPC) {
+                hit(.breakpoint(bp.id), "GPL PC reached >\(gplPC.hex())", byInstruction: false)
+            }
         }
         return isHitPending && !before
     }

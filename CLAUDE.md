@@ -44,6 +44,7 @@ Details per area live in `docs/`. Read the file before working in that area, and
 | Sound chip and speech output, mixing, speech ports, ROM bit order, FIFO | `docs/audio.md` |
 | Settings tabs, SuperAMS sizes, `-Debug YES` flag | `docs/settings.md` |
 | Breakpoints window, hooks, checks | `docs/breakpoints.md` |
+| GPL Explorer (the interpreter's fetch at >0078, GPL Step/Step Over, GPL PC breakpoints) | `docs/gpl-explorer.md` |
 | Saved states (`.tistate`, what's exact, media, PICO9918 limits) | `docs/save-state.md` |
 | Automation launch flag (background-clickable pickers, Automation menu) | `docs/automation.md` |
 | MCP server launch flag (`type`, `read_screen`, `state`, `peek`/`poke`, `open`, `open_window`/`close_window`, `remove_cartridge`, `save_state`/`load_state`, `pause`/`step`, `screenshot`, `quit`, `wait_for_text`, `breakpoints`, `joystick` tools) | `docs/mcp.md` |

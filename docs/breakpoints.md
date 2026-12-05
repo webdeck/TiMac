@@ -32,6 +32,7 @@ Every hook is `if Breakpoints.shared.isArmed { ... }`, one Bool load when nothin
 | Hook | Where |
 |---|---|
 | PC | the run loop in `TMS9900CPU.resume()` |
+| GPL PC | `checkPC`, when the PC is >0078 (the interpreter's fetch): tests `MemoryBus.gromCurrentByteAddress`. No value or bank. See `docs/gpl-explorer.md` |
 | Interrupt mask change | the run loop compares `st.getInterruptMask()` before and after each instruction, and again after it takes a reset, LOAD or interrupt (`checkInterruptMask`); `executeIdleStep` does the same. Covers LIMI, RTWP and interrupt entry with no hook in each |
 | ROM/RAM read | `MemoryBus.readByte`/`readWord`, before the scratchpad remap |
 | RAM write | `MemoryBus.writeByte` (after the read-before-write merge) / `writeWord`, before the scratchpad remap |
