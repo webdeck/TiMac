@@ -17,6 +17,10 @@ TiMac updates itself with [Sparkle 2](https://sparkle-project.org) (Swift packag
 
 Sparkle's tools (`generate_keys`, `generate_appcast`, `sign_update`) come with the package, in `~/Library/Developer/Xcode/DerivedData/TiMac-*/SourcePackages/artifacts/sparkle/Sparkle/bin`. Run `generate_keys` once to make the key and print the public key. `generate_keys -p` prints it again later, and `generate_keys -x <file>` exports the private key for a backup.
 
+## Testing without publishing
+
+The launch argument `-SUFeedURL <url>` replaces Info.plist's feed for that launch, so a local server can serve a test feed. Steps in `tests/updates/`. Tested 2026-12-05: 1.0 updated itself to a notarized 1.0.1b1 and relaunched. The beta was hidden until Include beta versions was on.
+
 ## Making a release
 
 1. Bump `MARKETING_VERSION`, and bump `CURRENT_PROJECT_VERSION` too. Sparkle compares the build number, so a release without a higher one isn't offered.

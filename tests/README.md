@@ -9,6 +9,7 @@ In-app tests, run by hand or with the computer-use tools against a built TiMac (
 | `gpl-disassembly/` | GPL disassembly in the GROM Explorer and the Module Explorer's GROM banks; TMS9900 for ROM banks; the disassembly arrows (`docs/ui.md`) |
 | `mcp-server/` | The `-MCPServer` flag: protocol replies, `type`, `read_screen`, `state` (`docs/mcp.md`) |
 | `paste-994/` | Pasted keys from power-up: the TI-99/4's title screen, menu and TI BASIC, and a 4A/4QI regression (`docs/input.md`) |
+| `updates/` | Sparkle update from 1.0 to a beta through a local feed: betas hidden by default, install and relaunch (`docs/updates.md`) |
 | `step-over/` | CPU Explorer Step Over: BL return tracking, BLWP/XOP, interrupts, breakpoints (`docs/breakpoints.md`) |
 
 The built-in TIPI's scripts stay in `tools/` (`test-tipi-web.sh`, `test-tipi-xb.sh`; see `docs/tipi.md`).

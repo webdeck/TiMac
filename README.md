@@ -8,6 +8,8 @@ Download the .dmg disk image from the [GitHub Releases page](https://github.com/
 
 Double-click the **TiMac** application icon to launch it.
 
+After that, TiMac tells you when there's a new version and can install it for you (see **Updates**).
+
 On first launch, you will need to select a folder that contains all the ROM images for the console and peripheral devices.  You only need one file in that folder, the `ti99_complete.zip` file that contains all of the TI MAME ROM images.  You do not need to unzip this file.  **This file is not included with the TiMac emulator and must be provided by you.**  You must legally possess the physical device ROMs in order to use the ROM images with this emulator.
 
 # Features
@@ -77,13 +79,13 @@ The FinalGROM99 can be inserted by selecting **Insert FinalGROM99** (`⇧⌘O`) 
 
 When the main emulator window (**Window** > **TI-99/4A**, `⌘E`) has focus, your Mac's keyboard will send equivalent key presses on the TI keyboard.  The Mac's `Option` key acts as the TI `FCTN` key.  The Mac's arrow keys act as the TI `FCTN` arrow keys.  Similarly, punctuation symbols on the keyboard will map to their TI `FCTN` or `SHIFT` equivalents automatically.  The Mac `Caps Lock` key will map to the TI `ALPHA LOCK` key.
 
-The **Edit** menu has a **Paste to TI Keyboard** menu item (`⌥⇧⌘V`, or `⌘V` when the emulator window has focus) that allows you to paste text into the emulator as if you typed the keys.  While pasting, it becomes **Stop Pasting** (`⌘.`).  The emulator will run in **Turbo Mode** while pasting, where it runs as fast as your computer will let it.  (You can turn Turbo Mode on or off at any time via the **Emulator** tab in the **Settings** window, but typically you should leave it turned off and let TiMac run at the same speed as the hardware it is emulating.)
+The **Edit** menu has a **Paste to TI Keyboard** menu item (`⌥⇧⌘V`, or `⌘V` when the emulator window has focus) that allows you to paste text into the emulator as if you typed the keys.  While pasting, it becomes **Stop Pasting** (`⌘.`).  The emulator will run in **Turbo Mode** while pasting, where it runs as fast as your computer will let it.  (You can turn Turbo Mode on or off at any time with **Emulator > Turbo Mode**, but typically you should leave it turned off and let TiMac run at the same speed as the hardware it is emulating.)
 
 ## Disks
 
 The **Disks** tab in the **Settings** window will let you choose the disk controller to emulate.
 
-You can insert or eject a floppy or hard disk image using the **Disks** menu or by clicking on the disk icons in the title bar of the main emulator window.  The emulator supports both sector and track dump format `DSK` images for floppy disks, `HFE` format for raw FM/MFM encoded floppy disk images, and the `CHD` format for hard disk images.  **Disk images are not included with TiMac and must be provided by you.**
+You can insert or eject a floppy or hard disk image using the **Disks** menu or the disk icons in the emulator window's title bar (see **Menus**).  The emulator supports both sector and track dump format `DSK` images for floppy disks, `HFE` format for raw FM/MFM encoded floppy disk images, and the `CHD` format for hard disk images.  **Disk images are not included with TiMac and must be provided by you.**
 
 You can create new blank floppy or hard disk images using the **Disks** menu.
 
@@ -95,11 +97,11 @@ Double-clicking a disk image in the Finder will automatically launch TiMac and a
 
 ## Cassette Tapes
 
-You can insert or eject a cassette tape `WAV` file using the **Tapes** menu or by clicking on the cassette tape icons in the title bar of the main emulator window.  You can also rewind, fast forward, play, stop, record, and scrub using this menu.  **Cassette tape WAV files are not included with TiMac and must be provided by you.**  You can create and insert a new blank tape using the **Tapes** menu.
+You can insert or eject a cassette tape `WAV` file using the **Tapes** menu or the cassette icons in the emulator window's title bar (see **Menus**).  You can also play, stop, record, rewind and fast forward with either one, and scrub through the tape with the cassette icons' slider.  **Cassette tape WAV files are not included with TiMac and must be provided by you.**  You can create and insert a new blank tape using the **Tapes** menu.
 
 ## TIPI
 
-The **TIPI** tab in the **Settings** window allows you to enable TIPI emulation, either [running locally](https://github.com/jedimatt42/tipi/blob/main/emulation/local/README.md) or connecting to a Raspberry Pi TIPI running in [Emulation Mode](https://github.com/jedimatt42/tipi/wiki/emulation-installation).
+The **TIPI** tab in the **Settings** window allows you to enable TIPI emulation, either [running locally](https://github.com/jedimatt42/tipi/blob/main/emulation/local/README.md) or connecting to a Raspberry Pi TIPI running in [Emulation Mode](https://github.com/jedimatt42/tipi/wiki/emulation-installation).  While it's on, a TIPI icon in the emulator window's title bar shows its traffic and connection (see **Menus**).
 
 When running locally, you must select the folder where the TIPI's files will reside.  This can be an empty folder, and TiMac will create the storage area for the TIPI inside.  You then can [place your TIFILES files or DSK images](https://github.com/jedimatt42/tipi/wiki/Disk-Images) into the `tipi_drive` subfolder inside of the folder location you selected.  **The contents of the tipi_drive folder are not included with TiMac and must be provided by you.**
 
@@ -136,7 +138,73 @@ TiMac also includes a Quick Look extension for the Finder.  If you select a save
 
 ## Updates
 
-TiMac checks for updates when it launches, at most once a day. When there's a new version it shows the release notes and offers to install it and relaunch. You can turn the check off, include beta versions, or check right away in the **Updates** tab of the **Settings** window, or with **TiMac > Check for Updates…**.
+TiMac can update itself.  When a new version is available, it shows a window with the release notes and three choices:
+
+- **Install Update** downloads the new version, checks that it was signed by the TiMac developer, and then offers **Install and Relaunch**, which replaces TiMac and starts the new version.
+- **Remind Me Later** asks again at the next check.
+- **Skip This Version** won't offer that version again.  You'll still be told about later versions.
+
+The **Updates** tab in the **Settings** window has:
+
+- **Check for updates on launch** (on by default).  TiMac checks when it launches, at most once a day.  A check that finds nothing new, or can't reach the server, shows nothing.
+- **Include beta versions** (off by default).  Turn this on to also be offered beta (pre-release) versions.  Betas may have bugs that the regular releases don't.
+- **Check for Updates Now**, which checks right away and always tells you the result.
+- When TiMac last checked, and the version you're running.
+
+You can also check at any time with **TiMac > Check for Updates…**.
+
+## Menus
+
+A list of every menu item.  Items that need a paused emulator, a cartridge, a disk or a tape are greyed out until they can be used.
+
+**TiMac**
+- **About TiMac**: the version, copyright, license notices, and acknowledgements.
+- **Check for Updates…**: see **Updates** above.
+- **Settings…** (`⌘,`)
+
+**Edit**
+- **Paste to TI Keyboard** (`⌥⇧⌘V`, or `⌘V` when the emulator window has focus): types the clipboard's text on the TI keyboard (see **Keyboard**).
+- **Stop Pasting** (`⌘.`): shown while pasting; stops typing the rest.
+
+**View**
+- **Screen Size 1×**, **2×**, **4×** (`⌥⌘1`, `⌥⌘2`, `⌥⌘4`): the emulator window's size.  Sizes that don't fit on your screen are greyed out.
+- **Enter Full Screen** / **Exit Full Screen** (`⌃⌘F`)
+
+**Emulator**
+- **Pause** / **Resume** (`⌘P`): stops or restarts the emulated CPU.  Sound is muted while paused.
+- **Step** (`⌘S`): when paused, runs one instruction.
+- **Step Over** (`⇧⌘S`): when paused at a `BL`, `BLWP` or `XOP` instruction, runs the subroutine and pauses when it returns.
+- **Turbo Mode**: a checkmark item.  When on, the emulator runs as fast as your Mac allows instead of at the real TI-99/4A's speed.  Pasting turns it on until the pasted text has been typed.  Leave it off for games and anything that depends on timing.  It's saved between launches.
+- **Reset Console** (`⌘R`): resets the console, as if you'd switched it off and on.  TiMac asks first.
+- **Load Interrupt**: sends the console's LOAD interrupt, which some programs use to break into a debugger or monitor.  TiMac asks first.
+- **Save State…** (`⌥⌘S`) and **Restore State…** (`⌥⌘O`): see **Saved States**.
+- **Open Cartridge…** (`⌘O`): inserts a `.rpk` cartridge image (see **Cartridges**).
+- **Remove Cartridge**: takes the cartridge out and resets the console.  TiMac asks first.
+- **Insert FinalGROM99** (`⇧⌘O`) and **Reset FinalGROM99** (`⇧⌘R`): see **FinalGROM99**.
+
+**Disks** (greyed out when **Settings** > **Disks** has no disk controller)
+- **DSK1** to **DSK3** (the TI Disk Controller) or **DSK1** to **DSK4** (the Myarc HFDC): each submenu shows the disk in that drive, with **Insert Disk…**, **Eject** and **Show in Finder**.
+- **WDS1** to **WDS3** (Myarc HFDC only): the same for hard disk images, with **Insert Hard Disk…**.
+- **New Floppy Image…**: creates a blank floppy image of the size you choose, and offers to insert it.  Format it from the TI (for example with the Disk Manager cartridge) before use.
+- **New Hard Disk Image…** (Myarc HFDC only): creates a blank hard disk image.
+
+**Tapes**
+- **CS1** and **CS2 (record only)**: each submenu shows the tape in that deck and its position, with:
+  - **Play** (CS1 only), **Record** and **Stop**.  These work like the deck's buttons: the TI starts and stops the motor when it reads or writes the tape.  **Record** is greyed out for a read-only file.
+  - **Rewind to Start**, **Rewind 30 Seconds** and **Fast Forward 30 Seconds**.
+  - **Insert Tape…** (a `WAV` file), **Insert Blank Tape…** (creates a new empty `WAV` file), **Eject** and **Show in Finder**.
+
+**Window**
+- **TI-99/4A** (`⌘E`): the emulator window.
+- **Breakpoints** (`⇧⌘B`), **CPU Explorer** (`⇧⌘E`), **Disk Explorer** (`⇧⌘D`), **GROM Explorer** (`⇧⌘G`), **Memory Explorer** (`⌥⇧⌘M`), **Module Explorer** (`⇧⌘M`) and **VDP Explorer** (`⇧⌘V`): see **Explorers** below.
+
+**Emulator window title bar**
+
+The right side of the emulator window's title bar has icons that show what the tape decks, disk drives and TIPI are doing.  Click an icon for a menu.  The icons are only in the emulator window.  The **Disks** and **Tapes** menus have the same controls, except the cassette slider.
+
+- **Cassettes** (CS1 and CS2): green while playing, red while recording, plain when stopped, and dimmed with no tape.  The reels turn while the tape moves.  The menu has the same items as the **Tapes** menu, plus a slider per deck that shows the tape's position.  Drag it to move through the tape; you hear the tape as you go.
+- **Disk drives**, the same drives as the **Disks** menu: each drive is green while it reads, red while it writes, plain when idle, and dimmed with no disk.  The menu lists each drive's disk, with **Insert Disk…** (or **Insert Hard Disk…**), **Eject** and **Show in Finder**, and **Show Disk Explorer** at the bottom.
+- **TIPI**: shown only while the TIPI is turned on.  The up arrow flashes red as the TI sends to the TIPI, and the down arrow green as it receives.  The icon is dimmed while TiMac isn't connected to the TIPI.  The menu shows the connection state (and why it failed, if it did), the TIPI's address, and **Open TIPI Web Page**.
 
 ## Explorers
 
