@@ -7,7 +7,7 @@
 # The Xcode build copies it into TiMac.app/Contents/Resources/TIPI and signs it.
 # See docs/tipi.md.
 #
-# Usage: tools/build-tipi-runtime.sh <TIPI checkout, branch macos-local>
+# Usage: tools/build-tipi-runtime.sh <TIPI checkout of jedimatt42/tipi main>
 #
 
 set -o errexit -o nounset -o pipefail
