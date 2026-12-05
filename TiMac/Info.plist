@@ -55,6 +55,16 @@
 			</array>
 		</dict>
 	</array>
+	<key>SUEnableAutomaticChecks</key>
+	<true/>
+	<key>SUEnableInstallerLauncherService</key>
+	<true/>
+	<key>SUFeedURL</key>
+	<string>https://raw.githubusercontent.com/webdeck/TiMac/main/appcast.xml</string>
+	<key>SUPublicEDKey</key>
+	<string>wmAm/+aNX5dCISxZatS9zn+J558IKp0Muzf1jHUMu+g=</string>
+	<key>SUScheduledCheckInterval</key>
+	<integer>86400</integer>
 	<key>UTExportedTypeDeclarations</key>
 	<array>
 		<dict>

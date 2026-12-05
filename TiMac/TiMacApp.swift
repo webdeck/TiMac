@@ -22,6 +22,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSWindow.allowsAutomaticWindowTabbing = false
         TIPILocalServer.shared.update()
         MCPServer.shared.start()
+        _ = UpdaterModel.shared     // starts Sparkle's scheduled checks
     }
 
     func applicationWillTerminate(_ notification: Notification) {
@@ -244,6 +245,7 @@ struct TiMacApp: App {
         .commands {
             CommandGroup(replacing: .appInfo) {
                 Button("About TiMac") { openWindow(id: AppWindowId.about.rawValue) }
+                CheckForUpdatesButton()
             }
         }
 

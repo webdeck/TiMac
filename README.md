@@ -134,6 +134,10 @@ A few details are not restored exactly.  A TIPI reconnects from scratch.  The cl
 
 TiMac also includes a Quick Look extension for the Finder.  If you select a saved state in the Finder and press the space bar, it will show the screen as it was when the state was saved, the cartridge, the console and peripherals, and the disks and tapes that were inserted.
 
+## Updates
+
+TiMac checks for updates when it launches, at most once a day. When there's a new version it shows the release notes and offers to install it and relaunch. You can turn the check off, include beta versions, or check right away in the **Updates** tab of the **Settings** window, or with **TiMac > Check for Updates…**.
+
 ## Explorers
 
 TiMac has a number of **Explorer** windows that can be opened from the **Window** menu.  These explorers can give you insight into what the computer is doing as it works.  Many of these were designed to help test and debug the emulator itself, but are also quite handy for debugging software running on the emulator.
@@ -286,6 +290,7 @@ TiMac also follows the behavior of MAME's `tms9901.cpp`, `samsmem.cpp`, `grompor
 | Library | License | Copyright |
 |---|---|---|
 | [pico9918-core](https://github.com/visrealm/pico9918) | MIT | Copyright (c) 2021-2026 Troy Schrapel |
+| [Sparkle](https://sparkle-project.org) | MIT | Copyright (c) 2006-2013 Andy Matuschak and others |
 | [NWWebSocket](https://github.com/pusher/NWWebSocket) (also adapted in `TIPIWebSocketConnection.swift`) | MIT | Copyright (c) 2020 Pusher |
 | [Bitmap](https://github.com/dagronf/Bitmap) | MIT | Copyright (c) 2024 Darren Ford |
 | [SwiftImageReadWrite](https://github.com/dagronf/SwiftImageReadWrite) | MIT | Copyright (c) 2023 Darren Ford |

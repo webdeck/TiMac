@@ -508,7 +508,7 @@ struct MCPTools {
             Opens (or brings forward) an app window, as the Window menu does: main (the emulator), \
             cpuExplorer, vdpExplorer, memoryExplorer, gromExplorer, diskExplorer, moduleExplorer, \
             breakpoints, about, settings; timingStats and slowOpcodeStats only with -Debug YES (else they close again). \
-            tab picks a tab: Settings' (Emulator, Video, Disks, TIPI, FinalGROM99, BIOS; Debugging with -Debug YES), the VDP Explorer's (Registers, Enhanced, Palette, Status, GPU, Tables, Sprites, \
+            tab picks a tab: Settings' (Emulator, Video, Disks, TIPI, FinalGROM99, Updates, BIOS; Debugging with -Debug YES), the VDP Explorer's (Registers, Enhanced, Palette, Status, GPU, Tables, Sprites, \
             VRAM, Memory, Config; F18A tabs only while unlocked, Config only on a PICO9918) or the Disk \
             Explorer's (Catalog, Sectors, Track, Log).
             """,

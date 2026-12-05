@@ -48,6 +48,7 @@ Details per area live in `docs/`. Read the file before working in that area, and
 | Automation launch flag (background-clickable pickers, Automation menu) | `docs/automation.md` |
 | MCP server launch flag (`type`, `read_screen`, `state`, `peek`/`poke`, `open`, `open_window`/`close_window`, `remove_cartridge`, `save_state`/`load_state`, `pause`/`step`, `screenshot`, `quit`, `wait_for_text`, `breakpoints`, `joystick` tools) | `docs/mcp.md` |
 | Licenses of ported code, packages and bundled tools; what a release needs | `docs/licensing.md` |
+| Check for Updates (Sparkle), the appcast, making a release | `docs/updates.md` |
 | Possible follow-ups | `docs/follow-ups.md` |
 
 ## Rules that apply everywhere

@@ -11,7 +11,7 @@ struct SettingsView: View {
     /// The tabs' names, also their tags; MCP `open_window` sets the selection through the same key
     static let tabKey = "SettingsTab"
     static var tabs: [String] {
-        ["Emulator", "Video", "Disks", "TIPI", "FinalGROM99", "BIOS"] + (SettingsModel.isDebugEnabled ? ["Debugging"] : [])
+        ["Emulator", "Video", "Disks", "TIPI", "FinalGROM99", "Updates", "BIOS"] + (SettingsModel.isDebugEnabled ? ["Debugging"] : [])
     }
     @AppStorage(tabKey) private var tab = "Emulator"
 
@@ -47,6 +47,12 @@ struct SettingsView: View {
                     Text("FinalGROM99")
                 }
                 .tag("FinalGROM99")
+            UpdatesSettingsView()
+                .tabItem {
+                    Image(systemName: "arrow.triangle.2.circlepath")
+                    Text("Updates")
+                }
+                .tag("Updates")
             BIOSSettingsView()
                 .tabItem {
                     Image(systemName: "memorychip")
@@ -375,6 +381,34 @@ private struct AppearanceThumbnail: View {
 
 
 /// The folder of MAME ROM sets the system ROMs come from, and what was found in it.
+struct UpdatesSettingsView: View {
+    @ObservedObject private var updater = UpdaterModel.shared
+
+    var body: some View {
+        HStack(alignment: .top) {
+            VStack(alignment: .leading, spacing: 8) {
+                Toggle("Check for updates on launch", isOn: $updater.checksOnLaunch)
+                Text("At most once a day.")
+                    .foregroundColor(.gray)
+                Toggle("Include beta versions", isOn: $updater.includeBetas)
+                Button("Check for Updates Now") { updater.checkForUpdates() }
+                    .disabled(!updater.canCheckForUpdates)
+                    .padding(.top, 8)
+                if let date = updater.lastCheckDate {
+                    Text("Last checked: \(date.formatted(date: .abbreviated, time: .shortened))")
+                } else {
+                    Text("Last checked: Never")
+                }
+                Text("TiMac \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?") (\(Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "?"))")
+                    .foregroundColor(.gray)
+                Spacer()
+            }
+            Spacer()
+        }
+    }
+}
+
+
 struct BIOSSettingsView: View {
     @State private var folderPath = BIOSStore.shared.folderURL?.path
     @State private var statuses = BIOSStore.shared.statuses
