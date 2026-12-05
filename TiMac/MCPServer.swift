@@ -538,6 +538,8 @@ struct MCPTools {
                 if let tab {
                     switch id {
                     case .vdpExplorer:
+                        // Its tabs follow the unlock, and the model refreshes only while its window is open
+                        app.vdpViewModel.refresh()
                         let tabs = app.vdpViewModel.tabs
                         guard let match = find(tabs) else {
                             return "\(tab) isn't a tab of this VDP: \(tabs.map(\.rawValue).joined(separator: ", "))"
