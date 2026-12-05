@@ -81,6 +81,23 @@ When the main emulator window (**Window** > **TI-99/4A**, `⌘E`) has focus, you
 
 The **Edit** menu has a **Paste to TI Keyboard** menu item (`⌥⇧⌘V`, or `⌘V` when the emulator window has focus) that allows you to paste text into the emulator as if you typed the keys.  While pasting, it becomes **Stop Pasting** (`⌘.`).  The emulator will run in **Turbo Mode** while pasting, where it runs as fast as your computer will let it.  (You can turn Turbo Mode on or off at any time with **Emulator > Turbo Mode**, but typically you should leave it turned off and let TiMac run at the same speed as the hardware it is emulating.)
 
+## Joysticks and Mouse
+
+TiMac emulates both TI joysticks.  The first two game controllers connected to your Mac are joysticks 1 and 2: the d-pad or left thumbstick moves, and any face button, shoulder button or trigger fires.
+
+You can also use the Mac keyboard, as on the TI's split keyboard:
+
+| | Up | Left | Right | Down | Fire |
+| --- | --- | --- | --- | --- | --- |
+| Joystick 1 | `E` or `↑` | `S` or `←` | `D` or `→` | `X` or `↓` | `Q` |
+| Joystick 2 | `I` | `J` | `K` | `M` | `Y` |
+
+While a program reads a joystick, its keys act only as that joystick; otherwise they type as normal.
+
+On a real TI-99/4A, `ALPHA LOCK` down blocks joystick up.  Turn on **Alpha Lock Blocks Joystick Up** in the **Emulator** tab of the **Settings** window to emulate this.
+
+To use the Mechatronic mouse instead of the joysticks, set **Joystick Port** to **Mechatronic Mouse** in the **Emulator** tab of the **Settings** window.  Click the emulator screen to capture the Mac's pointer for the mouse.  Press `Escape`, or switch to another window or app, to release it.
+
 ## Disks
 
 The **Disks** tab in the **Settings** window will let you choose the disk controller to emulate.
@@ -123,6 +140,22 @@ TiMac supports the following peripherals:
 - [Mechatronics Mouse](https://www.ninermame.org/using/mouse/mecmouse)
 
 Peripherals can be configured in the **Settings** window.
+
+## Settings
+
+The **Settings** window (`⌘,`) has these tabs:
+- **Emulator**:
+  - **Console**: TI-99/4, TI-99/4A or TI-99/4QI (see **Consoles**).
+  - **Memory Expansion**: None, 32k (the default), or a 1, 2, 4 or 8 MB SuperAMS.  Changing it resets the console; TiMac asks first.
+  - **Volume**, with a test beep.
+  - **Enable Speech Synthesizer** and **Play Cassette Audio** (both on by default).
+  - **Joystick Port** and **Alpha Lock Blocks Joystick Up** (see **Joysticks and Mouse**).
+  - **Appearance**: Light, Dark or Auto (follows macOS).
+  - **Explorer Windows Update**: how often the **Explorer** windows refresh while the emulator runs (see **Explorers**).
+- **Video**: the video display processor and the refresh rate (see **Video Display Processors**).
+- **Disks**: the disk controller: None, TI Disk Controller or Myarc HFDC (see **Disks**).
+- **TIPI** (see **TIPI**), **FinalGROM99** (see **FinalGROM99**), **Updates** (see **Updates**).
+- **ROMs**: the folder with the ROM images, and which ROM sets were found in it (see **Installation**).
 
 ## Saved States
 
@@ -283,7 +316,14 @@ There is also a button to export the breakpoints to a file to save for later, an
 
 `⇧⌘D` opens this window.  It shows the contents of the inserted floppy or hard disks.  It can show the catalog listing of the drive, the raw sectors, the raw tracks, and a log of the disk controller activity.  The contents of the drive can be edited when the emulator is paused, but be careful, because it is easy to corrupt data on the disk by hand-editing it.
 
-In the catalog listing, individual files can be exported to your computer in TIFILES format.  The contents of directories and [Archiver](https://www.arcadeshopper.com/wp/ti-99-4a-faq-archiver/) archives can also be viewed by double-clicking on them.  The content of text files, data files, BASIC or Extended BASIC programs, and E/A option 3 or option 5 files can be viewed by double-clicking on them.
+In the catalog listing, individual files can be exported to your computer in TIFILES format.  The contents of directories and [Archiver](https://www.arcadeshopper.com/wp/ti-99-4a-faq-archiver/) archives can also be viewed by double-clicking on them.  The content of text files, data files, BASIC or Extended BASIC programs, E/A option 3 or option 5 files, and GIF images stored in DIS/FIX files can be viewed by double-clicking on them.  The viewer can copy the contents, save them as a text file, or save a GIF image as a `.gif` file.
+
+When the emulator is paused, the catalog can also change the disk:
+- **Import TIFILES…** adds TIFILES files to the disk.  You can also drag them from the Finder onto the catalog.  If a file with that name already exists, TiMac asks whether to replace it, import it under a new name, or skip it.
+- **New Directory…** creates a directory (on a hard disk, or on a floppy with the Myarc HFDC).
+- **Rename…** and **Delete…** (also in each file's right-click menu; `Delete` deletes the selected file) rename or delete a file or directory.  TiMac asks before deleting.
+
+**Show in Finder** shows the selected disk's image file in the Finder, and **Export Disk…** saves a floppy as a `DSK` sector dump, for example to convert an `HFE` image.
 
 ### GROM Explorer
 
@@ -311,6 +351,18 @@ If the SuperAMS is enabled, a second tab shows the same view by memory page, and
 - **Sprites**: Shows the Sprite Attribute and Pattern Tables.
 - **VRAM**: Shows a 256-byte window of video RAM memory.  The data is displayed as side-by-side hex and ASCII.  The starting address can be edited at any time.  The contents of video RAM memory can be edited when paused.  This tab only appears when the F18A is locked.  When the F18A is unlocked, it is replaced with the **Memory** tab that shows the full F18A memory address space.
 - **Config**: Shows PICO9918 configuration registers when using one of the PICO9918 variants (read-only).
+
+## Launch Options
+
+These options are mainly for debugging TiMac itself, or for driving it from scripts or an AI agent.  Pass them when launching TiMac from Terminal, for example:
+
+```bash
+open -a TiMac --args -MCPServer YES -AutomationMenu YES
+```
+
+- `-Debug YES`: adds a **Debugging** tab to the **Settings** window (debug logging, written to `~/Library/Logs`), **Debug Output** checkboxes to the CPU and VDP Explorers, and **Slow Opcode Stats** and **Timing Stats** windows to the **Window** menu.
+- `-MCPServer YES`: runs an [MCP](https://modelcontextprotocol.io) server at `http://127.0.0.1:9950/mcp` (`-MCPPort` changes the port), so an AI agent can type on the TI, read the screen, read and change memory, insert media, set breakpoints, pause and step, and take screenshots.  Only programs on your Mac can connect to it, but any of them can.  See [`docs/mcp.md`](docs/mcp.md).
+- `-AutomationMenu YES`: adds an **Automation** menu (a state panel and joystick controls), and makes TiMac open files without asking for confirmation, for automated testing.  See [`docs/automation.md`](docs/automation.md).
 
 # License
 
