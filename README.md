@@ -18,11 +18,11 @@ On first launch, you will need to select a folder that contains all the ROM imag
 
 TiMac can emulate the original TI-99/4, the popular TI-99/4A, and the updated TI-99/4QI (Quality Improved, which removed support for ROM-only cartridges).  You can select the console to emulate in the **Emulator** tab of the **Settings** window.
 
-## Video Display Processors
+## Video Display Processors (VDP)
 
 TiMac can emulate the TMS9918A video chip used in the TI-99/4A and TI-99/4QI, as well as the TMS9918 used in the TI-99/4.
 
-It also can emulate modern replacements for the TMS9918A, including the F18A, the PICO9918, and the PICO9918 PRO, thanks to the pico9918-core library.
+It also can emulate modern replacements for the TMS9918A, including the F18A, the PICO9918, and the PICO9918 PRO, thanks to the `pico9918-core` library.
 
 You can select the Video Display Processor to use on the **Video** tab of the **Settings** window.  You can also choose between 60Hz (NTSC) or 50Hz (PAL).
 
@@ -30,7 +30,7 @@ The **View** menu sets the size of the emulator screen: **Screen Size 1×** (`�
 
 ## Console Functionality
 
-TiMac emulates the TMS9900 CPU, the TMS9919 sound chip, the TMS9901 CRU chip, the console memory map (including ROM, Scratchpad RAM, GROM, and VDP memory), keyboard, joysticks (via both gamepads and keyboard), the cassette interface (using WAV files), and the cartridge port.
+TiMac emulates the TMS9900 CPU, the Video Display Processor, the TMS9919 sound chip, the TMS9901 CRU chip, the console memory map (including ROM, Scratchpad RAM, GROM, and VDP memory), keyboard, joysticks (via both gamepads and keyboard), the cassette interface (using WAV files), and the cartridge port.
 
 ## Cartridges
 
@@ -69,11 +69,11 @@ TiMac also includes a Quick Look extension for the Finder.  If you select a cart
 
 ### FinalGROM99
 
-Alternatively, TiMac includes support to emulate the popular FinalGROM99 cartridge.
+Alternatively, TiMac includes support to emulate the popular **FinalGROM99** cartridge.
 
 In order to use the FinalGROM99, you must provide a folder on your computer that contains the cartridge images in the [FinalGROM99 format and naming convention](https://endlos99.github.io/finalgrom99/) - this is effectively the SD card used with the FinalGROM99.  Select this folder on the **FinalGROM99** tab of the **Settings** window.  **The FinalGROM99's SD card cartridge image files are not included with TiMac and must be provided by you.**  You must legally possess a copy of the cartridges in order to use them with this emulator.
 
-The FinalGROM99 can be inserted by selecting **Insert FinalGROM99** (`⇧⌘O`) from the **Emulator** menu.  When the FinalGROM99 is first inserted, after exiting the title screen, it will display a menu of all of the cartridge images found in its folder.  Once a cartridge is chosen, it will remain in place if the emulator is reset.  Choose **Reset FinalGROM99** (`⇧⌘R`) from the **Emulator** menu to reset the console to the title screen and then press any key to return to the FinalGROM99 selection menu.
+The FinalGROM99 can be inserted by selecting **Insert FinalGROM99** (`⇧⌘O`) from the **Emulator** menu.  When the FinalGROM99 is first inserted, after exiting the title screen, it will display a menu of all of the cartridge images found in its folder.  Once a cartridge is chosen, it will remain in place if the emulator is reset.  Choose **Reset FinalGROM99** (`⇧⌘R`) from the **Emulator** menu to reset the console to the title screen and then press any key and select the option for **FINALGROM 99** to return to the FinalGROM99 selection menu.
 
 ## Keyboard
 
@@ -96,7 +96,7 @@ While a program reads a joystick, its keys act only as that joystick; otherwise 
 
 On a real TI-99/4A, `ALPHA LOCK` down blocks joystick up.  Turn on **Alpha Lock Blocks Joystick Up** in the **Emulator** tab of the **Settings** window to emulate this.
 
-To use the Mechatronic mouse instead of the joysticks, set **Joystick Port** to **Mechatronic Mouse** in the **Emulator** tab of the **Settings** window.  Click the emulator screen to capture the Mac's pointer for the mouse.  Press `Escape`, or switch to another window or app, to release it.
+To use the [Mechatronics Mouse](https://www.ninermame.org/using/mouse/mecmouse) instead of the joysticks, set **Joystick Port** to **Mechatronics Mouse** in the **Emulator** tab of the **Settings** window.  Click the emulator screen to capture the Mac's pointer for the mouse.  Press `Escape`, or switch to another window or app, to release it.
 
 ## Disks
 
@@ -126,7 +126,7 @@ By default, the TIPI runs at CRU address `>1000` so that it is checked before an
 
 ## Peripherals
 
-TiMac supports the following peripherals:
+TiMac supports the following peripherals, configured in the **Settings** window (`⌘,`):
 - [Speech Synthesizer](https://www.ninerpedia.org/wiki/Speech)
 - [Memory Expansion](https://www.arcadeshopper.com/wp/ti-99-4a-faq-memory-expansion/):
   - TI 32k Expansion RAM
@@ -137,9 +137,6 @@ TiMac supports the following peripherals:
 - [TIPI](https://github.com/jedimatt42/tipi/wiki):
   - Running [locally on the Mac](https://github.com/jedimatt42/tipi/blob/main/emulation/local/README.md), or
   - Connecting to a remote Raspberry Pi TIPI [running in emulation mode](https://github.com/jedimatt42/tipi/wiki/emulation-installation)
-- [Mechatronics Mouse](https://www.ninermame.org/using/mouse/mecmouse)
-
-Peripherals can be configured in the **Settings** window.
 
 ## Settings
 

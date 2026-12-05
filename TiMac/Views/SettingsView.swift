@@ -237,7 +237,7 @@ struct EmulatorSettingsView: View {
 
                 Picker("Joystick Port:", selection: $joystickPortMouse) {
                     Text("Joysticks").tag(false)
-                    Text("Mechatronic Mouse").tag(true)
+                    Text("Mechatronics Mouse").tag(true)
                 }
                 .pickerStyle(.radioGroup)
                 .horizontalRadioGroupLayout()

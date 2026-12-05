@@ -68,7 +68,7 @@ struct TiMacView: View {
             NSEvent.addLocalMonitorForEvents(matching: .flagsChanged) { event in
                 return self.handleKeyModifierEvent(event: event)
             }
-            // With the Mechatronic mouse plugged in, a click on the screen captures the pointer
+            // With the Mechatronics mouse plugged in, a click on the screen captures the pointer
             NSEvent.addLocalMonitorForEvents(matching: [.mouseMoved, .leftMouseDown, .leftMouseUp, .rightMouseDown, .rightMouseUp,
                                                         .leftMouseDragged, .rightMouseDragged, .otherMouseDragged]) { event in
                 guard (event.windowNumber == self.windowNumber), let window = event.window else {
