@@ -179,13 +179,15 @@ struct MCPTools {
             scans the keyboard steadily, as at a prompt), {ALPHA ON}/{ALPHA OFF}, {HOLD X}/{RELEASE X}, \
             {{ for a literal {. A newline is ENTER. Each key waits for the TI's keyboard scan to see it, \
             in turbo, so no waits are needed between lines. With wait (the default), returns once the \
-            last key has been seen.
+            last key has been seen. Pass turbo false for software that doesn't scan the keyboard again \
+            after the last key, which would otherwise stay in turbo.
             """,
         inputSchema: [
             "type": "object",
             "properties": [
                 "text": ["type": "string", "description": "What to type"],
                 "wait": ["type": "boolean", "description": "Return only when typing finishes (default true)"],
+                "turbo": ["type": "boolean", "description": "Run the CPU in turbo while typing (default true)"],
             ],
             "required": ["text"],
         ],
@@ -196,7 +198,7 @@ struct MCPTools {
             }
             MainActor.assumeIsolated {
                 let paster = TextPaster.shared
-                paster.typeText(typed)
+                paster.typeText(typed, turbo: arguments["turbo"] as? Bool ?? true)
                 guard arguments["wait"] as? Bool ?? true else {
                     reply(text("Typing"), false)
                     return

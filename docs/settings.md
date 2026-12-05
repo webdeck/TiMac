@@ -5,7 +5,7 @@
 The window reopens on the last tab shown (`@AppStorage` `SettingsTab`, tagged by the tab names; MCP `open_window` sets it).
 
 `SettingsModel` and `SettingsView` cover, tab by tab:
-- Emulator, in groups split by dividers: Console and Memory Expansion; Volume, Enable Speech Synthesizer and Play Cassette Audio; Joystick Port and Alpha Lock Blocks Joystick Up; Appearance, Explorer Windows Update and Enable CPU Turbo Mode:
+- Emulator, in groups split by dividers: Console and Memory Expansion; Volume, Enable Speech Synthesizer and Play Cassette Audio; Joystick Port and Alpha Lock Blocks Joystick Up; Appearance and Explorer Windows Update (CPU turbo mode is Emulator > Turbo Mode, saved as `CPUTurboMode`):
   - Explorer Windows Update: 20 (default), 10 or 5 times a second, or once a second (`AppModel.explorerUpdatesPerSecond`, saved as `ExplorerUpdatesPerSecond`), for slower Macs: each explorer refresh runs on the main thread, which also draws the emulator window. Worded in times a second, not Hz, for users who don't know the unit. Takes effect at once;
   - master volume, with a 1397 Hz preview beep (the TI startup beep) mixed into the sound chip output;
   - Appearance: Light, Dark or Auto (follows the system, the default), chosen from window thumbnails as in the system's Appearance setting (`AppearanceSelector`, drawn in SwiftUI). Saved as `Appearance`; `SettingsModel.setAppearance` sets `NSApp.appearance` (nil for Auto), at launch in `applicationWillFinishLaunching` so no window opens in the wrong one first. Status circles in the CPU and VDP Explorers use `.primary`, not black, so they show in dark mode;
@@ -15,8 +15,7 @@ The window reopens on the last tab shown (`@AppStorage` `SettingsTab`, tagged by
   - Joystick Port: Joysticks or Mechatronic Mouse;
   - Alpha Lock Blocks Joystick Up, off by default (see `docs/input.md`);
   - Enable Speech Synthesizer, on by default;
-  - Play Cassette Audio, on by default (`CassetteAudioEnabled`; see `docs/cassette.md`);
-  - CPU turbo mode;
+  - Play Cassette Audio, on by default (`CassetteAudioEnabled`; see `docs/cassette.md`).
 - Video: the VDP, and the refresh rate, 60 Hz (NTSC, default) or 50 Hz (PAL; `VDPRenderClock.refreshRate`, saved as `VideoRefreshRate`). The rate takes effect at the next frame, without a reset;
 - Disks: the disk controller, None, TI Disk Controller or Myarc HFDC (HFDC by default; resets the console);
 - TIPI: see `docs/tipi.md`;
@@ -27,5 +26,6 @@ The window reopens on the last tab shown (`@AppStorage` `SettingsTab`, tagged by
 ## Debug flag
 
 Launched with `--args -Debug YES` (`SettingsModel.isDebugEnabled`), the app shows the Debugging tab, the CPU and VDP Explorers' Debug Output checkboxes, and the Timing Stats and Slow Opcode Stats windows (at the bottom of the Window menu, with no shortcuts). Without it:
+- nothing goes to stdout: a module-level `print` in `SettingsModel.swift` shadows `Swift.print` and drops everything (stderr, used by the MCP server and Automation menu, is unaffected);
 - the debug getters (`SettingsModel.getDebug…`) return false, so saved debug logging doesn't run with no UI to turn it off;
 - SceneBuilder doesn't allow `if`, so both stats windows still exist; a `CommandGroup` on Timing Stats lists them at the end of the window list, only with the flag. One restored at launch closes again (`debugWindowOnAppear`).

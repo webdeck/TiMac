@@ -21,8 +21,11 @@ import Observation
         didSet { if (isPasting != oldValue) { setTurbo(isPasting) } }
     }
 
+    // Off for software that never scans the keyboard after the last key, which would stay in turbo
+    private var usesTurbo = true
+
     private func setTurbo(_ isOn: Bool) {
-        TMS9900CPU.shared.turboMode = isOn || SettingsModel.getCPUTurboMode()
+        TMS9900CPU.shared.turboMode = (isOn && usesTurbo) || SettingsModel.getCPUTurboMode()
     }
 
     // Real-time pacing, in milliseconds: the last key's hold once turbo is off (in case nothing
@@ -72,6 +75,7 @@ import Observation
     /// Types the text, replacing anything still being typed. The text is taken literally.
     func paste(_ text: String) {
         stop()
+        usesTurbo = true
         enqueue(Self.steps(for: text, fortyKey: Console.current.hasFortyKeyKeyboard, escapes: false))
     }
 
@@ -89,8 +93,9 @@ import Observation
     ///   `{RELEASE}` for every held key, for games that read a key held down. Typing another key
     ///   hides held ones for one scan pass.
     /// - `{{` types `{`. Anything else in braces is typed literally.
-    /// Names are case-insensitive.
-    func typeText(_ text: String) {
+    /// Names are case-insensitive. Without `turbo`, the CPU keeps its normal speed while typing.
+    func typeText(_ text: String, turbo: Bool = true) {
+        usesTurbo = turbo
         enqueue(Self.steps(for: text, fortyKey: Console.current.hasFortyKeyKeyboard, escapes: true))
     }
 

@@ -559,3 +559,9 @@ enum DiskController: String, CaseIterable, Identifiable {
         return migrated
     }
 }
+
+/// Shadows `Swift.print` for the whole app: stdout only with `-Debug YES`
+func print(_ items: Any..., separator: String = " ", terminator: String = "\n") {
+    guard SettingsModel.isDebugEnabled else { return }
+    Swift.print(items.map { String(describing: $0) }.joined(separator: separator), terminator: terminator)
+}

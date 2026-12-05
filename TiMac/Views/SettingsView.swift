@@ -72,7 +72,6 @@ struct EmulatorSettingsView: View {
     @AppStorage(SettingsModel.memory32kEnabled) var memory32kEnabled = true
     @AppStorage(SettingsModel.samsEnabled) var samsEnabled = false
     @AppStorage(SettingsModel.samsSize) var samsSize = 1
-    @AppStorage(SettingsModel.cpuTurboMode) var cpuTurboMode = false
     @AppStorage(SettingsModel.speechEnabled) var speechEnabled = true
     @AppStorage(SettingsModel.cassetteAudioEnabled) var cassetteAudioEnabled = true
     @AppStorage(MechatronicMouse.defaultsKey) var joystickPortMouse = false
@@ -274,11 +273,6 @@ struct EmulatorSettingsView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
-
-                Toggle("Enable CPU Turbo Mode", isOn: $cpuTurboMode)
-                    .onChange(of: cpuTurboMode) { oldValue, newValue in
-                        SettingsModel.setCPUTurboMode(newValue)
-                    }
 
                 Spacer()
             })

@@ -13,6 +13,7 @@ struct EmulatorCommands: Commands {
 
     private let windowScale = EmulatorWindowScale.shared
     private let paster = TextPaster.shared
+    @AppStorage(SettingsModel.cpuTurboMode) private var cpuTurboMode = false
 
     var body: some Commands {
         CommandGroup(after: .pasteboard) {
@@ -68,6 +69,11 @@ struct EmulatorCommands: Commands {
             }
             .keyboardShortcut("s", modifiers: [.command, .shift])
             .disabled(model.isRunning || !model.canStepOver)
+
+            Toggle("Turbo Mode", isOn: Binding(
+                get: { cpuTurboMode },
+                set: { cpuTurboMode = $0; SettingsModel.setCPUTurboMode($0) }
+            ))
 
             Divider()
 
