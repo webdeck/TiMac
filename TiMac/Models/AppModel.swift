@@ -192,6 +192,9 @@ final class AppModel: NSObject {
         windowIdToNumberMap[windowId] = windowNumber
         windowNumberToIdMap[windowNumber] = windowId
         isWindowOpen[windowId] = true
+        // A window reopened from the Window menu wasn't open at onAppear, so nothing refreshed it;
+        // while paused no refresh follows, and the Disk Explorer showed every drive Empty
+        refreshableModels[windowId]?.forEach { $0.refresh() }
     }
 
     func getActiveWindow() -> AppWindowId? {
