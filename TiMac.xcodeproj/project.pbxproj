@@ -7,6 +7,8 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		BCB06E000000000000000004 /* BugReportView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCB06E000000000000000003 /* BugReportView.swift */; };
+		BCB06E000000000000000002 /* BugReport.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCB06E000000000000000001 /* BugReport.swift */; };
 		BC0371FA2C49F2A500DA8006 /* NWWebSocket in Frameworks */ = {isa = PBXBuildFile; productRef = BC0371F92C49F2A500DA8006 /* NWWebSocket */; };
 		BC0371FC2C49FAFD00DA8006 /* TIPIDSR.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC0371FB2C49FAFD00DA8006 /* TIPIDSR.swift */; };
 		BC069C732C3AFD53006698CE /* Timing.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC069C722C3AFD53006698CE /* Timing.swift */; };
@@ -136,6 +138,8 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		BCB06E000000000000000003 /* BugReportView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BugReportView.swift; sourceTree = "<group>"; };
+		BCB06E000000000000000001 /* BugReport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BugReport.swift; sourceTree = "<group>"; };
 		BC0371FB2C49FAFD00DA8006 /* TIPIDSR.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TIPIDSR.swift; sourceTree = "<group>"; };
 		BC069C722C3AFD53006698CE /* Timing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Timing.swift; sourceTree = "<group>"; };
 		BC069C742C3B14FA006698CE /* TimingStats.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimingStats.swift; sourceTree = "<group>"; };
@@ -399,6 +403,7 @@
 				31518826E8096926F29F97FA /* GPLView.swift */,
 				BCB0A0E42B79E24700C1AA7E /* VDPView.swift */,
 				BCEABDA92B72DC810008214F /* TimingStatsView.swift */,
+				BCB06E000000000000000003 /* BugReportView.swift */,
 				BCD0C5000000000000000011 /* AboutView.swift */,
 				BC069C762C3B1C89006698CE /* SlowOpcodeStatsView.swift */,
 				BC9ADA192B5E3D590087E044 /* MemoryPoolView.swift */,
@@ -432,6 +437,7 @@
 				BCB0A0E22B797F5600C1AA7E /* VDPViewModel.swift */,
 				BCC44B1E2B703E90009665E0 /* MemoryPoolViewModel.swift */,
 				BC89434F2B816EC300C533F0 /* CartridgeModel.swift */,
+				BCB06E000000000000000001 /* BugReport.swift */,
 				BCEE9E2BF170A1D9F96CF8DC /* EmulatorStateModel.swift */,
 				BCEABDAB2B72DD220008214F /* TimingStatsViewModel.swift */,
 				BC069C782C3B1CB5006698CE /* SlowOpcodeStatsViewModel.swift */,
@@ -699,6 +705,8 @@
 				BC6B07512C3C947C0015D90F /* StringExtensions.swift in Sources */,
 				BCEABDAA2B72DC810008214F /* TimingStatsView.swift in Sources */,
 				BCD0C5000000000000000012 /* AboutView.swift in Sources */,
+				BCB06E000000000000000004 /* BugReportView.swift in Sources */,
+				BCB06E000000000000000002 /* BugReport.swift in Sources */,
 				BCBABF412B6B2CB00023DA5D /* KeyboardMatrix.swift in Sources */,
 				BC99B3EC30B13388003EE9BE /* CartridgeBank.swift in Sources */,
 				BC069C732C3AFD53006698CE /* Timing.swift in Sources */,

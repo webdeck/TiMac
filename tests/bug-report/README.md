@@ -1,0 +1,23 @@
+# Bug report
+
+Covers Help > Report a Bug… (`docs/bug-reports.md`).
+
+## Steps
+
+1. Launch with `-MCPServer YES -AutomationMenu YES`; `open -g -a <app> carts`, then `open` `extended_basic.rpk`.
+2. `type` `" 2{READY}10 PRINT \"BUG HERE\"\nRUN\n"`.
+3. Make an empty folder in the repo (the sandbox blocks `/tmp`) and `open -g -a <app> <folder>` so it is the automation folder.
+4. `open_window` `bugReport`. With computer-use, check **Save Report…** is disabled. Type 20+ characters into the first two boxes; it enables. Press it.
+5. `unzip -l` the zip in the folder, and unzip it.
+6. `pause`, then `load_state` the extracted `state.tistate`; `read_screen`.
+7. Delete the folder.
+
+## Expected
+
+- While the window is open `state` shows `Running false`; after it closes, `Running true`.
+- The zip has `report.md`, `state.tistate`, `screen.png`, `emulator.txt`, `settings.txt`, `log.txt`, and `disk-commands.txt` / `logs/` when they have content.
+- The cartridge row's SHA-1 in `report.md` matches `shasum carts/extended_basic.rpk`.
+- `grep -r /Users/<you>` over the extracted text files finds nothing.
+- `log.txt` has the `MCP: listening` and `Automation:` lines.
+- The restored screen shows `BUG HERE` under `RUN`.
+- The browser opens GitHub's new issue page with the title and body filled in (don't submit).

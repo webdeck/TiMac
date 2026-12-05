@@ -21,6 +21,7 @@ enum AppWindowId: String, CaseIterable {
     case moduleExplorer = "moduleExplorer"
     case breakpoints = "breakpoints"
     case about = "about"
+    case bugReport = "bugReport"
 }
 
 

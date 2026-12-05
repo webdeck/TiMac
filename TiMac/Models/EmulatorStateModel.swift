@@ -93,7 +93,7 @@ final class EmulatorStateModel {
     private static let localPrefixes = ["NS", "Apple", "com.apple.", "com_apple_"]
 
     /// The settings that are bookmarks of files in the drives and cartridge port
-    private static var mediaKeys: [String] {
+    static var mediaKeys: [String] {
         ["loadedModuleBookmark"]
             + (1...MyarcHFDC.floppyCount).map { "HFDCFloppyBookmark\($0)" }
             + (1...MyarcHFDC.hardDiskCount).map { "HFDCHardDiskBookmark\($0)" }
@@ -184,6 +184,15 @@ final class EmulatorStateModel {
 
     /// The file a bookmark refers to, with its size and date
     private static func mediaFile(_ bookmark: Data) -> EmulatorSnapshot.MediaFile? {
+        withMediaURL(bookmark) { url in
+            let attributes = try? FileManager.default.attributesOfItem(atPath: url.path)
+            return EmulatorSnapshot.MediaFile(path: url.path, size: (attributes?[.size] as? NSNumber)?.int64Value,
+                                              modified: attributes?[.modificationDate] as? Date)
+        }
+    }
+
+    /// Runs `body` with the file a media bookmark refers to, with the sandbox's access to it
+    nonisolated static func withMediaURL<T>(_ bookmark: Data, _ body: (URL) -> T) -> T? {
         var isStale = false
         guard let url = try? URL(resolvingBookmarkData: bookmark, options: [.withSecurityScope],
                                  relativeTo: nil, bookmarkDataIsStale: &isStale) else {
@@ -195,9 +204,7 @@ final class EmulatorStateModel {
                 url.stopAccessingSecurityScopedResource()
             }
         }
-        let attributes = try? FileManager.default.attributesOfItem(atPath: url.path)
-        return EmulatorSnapshot.MediaFile(path: url.path, size: (attributes?[.size] as? NSNumber)?.int64Value,
-                                          modified: attributes?[.modificationDate] as? Date)
+        return body(url)
     }
 
 

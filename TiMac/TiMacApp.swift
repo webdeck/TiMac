@@ -69,6 +69,7 @@ struct TiMacApp: App {
     @State private var resumeOnAppear = true
 
     init() {
+        LogRing.shared.start()  // first, so bug reports have all the output
         let logsUrl = FileManager.default.urls(for: .libraryDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("Logs", isDirectory: true)
         let fileFactory = FileLogHandlerFactory(directory: DirectoryPath(logsUrl.path))
@@ -258,6 +259,17 @@ struct TiMacApp: App {
             CommandGroup(replacing: .appInfo) {
                 Button("About TiMac") { openWindow(id: AppWindowId.about.rawValue) }
                 CheckForUpdatesButton()
+            }
+        }
+
+        Window("Report a Bug", id: AppWindowId.bugReport.rawValue) {
+            BugReportView()
+        }
+        .windowResizability(.contentSize)
+        .commandsRemoved()   // listed in the Help menu
+        .commands {
+            CommandGroup(replacing: .help) {
+                Button("Report a Bug…") { openWindow(.bugReport) }
             }
         }
 

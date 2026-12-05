@@ -169,6 +169,10 @@ A few details are not restored exactly.  A TIPI reconnects from scratch.  The cl
 
 TiMac also includes a Quick Look extension for the Finder.  If you select a saved state in the Finder and press the space bar, it will show the screen as it was when the state was saved, the cartridge, the console and peripherals, and the disks and tapes that were inserted.
 
+## Reporting Bugs
+
+Choose **Help** > **Report a Bug…**.  The emulator pauses while you describe what happened and how to make it happen again.  **Save Report…** saves a `.zip` file and opens a new GitHub issue with your description filled in; drag the `.zip` file into the issue before submitting it.  The file holds a saved state, the screen, your settings, recent log output, and the names and checksums of the inserted cartridge, disks, and tapes, but not the files themselves.  Your home folder's name is removed from the text files.
+
 ## Updates
 
 TiMac can update itself.  When a new version is available, it shows a window with the release notes and three choices:
