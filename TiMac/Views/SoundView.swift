@@ -163,17 +163,23 @@ private struct SoundScopeTab: View {
 }
 
 
-private struct ScopeTrace: View {
-    let samples: [UInt16]
+/// A step plot of `samples` (0 at the bottom, `fullScale` at the top), green on black. Shared
+/// with the Speech Explorer.
+struct ScopeTrace<Sample: BinaryInteger>: View {
+    let samples: [Sample]
     let fullScale: Double
+    /// The value drawn at the bottom
+    var floor: Double = 0
+    var height: CGFloat = 48
 
     var body: some View {
         Canvas { context, size in
             context.fill(Path(CGRect(origin: .zero, size: size)), with: .color(.black.opacity(0.85)))
             guard samples.count > 1 else { return }
             let dx = size.width / CGFloat(samples.count - 1)
-            func y(_ sample: UInt16) -> CGFloat {
-                size.height - 2 - CGFloat(min(Double(sample) / fullScale, 1)) * (size.height - 4)
+            func y(_ sample: Sample) -> CGFloat {
+                let level = min(max((Double(sample) - floor) / (fullScale - floor), 0), 1)
+                return size.height - 2 - CGFloat(level) * (size.height - 4)
             }
             var path = Path()
             path.move(to: CGPoint(x: 0, y: y(samples[0])))
@@ -185,7 +191,7 @@ private struct ScopeTrace: View {
             }
             context.stroke(path, with: .color(.green), lineWidth: 1)
         }
-        .frame(height: 48)
+        .frame(height: height)
     }
 }
 

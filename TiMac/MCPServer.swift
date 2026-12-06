@@ -167,7 +167,7 @@ struct MCPTools {
     /// Replies with a content block (`text(_:)`, or an image) and whether it's an error
     let run: (_ arguments: [String: Any], _ reply: @escaping ([String: Any], Bool) -> Void) -> Void
 
-    static let all: [MCPTools] = [typeText, readScreen, state, peek, poke, open, saveState, loadState, openWindow, closeWindow, cru, sound, removeCartridge, reset, pause, resume, step, screenshot, quit, waitForText, breakpoints, joystick]
+    static let all: [MCPTools] = [typeText, readScreen, state, peek, poke, open, saveState, loadState, openWindow, closeWindow, cru, sound, speech, removeCartridge, reset, pause, resume, step, screenshot, quit, waitForText, breakpoints, joystick]
 
     static func text(_ text: String) -> [String: Any] { ["type": "text", "text": text] }
 
@@ -506,18 +506,18 @@ struct MCPTools {
         name: "open_window",
         description: """
             Opens (or brings forward) an app window, as the Window menu does: main (the emulator), \
-            cpuExplorer, cruExplorer, gplExplorer, vdpExplorer, memoryExplorer, gromExplorer, diskExplorer, moduleExplorer, soundExplorer, \
+            cpuExplorer, cruExplorer, gplExplorer, vdpExplorer, memoryExplorer, gromExplorer, diskExplorer, moduleExplorer, soundExplorer, speechExplorer, \
             breakpoints, about, settings; timingStats and slowOpcodeStats only with -Debug YES (else they close again). \
             tab picks a tab: Settings' (Emulator, Video, Disks, TIPI, FinalGROM99, Updates, ROMs; Debugging with -Debug YES), the VDP Explorer's (Registers, Enhanced, Palette, Status, GPU, Tables, Sprites, \
             VRAM, Memory, Config; F18A tabs only while unlocked, Config only on a PICO9918), the Disk \
             Explorer's (Catalog, Sectors, Track, Log), the CRU Explorer's (9901, Bits, Log) or the \
-            Sound Explorer's (soundExplorer: Scope, Log).
+            Sound Explorer's (soundExplorer: Scope, Log) or the Speech Explorer's (speechExplorer: Scope, Log, Vocabulary).
             """,
         inputSchema: [
             "type": "object",
             "properties": [
                 "window": ["type": "string", "enum": windowNames],
-                "tab": ["type": "string", "description": "Tab name (settings, vdpExplorer, diskExplorer, cruExplorer, soundExplorer only)"],
+                "tab": ["type": "string", "description": "Tab name (settings, vdpExplorer, diskExplorer, cruExplorer, soundExplorer, speechExplorer only)"],
             ],
             "required": ["window"],
         ],
@@ -563,8 +563,13 @@ struct MCPTools {
                             return "tab must be one of \(SoundTab.allCases.map(\.rawValue).joined(separator: ", "))"
                         }
                         app.soundViewModel.selectedTab = match
+                    case .speechExplorer:
+                        guard let match = find(SpeechTab.allCases) else {
+                            return "tab must be one of \(SpeechTab.allCases.map(\.rawValue).joined(separator: ", "))"
+                        }
+                        app.speechViewModel.selectedTab = match
                     default:
-                        return "Only settings, vdpExplorer, diskExplorer, cruExplorer and soundExplorer have tabs"
+                        return "Only settings, vdpExplorer, diskExplorer, cruExplorer, soundExplorer and speechExplorer have tabs"
                     }
                 }
                 open(id)
@@ -773,6 +778,98 @@ struct MCPTools {
         return (lines + ["Latched register \(latch) (\(SoundRegisters.registerNames[latch]))"]).joined(separator: "\n")
     }
 
+    static let speech = MCPTools(
+        name: "speech",
+        description: """
+            The speech synthesizer (TMS5200 and its speech ROM), as the Speech Explorer shows it. action state \
+            (default): Talk Status, Buffer Low/Empty, mode, VSM address, the phrase of the last Speak (from the \
+            ROM's word index), the FIFO, a pending command, and the frame being applied (E, P, K1-K10 indices). \
+            record starts the log, stop, clear; log returns its last entries (limit, default 100): each command \
+            written to >9400, Speak External bytes grouped, and each frame parsed. words lists the ROM's words \
+            with their addresses (filter: substring). speak says a word (word, by name) or the phrase at address \
+            (hex), with Load Address and Speak as the TI does; only while running and the chip is idle.
+            """,
+        inputSchema: [
+            "type": "object",
+            "properties": [
+                "action": ["type": "string", "enum": ["state", "record", "stop", "clear", "log", "words", "speak"]],
+                "limit": ["type": "integer", "description": "log: entries to return (default 100)"],
+                "filter": ["type": "string", "description": "words: only words containing this"],
+                "word": ["type": "string", "description": "speak: a word from the ROM (any case)"],
+                "address": ["type": "string", "description": "speak: hex VSM address instead of a word"],
+            ],
+        ],
+        run: { arguments, reply in
+            let speech = TMS5220Speech.shared
+            let log = SpeechLog.shared
+            switch arguments["action"] as? String ?? "state" {
+            case "record":
+                log.start()
+                reply(text("Recording"), false)
+            case "stop":
+                log.stop()
+                reply(text("Stopped, \(log.total) recorded"), false)
+            case "clear":
+                log.clear()
+                reply(text("Cleared"), false)
+            case "log":
+                let limit = max(1, arguments["limit"] as? Int ?? 100)
+                let (entries, total) = log.snapshot()
+                let lines = entries.suffix(limit).map {
+                    "#\($0.sequence) \(String(format: "%.1f", $0.time)) ms " +
+                    ($0.pc.map { "PC >\($0.hex()) " } ?? ($0.isExplorer ? "explorer " : "")) + $0.text
+                }
+                reply(text(([ "\(total) recorded, \(entries.count) kept\(log.isRecording ? ", recording" : "")" ] + lines).joined(separator: "\n")), false)
+            case "words":
+                let filter = (arguments["filter"] as? String ?? "").trimmingCharacters(in: .whitespaces)
+                let words = speech.vocabulary.filter { filter.isEmpty || $0.word.localizedCaseInsensitiveContains(filter) }
+                reply(text((["\(words.count) of \(speech.vocabulary.count) words"] + words.map {
+                    String(format: ">%04X %3d ", $0.address, $0.length) + $0.word
+                }).joined(separator: "\n")), false)
+            case "speak":
+                var target: (address: Int, name: String)? = nil
+                if let word = arguments["word"] as? String {
+                    target = speech.vocabulary.first { $0.word.caseInsensitiveCompare(word) == .orderedSame }.map { ($0.address, $0.word) }
+                    if target == nil {
+                        reply(text("\(word) isn't in the speech ROM's word list (see action words)"), true)
+                        return
+                    }
+                } else if let address = hexArgument(arguments["address"]) {
+                    target = (address & 0x7fff, speech.words(at: address & 0x7fff) ?? "phrase")
+                }
+                guard let target else {
+                    reply(text("speak needs word or address"), true)
+                    return
+                }
+                let message = MainActor.assumeIsolated { SpeechViewModel.speak(address: target.address, name: target.name) }
+                reply(text(message), !message.hasPrefix("Speaking"))
+            case "state":
+                reply(text(MainActor.assumeIsolated { speechStateText() }), false)
+            default:
+                reply(text("action must be state, record, stop, clear, log, words or speak"), true)
+            }
+        })
+
+    @MainActor static func speechStateText() -> String {
+        let speech = TMS5220Speech.shared
+        let s = speech.snapshot()
+        guard s.isROMLoaded && s.isEnabled else {
+            return "No speech synthesizer" + (s.isEnabled ? "" : ": disabled in Settings") + (s.isROMLoaded ? "" : ": no ti99_speech ROM")
+        }
+        let mode = s.speakExternal ? "Speak External" : s.talkStatus ? "Speak" : "Idle"
+        let phrase = s.speakStartAddress.map { String(format: ">%04X", $0) + (speech.words(at: $0).map { " (\($0))" } ?? "") } ?? "none"
+        let labels = ["E", "P"] + (1...10).map { "K\($0)" }
+        return [
+            "Talk Status \(s.talkStatus ? 1 : 0), Buffer Low \(s.bufferLow ? 1 : 0), Buffer Empty \(s.bufferEmpty ? 1 : 0); \(mode)\(AppModel.shared.speechViewModel.isMuted ? ", muted" : "")",
+            String(format: "VSM address >%04X; last Speak at ", s.vsmAddress) + phrase,
+            "FIFO \(s.fifo.count)/16: " + s.fifo.map { String(format: "%02X", $0) }.joined(separator: " "),
+            "Pending command: " + (s.pendingCommand.map { TMS5220Speech.commandNames[Int(($0 & 0x70) >> 4)] ?? "?" } ?? "none"),
+            "Frame: " + (0..<12).map { "\(labels[$0]) \(s.frameIndices[$0])" }.joined(separator: " "),
+            String(format: "Scope peak %.2f (last 0.5 s while running)",
+                   Double(speech.scopeSnapshot().map { abs(Int($0)) }.max() ?? 0) / 32768),
+        ].joined(separator: "\n")
+    }
+
     static let removeCartridge = MCPTools(
         name: "remove_cartridge",
         description: "Removes the inserted cartridge (resets the console), as Emulator > Remove Cartridge does, without asking.",
@@ -910,7 +1007,9 @@ struct MCPTools {
             write, 7 CRU read, 8 CRU write (address = R12 value), 9 VDP register write (address = \
             register), 10 memory read word, 11 RAM write word, 12 interrupt mask change, 13 GPL PC (address = GROM address of a \
             GPL instruction), 14 sound register write (address = register 0-7, value = its new value: \
-            10-bit tone period, 4-bit attenuation, 3-bit noise control). checks: \
+            10-bit tone period, 4-bit attenuation, 3-bit noise control), 15 speech command (address = command: 1 Read \
+            Byte, 3 Read and Branch, 4 Load Address, 5 Speak, 6 Speak External, 7 Reset; value = the VSM address for \
+            Speak, the byte read for Read Byte, else the low nibble). checks: \
             numbers, as listed with their labels in the reply.
             """,
         inputSchema: [

@@ -21,6 +21,17 @@ The CPU-timing rule for the sound chip is in CLAUDE.md (**Threads and timing**).
 - **Scope.** `synthesize` stores each channel's level (`channelVolume` when its bit is high) at every chip clock tick (about 223.7 kHz) into a ring of 8192 (about 37 ms), only while not muted, so it freezes when paused. It's audio time: about 40 ms behind the channel strip. The view model takes the newest 2048 ticks that start on a rising edge, and adds a mix of the audible channels.
 - **Layout.** The latch marker and the frequency and dB texts have fixed widths, so the columns don't shift as values change.
 
+## Speech Explorer
+
+- **Snapshot.** `TMS5220Speech.snapshot()` copies, under the chip's lock, the status bits, the mode, `vsmAddress`, the FIFO in order, the pending command, and the frame being applied (`newFrame…` indices and their table values). `speakStartAddress` is set by Speak and cleared by Speak External and reset, so the window can name the phrase.
+- **Write results.** `writeByte` returns a `SpeechWrite` along with the wait cycles: `.command(code, value, readByte)` or `.externalByte`. `MemoryBus` passes it to the breakpoint and to `SpeechLog`. Command text is built outside `SpeechLog`'s lock, because the word lookup takes the chip's lock, and the chip holds its lock while logging frames.
+- **Frames.** `recordFrame()` runs after each `parseFrame()` (audio thread, under the lock). It adds energy and pitch to a 200-frame history and logs the frame type: voiced, unvoiced, silence, stop, repeat, or FIFO empty.
+- **Scope.** `nextSample` copies each 8 kHz sample into a 4096-sample ring before the volume is applied. `mixAudio` isn't called while paused, so the ring freezes.
+- **Mute.** `isOutputMuted` skips adding speech to the mix. Synthesis continues, so the FIFO and the status bits drain as before.
+- **Vocabulary.** The ROM, put back into CPU bit order, holds a binary tree rooted at >0001. Each node is a length byte, the word, the lower and higher node addresses, an unused byte, then the speech address and length. MAME's `ti99_speech` set has 373 words. Some share an address (0 and ZERO at >13C3), so `words(at:)` joins them with " / ". The walk is depth-limited and skips nodes it has already visited. It's rebuilt in `loadROM()`.
+- **Speak.** `speak(address:)` runs, under the lock, the bytes the TI sends: four Load Address nibbles, low nibble first, a fifth (0) for the chip select, then Speak (>50). It runs only while running, present and idle. Its writes go to the log as Explorer entries.
+- XB's `CALL SAY` needs `#` around a phrase with spaces (`#TEXAS INSTRUMENTS#`). Without them, XB spells the letters out. A `CALL SAY` loop scans the keyboard 0 times a second, so FCTN-4 can't break it: use `reset`.
+
 ## Speech synthesizer notes
 
 - **Ports.** `MemoryBus` reads speech at >9000 and writes at >9400.

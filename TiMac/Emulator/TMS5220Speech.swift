@@ -171,6 +171,22 @@ class TMS5220Speech {
 
     /// Freezes speech while the emulator is paused, so it picks up where it left off
     var isMuted = false
+    /// The Speech Explorer's Mute: speech runs on (FIFO, status, frames) but isn't heard. Not saved.
+    var isOutputMuted = false
+
+    // The Speech Explorer (under `lock`)
+    static let scopeLength = 4096           // 0.5 s at 8 kHz
+    static let historyLength = 200          // 5 s of 25 ms frames
+    private var scope: [Int16] = Array(repeating: 0, count: 4096)
+    private var scopeNext = 0
+    private var history: [(energy: Int, pitch: Int)] = Array(repeating: (0, 0), count: 200)
+    private var historyNext = 0
+    /// The VSM address the last Speak started at; nil after Speak External or a reset
+    private var speakStartAddress: Int? = nil
+    private var lastFrameRepeat = false
+    /// The speech ROM's word index, from `loadROM`
+    private(set) var vocabulary: [SpeechWord] = []
+    private var wordsByAddress: [Int: [String]] = [:]
     /// 8 ms of 8 kHz samples, refilled as the sound chip's callback uses them up
     private var mixBuffer: [Int16] = Array(repeating: 0, count: 64)
     private var mixIndex = 64
@@ -213,6 +229,7 @@ class TMS5220Speech {
             rom = Self.chipOrder(romBytes, size: romSize)
             isROMLoaded = (romBytes != nil)
         }
+        buildVocabulary()
     }
 
     init(rom romBytes: [UInt8]?) {
@@ -222,6 +239,7 @@ class TMS5220Speech {
         commandRegister = noCommand
 
         reset()
+        buildVocabulary()
     }
 
     /// The ROM padded to `size`, in chip bit order.
@@ -283,6 +301,7 @@ class TMS5220Speech {
 
         commandRegister = noCommand
         readByteFlag = false
+        speakStartAddress = nil
 
         newFrameEnergyIndex = 0
         currentEnergy = 0
@@ -331,9 +350,10 @@ class TMS5220Speech {
     /// Writes a command, or FIFO data during Speak External. Returns the number of CPU
     /// cycles the write was held off because the FIFO was full: the real chip holds
     /// READY low until a byte has been shifted out to the synthesizer.
-    func writeByte(_ value: UInt8) -> Int {
+    func writeByte(_ value: UInt8) -> (waitCycles: Int, result: SpeechWrite?) {
         let start = DispatchTime.now().uptimeNanoseconds
         var now = start
+        var result: SpeechWrite? = nil
 
         while (true) {
             let accepted: Bool = lock.withLock {
@@ -343,7 +363,7 @@ class TMS5220Speech {
                 if (debug) {
                     print("TMS5220Speech.writeByte(\(value.hex()))")
                 }
-                dataWrite(value)
+                result = dataWrite(value)
                 return true
             }
             if (accepted) {
@@ -360,7 +380,7 @@ class TMS5220Speech {
         }
 
         // 333ns per CPU clock cycle
-        return Int((now - start) / 333)
+        return (Int((now - start) / 333), result)
     }
 
     private var talkStatus: Bool {
@@ -375,7 +395,8 @@ class TMS5220Speech {
         return (talkStatus ? 0x80 : 0x00) | (bufferLow ? 0x40 : 0x00) | (bufferEmpty ? 0x20 : 0x00)
     }
 
-    private func dataWrite(_ data: UInt8) {
+    @discardableResult
+    private func dataWrite(_ data: UInt8) -> SpeechWrite {
         let oldBufferLow = bufferLow
 
         if (speakExternal) {
@@ -392,8 +413,17 @@ class TMS5220Speech {
                 }
                 startSpeaking()
             }
+            return .externalByte(data)
         } else {
             processCommand(data)
+            let code = Int((data & 0x70) >> 4)
+            let value: Int
+            switch code {
+            case 5:  value = speakStartAddress ?? 0
+            case 1:  value = readByteFlag ? Int(readByteRegister) : 0
+            default: value = Int(data & 0x0f)
+            }
+            return .command(code: code, value: value, readByte: (code == 1 && readByteFlag) ? readByteRegister : nil)
         }
     }
 
@@ -472,6 +502,7 @@ class TMS5220Speech {
                 performDummyRead()
             }
             speakExternal = false
+            speakStartAddress = vsmAddress & (romSize - 1)
             startSpeaking()
             commandRegister = noCommand
 
@@ -488,6 +519,7 @@ class TMS5220Speech {
             fifoCount = 0
             fifoBitsTaken = 0
             speakExternal = true
+            speakStartAddress = nil
             clearNewFrame()
             readByteFlag = false
             commandRegister = noCommand
@@ -646,6 +678,7 @@ class TMS5220Speech {
         uvZeroParameters = false
         zeroParameters = false
         interpolationPeriod = 0
+        lastFrameRepeat = false
 
         updateFifoStatus()
         if (speakExternal && bufferEmpty) {
@@ -672,6 +705,7 @@ class TMS5220Speech {
         }
         // Repeat frames reuse the previous coefficients
         if (repeatFlag != 0) {
+            lastFrameRepeat = true
             return
         }
 
@@ -712,6 +746,7 @@ class TMS5220Speech {
                 if (interpolationPeriod == 0 && parameterCounter == 12 && subcycle == 1) {
                     // Apply a new frame
                     parseFrame()
+                    recordFrame()
 
                     // A stop frame clears TALK and SPEN; TALKD stays set while energy ramps to 0
                     if (newFrameStop) {
@@ -876,8 +911,10 @@ class TMS5220Speech {
                 previousSample = currentSample
                 currentSample = Float(nextSample())
             }
-            let sample = previousSample + (currentSample - previousSample) * mixPhase
-            buffer[i] = Int16(clamping: Int(buffer[i]) + Int(sample))
+            if (!isOutputMuted) {
+                let sample = previousSample + (currentSample - previousSample) * mixPhase
+                buffer[i] = Int16(clamping: Int(buffer[i]) + Int(sample))
+            }
         }
     }
 
@@ -888,6 +925,8 @@ class TMS5220Speech {
                 mixBuffer.withUnsafeMutableBufferPointer { buffer in
                     process(buffer)
                     for i in 0..<buffer.count {
+                        scope[scopeNext] = buffer[i]
+                        scopeNext = (scopeNext + 1) % Self.scopeLength
                         buffer[i] = Int16(Float(buffer[i]) * volume)
                     }
                 }
@@ -896,6 +935,153 @@ class TMS5220Speech {
         }
         mixIndex += 1
         return mixBuffer[mixIndex - 1]
+    }
+}
+
+
+// MARK: - Speech Explorer
+
+/// What a write to >9400 did: a command (code = bits 4-6), or a byte for the Speak External FIFO.
+/// `value`: the VSM address for Speak, the byte read for Read Byte, else the low nibble.
+enum SpeechWrite: Equatable {
+    case command(code: Int, value: Int, readByte: UInt8?)
+    case externalByte(UInt8)
+}
+
+struct SpeechWord: Equatable, Identifiable {
+    var word: String
+    var address: Int
+    var length: Int
+    var id: String { word }
+}
+
+enum SpeechFrameType: String {
+    case voiced = "voiced", unvoiced = "unvoiced", silence = "silence", stop = "stop", repeated = "repeat"
+    case fifoEmpty = "FIFO empty"
+}
+
+struct SpeechSnapshot: Equatable {
+    var isROMLoaded = false
+    var isEnabled = false
+    var talkStatus = false
+    var bufferLow = true
+    var bufferEmpty = true
+    var speakExternal = false
+    /// A command waiting for speech to end, or nil
+    var pendingCommand: UInt8? = nil
+    var vsmAddress = 0
+    var speakStartAddress: Int? = nil
+    var fifo: [UInt8] = []
+    /// The frame being applied: energy, pitch and K1-K10 indices, and their table values
+    var frameIndices: [Int] = Array(repeating: 0, count: 12)
+    var frameValues: [Int] = Array(repeating: 0, count: 12)
+}
+
+extension TMS5220Speech {
+    static let commandNames = [0: "NOP", 1: "Read Byte", 2: "NOP", 3: "Read and Branch",
+                               4: "Load Address", 5: "Speak", 6: "Speak External", 7: "Reset"]
+
+    func snapshot() -> SpeechSnapshot {
+        lock.withLock {
+            let indices = [newFrameEnergyIndex, newFramePitchIndex] + newFrameKIndex
+            let values = [Self.energyTable[newFrameEnergyIndex], Self.pitchTable[newFramePitchIndex]]
+                + (0..<10).map { Self.kTable[$0][newFrameKIndex[$0]] }
+            return SpeechSnapshot(isROMLoaded: isROMLoaded, isEnabled: isEnabled, talkStatus: talkStatus,
+                                  bufferLow: bufferLow, bufferEmpty: bufferEmpty, speakExternal: speakExternal,
+                                  pendingCommand: commandRegister == noCommand ? nil : commandRegister,
+                                  vsmAddress: vsmAddress & (romSize - 1), speakStartAddress: speakStartAddress,
+                                  fifo: (0..<fifoCount).map { fifo[(fifoHead + $0) % fifoSize] },
+                                  frameIndices: indices, frameValues: values)
+        }
+    }
+
+    /// The last 0.5 s of output at 8 kHz (before the volume), oldest first; captured while running.
+    func scopeSnapshot() -> [Int16] {
+        lock.withLock { Array(scope[scopeNext...] + scope[..<scopeNext]) }
+    }
+
+    /// Energy and pitch indices of the last 200 frames, oldest first.
+    func historySnapshot() -> [(energy: Int, pitch: Int)] {
+        lock.withLock { Array(history[historyNext...] + history[..<historyNext]) }
+    }
+
+    /// After `parseFrame`, under `lock` (audio thread).
+    fileprivate func recordFrame() {
+        let type: SpeechFrameType
+        if (speakExternal && bufferEmpty) {
+            type = .fifoEmpty
+        } else if (newFrameStop) {
+            type = .stop
+        } else if (newFrameSilence) {
+            type = .silence
+        } else if (lastFrameRepeat) {
+            type = .repeated
+        } else {
+            type = newFrameUnvoiced ? .unvoiced : .voiced
+        }
+        history[historyNext] = (newFrameEnergyIndex, newFramePitchIndex)
+        historyNext = (historyNext + 1) % Self.historyLength
+        if SpeechLog.shared.isRecording {
+            SpeechLog.shared.recordFrame(type: type, energy: newFrameEnergyIndex, pitch: newFramePitchIndex,
+                                         k: (type == .voiced || type == .unvoiced) ? newFrameKIndex : [])
+        }
+    }
+
+    /// The speech ROM's word index: a binary tree from >0001. Each node: length, the word,
+    /// lower and higher node addresses, an unused byte, the speech data's address and length.
+    static func vocabulary(cpuOrderROM rom: [UInt8]) -> [SpeechWord] {
+        var words: [SpeechWord] = []
+        var visited = Set<Int>()
+        func byte(_ a: Int) -> Int { a < rom.count ? Int(rom[a]) : 0 }
+        func walk(_ node: Int, _ depth: Int) {
+            guard node > 0, node < rom.count - 8, depth < 64, visited.insert(node).inserted else { return }
+            let length = byte(node)
+            let p = node + 1 + length
+            guard length > 0, p + 8 <= rom.count else { return }
+            walk(byte(p) << 8 | byte(p + 1), depth + 1)
+            let word = String(decoding: rom[(node + 1)..<p], as: UTF8.self)
+            words.append(SpeechWord(word: word, address: byte(p + 5) << 8 | byte(p + 6), length: byte(p + 7)))
+            walk(byte(p + 2) << 8 | byte(p + 3), depth + 1)
+        }
+        walk(1, 0)
+        return words
+    }
+
+    fileprivate func buildVocabulary() {
+        let cpuOrder = lock.withLock { isROMLoaded ? rom.map(Self.reversedBits) : [] }
+        let words = Self.vocabulary(cpuOrderROM: cpuOrder)
+        var byAddress: [Int: [String]] = [:]
+        for word in words {
+            byAddress[word.address, default: []].append(word.word)
+        }
+        lock.withLock {
+            vocabulary = words
+            wordsByAddress = byAddress
+        }
+    }
+
+    private static func reversedBits(_ byte: UInt8) -> UInt8 {
+        var reversed: UInt8 = 0
+        for bit in 0..<8 where (byte & (1 << bit)) != 0 {
+            reversed |= 0x80 >> bit
+        }
+        return reversed
+    }
+
+    /// "HELLO", "0 / ZERO", or nil when no word starts at `address`.
+    func words(at address: Int) -> String? {
+        lock.withLock { wordsByAddress[address]?.joined(separator: " / ") }
+    }
+
+    /// Speaks the ROM phrase at `address` as the TI does: Load Address with the four address
+    /// nibbles (low first) and a fifth for the chip select, then Speak. Only while idle.
+    /// Returns the writes made (for the log), or nil when it was refused.
+    func speak(address: Int) -> [(byte: UInt8, result: SpeechWrite)]? {
+        lock.withLock {
+            guard isPresent, !talkStatus, speakExternal == false else { return nil }
+            let bytes = [0, 4, 8, 12].map { 0x40 | UInt8((address >> $0) & 0x0f) } + [0x40, 0x50]
+            return bytes.map { ($0, dataWrite($0)) }
+        }
     }
 }
 

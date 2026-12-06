@@ -27,6 +27,7 @@ enum BreakpointKind: Int, Codable, CaseIterable, Identifiable {
     case interruptMask
     case gplPC
     case soundRegisterWrite
+    case speechCommand
 
     var id: Int { rawValue }
 
@@ -47,6 +48,7 @@ enum BreakpointKind: Int, Codable, CaseIterable, Identifiable {
         case .interruptMask:    return "Interrupt mask change"
         case .gplPC:            return "GPL PC at"
         case .soundRegisterWrite: return "Sound register write"
+        case .speechCommand:    return "Speech command"
         }
     }
 
@@ -54,7 +56,7 @@ enum BreakpointKind: Int, Codable, CaseIterable, Identifiable {
     var hasBank: Bool { self == .pc || self == .memoryRead || self == .memoryWrite || self == .memoryReadWord || self == .memoryWriteWord }
 
     /// The address is a register number, shown in decimal after "#"
-    var isRegisterNumber: Bool { self == .vdpRegisterWrite || self == .soundRegisterWrite }
+    var isRegisterNumber: Bool { self == .vdpRegisterWrite || self == .soundRegisterWrite || self == .speechCommand }
 
     var hasAddress: Bool { self != .interruptMask }
     var hasValue: Bool { self != .pc && self != .gplPC }
@@ -69,6 +71,7 @@ enum BreakpointKind: Int, Codable, CaseIterable, Identifiable {
         case .cruRead, .cruWrite:   return 0x1ffe
         case .vdpRegisterWrite:     return 0x3f
         case .soundRegisterWrite:   return 0x07
+        case .speechCommand:        return 0x07
         case .interruptMask:        return 0
         default:                    return isEven ? 0xfffe : 0xffff
         }
@@ -100,6 +103,7 @@ struct Breakpoint: Codable, Identifiable, Equatable {
         case .interruptMask:                 return 0xf
         case .memoryReadWord, .memoryWriteWord: return 0xffff
         case .soundRegisterWrite:            return 0x3ff
+        case .speechCommand:                 return 0x7fff
         case .cruRead, .cruWrite:
             let bits = Int(((endAddress ?? address) &- address) / 2) + 1
             return UInt16(truncatingIfNeeded: (1 << bits) - 1)
@@ -627,6 +631,14 @@ final class Breakpoints: @unchecked Sendable {
     func soundRegisterWrite(_ register: Int, _ value: UInt16) {
         match(.soundRegisterWrite, UInt16(register), value,
               "Wrote >\(String(value, radix: 16, uppercase: true)) to sound register \(register) (\(SoundRegisters.registerNames[register]))")
+    }
+
+    /// A command written to >9400 (code = bits 4-6): `value` is the VSM address for Speak, the
+    /// byte read for Read Byte, else the command's low nibble.
+    func speechCommand(_ code: Int, _ value: Int) {
+        match(.speechCommand, UInt16(code), UInt16(truncatingIfNeeded: value),
+              SpeechLog.commandText(byte: UInt8(code << 4 | (value & 0x0f)), code: code, value: value,
+                                    readByte: code == 1 ? UInt8(truncatingIfNeeded: value) : nil))
     }
 
     /// TMS9918A bits that must be 0, by register (R3 and R7 use every bit).

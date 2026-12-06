@@ -1,6 +1,5 @@
 # Possible follow-ups
 
-- Add a speech explorer (when speech is enabled)
 - Add a TI Basic explorer
 - Add a TI Extended Basic explorer
 - Add Find in hex row explorer windows (hex with command-F or ascii with command-option-F - add search again forward and backward options as well with appropriate key bindings)

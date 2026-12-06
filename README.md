@@ -232,7 +232,7 @@ A list of every menu item.  Items that need a paused emulator, a cartridge, a di
 
 **Window**
 - **TI-99/4A** (`⌘E`): the emulator window.
-- **Breakpoints** (`⇧⌘B`), **CPU Explorer** (`⇧⌘E`), **CRU Explorer** (`⌥⇧⌘C`), **GPL Explorer** (`⌥⇧⌘E`), **Disk Explorer** (`⇧⌘D`), **GROM Explorer** (`⇧⌘G`), **Memory Explorer** (`⌥⇧⌘M`), **Module Explorer** (`⇧⌘M`), **Sound Explorer** (`⌥⇧⌘S`) and **VDP Explorer** (`⇧⌘V`): see **Explorers** below.
+- **Breakpoints** (`⇧⌘B`), **CPU Explorer** (`⇧⌘E`), **CRU Explorer** (`⌥⇧⌘C`), **GPL Explorer** (`⌥⇧⌘E`), **Disk Explorer** (`⇧⌘D`), **GROM Explorer** (`⇧⌘G`), **Memory Explorer** (`⌥⇧⌘M`), **Module Explorer** (`⇧⌘M`), **Sound Explorer** (`⌥⇧⌘S`), **Speech Explorer** (`⌥⇧⌘P`) and **VDP Explorer** (`⇧⌘V`): see **Explorers** below.
 
 **Emulator window title bar**
 
@@ -279,6 +279,7 @@ The types of breakpoints are:
 - **Interrupt mask change**: When the interrupt mask changes (and optionally matches the provided value/mask).
 - **GPL PC at**: When the GPL interpreter is about to fetch a GPL instruction in the provided GROM address range.  Value, mask and bank do not apply.
 - **Sound register write**: When a write to the sound chip changes a register in the provided register range (`#0`–`#7`: tone 1–3 periods at 0, 2 and 4, attenuations at 1, 3, 5 and 7, the noise control at 6) and its new value matches the optional value/mask.  A tone period's value is all 10 bits, so it matches once both of its bytes are written.
+- **Speech command**: When a command written to the speech synthesizer is in the provided range (`#1` Read Byte, `#3` Read and Branch, `#4` Load Address, `#5` Speak, `#6` Speak External, `#7` Reset) and its value matches the optional value/mask.  The value is the speech ROM address for Speak, the byte read for Read Byte, and the low 4 bits of the command for the others (the address nibble for Load Address).
 
 The bottom section of the window provides breakpoint triggers that can be used to help debug software running on the emulator.  These conditions are typically indications of software bugs.  Note that the console ROMs actually have some bugs that would trigger these breakpoints, but those are explicitly excluded from the breakpoint triggers to avoid false positives.
 
@@ -357,6 +358,15 @@ If the SuperAMS is enabled, a second tab shows the same view by memory page, and
 - **M** and **S** mute or solo a channel in what you hear.  The chip, the scope's channel traces and saved states are unchanged, and they reset when TiMac quits.
 - **Scope**: Each channel's output over about 9 ms, starting from a rising edge so a steady tone stands still, and the mix of the channels you hear.  It freezes while paused.
 - **Log**: Click **Record** to log each byte written to the chip (`>8400`): the time since Record, the PC (**Edit** for a change made in this window), the byte, and what it set, for example `Tone 1 period >1AB (262.0 Hz, C4 +2¢)`.  **Channel** shows one channel only.  The log keeps the last 10,000 writes.
+
+### Speech Explorer
+
+**Window** > **Speech Explorer** (`⌥⇧⌘P`) shows the speech synthesizer: the TMS5200 chip and its 32K speech ROM.  If speech is turned off in **Settings** > **Emulator**, or `ti99_speech.zip` isn't in the ROMs folder, the window says which.
+- **Status**: **TS** (talking), **BL** (FIFO at most half full) and **BE** (FIFO empty) are bold when on.  Next come the mode (Idle, Speak, or Speak External), the speech ROM's address counter, and the phrase the last Speak started (for example `TEXAS INSTRUMENTS`), named from the ROM's own word list.  The FIFO row shows the bytes waiting during Speak External, and a command waiting for speech to end.  The Frame row has the energy, pitch and K1–K10 indices the chip is applying.  Hover over an index to see its value.
+- **Mute** silences speech in what you hear.  The synthesizer keeps running, and the mute resets when TiMac quits.
+- **Scope**: The last half second of speech output, and the energy and pitch of the last 200 frames (5 seconds of speech).  It freezes while paused.
+- **Log**: Click **Record** to log each command written to the synthesizer (`>9400`) with its PC.  Examples: `Load Address nibble >A`, `Speak at VSM >351A (HELLO)`, `Read Byte -> >48`.  Speak External data is grouped, up to 16 bytes to an entry.  Each frame the chip reads is logged too, for example `Frame voiced: E 14 P 42 K 18 18 7 …`, along with repeat, silence and stop frames.  Use **All**, **Commands** or **Frames** to choose what's shown.  The log keeps the last 10,000 entries.
+- **Vocabulary**: The 373 words and phrases in the speech ROM, with their addresses and lengths, and a search field.  **Speak** says one, using Load Address and Speak as a program would.  It's enabled only while running and the synthesizer is idle.  A program that is using speech at the time may be confused by it.
 
 ### VDP Explorer
 

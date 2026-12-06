@@ -17,7 +17,7 @@ The Breakpoints window (⇧⌘B, `BreakpointsView`, `BreakpointsViewModel`) list
 
 | Field | Meaning |
 |---|---|
-| Address | Every kind but interrupt mask change. PC, word and CRU addresses round down to even; PC and word max >FFFE. A VDP or sound register is a decimal number after "#" (#7), as in the hit text |
+| Address | Every kind but interrupt mask change. PC, word and CRU addresses round down to even; PC and word max >FFFE. A VDP or sound register, or a speech command, is a decimal number after "#" (#7), as in the hit text |
 | End | Optional, inclusive: a range from Address. Not for interrupt mask. A PC range stops at any instruction that starts in it (so resuming inside it stops at the next one). Kept ≥ Address; a CRU range covers at most 16 bits (End ≤ Address + 30) |
 | Value | Optional: hit only when `(value read or written & mask) == (Value & mask)`. Every kind but PC. 1 hex digit for the interrupt mask, 2 for bytes (byte memory, VRAM, GROM, VDP register), 3 for a sound register, 4 for words and CRU |
 | Mask | Optional, all bits when empty; only with a Value |
@@ -38,6 +38,7 @@ Every hook is `if Breakpoints.shared.isArmed { ... }`, one Bool load when nothin
 | RAM write | `MemoryBus.writeByte` (after the read-before-write merge) / `writeWord`, before the scratchpad remap |
 | VRAM read/write, VDP register | `MemoryBus.mappedRead`/`mappedWrite` at >8800/>8C00 |
 | Sound register write | `MemoryBus.mappedWrite` at >8400, after `TMS9919Sound.writeByte` decodes the byte |
+| Speech command | `MemoryBus.mappedWrite` at >9400, from the `SpeechWrite` that `TMS5220Speech.writeByte` returns (Speak External data bytes aren't commands) |
 | GROM read/write | `MemoryBus.readGROM`/`writeGROM` data accesses |
 | CRU read/write breakpoints | `TMS9900Instruction.cruBreakpoints` after SBO, SBZ, TB, LDCR and STCR, once per instruction |
 | CRU checks | `TMS9901CRU.readBit`/`writeBit` (raw address), per bit |
@@ -70,6 +71,13 @@ Every hook is `if Breakpoints.shared.isArmed { ... }`, one Bool load when nothin
 - **Value** is the register's new value after the byte, not the byte: 10 bits for a period, 4 for an attenuation, 3 for the noise control. A period takes two bytes, a latch byte (low 4 bits) and a data byte (high 6). Each byte is a separate write, so a Value of >1AB matches only once the whole period is written. The latch byte alone gives the old high bits with the new low ones.
 - **Hit text**, for example "Wrote >1AB to sound register 0 (tone 1 period) by >025C MOVB R2,*R3+".
 - **Tested**: XB `CALL SOUND(100,262,0)` stopped on #0 with value >1AB; `CALL SOUND(100,440,0)` didn't.
+
+## Speech commands
+
+- **Address** is the command, bits 4–6 of the byte: #1 Read Byte, #3 Read and Branch, #4 Load Address, #5 Speak, #6 Speak External, #7 Reset (#0 and #2 are NOPs on the TMS5200).
+- **Value**: the VSM address for Speak (where speech starts, after the five Load Address nibbles), the byte read for Read Byte (0 when the read waits for speech to end), and the low nibble for the others.
+- **Hit text**, for example "Speak at VSM >351A (HELLO) by >025C MOVB R2,*R3+": the word comes from the speech ROM's index.
+- **Tested**: XB with kind 15, #5, value >351A: `CALL SAY("YES")` didn't stop, `CALL SAY("HELLO")` did.
 
 ## Checks
 

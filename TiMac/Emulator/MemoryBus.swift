@@ -1028,9 +1028,17 @@ class MemoryBus {
             }
             if (speech.isPresent) {
                 // Writes are held off while the Speak External FIFO is full
-                let waitCycles = speech.writeByte(value)
+                let (waitCycles, result) = speech.writeByte(value)
                 if let instr = instruction {
                     instr.cycles += waitCycles
+                }
+                if let result {
+                    if Breakpoints.shared.isArmed, case .command(let code, let commandValue, _) = result {
+                        Breakpoints.shared.speechCommand(code, commandValue)
+                    }
+                    if SpeechLog.shared.isRecording {
+                        SpeechLog.shared.recordWrite(pc: instruction?.address, byte: value, result: result)
+                    }
                 }
             } else if (isDebug) {
                 MemoryBus.logger.warning("MemoryBus: Speech write with no speech synthesizer attached: address=\(address.hex()) value=\(value.hex()) \(instructionToString(instruction))")

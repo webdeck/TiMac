@@ -229,6 +229,16 @@ struct TiMacApp: App {
         .windowResizability(.contentSize)
         .keyboardShortcut("s", modifiers: [.command, .option, .shift])
 
+        Window("Speech Explorer", id: AppWindowId.speechExplorer.rawValue) {
+            SpeechView()
+                .fixedWindowContentSize(width: 860, height: 640)
+                .onAppear {
+                    handleWindowOnAppear(.speechExplorer)
+                }
+        }
+        .windowResizability(.contentSize)
+        .keyboardShortcut("p", modifiers: [.command, .option, .shift])
+
         Window("VDP Explorer", id: AppWindowId.vdpExplorer.rawValue) {
             VDPView()
                 .fixedWindowContentSize(width: 980, height: 760)
