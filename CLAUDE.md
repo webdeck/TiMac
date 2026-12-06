@@ -47,7 +47,7 @@ Details per area live in `docs/`. Read the file before working in that area, and
 | GPL Explorer (the interpreter's fetch at >0078, GPL Step/Step Over, GPL PC breakpoints) | `docs/gpl-explorer.md` |
 | Saved states (`.tistate`, what's exact, media, PICO9918 limits) | `docs/save-state.md` |
 | Automation launch flag (background-clickable pickers, Automation menu) | `docs/automation.md` |
-| MCP server launch flag (`type`, `read_screen`, `state`, `peek`/`poke`, `open`, `open_window`/`close_window`, `remove_cartridge`, `save_state`/`load_state`, `pause`/`step`, `screenshot`, `quit`, `wait_for_text`, `breakpoints`, `joystick`, `cru` tools) | `docs/mcp.md` |
+| MCP server launch flag (`type`, `read_screen`, `state`, `peek`/`poke`, `open`, `open_window`/`close_window`, `remove_cartridge`, `save_state`/`load_state`, `pause`/`step`, `screenshot`, `quit`, `wait_for_text`, `breakpoints`, `joystick`, `cru`, `sound` tools) | `docs/mcp.md` |
 | Licenses of ported code, packages and bundled tools; what a release needs | `docs/licensing.md` |
 | Check for Updates (Sparkle), the appcast, making a release | `docs/updates.md` |
 | Help > Report a Bug (the zip, `LogRing` stdout/stderr capture, prefilled GitHub issue) | `docs/bug-reports.md` |
@@ -100,6 +100,7 @@ Details per area live in `docs/`. Read the file before working in that area, and
 | Stop, single-step, reset | `pause`, `step` (with `count`), `resume`, `reset` | the CPU Explorer buttons |
 | Stop on an access | `breakpoints` with `set` (Export's JSON), then `state`/`peek` | the Breakpoints window |
 | Read CRU bits, log CRU instructions | `cru` (`state`, `record`/`log`) | the CRU Explorer |
+| Read sound chip registers, log sound writes | `sound` (`state`, `record`/`log`, `set`) | the Sound Explorer |
 | Hold joystick directions | `joystick` | the Automation menu's Hold/Release |
 | Quit the app | `quit` (the app ignores `kill`'s SIGTERM) | `kill -9` |
 

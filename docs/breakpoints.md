@@ -17,9 +17,9 @@ The Breakpoints window (⇧⌘B, `BreakpointsView`, `BreakpointsViewModel`) list
 
 | Field | Meaning |
 |---|---|
-| Address | Every kind but interrupt mask change. PC, word and CRU addresses round down to even; PC and word max >FFFE. A VDP register is a decimal number after "#" (#7), as in the hit text |
+| Address | Every kind but interrupt mask change. PC, word and CRU addresses round down to even; PC and word max >FFFE. A VDP or sound register is a decimal number after "#" (#7), as in the hit text |
 | End | Optional, inclusive: a range from Address. Not for interrupt mask. A PC range stops at any instruction that starts in it (so resuming inside it stops at the next one). Kept ≥ Address; a CRU range covers at most 16 bits (End ≤ Address + 30) |
-| Value | Optional: hit only when `(value read or written & mask) == (Value & mask)`. Every kind but PC. 1 hex digit for the interrupt mask, 2 for bytes (byte memory, VRAM, GROM, VDP register), 4 for words and CRU |
+| Value | Optional: hit only when `(value read or written & mask) == (Value & mask)`. Every kind but PC. 1 hex digit for the interrupt mask, 2 for bytes (byte memory, VRAM, GROM, VDP register), 3 for a sound register, 4 for words and CRU |
 | Mask | Optional, all bits when empty; only with a Value |
 | Bank | PC and CPU memory kinds only. + fills it with the stopped PC's bank when it has one |
 
@@ -37,6 +37,7 @@ Every hook is `if Breakpoints.shared.isArmed { ... }`, one Bool load when nothin
 | ROM/RAM read | `MemoryBus.readByte`/`readWord`, before the scratchpad remap |
 | RAM write | `MemoryBus.writeByte` (after the read-before-write merge) / `writeWord`, before the scratchpad remap |
 | VRAM read/write, VDP register | `MemoryBus.mappedRead`/`mappedWrite` at >8800/>8C00 |
+| Sound register write | `MemoryBus.mappedWrite` at >8400, after `TMS9919Sound.writeByte` decodes the byte |
 | GROM read/write | `MemoryBus.readGROM`/`writeGROM` data accesses |
 | CRU read/write breakpoints | `TMS9900Instruction.cruBreakpoints` after SBO, SBZ, TB, LDCR and STCR, once per instruction |
 | CRU checks | `TMS9901CRU.readBit`/`writeBit` (raw address), per bit |
@@ -62,6 +63,13 @@ Every hook is `if Breakpoints.shared.isArmed { ... }`, one Bool load when nothin
 - **VDP register writes.** `MemoryBus` keeps its own two-byte latch (`vdpLatchedByte`) so it works for every VDP. The PICO decodes in C. The register number is `& 0x07`, or `& 0x3f` for an unlocked F18A.
 - **CRU addresses** are shown and entered as R12 values (bit × 2).
 - **CRU values.** A CRU breakpoint's value holds its range's bits, the range start in bit 0 (LDCR/STCR order). Only the range bits the instruction moved are compared; the others are don't-care. With a Value, the instruction must move at least one masked bit. The hit names the transfer, for example "Wrote >0005 to CRU at R12 >0024 (3 bits) by >033C LDCR R1,3".
+
+## Sound register writes
+
+- **Address** is a register number, #0–#7, as for VDP registers: 0, 2, 4 tone 1–3 periods; 1, 3, 5, 7 attenuations; 6 the noise control.
+- **Value** is the register's new value after the byte, not the byte: 10 bits for a period, 4 for an attenuation, 3 for the noise control. A period takes two bytes, a latch byte (low 4 bits) and a data byte (high 6). Each byte is a separate write, so a Value of >1AB matches only once the whole period is written. The latch byte alone gives the old high bits with the new low ones.
+- **Hit text**, for example "Wrote >1AB to sound register 0 (tone 1 period) by >025C MOVB R2,*R3+".
+- **Tested**: XB `CALL SOUND(100,262,0)` stopped on #0 with value >1AB; `CALL SOUND(100,440,0)` didn't.
 
 ## Checks
 

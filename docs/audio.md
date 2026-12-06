@@ -13,6 +13,14 @@ The CPU-timing rule for the sound chip is in CLAUDE.md (**Threads and timing**).
 - **Cassette tapes** play and record on CS1 and CS2 at 0.25 × master volume, sampled straight at the device rate; off with Settings > Emulator > Play Cassette Audio. See `docs/cassette.md`.
 - **Paused** (including a breakpoint stop) is silent until resume; single-step stays silent. The CPU's run thread sets `isMuted` on all three on exit and clears it in `resume()`. The device keeps running: the sound chip zeroes its channels, so the Settings volume preview still plays, and speech and tape are skipped, so speech continues where it stopped.
 
+## Sound Explorer
+
+- **Shadow registers.** `TMS9919Sound.writeByte` decodes each byte at once into `shadowRegisters`/`shadowLatch` (under `writeLock`, with the same `decode` as `applyWrite`) and returns the register and its new value. So the explorer, the MCP `sound` tool, the write log and sound breakpoints all see the CPU's time, 40 ms ahead of what plays. `reset()` and `restore(_:)` set the shadow from the registers.
+- **Edits.** `writeRegister` writes the bytes a program would (a latch byte, then a data byte for a tone period) through `writeByte`, so they're queued, heard and logged. The window edits only while paused: a focused field commits the text it shows, and while running that text goes stale (a field left on open zeroed tone 1 before). An unchanged value writes nothing.
+- **Mute/solo.** `outputEnabled` drops a channel from the mix only. The chip runs on, and the scope's channel traces still show it. It isn't saved.
+- **Scope.** `synthesize` stores each channel's level (`channelVolume` when its bit is high) at every chip clock tick (about 223.7 kHz) into a ring of 8192 (about 37 ms), only while not muted, so it freezes when paused. It's audio time: about 40 ms behind the channel strip. The view model takes the newest 2048 ticks that start on a rising edge, and adds a mix of the audible channels.
+- **Layout.** The latch marker and the frequency and dB texts have fixed widths, so the columns don't shift as values change.
+
 ## Speech synthesizer notes
 
 - **Ports.** `MemoryBus` reads speech at >9000 and writes at >9400.

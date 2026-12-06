@@ -167,7 +167,7 @@ struct MCPTools {
     /// Replies with a content block (`text(_:)`, or an image) and whether it's an error
     let run: (_ arguments: [String: Any], _ reply: @escaping ([String: Any], Bool) -> Void) -> Void
 
-    static let all: [MCPTools] = [typeText, readScreen, state, peek, poke, open, saveState, loadState, openWindow, closeWindow, cru, removeCartridge, reset, pause, resume, step, screenshot, quit, waitForText, breakpoints, joystick]
+    static let all: [MCPTools] = [typeText, readScreen, state, peek, poke, open, saveState, loadState, openWindow, closeWindow, cru, sound, removeCartridge, reset, pause, resume, step, screenshot, quit, waitForText, breakpoints, joystick]
 
     static func text(_ text: String) -> [String: Any] { ["type": "text", "text": text] }
 
@@ -506,17 +506,18 @@ struct MCPTools {
         name: "open_window",
         description: """
             Opens (or brings forward) an app window, as the Window menu does: main (the emulator), \
-            cpuExplorer, cruExplorer, gplExplorer, vdpExplorer, memoryExplorer, gromExplorer, diskExplorer, moduleExplorer, \
+            cpuExplorer, cruExplorer, gplExplorer, vdpExplorer, memoryExplorer, gromExplorer, diskExplorer, moduleExplorer, soundExplorer, \
             breakpoints, about, settings; timingStats and slowOpcodeStats only with -Debug YES (else they close again). \
             tab picks a tab: Settings' (Emulator, Video, Disks, TIPI, FinalGROM99, Updates, ROMs; Debugging with -Debug YES), the VDP Explorer's (Registers, Enhanced, Palette, Status, GPU, Tables, Sprites, \
             VRAM, Memory, Config; F18A tabs only while unlocked, Config only on a PICO9918), the Disk \
-            Explorer's (Catalog, Sectors, Track, Log) or the CRU Explorer's (9901, Bits, Log).
+            Explorer's (Catalog, Sectors, Track, Log), the CRU Explorer's (9901, Bits, Log) or the \
+            Sound Explorer's (soundExplorer: Scope, Log).
             """,
         inputSchema: [
             "type": "object",
             "properties": [
                 "window": ["type": "string", "enum": windowNames],
-                "tab": ["type": "string", "description": "Tab name (settings, vdpExplorer, diskExplorer, cruExplorer only)"],
+                "tab": ["type": "string", "description": "Tab name (settings, vdpExplorer, diskExplorer, cruExplorer, soundExplorer only)"],
             ],
             "required": ["window"],
         ],
@@ -557,8 +558,13 @@ struct MCPTools {
                             return "tab must be one of \(CRUTab.allCases.map(\.rawValue).joined(separator: ", "))"
                         }
                         app.cruViewModel.selectedTab = match
+                    case .soundExplorer:
+                        guard let match = find(SoundTab.allCases) else {
+                            return "tab must be one of \(SoundTab.allCases.map(\.rawValue).joined(separator: ", "))"
+                        }
+                        app.soundViewModel.selectedTab = match
                     default:
-                        return "Only settings, vdpExplorer, diskExplorer and cruExplorer have tabs"
+                        return "Only settings, vdpExplorer, diskExplorer, cruExplorer and soundExplorer have tabs"
                     }
                 }
                 open(id)
@@ -696,6 +702,77 @@ struct MCPTools {
             }
         })
 
+    static let sound = MCPTools(
+        name: "sound",
+        description: """
+            The TMS9919 sound chip, as the Sound Explorer shows it. action state (default): each channel's \
+            register values as the CPU last wrote them (the chip plays them 40 ms later), frequency, note, \
+            attenuation, mute/solo, and its peak level in the scope buffer (the last 37 ms of output while \
+            running); the latched register. record starts the write log, stop, clear; log returns its last \
+            entries (limit, default 100), one per byte written to >8400 or edited in the explorer. set \
+            writes value (hex) to register 0-7 through the chip (0/2/4 tone periods, 1/3/5/7 attenuations, \
+            6 noise control), as the explorer's fields do.
+            """,
+        inputSchema: [
+            "type": "object",
+            "properties": [
+                "action": ["type": "string", "enum": ["state", "record", "stop", "clear", "log", "set"]],
+                "limit": ["type": "integer", "description": "log: entries to return (default 100)"],
+                "register": ["type": "integer", "description": "set: register 0-7"],
+                "value": ["type": "string", "description": "set: hex value"],
+            ],
+        ],
+        run: { arguments, reply in
+            let log = SoundLog.shared
+            switch arguments["action"] as? String ?? "state" {
+            case "record":
+                log.start()
+                reply(text("Recording"), false)
+            case "stop":
+                log.stop()
+                reply(text("Stopped, \(log.total) recorded"), false)
+            case "clear":
+                log.clear()
+                reply(text("Cleared"), false)
+            case "log":
+                let limit = max(1, arguments["limit"] as? Int ?? 100)
+                let (entries, total) = log.snapshot()
+                let lines = entries.suffix(limit).map {
+                    "#\($0.sequence) \(String(format: "%.1f", $0.time)) ms \($0.pc.map { "PC >\($0.hex())" } ?? "edit") " +
+                    ">\($0.byte.hex()) \(SoundRegisters.describe(register: $0.register, value: $0.value))"
+                }
+                reply(text(([ "\(total) recorded, \(entries.count) kept\(log.isRecording ? ", recording" : "")" ] + lines).joined(separator: "\n")), false)
+            case "set":
+                guard let register = arguments["register"] as? Int, (0...7).contains(register),
+                      let value = hexArgument(arguments["value"]) else {
+                    reply(text("set needs register 0-7 and value (hex)"), true)
+                    return
+                }
+                TMS9919Sound.shared.writeRegister(register, UInt16(truncatingIfNeeded: value))
+                let written = TMS9919Sound.shared.shadowSnapshot().registers[register]
+                MainActor.assumeIsolated { AppModel.shared.refreshAllModels(force: true) }
+                reply(text("Set \(SoundRegisters.describe(register: register, value: written))"), false)
+            case "state":
+                reply(text(MainActor.assumeIsolated { soundStateText() }), false)
+            default:
+                reply(text("action must be state, record, stop, clear, log or set"), true)
+            }
+        })
+
+    @MainActor static func soundStateText() -> String {
+        let model = AppModel.shared.soundViewModel
+        let (registers, latch) = TMS9919Sound.shared.shadowSnapshot()
+        let (scope, fullScale) = TMS9919Sound.shared.scopeSnapshot()
+        let lines = (0..<4).map { channel in
+            let peak = Double(scope[channel].max() ?? 0) / Double(max(fullScale, 1))
+            let output = model.solo.map { $0 == channel ? ", solo" : ", silenced by solo" } ?? (model.muted[channel] ? ", muted" : "")
+            return "\(SoundRegisters.describe(register: channel * 2, value: registers[channel * 2])); " +
+                "attenuation >\(String(registers[channel * 2 + 1], radix: 16, uppercase: true)) " +
+                "(\(SoundRegisters.attenuationText(registers[channel * 2 + 1])))\(output); scope peak \(String(format: "%.2f", peak))"
+        }
+        return (lines + ["Latched register \(latch) (\(SoundRegisters.registerNames[latch]))"]).joined(separator: "\n")
+    }
+
     static let removeCartridge = MCPTools(
         name: "remove_cartridge",
         description: "Removes the inserted cartridge (resets the console), as Emulator > Remove Cartridge does, without asking.",
@@ -832,7 +909,8 @@ struct MCPTools {
             memory read byte, 2 RAM write byte, 3 VRAM read, 4 VRAM write, 5 GROM read, 6 GRAM \
             write, 7 CRU read, 8 CRU write (address = R12 value), 9 VDP register write (address = \
             register), 10 memory read word, 11 RAM write word, 12 interrupt mask change, 13 GPL PC (address = GROM address of a \
-            GPL instruction). checks: \
+            GPL instruction), 14 sound register write (address = register 0-7, value = its new value: \
+            10-bit tone period, 4-bit attenuation, 3-bit noise control). checks: \
             numbers, as listed with their labels in the reply.
             """,
         inputSchema: [

@@ -26,6 +26,7 @@ enum BreakpointKind: Int, Codable, CaseIterable, Identifiable {
     case memoryWriteWord
     case interruptMask
     case gplPC
+    case soundRegisterWrite
 
     var id: Int { rawValue }
 
@@ -45,11 +46,15 @@ enum BreakpointKind: Int, Codable, CaseIterable, Identifiable {
         case .vdpRegisterWrite: return "VDP register write"
         case .interruptMask:    return "Interrupt mask change"
         case .gplPC:            return "GPL PC at"
+        case .soundRegisterWrite: return "Sound register write"
         }
     }
 
     /// PC and memory breakpoints can be limited to a cartridge ROM bank (>6000->7FFF) or a SAMS page.
     var hasBank: Bool { self == .pc || self == .memoryRead || self == .memoryWrite || self == .memoryReadWord || self == .memoryWriteWord }
+
+    /// The address is a register number, shown in decimal after "#"
+    var isRegisterNumber: Bool { self == .vdpRegisterWrite || self == .soundRegisterWrite }
 
     var hasAddress: Bool { self != .interruptMask }
     var hasValue: Bool { self != .pc && self != .gplPC }
@@ -63,6 +68,7 @@ enum BreakpointKind: Int, Codable, CaseIterable, Identifiable {
         case .vramRead, .vramWrite: return 0x3fff
         case .cruRead, .cruWrite:   return 0x1ffe
         case .vdpRegisterWrite:     return 0x3f
+        case .soundRegisterWrite:   return 0x07
         case .interruptMask:        return 0
         default:                    return isEven ? 0xfffe : 0xffff
         }
@@ -93,6 +99,7 @@ struct Breakpoint: Codable, Identifiable, Equatable {
         case .pc, .gplPC:                    return 0
         case .interruptMask:                 return 0xf
         case .memoryReadWord, .memoryWriteWord: return 0xffff
+        case .soundRegisterWrite:            return 0x3ff
         case .cruRead, .cruWrite:
             let bits = Int(((endAddress ?? address) &- address) / 2) + 1
             return UInt16(truncatingIfNeeded: (1 << bits) - 1)
@@ -614,6 +621,12 @@ final class Breakpoints: @unchecked Sendable {
     /// A VRAM view edit.
     func markVRAMEdited(_ address: Int) {
         writtenVRAM?[address & 0x3fff] = true
+    }
+
+    /// A write to >8400: the register it changed and its new value (10-bit period, 4-bit attenuation, 3-bit noise control).
+    func soundRegisterWrite(_ register: Int, _ value: UInt16) {
+        match(.soundRegisterWrite, UInt16(register), value,
+              "Wrote >\(String(value, radix: 16, uppercase: true)) to sound register \(register) (\(SoundRegisters.registerNames[register]))")
     }
 
     /// TMS9918A bits that must be 0, by register (R3 and R7 use every bit).

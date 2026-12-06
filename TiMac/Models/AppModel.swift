@@ -20,6 +20,7 @@ enum AppWindowId: String, CaseIterable {
     case slowOpcodeStats = "slowOpcodeStats"
     case diskExplorer = "diskExplorer"
     case moduleExplorer = "moduleExplorer"
+    case soundExplorer = "soundExplorer"
     case breakpoints = "breakpoints"
     case about = "about"
     case bugReport = "bugReport"
@@ -72,6 +73,8 @@ final class AppModel: NSObject {
         register(TMS9900ViewModel(), for: .cpuExplorer)
     private(set) lazy var cruViewModel =
         register(CRUViewModel(), for: .cruExplorer)
+    private(set) lazy var soundViewModel =
+        register(SoundViewModel(), for: .soundExplorer)
     private(set) lazy var gplViewModel =
         register(GPLViewModel(), for: .gplExplorer)
     private(set) lazy var vdpViewModel =

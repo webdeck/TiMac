@@ -155,7 +155,7 @@ struct BreakpointsView: View {
 
             TableColumn("Address", value: \.address) { row in
                 if (row.breakpoint.kind.hasAddress) {
-                    if (row.breakpoint.kind == .vdpRegisterWrite) {
+                    if (row.breakpoint.kind.isRegisterNumber) {
                         // A register number, decimal as in the hit text ("#7")
                         HStack(spacing: 2) {
                             Text("#")
@@ -177,7 +177,7 @@ struct BreakpointsView: View {
             TableColumn("End", value: \.endKey) { row in
                 if (row.breakpoint.kind.hasRange) {
                     optionalHex(binding(row.id).endAddress, "–", digits: 4,
-                                decimal: row.breakpoint.kind == .vdpRegisterWrite)
+                                decimal: row.breakpoint.kind.isRegisterNumber)
                 }
             }
             .width(70)
@@ -266,7 +266,7 @@ struct BreakpointsView: View {
 
     private func valueDigits(_ bp: Breakpoint) -> Int {
         let max = bp.kind == .cruRead || bp.kind == .cruWrite ? 0xffff : bp.valueMax
-        return max <= 0xf ? 1 : max <= 0xff ? 2 : 4
+        return max <= 0xf ? 1 : max <= 0xff ? 2 : max <= 0xfff ? 3 : 4
     }
 
     /// A binding to the breakpoint with `id`, keeping addresses in the kind's range.

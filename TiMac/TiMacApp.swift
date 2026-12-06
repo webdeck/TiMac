@@ -167,6 +167,7 @@ struct TiMacApp: App {
                 }
         }
         .windowResizability(.contentSize)
+        .keyboardShortcut("c", modifiers: [.command, .option, .shift])
 
         Window("GPL Explorer", id: AppWindowId.gplExplorer.rawValue) {
             GPLView()
@@ -217,6 +218,16 @@ struct TiMacApp: App {
         }
         .windowResizability(.contentSize)
         .keyboardShortcut("m", modifiers: [.command, .shift])
+
+        Window("Sound Explorer", id: AppWindowId.soundExplorer.rawValue) {
+            SoundView()
+                .fixedWindowContentSize(width: 860, height: 640)
+                .onAppear {
+                    handleWindowOnAppear(.soundExplorer)
+                }
+        }
+        .windowResizability(.contentSize)
+        .keyboardShortcut("s", modifiers: [.command, .option, .shift])
 
         Window("VDP Explorer", id: AppWindowId.vdpExplorer.rawValue) {
             VDPView()

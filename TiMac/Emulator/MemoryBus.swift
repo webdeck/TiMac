@@ -992,7 +992,13 @@ class MemoryBus {
             if let instr = instruction {
                 instr.cycles += 28
             }
-            sound.writeByte(value)
+            let (register, newValue) = sound.writeByte(value)
+            if Breakpoints.shared.isArmed {
+                Breakpoints.shared.soundRegisterWrite(register, newValue)
+            }
+            if SoundLog.shared.isRecording {
+                SoundLog.shared.record(pc: instruction?.address, byte: value, register: register, value: newValue)
+            }
             break
         case 0x8800: // VDP Read
             // Ignore

@@ -22,6 +22,13 @@ class TMS9919Sound {
 
     /// Silences the channels while the emulator is paused; the volume preview still plays
     var isMuted = false
+    /// The Sound Explorer's mute/solo, per channel: output only, the chip runs on. Not saved.
+    var outputEnabled: [Bool] = [true, true, true, true]
+
+    /// Each channel's level at every chip clock tick, for the Sound Explorer's scope (under `lock`)
+    static let scopeLength = 8192
+    private var scope: [[UInt16]] = Array(repeating: Array(repeating: 0, count: 8192), count: 4)
+    private var scopeNext = 0
     
     private let numChannels =               4
     private let noiseChannelNumber =        3
@@ -63,6 +70,9 @@ class TMS9919Sound {
         let byte: UInt8
     }
     private var pendingWrites: [TimedWrite] = []    // Under writeLock
+    // The registers as the CPU writes them, decoded at once, for the Sound Explorer, MCP and breakpoints
+    private var shadowRegisters: [UInt16] = Array(repeating: 0, count: 8)    // Under writeLock
+    private var shadowLatch = 0                                             // Under writeLock
     private var dueWrites: [TimedWrite] = []        // Callback thread only
     private let writeLock = NSLock()
     /// Host time (ns) of the next sample synthesized
@@ -152,6 +162,8 @@ class TMS9919Sound {
             noiseShifter = noiseShifterMask
             writeLock.withLock {
                 pendingWrites.removeAll(keepingCapacity: true)
+                shadowRegisters = registers
+                shadowLatch = 0
             }
             channelBit[noiseChannelNumber] = ((noiseShifter & 0x0001) != 0)
 
@@ -243,9 +255,15 @@ class TMS9919Sound {
     }
 
 
-    func writeByte(_ byte: UInt8) {
+    /// A CPU write to >8400. Returns the register it changed and its new value, decoded at once
+    /// (the chip plays it `writeDelayNS` later).
+    @discardableResult
+    func writeByte(_ byte: UInt8) -> (register: Int, value: UInt16) {
         let write = TimedWrite(time: DispatchTime.now().uptimeNanoseconds, byte: byte)
+        var decoded = (register: 0, value: UInt16(0))
         let overflow: [TimedWrite]? = writeLock.withLock {
+            decoded = Self.decode(byte, latch: &shadowLatch, registers: shadowRegisters)
+            shadowRegisters[decoded.register] = decoded.value
             pendingWrites.append(write)
             guard pendingWrites.count >= Self.maxPendingWrites else {
                 return nil
@@ -259,38 +277,68 @@ class TMS9919Sound {
                 writes.forEach { applyWrite($0.byte) }
             }
         }
+        return decoded
+    }
+
+    /// The Sound Explorer's edit: writes the bytes a program would to set `register` to `value`
+    /// (a latch byte, then a data byte for a tone period), so it's heard, logged and shadowed.
+    func writeRegister(_ register: Int, _ value: UInt16) {
+        let register = register & 0x07
+        let value = value & Self.registerMask(register)
+        let bytes: [UInt8] = (register & 1) == 0 && register < 6
+            ? [0x80 | UInt8(register << 4) | UInt8(value & 0x0f), UInt8(value >> 4)]
+            : [0x80 | UInt8(register << 4) | UInt8(value & 0x0f)]
+        for byte in bytes {
+            let (decodedRegister, decodedValue) = writeByte(byte)
+            SoundLog.shared.record(pc: nil, byte: byte, register: decodedRegister, value: decodedValue)
+        }
+    }
+
+    /// The registers and latched register as the CPU last wrote them (the chip plays them 40 ms later).
+    func shadowSnapshot() -> (registers: [UInt16], latch: Int) {
+        writeLock.withLock { (shadowRegisters, shadowLatch) }
+    }
+
+    /// The last `count` chip clock ticks (about 223.7 kHz) of each channel's output level (0 when its
+    /// bit is low), oldest first, and the level of one channel at full volume. Captured only while
+    /// the emulator runs.
+    func scopeSnapshot() -> (channels: [[UInt16]], fullScale: UInt16) {
+        lock.withLock {
+            let channels = (0..<numChannels).map { channel in
+                Array(scope[channel][scopeNext...] + scope[channel][..<scopeNext])
+            }
+            return (channels, volumeTable[0])
+        }
+    }
+
+    /// Decodes one byte written to the chip: the register it changes and that register's new
+    /// value, masked to its width. `latch` is the latched register, updated by a latch byte.
+    static func decode(_ byte: UInt8, latch: inout Int, registers: [UInt16]) -> (register: Int, value: UInt16) {
+        let value: UInt16
+        if (byte.msb()) {
+            // Latch register, low 4 bits
+            latch = Int((byte & 0x70) >> 4)
+            value = (registers[latch] & 0x03f0) | UInt16(byte & 0x0f)
+        } else if ((latch & 0x01) == 1 || latch == 6) {
+            // Attenuation, or the noise control (a data byte to it sets the low bits)
+            value = (registers[latch] & 0x03f0) | UInt16(byte & 0x0f)
+        } else {
+            // Tone period, high 6 bits
+            value = (registers[latch] & 0x000f) | (UInt16(byte & 0x3f) << 4)
+        }
+        return (latch, value & registerMask(latch))
+    }
+
+    static func registerMask(_ register: Int) -> UInt16 {
+        (register & 1) == 1 ? 0x000f : register == 6 ? 0x0007 : 0x03ff
     }
 
     /// Decodes one byte written to the chip. Called with `lock` held.
     private func applyWrite(_ byte: UInt8) {
-        if (byte.msb()) {
-            // Latch register
-            lastRegister = Int((byte & 0x70) >> 4)
-            if (debug) {
-                print("TMS9919Sound.writeByte(0x\(byte.hex())): Latched register=\(lastRegister), prev=\(registers[lastRegister].hex()), lowBits=\((byte & 0x0f).hex())")
-            }
-            setRegister(lastRegister, (registers[lastRegister] & UInt16(0x03f0)) | UInt16(byte & 0x0f))
-        }
-        else if ((lastRegister & 0x01) == 1) {
-            // Attenuation
-            if (debug) {
-                print("TMS9919Sound.writeByte(0x\(byte.hex())): register=\(lastRegister), prev=\(registers[lastRegister].hex()), attenuation=\((byte & 0x0f).hex())")
-            }
-            setRegister(lastRegister, UInt16(byte & 0x0f))
-        } else if (lastRegister == noiseChannelRegister) {
-            if (debug) {
-                print("TMS9919Sound.writeByte(): Warning: Writing to latched noise register, prev=\(registers[lastRegister].hex()), lowFrequencyBits=\((byte & 0x0f).hex())")
-            }
-            setRegister(lastRegister, (registers[lastRegister] & UInt16(0x03f0)) | UInt16(byte & 0x0f))
-        } else {
-            // Frequency
-            if (debug) {
-                print("TMS9919Sound.writeByte(0x\(byte.hex())): register=\(lastRegister), prev=\(registers[lastRegister].hex()), highFrequencyBits=\((UInt16(byte & 0x3f) << 4).hex())")
-            }
-            setRegister(lastRegister, (registers[lastRegister] & UInt16(0x000f)) | (UInt16(byte & 0x3f) << 4))
-        }
+        let (register, value) = Self.decode(byte, latch: &lastRegister, registers: registers)
+        setRegister(register, value)
     }
-    
+
     
     private func audioCallback(userData: UnsafeMutableRawPointer?, stream: UnsafeMutablePointer<Uint8>?, length: Int32) {
         guard let streamPtr = stream else {
@@ -388,11 +436,18 @@ class TMS9919Sound {
                         channelBit[noiseChannelNumber] = false
                         channelCount[noiseChannelNumber] = channelPeriod[noiseChannelNumber]
                     }
+
+                    if (!isMuted) {
+                        for channel in 0..<numChannels {
+                            scope[channel][scopeNext] = channelBit[channel] ? channelVolume[channel] : 0
+                        }
+                        scopeNext = (scopeNext + 1) % Self.scopeLength
+                    }
                 }
  
                 var amplitude = 0
                 for channel in 0..<numChannels where !isMuted {
-                    if (channelBit[channel]) {
+                    if (channelBit[channel] && outputEnabled[channel]) {
                         amplitude += Int(channelVolume[channel])
                     }
                 }
@@ -461,6 +516,10 @@ extension TMS9919Sound {
                 setRegister(register, state.registers[register])
             }
             lastRegister = state.lastRegister & 0x07
+            writeLock.withLock {
+                shadowRegisters = registers
+                shadowLatch = lastRegister
+            }
             channelCount = state.channelCount
             channelBit = state.channelBit
             clockCounter = state.clockCounter

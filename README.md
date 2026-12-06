@@ -232,7 +232,7 @@ A list of every menu item.  Items that need a paused emulator, a cartridge, a di
 
 **Window**
 - **TI-99/4A** (`⌘E`): the emulator window.
-- **Breakpoints** (`⇧⌘B`), **CPU Explorer** (`⇧⌘E`), **CRU Explorer**, **GPL Explorer** (`⌥⇧⌘E`), **Disk Explorer** (`⇧⌘D`), **GROM Explorer** (`⇧⌘G`), **Memory Explorer** (`⌥⇧⌘M`), **Module Explorer** (`⇧⌘M`) and **VDP Explorer** (`⇧⌘V`): see **Explorers** below.
+- **Breakpoints** (`⇧⌘B`), **CPU Explorer** (`⇧⌘E`), **CRU Explorer** (`⌥⇧⌘C`), **GPL Explorer** (`⌥⇧⌘E`), **Disk Explorer** (`⇧⌘D`), **GROM Explorer** (`⇧⌘G`), **Memory Explorer** (`⌥⇧⌘M`), **Module Explorer** (`⇧⌘M`), **Sound Explorer** (`⌥⇧⌘S`) and **VDP Explorer** (`⇧⌘V`): see **Explorers** below.
 
 **Emulator window title bar**
 
@@ -278,6 +278,7 @@ The types of breakpoints are:
 - **RAM write word**: When a memory write matches the provided address range and optional value/mask.
 - **Interrupt mask change**: When the interrupt mask changes (and optionally matches the provided value/mask).
 - **GPL PC at**: When the GPL interpreter is about to fetch a GPL instruction in the provided GROM address range.  Value, mask and bank do not apply.
+- **Sound register write**: When a write to the sound chip changes a register in the provided register range (`#0`–`#7`: tone 1–3 periods at 0, 2 and 4, attenuations at 1, 3, 5 and 7, the noise control at 6) and its new value matches the optional value/mask.  A tone period's value is all 10 bits, so it matches once both of its bytes are written.
 
 The bottom section of the window provides breakpoint triggers that can be used to help debug software running on the emulator.  These conditions are typically indications of software bugs.  Note that the console ROMs actually have some bugs that would trigger these breakpoints, but those are explicitly excluded from the breakpoint triggers to avoid false positives.
 
@@ -302,7 +303,7 @@ There is also a button to export the breakpoints to a file to save for later, an
 
 ### CRU Explorer
 
-**Window** > **CRU Explorer** opens this window.  It shows the CRU (Communications Register Unit), the TI's serial I/O bus: the TMS9901 chip in the console, and the peripheral cards and cartridges that answer CRU bits.  CRU addresses are shown as `R12` values, as in an `SBO`, `SBZ`, `TB`, `LDCR` or `STCR` instruction.
+**Window** > **CRU Explorer** (`⌥⇧⌘C`) opens this window.  It shows the CRU (Communications Register Unit), the TI's serial I/O bus: the TMS9901 chip in the console, and the peripheral cards and cartridges that answer CRU bits.  CRU addresses are shown as `R12` values, as in an `SBO`, `SBZ`, `TB`, `LDCR` or `STCR` instruction.
 - **9901**: Interrupt or clock mode, the clock register, decrementer and clock read register, whether a timer interrupt is pending, and INTREQ.  For each interrupt INT1–INT15, the line a device drives and whether its mask bit lets it through.  Also the keyboard column selected, the Alpha Lock select line, the cassette motors, audio gate, cassette out and cassette in.
 - **Bits**: Every bit of the console and of each card or cartridge that answers CRU bits (TIPI, disk controller, SuperAMS, a cartridge that switches banks through the CRU), 16 to a row.  Each card has a heading with its name, its `R12` address, and whether its ROM is mapped in at `>4000`.  **R** is what the CPU reads: live for the console (reading it here never counts as a keyboard scan), the last value read for cards.  **W** is the last value written.  `·` means the bit hasn't been read or written yet.  Hover over a bit to see what it does: the 9901 pin and its use in the console, or for a card what writing and reading the bit does, where known.  When paused, click a **W** bit to write the other value, as `SBO`/`SBZ` would.
 - **Log**: Click **Record** to log each CRU instruction: the PC, the instruction, `R12`, the number of bits, the value and whether it read or wrote.  **Hide console bits** leaves out the 9901 (the keyboard scan alone fills the log), and **R12 from**/**to** keeps only a range.  Set them before recording.  The log keeps the last 10,000 instructions.  **Stop** ends recording, and **Clear** empties the log.
@@ -348,6 +349,14 @@ If the SuperAMS is enabled, a second tab shows the same view by memory page, and
 ### Module Explorer
 
 `⇧⌘M` opens this window.  It shows the details about the currently inserted module.  With the FinalGROM99, it also shows the name of the cartridge chosen from its menu.  It also provides a 256-byte window of the module's contents, displayed as side-by-side hex and ASCII, or disassembly (GPL for GROM banks, TMS9900 for ROM and RAM banks), with the same arrow buttons (in hex, 256 bytes at a time within the bank).  The starting address and bank can be edited at any time.  The contents of the module can be edited when the emulator is paused.  If you make edits to the RAM portion of a battery-backed cartridge, those edits will be preserved.
+
+### Sound Explorer
+
+**Window** > **Sound Explorer** (`⌥⇧⌘S`) shows the TMS9919 sound chip: three tone channels and a noise channel.  The values are what the CPU last wrote; the chip plays each write 40 ms later.
+- **Channels**: For each tone, its period (hex), frequency and nearest note; for the noise channel, periodic or white noise and its shift rate (6991, 3496 or 1748 Hz, or tone 3's rate).  Then each channel's attenuation (`0` loudest, `F` off, 2 dB a step) and a level bar.  `◀` marks the channel of the latched register.  While paused, type a period or attenuation, or click a noise type or rate, to write it through the chip as a program would.
+- **M** and **S** mute or solo a channel in what you hear.  The chip, the scope's channel traces and saved states are unchanged, and they reset when TiMac quits.
+- **Scope**: Each channel's output over about 9 ms, starting from a rising edge so a steady tone stands still, and the mix of the channels you hear.  It freezes while paused.
+- **Log**: Click **Record** to log each byte written to the chip (`>8400`): the time since Record, the PC (**Edit** for a change made in this window), the byte, and what it set, for example `Tone 1 period >1AB (262.0 Hz, C4 +2¢)`.  **Channel** shows one channel only.  The log keeps the last 10,000 writes.
 
 ### VDP Explorer
 
