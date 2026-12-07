@@ -232,7 +232,7 @@ A list of every menu item.  Items that need a paused emulator, a cartridge, a di
 
 **Window**
 - **TI-99/4A** (`⌘E`): the emulator window.
-- **Breakpoints** (`⇧⌘B`), **CPU Explorer** (`⇧⌘E`), **CRU Explorer** (`⌥⇧⌘C`), **GPL Explorer** (`⌥⇧⌘E`), **Disk Explorer** (`⇧⌘D`), **GROM Explorer** (`⇧⌘G`), **Memory Explorer** (`⌥⇧⌘M`), **Module Explorer** (`⇧⌘M`), **Sound Explorer** (`⌥⇧⌘S`), **Speech Explorer** (`⌥⇧⌘P`) and **VDP Explorer** (`⇧⌘V`): see **Explorers** below.
+- **Breakpoints** (`⇧⌘B`), **CPU Explorer** (`⇧⌘E`), **CRU Explorer** (`⌥⇧⌘C`), **GPL Explorer** (`⌥⇧⌘E`), **TI BASIC Explorer** (`⌥⇧⌘B`), **Disk Explorer** (`⇧⌘D`), **GROM Explorer** (`⇧⌘G`), **Memory Explorer** (`⌥⇧⌘M`), **Module Explorer** (`⇧⌘M`), **Sound Explorer** (`⌥⇧⌘S`), **Speech Explorer** (`⌥⇧⌘P`) and **VDP Explorer** (`⇧⌘V`): see **Explorers** below.
 
 **Emulator window title bar**
 
@@ -280,6 +280,8 @@ The types of breakpoints are:
 - **GPL PC at**: When the GPL interpreter is about to fetch a GPL instruction in the provided GROM address range.  Value, mask and bank do not apply.
 - **Sound register write**: When a write to the sound chip changes a register in the provided register range (`#0`–`#7`: tone 1–3 periods at 0, 2 and 4, attenuations at 1, 3, 5 and 7, the noise control at 6) and its new value matches the optional value/mask.  A tone period's value is all 10 bits, so it matches once both of its bytes are written.
 - **Speech command**: When a command written to the speech synthesizer is in the provided range (`#1` Read Byte, `#3` Read and Branch, `#4` Load Address, `#5` Speak, `#6` Speak External, `#7` Reset) and its value matches the optional value/mask.  The value is the speech ROM address for Speak, the byte read for Read Byte, and the low 4 bits of the command for the others (the address nibble for Load Address).
+- **BASIC line**: When a running TI BASIC program is about to run the line number in **Address** (decimal).  End, value, mask and bank do not apply.
+- **BASIC variable write**: When a running TI BASIC program writes a variable: `X`, `A$`, a whole array `A`, or one element `A(3)`.  The condition is any write (even of the same value), `=`, `<>`, `<`, `<=`, `>` or `>=` a number (`=` and `<>` a text for strings), or a range `low < x < high` where each `<` can be `<=`.  Click the condition to edit it.  The emulator pauses right after the line that wrote the variable, even if it is the last line the program runs.
 
 The bottom section of the window provides breakpoint triggers that can be used to help debug software running on the emulator.  These conditions are typically indications of software bugs.  Note that the console ROMs actually have some bugs that would trigger these breakpoints, but those are explicitly excluded from the breakpoint triggers to avoid false positives.
 
@@ -323,6 +325,20 @@ There is also a button to export the breakpoints to a file to save for later, an
 - **Pause/Resume** button: Pauses or resumes CPU execution.
 - **Step** button: Enabled when paused.  Runs until the interpreter fetches the next GPL instruction.
 - **Step Over** button: Enabled when paused at a GPL `CALL`.  Runs the subroutine and pauses after it returns.
+
+### TI BASIC Explorer
+
+`⌥⇧⌘B` opens this window.  It shows the TI BASIC program in memory and, while it runs, its state.  It works on the TI-99/4A, TI-99/4QI and TI-99/4 consoles.
+- **Listing**: The program, with the line about to run highlighted.  After a **BASIC variable write** breakpoint, the highlighted line is the one that runs next.  Click the circle beside a line number to add or remove a **BASIC line** breakpoint.
+- **Variables**: Each variable and its value; arrays expand to their elements.  When paused, a number can be edited, and a string can be edited if the new text has the same length.  Right-click a variable and choose **Break on Write…** to add a **BASIC variable write** breakpoint.  Below the list is the program's `OPTION BASE`, the lowest array index (0 or 1); hover over it for an explanation.
+- **Stack**: The value stack, most recent first: `FOR` loops, `GOSUB` returns, and values being evaluated.
+- **Pointers**: The interpreter's scratchpad pointers.  The window is tall enough to show them all.
+- **Files**: The open files (the PAB list): file number, name, last operation, flags, buffer, record length and record number.
+- **Pause/Resume** button: Pauses or resumes CPU execution.  Enabled only while a program is running (use the **CPU Explorer** otherwise).
+- **Step Line** button: Enabled when paused in a running program.  Runs until the program is about to run its next line.
+- **Step Over** button: Enabled when paused at the start of a line with a `GOSUB`.  Runs the subroutine and pauses at the next line.
+
+When no TI BASIC program is in memory, or the CPU is paused inside a routine that borrows the interpreter's pointers (such as the disk controller), the window says so.
 
 ### Disk Explorer
 

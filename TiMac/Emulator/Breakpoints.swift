@@ -28,6 +28,8 @@ enum BreakpointKind: Int, Codable, CaseIterable, Identifiable {
     case gplPC
     case soundRegisterWrite
     case speechCommand
+    case basicLine
+    case basicVariable
 
     var id: Int { rawValue }
 
@@ -49,6 +51,8 @@ enum BreakpointKind: Int, Codable, CaseIterable, Identifiable {
         case .gplPC:            return "GPL PC at"
         case .soundRegisterWrite: return "Sound register write"
         case .speechCommand:    return "Speech command"
+        case .basicLine:        return "BASIC line"
+        case .basicVariable:    return "BASIC variable write"
         }
     }
 
@@ -58,9 +62,12 @@ enum BreakpointKind: Int, Codable, CaseIterable, Identifiable {
     /// The address is a register number, shown in decimal after "#"
     var isRegisterNumber: Bool { self == .vdpRegisterWrite || self == .soundRegisterWrite || self == .speechCommand }
 
-    var hasAddress: Bool { self != .interruptMask }
-    var hasValue: Bool { self != .pc && self != .gplPC }
-    var hasRange: Bool { self != .interruptMask }
+    /// A TI BASIC line number or variable, not an address
+    var isBasic: Bool { self == .basicLine || self == .basicVariable }
+
+    var hasAddress: Bool { self != .interruptMask && self != .basicVariable }
+    var hasValue: Bool { self != .pc && self != .gplPC && !isBasic }
+    var hasRange: Bool { self != .interruptMask && !isBasic }
     /// Addresses round down to even: instructions, words, and CRU R12 values (bit number x 2).
     var isEven: Bool { self == .pc || self == .memoryReadWord || self == .memoryWriteWord || self == .cruRead || self == .cruWrite }
 
@@ -73,6 +80,8 @@ enum BreakpointKind: Int, Codable, CaseIterable, Identifiable {
         case .soundRegisterWrite:   return 0x07
         case .speechCommand:        return 0x07
         case .interruptMask:        return 0
+        case .basicLine:            return 32767
+        case .basicVariable:        return 0
         default:                    return isEven ? 0xfffe : 0xffff
         }
     }
@@ -93,13 +102,27 @@ struct Breakpoint: Codable, Identifiable, Equatable {
     /// nil: all bits
     var mask: UInt16? = nil
 
+    // A BASIC variable breakpoint (`basicVariable`): the variable or element (`X`, `A$`, `B(1,2)`,
+    // or `A` for any element), and the condition on the value written. See docs/breakpoints.md.
+    var variable: String? = nil
+    /// nil: any write
+    var condition: BasicCondition? = nil
+    /// The value compared by =, <>, <, <=, > and >=
+    var number: Double? = nil
+    /// A string variable's value compared by = and <>
+    var text: String? = nil
+    var low: Double? = nil
+    var high: Double? = nil
+    var lowInclusive: Bool? = nil
+    var highInclusive: Bool? = nil
+
     /// A CRU range covers at most 16 bits.
     static let maxCRUSpan: UInt16 = 30
 
     /// The largest value (and mask) the breakpoint takes.
     var valueMax: UInt16 {
         switch kind {
-        case .pc, .gplPC:                    return 0
+        case .pc, .gplPC, .basicLine, .basicVariable: return 0
         case .interruptMask:                 return 0xf
         case .memoryReadWord, .memoryWriteWord: return 0xffff
         case .soundRegisterWrite:            return 0x3ff
@@ -268,6 +291,11 @@ final class Breakpoints: @unchecked Sendable {
 
     private var byKind = [[Breakpoint]](repeating: [], count: BreakpointKind.allCases.count)
 
+    // BASIC variable breakpoints: the VRAM bytes each one watches (resolved at every line start),
+    // and the writes seen since: the line that wrote and the byte, checked at the next line start
+    private var basicWatches: [UUID: [ClosedRange<UInt16>]] = [:]
+    private var basicPending: [UUID: (line: Int?, address: UInt16)] = [:]
+
     // Written since the last reset, for the uninitialized-read checks; nil while those are off.
     // CPU RAM is keyed by CPU address, or by SAMS physical offset in SAMS RAM.
     private var writtenRAM: WrittenMap?
@@ -296,6 +324,8 @@ final class Breakpoints: @unchecked Sendable {
         self.breakpoints = breakpoints
         self.checks = checks
         byKind = [[Breakpoint]](repeating: [], count: BreakpointKind.allCases.count)
+        basicWatches = [:]
+        basicPending = [:]
         for bp in breakpoints where bp.isEnabled {
             byKind[bp.kind.rawValue].append(bp)
         }
@@ -393,7 +423,52 @@ final class Breakpoints: @unchecked Sendable {
                 hit(.breakpoint(bp.id), "GPL PC reached >\(gplPC.hex())", byInstruction: false)
             }
         }
+        if (pc == BasicDialect.lineStartPC) {
+            checkBasicLineStart()
+        } else if (pc == BasicDialect.lineDonePC && !basicPending.isEmpty) {
+            checkBasicWrites(BasicMemory.live, updateWatches: false)
+        }
         return isHitPending && !before
+    }
+
+    /// The console ROM is about to run a TI BASIC program line: line breakpoints, variable
+    /// breakpoints written and not yet tested at the line done return, and each variable's watch.
+    private func checkBasicLineStart() {
+        let lineBreakpoints = byKind[BreakpointKind.basicLine.rawValue]
+        let variableBreakpoints = byKind[BreakpointKind.basicVariable.rawValue]
+        guard !lineBreakpoints.isEmpty || !variableBreakpoints.isEmpty else { return }
+        let dialect = BasicDialect.tiBasic
+        let memory = BasicMemory.live
+        let line = BasicReader.currentLineNumber(dialect, memory)
+        if let line = line {
+            for bp in lineBreakpoints where Int(bp.address) == line {
+                hit(.breakpoint(bp.id), "BASIC line \(line) reached", byInstruction: false)
+            }
+        }
+        checkBasicWrites(memory, updateWatches: true)
+    }
+
+    /// Tests variable breakpoints whose watched bytes were written, at the line done return (so the
+    /// last line run counts too) or the next line start; at a line start, re-resolves every watch.
+    private func checkBasicWrites(_ memory: BasicMemory, updateWatches: Bool) {
+        let dialect = BasicDialect.tiBasic
+        for bp in byKind[BreakpointKind.basicVariable.rawValue] where updateWatches || basicPending[bp.id] != nil {
+            guard let target = bp.variable, !target.isEmpty else { continue }
+            // shortcut: resolved at every line start, a walk of the symbol table; cache it if programs with many variables slow down
+            let resolved = BasicReader.resolve(target, dialect, memory)
+            if let write = basicPending.removeValue(forKey: bp.id), let resolved = resolved {
+                // A whole array: the element written
+                let written = resolved.variable.elements?.first { BasicReader.ranges(of: $0).contains { $0.contains(write.address) } }
+                    ?? resolved.variable
+                if let value = written.value, bp.basicConditionMatches(value) {
+                    hit(.breakpoint(bp.id), "BASIC variable \(written.name) written by line \(write.line.map(String.init) ?? "?"), now \(written.valueText)"
+                        + ((bp.condition ?? .any) == .any ? "" : " (\(bp.basicConditionText))"), byInstruction: false)
+                }
+            }
+            if (updateWatches) {
+                basicWatches[bp.id] = resolved?.ranges ?? []
+            }
+        }
     }
 
     /// The status register's interrupt mask changed. `cause` is nil for an instruction (named in
@@ -620,6 +695,11 @@ final class Breakpoints: @unchecked Sendable {
     func vramWrite(_ address: UInt16, _ value: UInt8) {
         writtenVRAM?[Int(address & 0x3fff)] = true
         match(.vramWrite, address, UInt16(value), "Wrote >\(value.hex()) to VRAM >\(address.hex())")
+        if (!basicWatches.isEmpty) {
+            for (id, ranges) in basicWatches where basicPending[id] == nil && ranges.contains(where: { $0.contains(address) }) {
+                basicPending[id] = (BasicReader.currentLineNumber(.tiBasic, .live), address)
+            }
+        }
     }
 
     /// A VRAM view edit.

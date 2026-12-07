@@ -506,7 +506,7 @@ struct MCPTools {
         name: "open_window",
         description: """
             Opens (or brings forward) an app window, as the Window menu does: main (the emulator), \
-            cpuExplorer, cruExplorer, gplExplorer, vdpExplorer, memoryExplorer, gromExplorer, diskExplorer, moduleExplorer, soundExplorer, speechExplorer, \
+            cpuExplorer, cruExplorer, gplExplorer, basicExplorer, vdpExplorer, memoryExplorer, gromExplorer, diskExplorer, moduleExplorer, soundExplorer, speechExplorer, \
             breakpoints, about, settings; timingStats and slowOpcodeStats only with -Debug YES (else they close again). \
             tab picks a tab: Settings' (Emulator, Video, Disks, TIPI, FinalGROM99, Updates, ROMs; Debugging with -Debug YES), the VDP Explorer's (Registers, Enhanced, Palette, Status, GPU, Tables, Sprites, \
             VRAM, Memory, Config; F18A tabs only while unlocked, Config only on a PICO9918), the Disk \
@@ -1002,14 +1002,18 @@ struct MCPTools {
             JSON its Export writes, plus hit counts and the last hit. A hit pauses the CPU. With set, \
             replaces them all (no question asked); set {} clears them. A breakpoint is {"kind", \
             "address", "endAddress", "value", "mask", "bank", "isEnabled", "id"}: numbers are decimal \
-            in JSON; only kind and address are needed (isEnabled defaults to true). kind: 0 PC, 1 \
+            in JSON; only kind and address are needed (isEnabled defaults to true, address to 0). kind: 0 PC, 1 \
             memory read byte, 2 RAM write byte, 3 VRAM read, 4 VRAM write, 5 GROM read, 6 GRAM \
             write, 7 CRU read, 8 CRU write (address = R12 value), 9 VDP register write (address = \
             register), 10 memory read word, 11 RAM write word, 12 interrupt mask change, 13 GPL PC (address = GROM address of a \
             GPL instruction), 14 sound register write (address = register 0-7, value = its new value: \
             10-bit tone period, 4-bit attenuation, 3-bit noise control), 15 speech command (address = command: 1 Read \
             Byte, 3 Read and Branch, 4 Load Address, 5 Speak, 6 Speak External, 7 Reset; value = the VSM address for \
-            Speak, the byte read for Read Byte, else the low nibble). checks: \
+            Speak, the byte read for Read Byte, else the low nibble), 16 TI BASIC line (address = line number, \
+            decimal; stops as the line is about to run), 17 TI BASIC variable write ("variable": X, A$, \
+            A for any element of array A, or B(1,2); stops at the start of the line after the write; \
+            "condition": any (default, even the same value), eq, ne, lt, le, gt, ge with "number" (or "text" \
+            for eq/ne on a string), or range with "low", "high", "lowInclusive", "highInclusive"). checks: \
             numbers, as listed with their labels in the reply.
             """,
         inputSchema: [
@@ -1024,7 +1028,7 @@ struct MCPTools {
                 if let set = arguments["set"] as? [String: Any] {
                     var set = set
                     set["breakpoints"] = (set["breakpoints"] as? [[String: Any]] ?? []).map { breakpoint in
-                        breakpoint.merging(["id": UUID().uuidString, "isEnabled": true]) { given, _ in given }
+                        breakpoint.merging(["id": UUID().uuidString, "isEnabled": true, "address": 0]) { given, _ in given }
                     }
                     do {
                         let data = try JSONSerialization.data(withJSONObject: set)
@@ -1041,7 +1045,12 @@ struct MCPTools {
                 encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
                 let json = (try? encoder.encode(model.settings)).flatMap { String(data: $0, encoding: .utf8) } ?? "{}"
                 let hits = model.breakpoints.map { breakpoint in
-                    "\(breakpoint.kind.label) \(String(format: ">%04X", breakpoint.address)): \(model.hits(.breakpoint(breakpoint.id)))"
+                    let target = switch breakpoint.kind {
+                    case .basicLine:     "\(breakpoint.address)"
+                    case .basicVariable: "\(breakpoint.variable ?? "?") \(breakpoint.basicConditionText)"
+                    default:             String(format: ">%04X", breakpoint.address)
+                    }
+                    return "\(breakpoint.kind.label) \(target): \(model.hits(.breakpoint(breakpoint.id)))"
                 } + model.checks.sorted { $0.rawValue < $1.rawValue }.map { "Check \($0.rawValue) \($0.label): \(model.hits(.check($0)))" }
                 let checkList = BreakpointCheck.allCases.map { "\($0.rawValue) \($0.label)" }.joined(separator: "\n")
                 reply(text("""

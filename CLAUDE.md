@@ -45,6 +45,7 @@ Details per area live in `docs/`. Read the file before working in that area, and
 | Settings tabs, SuperAMS sizes, `-Debug YES` flag | `docs/settings.md` |
 | Breakpoints window, hooks, checks | `docs/breakpoints.md` |
 | GPL Explorer (the interpreter's fetch at >0078, GPL Step/Step Over, GPL PC breakpoints) | `docs/gpl-explorer.md` |
+| TI BASIC Explorer (memory layout, the line-start hook at >1990/>19BA, Step Line/Over, BASIC line and variable write breakpoints) | `docs/basic-explorer.md` |
 | Saved states (`.tistate`, what's exact, media, PICO9918 limits) | `docs/save-state.md` |
 | Automation launch flag (background-clickable pickers, Automation menu) | `docs/automation.md` |
 | MCP server launch flag (`type`, `read_screen`, `state`, `peek`/`poke`, `open`, `open_window`/`close_window`, `remove_cartridge`, `save_state`/`load_state`, `pause`/`step`, `screenshot`, `quit`, `wait_for_text`, `breakpoints`, `joystick`, `cru`, `sound`, `speech` tools) | `docs/mcp.md` |
@@ -58,6 +59,7 @@ Details per area live in `docs/`. Read the file before working in that area, and
 - ROMs, cartridge images and disk images must never be committed (`roms/` and `FinalGROM99/` are git-ignored; ROMs and images were expunged from the history).
 - `HFDC/` is compiled into the `TIFilePreview` extension too, except `HDC9234`, `MFMHardDisk`, `MM58274C` and `MyarcHFDC`, so app-only code that uses the card goes outside that folder.
 - Keep HFDC scheduler times whole nanoseconds (`MFMHardDisk` counts 100 ns cells by division).
+- Explorer values editable only while paused must keep the same row size while running: follow the recipe under **Values editable while paused** in `docs/ui.md` (`HiddenTextFieldSizer`), and compare row frames paused and running. Tables and lists stay when empty (no placeholder swap).
 - A new user-visible feature must be documented in `README.md` and tested in the running app (the MCP server, or computer use for things like Finder and Quick Look) before offering to commit it.
 
 ## Build and run

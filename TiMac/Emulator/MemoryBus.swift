@@ -382,6 +382,10 @@ class MainMemoryPool: OverlayedModuleMemoryPool {
     func loadConsoleROM() {
         let roms = Console.current.consoleROMs
         loadInterleavedBIOSROMs(high: roms.high, low: roms.low, count: Self.mainMemoryBankSize / 2)
+        BasicDialect.lineStartPC = BasicDialect.findLineStart(in: bytes, count: Self.mainMemoryBankSize)
+        BasicDialect.lineDonePC = BasicDialect.lineStartPC.flatMap {
+            BasicDialect.findLineDone(in: bytes, count: Self.mainMemoryBankSize, lineStart: $0)
+        }
     }
 
     private func isSAMSAddress(_ address: UInt16) -> Bool {

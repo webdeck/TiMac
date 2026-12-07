@@ -61,6 +61,9 @@ final class TMS9900CPU: @unchecked Sendable {
     /// Set while a GPL Step or Step Over runs; cleared by the run loop's exit block
     private var gplStep: GPLStep?
     private var hasGPLStepStopped = false
+    /// Set while a BASIC Step Line or Step Over runs; cleared by the run loop's exit block
+    private var basicStep: BasicStep?
+    private var hasBasicStepStopped = false
     // Work queued by other threads for the next instruction boundary; guarded by lock
     private var pendingActions: [() -> Void] = []
     private var hasPendingActions: Bool = false
@@ -197,6 +200,42 @@ final class TMS9900CPU: @unchecked Sendable {
         return true
     }
 
+    // MARK: BASIC
+
+    /// Paused where the console ROM starts a TI BASIC program line (`BasicDialect.lineStartPC`).
+    var isAtBasicLineStart: Bool {
+        lock.withLock { BasicDialect.lineStartPC != nil && pc == BasicDialect.lineStartPC }
+    }
+
+    /// Runs to the start of the next TI BASIC line. `over`: a GOSUB on the line runs until it
+    /// returns, a start with the value stack no deeper than now (a FOR leaves it deeper, so only
+    /// GOSUB lines should step over).
+    func stepBasicLine(over: Bool = false) {
+        guard !isRunning, let lineStart = BasicDialect.lineStartPC else { return }
+        lock.withLock {
+            basicStep = BasicStep(valueStackTop: over ? memory.readWord(BasicDialect.tiBasic.valueStackTop, ignoreSideEffects: true) : nil,
+                                  hasLeftLineStart: pc != lineStart)
+        }
+        resume()
+    }
+
+    /// Before the instruction at `pc` runs, under the lock. True when the BASIC step is done.
+    private func isBasicStepDone() -> Bool {
+        guard var step = basicStep, let lineStart = BasicDialect.lineStartPC else { return false }
+        if (pc != lineStart) {
+            if (!step.hasLeftLineStart) {
+                step.hasLeftLineStart = true
+                basicStep = step
+            }
+            return false
+        }
+        guard step.hasLeftLineStart else { return false }
+        if let top = step.valueStackTop {
+            return memory.readWord(BasicDialect.tiBasic.valueStackTop, ignoreSideEffects: true) <= top
+        }
+        return true
+    }
+
     func resume(skipPCBreakpoint: Bool = true)  {
         if (isRunning && stopRunning) {
             // A pause is still taking effect (for example the emulator window's
@@ -233,6 +272,10 @@ final class TMS9900CPU: @unchecked Sendable {
                             self.hasGPLStepStopped = true
                             break
                         }
+                        if (self.basicStep != nil && self.lock.withLock({ self.isBasicStepDone() })) {
+                            self.hasBasicStepStopped = true
+                            break
+                        }
                         if (Breakpoints.shared.isArmed && !self.skipPCBreakpoint) {
                             if (self.lock.withLock({ Breakpoints.shared.checkPC(self.pc) })) {
                                 break
@@ -263,7 +306,7 @@ final class TMS9900CPU: @unchecked Sendable {
                             // Show the instruction about to run, with the one that hit as the previous
                             isBreakpointHit = true
                             _ = self.decodeInstruction()
-                        } else if (self.returnTracker?.hasReturned == true || self.hasGPLStepStopped) {
+                        } else if (self.returnTracker?.hasReturned == true || self.hasGPLStepStopped || self.hasBasicStepStopped) {
                             // Step Over: show the return point as current, the returning instruction as previous
                             _ = self.decodeInstruction()
                         }
@@ -271,6 +314,8 @@ final class TMS9900CPU: @unchecked Sendable {
                         self.returnTracker = nil
                         self.gplStep = nil
                         self.hasGPLStepStopped = false
+                        self.basicStep = nil
+                        self.hasBasicStepStopped = false
                         self.runPendingActions()
                     }
                     AppModel.shared.stopRefreshing()
@@ -854,6 +899,12 @@ enum GPL {
     static let status: UInt16 = 0x837c
 }
 
+
+private struct BasicStep {
+    /// Step Over: the value stack top to get back to
+    let valueStackTop: UInt16?
+    var hasLeftLineStart: Bool
+}
 
 private struct GPLStep {
     /// Step Over a CALL: stop at this fetch, with the subroutine stack pointer at `subroutineStack`

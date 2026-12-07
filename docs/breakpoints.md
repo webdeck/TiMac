@@ -33,6 +33,7 @@ Every hook is `if Breakpoints.shared.isArmed { ... }`, one Bool load when nothin
 |---|---|
 | PC | the run loop in `TMS9900CPU.resume()` |
 | GPL PC | `checkPC`, when the PC is >0078 (the interpreter's fetch): tests `MemoryBus.gromCurrentByteAddress`. No value or bank. See `docs/gpl-explorer.md` |
+| BASIC line, BASIC variable write | `checkPC`, when the PC is the console ROM's line start (`BasicDialect.lineStartPC`); a variable write is noted by `vramWrite` and tested at the line done return (`BasicDialect.lineDonePC`), or the next line start. See `docs/basic-explorer.md` |
 | Interrupt mask change | the run loop compares `st.getInterruptMask()` before and after each instruction, and again after it takes a reset, LOAD or interrupt (`checkInterruptMask`); `executeIdleStep` does the same. Covers LIMI, RTWP and interrupt entry with no hook in each |
 | ROM/RAM read | `MemoryBus.readByte`/`readWord`, before the scratchpad remap |
 | RAM write | `MemoryBus.writeByte` (after the read-before-write merge) / `writeWord`, before the scratchpad remap |
@@ -78,6 +79,10 @@ Every hook is `if Breakpoints.shared.isArmed { ... }`, one Bool load when nothin
 - **Value**: the VSM address for Speak (where speech starts, after the five Load Address nibbles), the byte read for Read Byte (0 when the read waits for speech to end), and the low nibble for the others.
 - **Hit text**, for example "Speak at VSM >351A (HELLO) by >025C MOVB R2,*R3+": the word comes from the speech ROM's index.
 - **Tested**: XB with kind 15, #5, value >351A: `CALL SAY("YES")` didn't stop, `CALL SAY("HELLO")` did.
+
+## BASIC breakpoints
+
+Kinds 16 (BASIC line) and 17 (BASIC variable write), detailed in `docs/basic-explorer.md`. Kind 16's Address is the decimal line number (1–32767). Kind 17 has no address; its own optional fields are `variable` (`X`, `A$`, `A`, `A(3)`), `condition` (`BasicCondition`), `number` or `text`, and `low`/`high` with `lowInclusive`/`highInclusive`. The Breakpoints window shows the variable in the Address column and the condition as a link in the Value column that opens `BasicConditionEditor`. A write is noted when it happens and tested when its line is done, so the hit names the line that wrote it and the CPU stops right after it.
 
 ## Checks
 

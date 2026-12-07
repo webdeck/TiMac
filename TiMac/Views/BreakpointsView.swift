@@ -154,7 +154,16 @@ struct BreakpointsView: View {
             .width(min: 150, ideal: 170)
 
             TableColumn("Address", value: \.address) { row in
-                if (row.breakpoint.kind.hasAddress) {
+                if (row.breakpoint.kind == .basicVariable) {
+                    // The variable or element: X, A$, A (any element), B(1,2)
+                    TextField("", text: Binding(get: { binding(row.id).wrappedValue.variable ?? "" },
+                                                set: { binding(row.id).wrappedValue.variable = $0.uppercased() }))
+                        .modifier(EmptyPrompt(text: "Variable", isEmpty: (row.breakpoint.variable ?? "").isEmpty))
+                } else if (row.breakpoint.kind == .basicLine) {
+                    // A line number, decimal
+                    TextField("", value: binding(row.id).address, format: .number)
+                        .modifier(HexTextFieldSizeModifier(numCharacters: max(3, String(row.breakpoint.address).count)))
+                } else if (row.breakpoint.kind.hasAddress) {
                     if (row.breakpoint.kind.isRegisterNumber) {
                         // A register number, decimal as in the hit text ("#7")
                         HStack(spacing: 2) {
@@ -184,7 +193,9 @@ struct BreakpointsView: View {
             .alignment(.trailing)
 
             TableColumn("Value", value: \.valueKey) { row in
-                if (row.breakpoint.kind.hasValue) {
+                if (row.breakpoint.kind == .basicVariable) {
+                    BasicConditionButton(breakpoint: binding(row.id))
+                } else if (row.breakpoint.kind.hasValue) {
                     optionalHex(binding(row.id).value, "Any", digits: valueDigits(row.breakpoint))
                 }
             }
@@ -300,5 +311,21 @@ struct BreakpointsView: View {
                 }
                 model.breakpoints[index] = bp
             })
+    }
+}
+
+
+/// A BASIC variable breakpoint's condition, edited in a popover.
+private struct BasicConditionButton: View {
+    @Binding var breakpoint: Breakpoint
+    @State private var isEditing = false
+
+    var body: some View {
+        Button(breakpoint.basicConditionText) { isEditing = true }
+            .buttonStyle(.link)
+            .popover(isPresented: $isEditing) {
+                BasicConditionEditor(breakpoint: $breakpoint, isString: breakpoint.variable?.contains("$") == true)
+                    .padding()
+            }
     }
 }

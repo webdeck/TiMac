@@ -477,6 +477,14 @@ final class PICO9918VDP: VideoDisplayProcessor {
         }
     }
 
+    func liveVRAM() -> [UInt8] {
+        var bytes = [UInt8](repeating: 0, count: Self.vramSize)
+        lock.withLockUnchecked {
+            bytes.withUnsafeMutableBufferPointer { _ = pico9918_debug_read(core, 0, $0.baseAddress, Self.vramSize) }
+        }
+        return bytes
+    }
+
     // MARK: Debugger
 
     /// Caller holds `lock`.

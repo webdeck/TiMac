@@ -122,6 +122,10 @@ protocol VideoDisplayProcessor: AnyObject {
     func stepFrame()
     /// A VRAM view edit while paused. The screen shows it from the next frame (Step or Resume).
     func pokeVRAM(_ address: Int, _ value: UInt8)
+    /// The 16K VRAM as the CPU has just left it. `vram` can be a copy refreshed once a frame
+    /// (pico9918-core), so code that must see the latest write (the TI BASIC Explorer and
+    /// breakpoints) reads this instead.
+    func liveVRAM() -> [UInt8]
 
     var isRenderLoopRunning: Bool { get }
     func startRenderLoop()
@@ -164,6 +168,10 @@ protocol VideoDisplayProcessor: AnyObject {
 
 
 extension VideoDisplayProcessor {
+    /// The built-in VDP's `vram` is its memory
+    func liveVRAM() -> [UInt8] {
+        Array(vram.bytes.prefix(0x4000))
+    }
     var layerMask: VDPLayerMask? {
         get { nil }
         set {}

@@ -26,6 +26,7 @@
 		BC2EC9612C14FC61000ED5E6 /* SDL in Frameworks */ = {isa = PBXBuildFile; productRef = BC2EC9602C14FC61000ED5E6 /* SDL */; };
 		BC35BEFB30ABF0930070BB83 /* TMS5220Speech.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC35BEFA30ABF0930070BB83 /* TMS5220Speech.swift */; };
 		BC51FDC330BA189700E613EA /* Breakpoints.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC51FDC230BA189700E613EA /* Breakpoints.swift */; };
+		C6982DD2BF80B94F063E33CB /* BasicInterpreter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9DDAE70E881A7E0AFDACDAC6 /* BasicInterpreter.swift */; };
 		BC51FDC530BA189700E613EA /* BreakpointsViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC51FDC430BA189700E613EA /* BreakpointsViewModel.swift */; };
 		BC51FDC730BA189700E613EA /* BreakpointsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC51FDC630BA189700E613EA /* BreakpointsView.swift */; };
 		BC5541042B6D5F9D001CF9C9 /* AppModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC5541032B6D5F9D001CF9C9 /* AppModel.swift */; };
@@ -34,6 +35,7 @@
 		0FB52540017BC481A8923C33 /* SoundViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3F3B8A9C4032CC57EB5C799E /* SoundViewModel.swift */; };
 		9B34C8F0CC69F1C1E6B3A265 /* SpeechViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 876C686E30586854E4136747 /* SpeechViewModel.swift */; };
 		26146847363B878A9FF36A7E /* GPLViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 380C077965D6B1E68C0123C4 /* GPLViewModel.swift */; };
+		1A6E10C8E0C09735E9D9D338 /* BasicViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 072CDDFE28B13C26E83E05C2 /* BasicViewModel.swift */; };
 		BC5592822B6F5C7F00EDC0F8 /* TiMacViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC5592812B6F5C7F00EDC0F8 /* TiMacViewModel.swift */; };
 		BC5592842B6F5D7C00EDC0F8 /* RefreshableViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC5592832B6F5D7C00EDC0F8 /* RefreshableViewModel.swift */; };
 		BC59F6C230AD252C00622E48 /* Quartz.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = BC59F6C130AD252B00622E48 /* Quartz.framework */; };
@@ -91,6 +93,7 @@
 		5622702C695BF65EAD1F09B8 /* SoundView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 95F3095AA97103A0A672CD03 /* SoundView.swift */; };
 		0BD27F5CC64B2E0C3159BD35 /* SpeechView.swift in Sources */ = {isa = PBXBuildFile; fileRef = FFFE951CDE32BAE038CFB525 /* SpeechView.swift */; };
 		8C1E0B1DA0C0A55A8451CA5A /* GPLView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 31518826E8096926F29F97FA /* GPLView.swift */; };
+		3DC5885C10759CEE8BDF381A /* BasicView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 86013051FB6F389B179B371B /* BasicView.swift */; };
 		BCB0A0E32B797F5600C1AA7E /* VDPViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCB0A0E22B797F5600C1AA7E /* VDPViewModel.swift */; };
 		BCB0A0E52B79E24700C1AA7E /* VDPView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCB0A0E42B79E24700C1AA7E /* VDPView.swift */; };
 		BCBABF3B2B6AAFB40023DA5D /* TMS9900Status.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCBABF3A2B6AAFB40023DA5D /* TMS9900Status.swift */; };
@@ -161,6 +164,7 @@
 		BC1386B92C5305E40070BF73 /* EmulatorCommands.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EmulatorCommands.swift; sourceTree = "<group>"; };
 		BC35BEFA30ABF0930070BB83 /* TMS5220Speech.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TMS5220Speech.swift; sourceTree = "<group>"; };
 		BC51FDC230BA189700E613EA /* Breakpoints.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Breakpoints.swift; sourceTree = "<group>"; };
+		9DDAE70E881A7E0AFDACDAC6 /* BasicInterpreter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BasicInterpreter.swift; sourceTree = "<group>"; };
 		BC51FDC430BA189700E613EA /* BreakpointsViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BreakpointsViewModel.swift; sourceTree = "<group>"; };
 		BC51FDC630BA189700E613EA /* BreakpointsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BreakpointsView.swift; sourceTree = "<group>"; };
 		BC5541032B6D5F9D001CF9C9 /* AppModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppModel.swift; sourceTree = "<group>"; };
@@ -169,6 +173,7 @@
 		3F3B8A9C4032CC57EB5C799E /* SoundViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SoundViewModel.swift; sourceTree = "<group>"; };
 		876C686E30586854E4136747 /* SpeechViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpeechViewModel.swift; sourceTree = "<group>"; };
 		380C077965D6B1E68C0123C4 /* GPLViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GPLViewModel.swift; sourceTree = "<group>"; };
+		072CDDFE28B13C26E83E05C2 /* BasicViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BasicViewModel.swift; sourceTree = "<group>"; };
 		BC5592812B6F5C7F00EDC0F8 /* TiMacViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TiMacViewModel.swift; sourceTree = "<group>"; };
 		BC5592832B6F5D7C00EDC0F8 /* RefreshableViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RefreshableViewModel.swift; sourceTree = "<group>"; };
 		BC59F6BF30AD252B00622E48 /* TIFilePreview.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = TIFilePreview.appex; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -227,6 +232,7 @@
 		95F3095AA97103A0A672CD03 /* SoundView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SoundView.swift; sourceTree = "<group>"; };
 		FFFE951CDE32BAE038CFB525 /* SpeechView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpeechView.swift; sourceTree = "<group>"; };
 		31518826E8096926F29F97FA /* GPLView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GPLView.swift; sourceTree = "<group>"; };
+		86013051FB6F389B179B371B /* BasicView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BasicView.swift; sourceTree = "<group>"; };
 		BCB0A0E22B797F5600C1AA7E /* VDPViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VDPViewModel.swift; sourceTree = "<group>"; };
 		BCB0A0E42B79E24700C1AA7E /* VDPView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VDPView.swift; sourceTree = "<group>"; };
 		BCBABF3A2B6AAFB40023DA5D /* TMS9900Status.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TMS9900Status.swift; sourceTree = "<group>"; };
@@ -356,6 +362,7 @@
 				BC6C5DC630B2B949000C1919 /* TIPIWebSocketConnection.swift */,
 				BCA3482A30B8E2E400C23F6F /* TIPILocalServer.swift */,
 				BC51FDC230BA189700E613EA /* Breakpoints.swift */,
+				9DDAE70E881A7E0AFDACDAC6 /* BasicInterpreter.swift */,
 				BC93DB1530BB72CC005CC9EF /* TMS9900Disassembler.swift */,
 				BC93DB1730BB72CC005CC9EF /* GPLDisassembler.swift */,
 				BC893F6D30BCD59200793192 /* UberGROMBoard.swift */,
@@ -425,6 +432,7 @@
 				95F3095AA97103A0A672CD03 /* SoundView.swift */,
 				FFFE951CDE32BAE038CFB525 /* SpeechView.swift */,
 				31518826E8096926F29F97FA /* GPLView.swift */,
+				86013051FB6F389B179B371B /* BasicView.swift */,
 				BCB0A0E42B79E24700C1AA7E /* VDPView.swift */,
 				BCEABDA92B72DC810008214F /* TimingStatsView.swift */,
 				BCB06E000000000000000003 /* BugReportView.swift */,
@@ -461,6 +469,7 @@
 				3F3B8A9C4032CC57EB5C799E /* SoundViewModel.swift */,
 				876C686E30586854E4136747 /* SpeechViewModel.swift */,
 				380C077965D6B1E68C0123C4 /* GPLViewModel.swift */,
+				072CDDFE28B13C26E83E05C2 /* BasicViewModel.swift */,
 				BCB0A0E22B797F5600C1AA7E /* VDPViewModel.swift */,
 				BCC44B1E2B703E90009665E0 /* MemoryPoolViewModel.swift */,
 				BC89434F2B816EC300C533F0 /* CartridgeModel.swift */,
@@ -713,6 +722,7 @@
 				0FB52540017BC481A8923C33 /* SoundViewModel.swift in Sources */,
 				9B34C8F0CC69F1C1E6B3A265 /* SpeechViewModel.swift in Sources */,
 				26146847363B878A9FF36A7E /* GPLViewModel.swift in Sources */,
+				1A6E10C8E0C09735E9D9D338 /* BasicViewModel.swift in Sources */,
 				BC6A086A30AC95F800D20DA3 /* SAMSMemory.swift in Sources */,
 				ECF76EB40EF458E50879EE3E /* CRULog.swift in Sources */,
 				2CFE2619BA2534115C2D953B /* SoundLog.swift in Sources */,
@@ -721,6 +731,7 @@
 				BC5541042B6D5F9D001CF9C9 /* AppModel.swift in Sources */,
 				BC59F70030AD5A3B00622E48 /* DiskExplorerViewModel.swift in Sources */,
 				BC51FDC330BA189700E613EA /* Breakpoints.swift in Sources */,
+				C6982DD2BF80B94F063E33CB /* BasicInterpreter.swift in Sources */,
 				BCEABDAC2B72DD220008214F /* TimingStatsViewModel.swift in Sources */,
 				BC6A088D30AD19F900D20DA3 /* DiskDrivesModel.swift in Sources */,
 				BCCA55E80000000200C0FFEE /* TapeDecksModel.swift in Sources */,
@@ -750,6 +761,7 @@
 				5622702C695BF65EAD1F09B8 /* SoundView.swift in Sources */,
 				0BD27F5CC64B2E0C3159BD35 /* SpeechView.swift in Sources */,
 				8C1E0B1DA0C0A55A8451CA5A /* GPLView.swift in Sources */,
+				3DC5885C10759CEE8BDF381A /* BasicView.swift in Sources */,
 				BCC44B212B705F96009665E0 /* TMS9918AVDP.swift in Sources */,
 				BC6A088F30AD1A0300D20DA3 /* DiskCommands.swift in Sources */,
 				BCCA55E80000000300C0FFEE /* TapeCommands.swift in Sources */,

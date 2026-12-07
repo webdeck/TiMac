@@ -179,6 +179,15 @@ struct TiMacApp: App {
         .windowResizability(.contentSize)
         .keyboardShortcut("e", modifiers: [.command, .option, .shift])
 
+        Window("TI BASIC Explorer", id: AppWindowId.basicExplorer.rawValue) {
+            BasicView()
+                .frame(minWidth: 820, minHeight: 560)
+                .onAppear {
+                    handleWindowOnAppear(.basicExplorer)
+                }
+        }
+        .keyboardShortcut("b", modifiers: [.command, .option, .shift])
+
         Window("Disk Explorer", id: AppWindowId.diskExplorer.rawValue) {
             DiskExplorerView()
                 .fixedWindowContentSize(width: 1300, height: 700)
