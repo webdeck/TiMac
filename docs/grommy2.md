@@ -6,11 +6,11 @@ Sources: the grommy2 README (0.7.21, github.com/Speccery/StrangeCart-Doc `grommy
 
 ## Settings (Settings > Emulator, Grommy2 group)
 
-- **Grommy2**, stored as `Grommy2Enabled`. Fitting or removing it asks first and resets the console; the board powers up inside the reset. Works with any console model.
-- **Firmware**: 0.7.91 or 1.0.20 (`Grommy2Version`). Only the version query's reply changes. The TePhOS installer expects 0.7.91 (`V00.07.5B Y1808.0F`).
+- **Grommy2** menu: Off, On (Firmware 0.7.91), On (Firmware 1.0.20), stored as `Grommy2Enabled` and `Grommy2Version`. Turning it on or off asks first and resets the console; the board powers up inside the reset. Works with any console model.
+- Switching firmware while it's on doesn't reset: only the version query's reply changes. The TePhOS installer expects 0.7.91 (`V00.07.5B Y1808.0F`).
 - **A12/A13 wires** (`Grommy2AddressWires`): the two wires from the CPU address lines that TePhOS asks for. Without them the board sees GROM base 0 in mode 0. Applies at once.
 - **/BANK1** and **/FAILSAFE** (`Grommy2Bank1Switch`, `Grommy2FailsafeSwitch`): read at power-up only.
-- **Power Cycle Grommy2** resets the console and powers the board up. **Restore Stock GROMs to Bank 0** copies the console's GROMs into bank 0 and the failsafe GROM and saves the flash.
+- **Power Cycle Grommy2** resets the console and powers the board up. **Restore Stock GROMs to Bank 0** asks first, then resets the console and copies its GROMs into bank 0 and the failsafe GROM inside the reset (the running program may be reading bank 0), and saves the flash.
 - A status line: mode, bank, the page in each 8K frame, shadow mode.
 
 ## Behavior

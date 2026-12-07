@@ -172,15 +172,19 @@ struct EmulatorSettingsView: View {
             })
     }
 
-    /// Fitting or removing the board resets the console, so it's asked first.
-    private var grommy2Selection: Binding<Bool> {
-        Binding(get: { grommy2Enabled }, set: { newValue in
+    /// Off, or fitted with a firmware version. Fitting or removing the board resets the console, so it's
+    /// asked first; changing the version only changes the version query's reply.
+    private var grommy2Selection: Binding<String> {
+        Binding(get: { grommy2Enabled ? grommy2Version : "" }, set: { newValue in
+            let enable = !newValue.isEmpty
+            if enable { grommy2Version = newValue }
+            guard enable != grommy2Enabled else { return }
             DispatchQueue.main.async {
-                guard SettingsModel.confirmResettingChange(newValue ? "Install the Grommy2 in place of the system GROMs?"
-                                                                    : "Remove the Grommy2?") else { return }
-                grommy2Enabled = newValue
+                guard SettingsModel.confirmResettingChange(enable ? "Install the Grommy2 in place of the system GROMs?"
+                                                                  : "Remove the Grommy2?") else { return }
+                grommy2Enabled = enable
                 TMS9900CPU.shared.resetSystem {
-                    Grommy2.shared.setEnabled(newValue)
+                    Grommy2.shared.setEnabled(enable)
                 }
                 refreshGrommy2Status()
             }
@@ -193,15 +197,13 @@ struct EmulatorSettingsView: View {
 
     /// Enable, firmware version, the board's optional wires and switches, its state, and its two actions.
     @ViewBuilder private var grommy2Group: some View {
-        HStack {
-            Toggle("Grommy2 (replaces the system GROMs)", isOn: grommy2Selection)
-            Picker("Firmware:", selection: $grommy2Version) {
-                ForEach(Grommy2.Version.allCases) { Text($0.rawValue).tag($0.rawValue) }
-            }
-            .automationPickerStyle()
-            .fixedSize()
-            .disabled(!grommy2Enabled)
+        Picker("Grommy2:", selection: grommy2Selection) {
+            Text("Off").tag("")
+            ForEach(Grommy2.Version.allCases) { Text("On (Firmware \($0.rawValue))").tag($0.rawValue) }
         }
+        .automationPickerStyle()
+        .fixedSize()
+        .help("Replaces the console's system GROMs")
         if grommy2Enabled {
             HStack {
                 Toggle("A12/A13 wires", isOn: $grommy2AddressWires)
@@ -222,7 +224,10 @@ struct EmulatorSettingsView: View {
                     refreshGrommy2Status()
                 }
                 Button("Restore Stock GROMs to Bank 0") {
-                    TMS9900CPU.shared.synchronized { Grommy2.shared.restoreStockGROMs() }
+                    guard SettingsModel.confirmResettingChange("Replace flash bank 0 and the failsafe GROM with the console's GROMs?") else { return }
+                    // The running program may be reading bank 0, so restore inside a reset
+                    TMS9900CPU.shared.resetSystem { Grommy2.shared.restoreStockGROMs() }
+                    refreshGrommy2Status()
                 }
                 .help("Copies the console's GROMs into flash bank 0 and the failsafe GROM.")
             }

@@ -145,11 +145,11 @@ TiMac supports the following peripherals, configured in the **Settings** window 
 
 The [Grommy2](https://github.com/Speccery/StrangeCart-Doc/blob/main/grommy2/README.md) by Erik Piehl replaces the console's three system GROMs with a board holding four 24K flash banks and 24K of GRAM.  Software switches banks and reprograms the flash through commands written to GROM `>5FF0`.  TiMac emulates the board's documented behavior (it does not run its firmware).  [TePhOS 9t9](https://tephos.com) is an operating system that installs into the Grommy2's flash.
 
-Turn it on with **Grommy2** in the **Emulator** tab of the **Settings** window (this resets the console).  Bank 0 starts out as a copy of the console's own GROMs, so the console starts as usual.  The flash is saved on your Mac and survives quitting.  Also in the Emulator tab:
-- **Firmware**: the version the board reports, 0.7.91 (what the TePhOS installer expects) or 1.0.20. No firmware file is needed: this only sets the version the board reports. Firmware updates (command 06) are answered with a failure code.
+Turn it on with the **Grommy2** menu in the **Emulator** tab of the **Settings** window: **Off**, **On (Firmware 0.7.91)** or **On (Firmware 1.0.20)**.  Turning it on or off resets the console.  Bank 0 starts out as a copy of the console's own GROMs, so the console starts as usual.  The flash is saved on your Mac and survives quitting.  Also in the Emulator tab:
+- The firmware version is only the version the board reports: 0.7.91 is what the TePhOS installer expects.  Switching between them doesn't reset the console.  No firmware file is needed, and firmware updates (command 06) are answered with a failure code.
 - **A12/A13 wires**: the two optional wires that let the board pick a bank from the GROM address used (TePhOS asks for them; with them it finds its BASIC, Editor/Assembler and Writer).
 - **/BANK1** and **/FAILSAFE**: the board's switches, read when it powers up: start from bank 1, or from the recovery GROM.
-- **Power Cycle Grommy2**: the board can't see the console's reset, so **Reset** keeps its bank and mode; this returns it to its power-up state.  **Restore Stock GROMs to Bank 0** puts the console's GROMs back in bank 0.
+- **Power Cycle Grommy2**: the board can't see the console's reset, so **Reset** keeps its bank and mode; this returns it to its power-up state.  **Restore Stock GROMs to Bank 0** puts the console's GROMs back in bank 0; it asks first and resets the console.
 
 To install TePhOS, download its release from tephos.com (it is not included with TiMac).  Copy `TEPHOS9T9-8.bin` and `TEPHOS9T9-G.bin` from its `FinalGrom99` folder into your FinalGROM99 folder.  Insert the FinalGROM99, choose **9T9 TEPHOS UPGRADER** and follow its prompts.  **GROMMY2 CONFIG** shows and changes the board's banks and modes.
 
