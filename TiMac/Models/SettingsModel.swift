@@ -383,6 +383,11 @@ class SettingsModel {
         bus.has32kExpansion = getMemory32kEnabled()
         bus.sams.isEnabled = getSAMSEnabled()
         bus.sams.sizeInMB = getSAMSSize()
+        Grommy2.shared.hasAddressWires = UserDefaults.standard.bool(forKey: Grommy2.addressWiresKey)
+        let grommy2Enabled = UserDefaults.standard.bool(forKey: Grommy2.enabledKey)
+        if Grommy2.shared.isEnabled != grommy2Enabled {
+            Grommy2.shared.setEnabled(grommy2Enabled)
+        }
         TMS9900CPU.shared.turboMode = getCPUTurboMode()
         TMS9919Sound.shared.setMasterVolume(volume: Float(getMasterVolume()))
         TMS5220Speech.shared.isEnabled = getSpeechEnabled()

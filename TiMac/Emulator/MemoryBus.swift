@@ -319,6 +319,9 @@ class GromMemoryPool: OverlayedModuleMemoryPool {
         }
     }
     
+    /// The console GROMs as loaded (>0000->5FFF), which seed the Grommy2's bank 0.
+    var consoleGROMBytes: [UInt8] { Array(bytes[0..<0x6000]) }
+
     /// A GROM Explorer edit to the console GROMs. The pool is read-only to the bus.
     func patchConsoleGROM(_ address: UInt16, _ value: UInt8) {
         bytes[Int(address)] = value
@@ -329,6 +332,8 @@ class GromMemoryPool: OverlayedModuleMemoryPool {
             if let m = module {
                 return m.getGromByte(address)
             }
+        } else if Grommy2.shared.isEnabled {
+            return Grommy2.shared.read(address)
         }
         return super.getByte(address)
     }
@@ -338,6 +343,8 @@ class GromMemoryPool: OverlayedModuleMemoryPool {
             if let m = module {
                 return m.getGromWord(address)
             }
+        } else if Grommy2.shared.isEnabled {
+            return UInt16(Grommy2.shared.read(address)) << 8 | UInt16(Grommy2.shared.read((address + 1) % 0x6000))
         }
         return super.getWord(address)
     }
@@ -563,6 +570,7 @@ class MemoryBus {
         Console.setCurrent(Console.effectiveSaved)
         mainMemory.loadConsoleROM()
         gromMemory.loadConsoleGROMs()
+        Grommy2.shared.consoleGROMsChanged()
         (dsrMemory[TIPIDSR.cruAddress] as? TIPIDSR)?.loadDSR()
         hfdc.loadDSR()
         tiFDC.loadDSR()
@@ -961,6 +969,9 @@ class MemoryBus {
     private func readGROM(_ address: UInt16, instruction: TMS9900Instruction? = nil) -> UInt8 {
         gromAddressChanging = false // Reading resets address setting
         module?.setGromBase(Int((address >> 2) & 0x000f))
+        if Grommy2.shared.isEnabled {
+            Grommy2.shared.gromBase = Int((address >> 2) & 0x000f)
+        }
         
         if ((address & UInt16(0x0002)) != 0) {
             // Read GROM address
@@ -975,6 +986,9 @@ class MemoryBus {
         else {
             // Read GROM data
             let result: UInt8 = gromCurrentByte
+            if Grommy2.shared.isEnabled {
+                Grommy2.shared.noteDataRead()  // breaks off a command being written
+            }
             if (Breakpoints.shared.isArmed) {
                 Breakpoints.shared.gromRead(gromCurrentByteAddress, result)
             }
@@ -1074,6 +1088,9 @@ class MemoryBus {
 
     private func writeGROM(_ address: UInt16, _ value: UInt8, instruction: TMS9900Instruction? = nil) {
         module?.setGromBase(Int((address >> 2) & 0x000f))
+        if Grommy2.shared.isEnabled {
+            Grommy2.shared.gromBase = Int((address >> 2) & 0x000f)
+        }
         if ((address & UInt16(0x0002)) != 0) {
             // Write GROM address - first byte is MSB, second byte is LSB
             gromAddress = UInt16(gromAddress << 8) | UInt16(value)
@@ -1113,6 +1130,8 @@ class MemoryBus {
             }
             if (writeAddress >= 0x6000), let m = module {
                 m.writeGromByte(writeAddress, value)
+            } else if (writeAddress < 0x6000), Grommy2.shared.isEnabled {
+                Grommy2.shared.write(writeAddress, value, pc: instruction?.address)
             }
             advanceGromAddress()
         }
@@ -1164,7 +1183,11 @@ extension MemoryBus {
 
     func editGROMByte(_ address: UInt16, _ value: UInt8) {
         guard canEditGROMByte(address) else { return }
-        gromMemory.patchConsoleGROM(address, value)
+        if Grommy2.shared.isEnabled {
+            Grommy2.shared.patch(address, value)
+        } else {
+            gromMemory.patchConsoleGROM(address, value)
+        }
     }
 
     /// A GPL Explorer edit of the GPL PC: sets the GROM address as the CPU does (address then
@@ -1197,6 +1220,8 @@ extension MemoryBus {
         var vdpLatchedByte: UInt8?
         /// The CRU address of the card whose DSR is paged in, if any
         var activeDSR: UInt16?
+        /// The Grommy2's mode, banks and GRAM (its flash stays in its file); nil when it was off
+        var grommy2: Grommy2.SavedState? = nil
     }
 
     private static func range(_ pool: MemoryPool, _ range: Range<Int>) -> Data {
@@ -1219,7 +1244,8 @@ extension MemoryBus {
                    gromCurrentByte: gromCurrentByte,
                    gromCurrentByteAddress: gromCurrentByteAddress,
                    vdpLatchedByte: vdpLatchedByte,
-                   activeDSR: activeDSRMemory?.cruAddress)
+                   activeDSR: activeDSRMemory?.cruAddress,
+                   grommy2: Grommy2.shared.isEnabled ? Grommy2.shared.savedState : nil)
     }
 
     func restore(_ state: SavedState) {
@@ -1237,5 +1263,8 @@ extension MemoryBus {
         gromCurrentByteAddress = state.gromCurrentByteAddress
         vdpLatchedByte = state.vdpLatchedByte
         activeDSRMemory = state.activeDSR.flatMap { getDSRfor(cruAddress: $0) }
+        if let grommy2 = state.grommy2 {
+            Grommy2.shared.restore(grommy2)
+        }
     }
 }

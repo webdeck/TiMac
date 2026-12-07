@@ -70,6 +70,20 @@ private struct MemoryPoolHeader: View {
             .fixedSize()
         }
 
+        if let status = model.grommy2Status {
+            Picker("Grommy2 >0000–>5FFF:", selection: $model.grommy2View) {
+                Text("Active").tag(Grommy2.View?.none)
+                ForEach(Grommy2.View.allCases) { view in
+                    Text(view.title).tag(Grommy2.View?.some(view))
+                }
+            }
+            .automationPickerStyle()
+            .fixedSize()
+            Text(status)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+
         HStack {
             if (model.isShowingSAMSPage) {
                 Text("Page:").bold()

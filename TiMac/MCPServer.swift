@@ -167,7 +167,7 @@ struct MCPTools {
     /// Replies with a content block (`text(_:)`, or an image) and whether it's an error
     let run: (_ arguments: [String: Any], _ reply: @escaping ([String: Any], Bool) -> Void) -> Void
 
-    static let all: [MCPTools] = [typeText, readScreen, state, peek, poke, open, saveState, loadState, openWindow, closeWindow, cru, sound, speech, removeCartridge, reset, pause, resume, step, screenshot, quit, waitForText, breakpoints, joystick]
+    static let all: [MCPTools] = [typeText, readScreen, state, peek, poke, open, saveState, loadState, openWindow, closeWindow, cru, sound, speech, grommy2, removeCartridge, reset, pause, resume, step, screenshot, quit, waitForText, breakpoints, joystick]
 
     static func text(_ text: String) -> [String: Any] { ["type": "text", "text": text] }
 
@@ -777,6 +777,61 @@ struct MCPTools {
         }
         return (lines + ["Latched register \(latch) (\(SoundRegisters.registerNames[latch]))"]).joined(separator: "\n")
     }
+
+    static let grommy2 = MCPTools(
+        name: "grommy2",
+        description: """
+            The Grommy2 board that replaces the system GROMs (Settings > Emulator). action state (default): \
+            whether it's fitted, firmware version, A12/A13 wires and switches, banking mode, bank, the page in \
+            each 8K frame, shadow mode, GROM base. record starts the command log, stop, clear; log returns its \
+            last entries (limit, default 100), one per 16-byte command written to GROM >5FF0. power_cycle \
+            returns the board to its power-up state (resets the console).
+            """,
+        inputSchema: [
+            "type": "object",
+            "properties": [
+                "action": ["type": "string", "enum": ["state", "record", "stop", "clear", "log", "power_cycle"]],
+                "limit": ["type": "integer", "description": "log: entries to return (default 100)"],
+            ],
+        ],
+        run: { arguments, reply in
+            let board = Grommy2.shared
+            switch arguments["action"] as? String ?? "state" {
+            case "record":
+                board.startRecording()
+                reply(text("Recording"), false)
+            case "stop":
+                board.stopRecording()
+                reply(text("Stopped, \(board.logSnapshot().total) recorded"), false)
+            case "clear":
+                board.clearLog()
+                reply(text("Cleared"), false)
+            case "log":
+                let limit = max(1, arguments["limit"] as? Int ?? 100)
+                let (entries, total) = board.logSnapshot()
+                let lines = entries.suffix(limit).map { Grommy2.describe($0) }
+                reply(text((["\(total) recorded, \(entries.count) kept\(board.isRecording ? ", recording" : "")"] + lines).joined(separator: "\n")), false)
+            case "power_cycle":
+                guard board.isEnabled else {
+                    reply(text("The Grommy2 isn't fitted"), true)
+                    return
+                }
+                TMS9900CPU.shared.resetSystem { board.powerUp() }
+                reply(text("Power cycled"), false)
+            case "state":
+                let defaults = UserDefaults.standard
+                let text1 = TMS9900CPU.shared.synchronized { () -> String in
+                    guard board.isEnabled else { return "Not fitted" }
+                    return "Fitted, firmware \(board.version.rawValue); A12/A13 wires \(board.hasAddressWires ? "on" : "off"), " +
+                        "/BANK1 \(defaults.bool(forKey: Grommy2.bank1SwitchKey) ? "low" : "high"), " +
+                        "/FAILSAFE \(defaults.bool(forKey: Grommy2.failsafeSwitchKey) ? "low" : "high")\n" +
+                        board.statusText + "\nGROM base \(board.gromBase)"
+                }
+                reply(text(text1), false)
+            default:
+                reply(text("action must be state, record, stop, clear, log or power_cycle"), true)
+            }
+        })
 
     static let speech = MCPTools(
         name: "speech",

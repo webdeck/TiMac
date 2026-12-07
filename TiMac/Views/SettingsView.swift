@@ -69,7 +69,7 @@ struct SettingsView: View {
             }
         }
         .onAppear { if tab == "BIOS" { tab = "ROMs" } }   // the tab was called BIOS before
-        .frame(width: 600, height: Automation.isEnabled ? nil : 400)  // radio groups need more room
+        .frame(width: 600, height: Automation.isEnabled ? nil : 480)  // radio groups need more room
         .padding(EdgeInsets(top: 20, leading: 15, bottom: 20, trailing: 15))
     }
 }
@@ -87,7 +87,13 @@ struct EmulatorSettingsView: View {
     @AppStorage(SettingsModel.appearance) var appearance = SettingsModel.Appearance.auto
     @AppStorage(ConsoleModel.defaultsKey) var consoleModel = ConsoleModel.defaultModel
     @AppStorage(AppModel.explorerUpdatesPerSecondKey) var explorerUpdatesPerSecond = 20
+    @AppStorage(Grommy2.enabledKey) var grommy2Enabled = false
+    @AppStorage(Grommy2.versionKey) var grommy2Version = Grommy2.Version.v0_7_91.rawValue
+    @AppStorage(Grommy2.addressWiresKey) var grommy2AddressWires = false
+    @AppStorage(Grommy2.bank1SwitchKey) var grommy2Bank1Switch = false
+    @AppStorage(Grommy2.failsafeSwitchKey) var grommy2FailsafeSwitch = false
     @State private var isDraggingVolume = false
+    @State private var grommy2Status = ""
 
     /// The memory expansion as one choice. The SuperAMS replaces the 32k expansion, so with
     /// it chosen the 32k setting stays on and is simply unused.
@@ -166,6 +172,68 @@ struct EmulatorSettingsView: View {
             })
     }
 
+    /// Fitting or removing the board resets the console, so it's asked first.
+    private var grommy2Selection: Binding<Bool> {
+        Binding(get: { grommy2Enabled }, set: { newValue in
+            DispatchQueue.main.async {
+                guard SettingsModel.confirmResettingChange(newValue ? "Install the Grommy2 in place of the system GROMs?"
+                                                                    : "Remove the Grommy2?") else { return }
+                grommy2Enabled = newValue
+                TMS9900CPU.shared.resetSystem {
+                    Grommy2.shared.setEnabled(newValue)
+                }
+                refreshGrommy2Status()
+            }
+        })
+    }
+
+    private func refreshGrommy2Status() {
+        grommy2Status = TMS9900CPU.shared.synchronized { Grommy2.shared.statusText }
+    }
+
+    /// Enable, firmware version, the board's optional wires and switches, its state, and its two actions.
+    @ViewBuilder private var grommy2Group: some View {
+        HStack {
+            Toggle("Grommy2 (replaces the system GROMs)", isOn: grommy2Selection)
+            Picker("Firmware:", selection: $grommy2Version) {
+                ForEach(Grommy2.Version.allCases) { Text($0.rawValue).tag($0.rawValue) }
+            }
+            .automationPickerStyle()
+            .fixedSize()
+            .disabled(!grommy2Enabled)
+        }
+        if grommy2Enabled {
+            HStack {
+                Toggle("A12/A13 wires", isOn: $grommy2AddressWires)
+                    .onChange(of: grommy2AddressWires) { _, newValue in
+                        TMS9900CPU.shared.synchronized { Grommy2.shared.hasAddressWires = newValue }
+                        refreshGrommy2Status()
+                    }
+                    .help("Banking mode 0 picks the bank from the GROM base (TePhOS uses it for the Review Module Library).")
+                Toggle("/BANK1", isOn: $grommy2Bank1Switch)
+                    .help("Low at power-up: boot from bank 1.")
+                Toggle("/FAILSAFE", isOn: $grommy2FailsafeSwitch)
+                    .help("Low at power-up: boot the failsafe GROM.")
+            }
+            HStack {
+                Button("Power Cycle Grommy2") {
+                    guard SettingsModel.confirmResettingChange("Power cycle the Grommy2? Its switches are read again.") else { return }
+                    TMS9900CPU.shared.resetSystem { Grommy2.shared.powerUp() }
+                    refreshGrommy2Status()
+                }
+                Button("Restore Stock GROMs to Bank 0") {
+                    TMS9900CPU.shared.synchronized { Grommy2.shared.restoreStockGROMs() }
+                }
+                .help("Copies the console's GROMs into flash bank 0 and the failsafe GROM.")
+            }
+            Text(grommy2Status)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .onAppear { refreshGrommy2Status() }
+                .onReceive(Timer.publish(every: 1, on: .main, in: .common).autoconnect()) { _ in refreshGrommy2Status() }
+        }
+    }
+
     var body: some View {
         HStack(alignment: .top) {
             VStack(alignment: .leading, content: {
@@ -191,6 +259,8 @@ struct EmulatorSettingsView: View {
                 }
                 .automationPickerStyle()
                 .fixedSize()
+
+                grommy2Group
 
 
                 Divider()

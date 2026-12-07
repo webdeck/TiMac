@@ -105,6 +105,30 @@ final class MemoryPoolViewModel: RefreshableViewModel {
     /// The SuperAMS mapper, or nil when this pool has no SAMS or the card is off.
     private(set) var samsStatus: SAMSStatus? = nil
 
+    /// The Grommy2's state, or nil when this isn't the GROM pool or the board is off.
+    private(set) var grommy2Status: String? = nil
+
+    /// The Grommy2 bank shown at >0000->5FFF; nil shows what the console reads.
+    var grommy2View: Grommy2.View? = nil {
+        didSet {
+            if (!isRefreshing && grommy2View != oldValue) {
+                refresh(force: true)
+            }
+        }
+    }
+
+    /// A Grommy2 bank other than the console's view is shown below >6000 (read-only).
+    private func showsGrommy2View(_ address: UInt16) -> Bool {
+        return grommy2View != nil && grommy2Status != nil && address < 0x6000
+    }
+
+    private func poolByte(_ pool: MemoryPool, _ address: UInt16) -> UInt8 {
+        if showsGrommy2View(address), let view = grommy2View {
+            return TMS9900CPU.shared.synchronized { Grommy2.shared.inspect(view, address) }
+        }
+        return pool.getByte(address)
+    }
+
     var source: Source = .cpu {
         didSet {
             if (!isRefreshing && source != oldValue) {
@@ -321,6 +345,8 @@ final class MemoryPoolViewModel: RefreshableViewModel {
         let wasShowingSAMSPage = isShowingSAMSPage
         let oldPageCount = samsStatus?.pageCount
         update(\.samsStatus, to: newStatus)
+        update(\.grommy2Status, to: (pool is GromMemoryPool && Grommy2.shared.isEnabled)
+               ? TMS9900CPU.shared.synchronized { Grommy2.shared.statusText } : nil)
         let showsSAMSPage = isShowingSAMSPage
         let isPaused = !TMS9900CPU.shared.isRunning
         // A new card size changes the page labels' width
@@ -338,7 +364,7 @@ final class MemoryPoolViewModel: RefreshableViewModel {
             let capacity = pool.capacity
             let base = Int(startAddress)
             for offset in 0..<Self.size {
-                newBytes[offset] = pool.getByte(UInt16((base + offset) % capacity))
+                newBytes[offset] = poolByte(pool, UInt16((base + offset) % capacity))
             }
         }
 
@@ -359,7 +385,7 @@ final class MemoryPoolViewModel: RefreshableViewModel {
             let pool = pool
             let capacity = pool.capacity
             return GPLDisassembler.disassemble(from: startAddress, count: Self.disassemblyLines) { address in
-                pool.getByte(UInt16(Int(address) % capacity))
+                self.poolByte(pool, UInt16(Int(address) % capacity))
             }.map { DisassemblyLine(label: ">" + $0.address.hex() + ":", line: $0) }
         }
         if showsSAMSPage, let sams = sams {
@@ -392,7 +418,7 @@ final class MemoryPoolViewModel: RefreshableViewModel {
     }
 
     private func canEdit(offset: Int) -> Bool {
-        return isShowingSAMSPage || editor.canEdit(address(ofOffset: offset))
+        return isShowingSAMSPage || (editor.canEdit(address(ofOffset: offset)) && !showsGrommy2View(address(ofOffset: offset)))
     }
 
     /// Applies an edited row while the CPU is paused: its hex values, as shown (bytes, or words

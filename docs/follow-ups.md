@@ -1,10 +1,11 @@
 # Possible follow-ups
 
+- Grommy2: run the real firmware (a Cortex-M0+ core and the STM32G0 peripherals it uses: GPIO, EXTI, NVIC, SysTick, FLASH, RCC, USART1) from `grommy2-*.bin` in the ROMs folder, in place of the Swift model (`docs/grommy2.md`). Gives commands 06/07 and exact 1.0.20 behavior
+- Add support for StrangeCart (https://github.com/Speccery/StrangeCart-Doc/blob/main/README.md)
 - Add Find in hex row explorer windows (hex with command-F or ascii with command-option-F - add search again forward and backward options as well with appropriate key bindings)
 - Add copy/paste in explorer window hex rows (copy hex with command-C or ascii with command-option-C, paste hex with command-V or ascii with command-option-V) - paste overwrites values from the current selection point
 - Add undo/redo support for edits in the explorer window hex rows
 - Expose the memory heatmap - make the heatmap apply over a timerange with a slider between 1 second and some upper limit that is reasonable - provide option to reset the heat map (can be done even when emulator is running)
-- Add support for Grommy2 and TePhOS 9t9 (https://tephos.com)
 - Add support for Myarc Memory Expansion Card MEXP-1
 - Add support for Horizon 4000 RamDisk
 - Add support for PGRAM(+) memory card

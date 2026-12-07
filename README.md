@@ -133,6 +133,7 @@ TiMac supports the following peripherals, configured in the **Settings** window 
 - [Memory Expansion](https://www.arcadeshopper.com/wp/ti-99-4a-faq-memory-expansion/):
   - TI 32k Expansion RAM
   - SuperAMS Memory Expansion (1MB, 2MB, 4MB, or 8MB)
+- [Grommy2](https://github.com/Speccery/StrangeCart-Doc/blob/main/grommy2/README.md) system GROM replacement, for [TePhOS 9t9](https://tephos.com) (see **Grommy2 and TePhOS 9t9**)
 - Disk Controllers:
   - [TI Single Density Floppy Disk Controller](https://www.ninerpedia.org/wiki/Floppy_Disk_and_Hard_Disk_Controller_Cards#Single-Density_Floppy_Disk_Controller_Card)
   - [Myarc Hard and Floppy Disk Controller (HFDC)](https://www.ninerpedia.org/wiki/Floppy_Disk_and_Hard_Disk_Controller_Cards#Myarc_Hard_and_Floppy_Disk_Controller)
@@ -140,12 +141,27 @@ TiMac supports the following peripherals, configured in the **Settings** window 
   - Running [locally on the Mac](https://github.com/jedimatt42/tipi/blob/main/emulation/local/README.md), or
   - Connecting to a remote Raspberry Pi TIPI [running in emulation mode](https://github.com/jedimatt42/tipi/wiki/emulation-installation)
 
+### Grommy2 and TePhOS 9t9
+
+The [Grommy2](https://github.com/Speccery/StrangeCart-Doc/blob/main/grommy2/README.md) by Erik Piehl replaces the console's three system GROMs with a board holding four 24K flash banks and 24K of GRAM.  Software switches banks and reprograms the flash through commands written to GROM `>5FF0`.  TiMac emulates the board's documented behavior (it does not run its firmware).  [TePhOS 9t9](https://tephos.com) is an operating system that installs into the Grommy2's flash.
+
+Turn it on with **Grommy2** in the **Emulator** tab of the **Settings** window (this resets the console).  Bank 0 starts out as a copy of the console's own GROMs, so the console starts as usual.  The flash is saved on your Mac and survives quitting.  Also in the Emulator tab:
+- **Firmware**: the version the board reports, 0.7.91 (what the TePhOS installer expects) or 1.0.20. No firmware file is needed: this only sets the version the board reports. Firmware updates (command 06) are answered with a failure code.
+- **A12/A13 wires**: the two optional wires that let the board pick a bank from the GROM address used (TePhOS asks for them; with them it finds its BASIC, Editor/Assembler and Writer).
+- **/BANK1** and **/FAILSAFE**: the board's switches, read when it powers up: start from bank 1, or from the recovery GROM.
+- **Power Cycle Grommy2**: the board can't see the console's reset, so **Reset** keeps its bank and mode; this returns it to its power-up state.  **Restore Stock GROMs to Bank 0** puts the console's GROMs back in bank 0.
+
+To install TePhOS, download its release from tephos.com (it is not included with TiMac).  Copy `TEPHOS9T9-8.bin` and `TEPHOS9T9-G.bin` from its `FinalGrom99` folder into your FinalGROM99 folder.  Insert the FinalGROM99, choose **9T9 TEPHOS UPGRADER** and follow its prompts.  **GROMMY2 CONFIG** shows and changes the board's banks and modes.
+
+The **GROM Explorer** can show any Grommy2 bank, and the board's mode and banks are kept in saved states.
+
 ## Settings
 
 The **Settings** window (`⌘,`) has these tabs:
 - **Emulator**:
   - **Console**: TI-99/4, TI-99/4A or TI-99/4QI (see **Consoles**).
   - **Memory Expansion**: None, 32k (the default), or a 1, 2, 4 or 8 MB SuperAMS.  Changing it resets the console; TiMac asks first.
+  - **Grommy2**: fits the Grommy2 board, with its firmware version, wires and switches (see **Grommy2 and TePhOS 9t9**).
   - **Volume**, with a test beep.
   - **Enable Speech Synthesizer** and **Play Cassette Audio** (both on by default).
   - **Joystick Port** and **Alpha Lock Blocks Joystick Up** (see **Joysticks and Mouse**).
@@ -357,7 +373,7 @@ When the emulator is paused, the catalog can also change the disk:
 
 ### GROM Explorer
 
-`⇧⌘G` opens this window.  It shows a 256-byte window of GROM memory.  The data is displayed as side-by-side hex and ASCII, or GPL code disassembly.  The starting address can be edited at any time.  The arrow buttons move 256 bytes back or forward, staying within the 8K GROM shown.  In disassembly, they continue from the line after the last one shown, and go back to the previous starting address.
+`⇧⌘G` opens this window.  It shows a 256-byte window of GROM memory.  The data is displayed as side-by-side hex and ASCII, or GPL code disassembly.  The starting address can be edited at any time.  With the Grommy2 fitted, a picker shows `>0000`–`>5FFF` as the console reads it, or any of the board's banks, its GRAM or its recovery GROM, with its mode and banks above.  The arrow buttons move 256 bytes back or forward, staying within the 8K GROM shown.  In disassembly, they continue from the line after the last one shown, and go back to the previous starting address.
 
 ### Memory Explorer
 
@@ -464,6 +480,8 @@ TiMac also follows the behavior of MAME's `tms9901.cpp`, `samsmem.cpp`, `grompor
 - **UberGROM** and **Classic99** by Tursi (Mike Brent) ([harmlesslion.com](https://harmlesslion.com/)). `UberGROMBoard.swift` is derived from the UberGROM firmware and Classic99's `ubergrom.cpp`, used with permission. TiMac's support for SuperAMS over 1 MB follows Classic99's.
 - **Gigacart** by Tursi, the hardware `GigacartBoard` emulates.
 - **FinalGROM 99** by Ralph Benzinger ([github.com/endlos99/finalgrom99](https://github.com/endlos99/finalgrom99)), GPL-3.0-or-later, with the 2.0 beta's prepared-image support and menu from [github.com/hexbus/finalgrom99](https://github.com/hexbus/finalgrom99/tree/beta1), including /4 changes by Jon Guidry and Lee Stewart and QI changes by Jochen Buur. `FinalGROM99Board.swift` ports the cartridge's CPLD and loader, and the bundled `FinalGROM99.rpk` holds its TI programs.
+- **Grommy2** by Erik Piehl ([github.com/Speccery/StrangeCart-Doc](https://github.com/Speccery/StrangeCart-Doc/blob/main/grommy2/README.md)). `Grommy2.swift` follows the board's documentation and its config utility's command protocol (`config.gpl`, [github.com/Speccery/1bpp2basic](https://github.com/Speccery/1bpp2basic), GPL-3.0); no code is taken from either, and the firmware isn't bundled.
+- **TePhOS 9t9** by OPA Phoenix Technologies ([tephos.com](https://tephos.com)), the operating system TiMac's Grommy2 support was built to run. It isn't bundled: its license allows use in emulators but not distribution with one.
 - **TIPI** by jedimatt42 ([github.com/jedimatt42/tipi](https://github.com/jedimatt42/tipi)). The built-in TIPI bundles its Pi software (GPL-3.0; its TI-99/4A software is under the Unlicense), which credits the Dreamcodex fonts.
 - **xdt99** by Ralph Benzinger ([github.com/endlos99/xdt99](https://github.com/endlos99/xdt99)), GPL-3.0, bundled with the built-in TIPI (tag 3.6.5).
 - **TIImageTool** by Michael Zapf ([github.com/mizapf/tiimagetool](https://github.com/mizapf/tiimagetool)). `TIArchive.swift` reads Archiver archives the way TIImageTool does.

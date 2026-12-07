@@ -5,7 +5,7 @@
 The window reopens on the last tab shown (`@AppStorage` `SettingsTab`, tagged by the tab names; MCP `open_window` sets it).
 
 `SettingsModel` and `SettingsView` cover, tab by tab:
-- Emulator, in groups split by dividers: Console and Memory Expansion; Volume, Enable Speech Synthesizer and Play Cassette Audio; Joystick Port and Alpha Lock Blocks Joystick Up; Appearance and Explorer Windows Update (CPU turbo mode is Emulator > Turbo Mode, saved as `CPUTurboMode`):
+- Emulator, in groups split by dividers: Console, Memory Expansion and the Grommy2 (see `docs/grommy2.md`); Volume, Enable Speech Synthesizer and Play Cassette Audio; Joystick Port and Alpha Lock Blocks Joystick Up; Appearance and Explorer Windows Update (CPU turbo mode is Emulator > Turbo Mode, saved as `CPUTurboMode`):
   - Explorer Windows Update: 20 (default), 10 or 5 times a second, or once a second (`AppModel.explorerUpdatesPerSecond`, saved as `ExplorerUpdatesPerSecond`), for slower Macs: each explorer refresh runs on the main thread, which also draws the emulator window. Worded in times a second, not Hz, for users who don't know the unit. Takes effect at once;
   - master volume, with a 1397 Hz preview beep (the TI startup beep) mixed into the sound chip output;
   - Appearance: Light, Dark or Auto (follows the system, the default), chosen from window thumbnails as in the system's Appearance setting (`AppearanceSelector`, drawn in SwiftUI). Saved as `Appearance`; `SettingsModel.setAppearance` sets `NSApp.appearance` (nil for Auto), at launch in `applicationWillFinishLaunching` so no window opens in the wrong one first. Status circles in the CPU and VDP Explorers use `.primary`, not black, so they show in dark mode;
