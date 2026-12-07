@@ -660,6 +660,15 @@ final class FinalGROM99Board: CartridgeBoard {
         var shortBase: String {
             return String(shortName.split(separator: ".", maxSplits: 1, omittingEmptySubsequences: false).first ?? "")
         }
+        /// The Mac's name without its extension, upper case. Emulator only: the card applies the
+        /// G/C/D rules to the 8.3 name, where TEPHOS9T9-G.BIN is TEPHOS~1 and loses its G.
+        var typeBase: String {
+            return (name as NSString).deletingPathExtension.uppercased()
+        }
+        /// G (GROM), C (ROM with a D bank to follow), D, or another letter (ROM)
+        var typeLetter: Character? {
+            return typeBase.last
+        }
         var shortExtension: String {
             let parts = shortName.split(separator: ".", maxSplits: 1, omittingEmptySubsequences: false)
             return (parts.count > 1) ? String(parts[1]) : ""
@@ -812,6 +821,12 @@ final class FinalGROM99Board: CartridgeBoard {
         return currentListing().first { !$0.isDirectory && $0.shortName == shortName }
     }
 
+    /// The image paired with `item` by its Mac name: FOO-G.bin's ROM is FOO-C.bin, whose second bank is FOO-D.bin.
+    private func findCompanion(of item: FolderItem, letter: Character) -> FolderItem? {
+        let typeBase = String(item.typeBase.dropLast()) + String(letter)
+        return currentListing().first { !$0.isDirectory && $0.shortExtension == "BIN" && $0.typeBase == typeBase }
+    }
+
 
     // MARK: - Menu (loader.c genMenu)
 
@@ -913,8 +928,7 @@ final class FinalGROM99Board: CartridgeBoard {
     /// genProgEntries(): one entry per program in the image's menu, or one "NAME*" entry for an
     /// autostarting GROM image. Returns the number of entries added.
     private func addProgramEntries(_ item: FolderItem) -> Int {
-        let base = item.shortBase
-        guard (item.shortExtension == "BIN"), let last = base.last,
+        guard (item.shortExtension == "BIN"), let last = item.typeLetter,
               (item.size <= Self.maxImageSize || Self.isLargeImage(item)) else {
             return 0
         }
@@ -983,7 +997,7 @@ final class FinalGROM99Board: CartridgeBoard {
             record += [UInt8](repeating: 0, count: 6 + Self.entryNameLength - record.count)
             next = (Int(record[0]) << 8) | Int(record[1])
 
-            var entry = Self.fileNameField(base)
+            var entry = Self.fileNameField(item.shortBase)
             entry.append(UInt8(imageType >> 8))
             entry.append(UInt8(imageType & 0x00ff))
             entry.append(record[2])  // Start address
@@ -1079,7 +1093,7 @@ final class FinalGROM99Board: CartridgeBoard {
     // MARK: - Loading (loader.c loadImage)
 
     private func loadImage() {
-        var name = Array(selectionName())
+        let name = Array(selectionName())
         let config = selection[9]
         romDumpURL = nil
         gromDumpURL = nil
@@ -1092,24 +1106,25 @@ final class FinalGROM99Board: CartridgeBoard {
 
         var fileNames: [String] = []
         var gromSize = 0
-        if (name.last == "G") {
-            let item = findFile(String(name), extension: "BIN")
+        let selected = findFile(String(name), extension: "BIN")
+        var romItem = selected
+        if let item = selected, (item.typeLetter == "G") {
             gromSize = loadFile(item, at: Self.gromBase + 0x6000, maxSize: Self.maxGromImageSize)
-            if (gromSize > 0), let item = item {
+            if (gromSize > 0) {
                 fileNames.append(item.name)
             }
             if (gromSize > 0 && (config & Self.modeGRAM) != 0) {
-                gromDumpURL = item?.url
+                gromDumpURL = item.url
             }
             let banks = (gromSize + 8191) / 8192
             gromMask = (1 << banks) - 1
-            name[name.count - 1] = "C"  // Load the matching ROM banks
+            romItem = findCompanion(of: item, letter: "C")  // Load the matching ROM banks
         }
 
         // writeSize(0x00): ROM from bank 0; a C file may be followed by its D bank
         bankMask = 0
         var romSize = 0
-        if (gromSize == 0), let item = findFile(String(name), extension: "BIN"), Self.isLargeImage(item) {
+        if (gromSize == 0), let item = romItem, Self.isLargeImage(item) {
             // Emulator only: over 1 MB, the image stays in its file and has no D bank
             largeImage = MappedFile(item.url)
             if let image = largeImage {
@@ -1118,23 +1133,20 @@ final class FinalGROM99Board: CartridgeBoard {
             }
         }
         for count in 0..<2 where (largeImage == nil) {
-            guard let lastCharacter = name.last else {
+            guard let item = romItem else {
                 break
             }
-            let item = findFile(String(name), extension: "BIN")
             let size = loadFile(item, at: romSize, maxSize: Self.maxImageSize - romSize)
             if (size == 0) {
                 break
             }
-            if let item = item {
-                fileNames.append(item.name)
-            }
-            romDumpURL = ((config & Self.modeRAM) != 0 && count == 0) ? item?.url : nil
+            fileNames.append(item.name)
+            romDumpURL = ((config & Self.modeRAM) != 0 && count == 0) ? item.url : nil
             romSize += size
-            if (count > 0 || lastCharacter != "C") {
+            if (count > 0 || item.typeLetter != "C") {
                 break
             }
-            name[name.count - 1] = "D"
+            romItem = findCompanion(of: item, letter: "D")
         }
 
         let banks = (romSize + 8191) / 8192
@@ -1317,7 +1329,7 @@ final class FinalGROM99Board: CartridgeBoard {
     /// A ROM image over 1 MB, such as a Gigacart video: more than the card's SRAM, so it's read from the file.
     private static func isLargeImage(_ item: FolderItem) -> Bool {
         return (item.size > maxImageSize) && (item.size <= maxLargeImageSize) && (item.size % 0x2000 == 0) &&
-               (item.shortBase.last != "G")
+               (item.typeLetter != "G")
     }
 
     private func endLargeImage() {
