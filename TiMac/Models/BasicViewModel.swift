@@ -13,7 +13,7 @@ import Foundation
 @Observable
 final class BasicViewModel: RefreshableViewModel {
     @ObservationIgnored private let cpu = TMS9900CPU.shared
-    @ObservationIgnored private let dialect = BasicDialect.tiBasic
+    @ObservationIgnored private var dialect = BasicDialect.tiBasic
 
     // The listing is rebuilt only when the program's bytes (line table to top of memory) change
     @ObservationIgnored private var programBytes: [UInt8] = []
@@ -22,8 +22,10 @@ final class BasicViewModel: RefreshableViewModel {
     private(set) var isRunning = false
     /// The scratchpad pointers describe a TI BASIC program
     private(set) var isActive = false
-    /// The console ROM has the line loop Step Line and line breakpoints need
+    /// The BASIC's ROM has the line loop Step Line and line breakpoints need
     private(set) var hasLineStart = BasicDialect.lineStartPC != nil
+    /// Extended BASIC is in use: the Sprites and Links tabs apply
+    private(set) var isExtended = false
     private(set) var isAtLineStart = false
     /// Paused where the ROM has finished a line (a variable write breakpoint stops there);
     /// `snapshot.currentLine` is then the line that runs next, nil if the program ends
@@ -47,17 +49,25 @@ final class BasicViewModel: RefreshableViewModel {
         var newSnapshot = BasicSnapshot()
         cpu.lock.withLock {
             let memory = BasicMemory.live
+            let newDialect = BasicDialect.active(pc: cpu.pc)
+            if (newDialect.name != dialect.name) {
+                dialect = newDialect
+                programBytes = []
+            }
             newIsAtLineStart = !cpu.isRunning && cpu.isAtBasicLineStart
             newIsActive = BasicReader.isActive(dialect, memory)
             guard newIsActive else { return }
-            let start = memory.cpuWord(dialect.lineTableStart), top = memory.cpuWord(dialect.memoryTop)
-            let bytes = memory.bytes(start, Int(top) - Int(start))
+            // XB with 32K: the line table and program text run from the table up to >FFFF
+            let inCPU = dialect.programInCPU(memory)
+            let start = memory.cpuWord(dialect.lineTableStart)
+            let end = inCPU ? 0x10000 : Int(memory.cpuWord(dialect.memoryTop))
+            let bytes = memory.bytes(start, end - Int(start), cpu: inCPU)
             if (bytes != programBytes) {
                 programBytes = bytes
                 programLines = BasicReader.lines(dialect, memory)
             }
             newSnapshot = BasicReader.snapshot(dialect, memory, lines: programLines, pc: cpu.pc)
-            newIsAtLineDone = !cpu.isRunning && BasicDialect.lineDonePC != nil && cpu.pc == BasicDialect.lineDonePC
+            newIsAtLineDone = !cpu.isRunning && dialect.lineDone != nil && cpu.pc == dialect.lineDone
                 && newSnapshot.currentLine != nil
             if (newIsAtLineDone) {
                 newSnapshot.currentLine = BasicReader.nextLineNumber(dialect, memory)
@@ -65,7 +75,8 @@ final class BasicViewModel: RefreshableViewModel {
         }
         update(\.isRunning, to: cpu.isRunning)
         update(\.isActive, to: newIsActive)
-        update(\.hasLineStart, to: BasicDialect.lineStartPC != nil)
+        update(\.hasLineStart, to: dialect.lineStart != nil)
+        update(\.isExtended, to: dialect.isExtended)
         update(\.isAtLineStart, to: newIsAtLineStart)
         update(\.isAtLineDone, to: newIsAtLineDone)
         update(\.snapshot, to: newSnapshot)
@@ -124,7 +135,7 @@ final class BasicViewModel: RefreshableViewModel {
     func setNumber(_ variable: BasicVariable, _ text: String) {
         guard let address = variable.valueAddress, !variable.isString,
               let bytes = TISectorDecoder.radix100Bytes(text) else { return }
-        poke(address, bytes)
+        poke(address, bytes, cpu: variable.inCPU)
     }
 
     /// A string's characters replaced in place; only the same length (quotes optional), since each
@@ -139,13 +150,28 @@ final class BasicViewModel: RefreshableViewModel {
         poke(address, text.unicodeScalars.map { UInt8($0.value) })
     }
 
-    private func poke(_ address: UInt16, _ bytes: [UInt8]) {
+    /// A sprite field set in CALL SPRITE's terms (`row`, `column`, `character`, `color`,
+    /// `rowVelocity`, `columnVelocity`); ignored if out of range.
+    func setSprite(_ sprite: BasicSprite, _ field: WritableKeyPath<BasicSprite.Fields, Int>, _ text: String) {
+        guard let value = Int(text.trimmingCharacters(in: .whitespaces)) else { return }
+        var fields = BasicSprite.Fields(sprite)
+        fields[keyPath: field] = value
+        guard let bytes = fields.bytes else { return }
+        poke(sprite.attributes, bytes.attributes)
+        poke(sprite.motion, bytes.motion)
+    }
+
+    private func poke(_ address: UInt16, _ bytes: [UInt8], cpu inCPU: Bool = false) {
         cpu.lock.withLock {
             guard !cpu.isRunning else { return }
             for (i, byte) in bytes.enumerated() {
                 let a = Int(address) + i
-                VDP.current.pokeVRAM(a, byte)
-                Breakpoints.shared.markVRAMEdited(a)
+                if (inCPU) {
+                    MemoryBus.shared.editCPUByte(UInt16(truncatingIfNeeded: a), byte)
+                } else {
+                    VDP.current.pokeVRAM(a, byte)
+                    Breakpoints.shared.markVRAMEdited(a)
+                }
             }
         }
         refresh()

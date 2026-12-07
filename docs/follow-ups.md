@@ -1,6 +1,5 @@
 # Possible follow-ups
 
-- Add a TI Extended Basic explorer
 - Add Find in hex row explorer windows (hex with command-F or ascii with command-option-F - add search again forward and backward options as well with appropriate key bindings)
 - Add copy/paste in explorer window hex rows (copy hex with command-C or ascii with command-option-C, paste hex with command-V or ascii with command-option-V) - paste overwrites values from the current selection point
 - Add undo/redo support for edits in the explorer window hex rows

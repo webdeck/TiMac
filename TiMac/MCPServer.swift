@@ -1009,8 +1009,8 @@ struct MCPTools {
             GPL instruction), 14 sound register write (address = register 0-7, value = its new value: \
             10-bit tone period, 4-bit attenuation, 3-bit noise control), 15 speech command (address = command: 1 Read \
             Byte, 3 Read and Branch, 4 Load Address, 5 Speak, 6 Speak External, 7 Reset; value = the VSM address for \
-            Speak, the byte read for Read Byte, else the low nibble), 16 TI BASIC line (address = line number, \
-            decimal; stops as the line is about to run), 17 TI BASIC variable write ("variable": X, A$, \
+            Speak, the byte read for Read Byte, else the low nibble), 16 BASIC line, TI BASIC or Extended BASIC (address = line number, \
+            decimal; stops as the line is about to run), 17 BASIC variable write ("variable": X, A$, \
             A for any element of array A, or B(1,2); stops at the start of the line after the write; \
             "condition": any (default, even the same value), eq, ne, lt, le, gt, ge with "number" (or "text" \
             for eq/ne on a string), or range with "low", "high", "lowInclusive", "highInclusive"). checks: \

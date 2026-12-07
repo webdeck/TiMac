@@ -1,4 +1,4 @@
-# TI BASIC Explorer
+# BASIC Explorer (TI BASIC and Extended BASIC)
 
 The TI BASIC Explorer (`⌥⇧⌘B`, `BasicView`, `BasicViewModel`) shows a running TI BASIC program: its listing beside its variables, value stack, scratchpad pointers and open files. TI BASIC's memory layout is described in `manuals/tiintern.pdf` p.132–135; the facts below were also checked on the running machine.
 
@@ -53,6 +53,24 @@ Two kinds (`docs/breakpoints.md`), both tested at the line start in `Breakpoints
 ## Editing (paused)
 
 A number's value field takes a decimal number (`radix100Bytes`). A string's takes text of the same length only (quotes optional), since its length is stored on both sides. Both write through `pokeVRAM` and `Breakpoints.markVRAMEdited`.
+
+## Extended BASIC
+
+XB 1.1 (`extended_basic.rpk`) only; other XB versions have their line loop elsewhere. `BasicDialect.extendedBasic` uses the same scratchpad pointers.
+
+- **Which BASIC:** `BasicDialect.active(pc:)` (live). XB needs its ROM in the cartridge port (`isExtendedBasicMapped` checks the bytes at the hooks), then the PC in >6000->7FFF or the GROM address at >6000 or up (XB's GPL). The console ROM and GROMs keep the last answer, since XB calls console routines too. TI BASIC chosen from XB's menu reads as TI BASIC.
+- **Hooks** (cartridge ROM, the same in both banks): line start >6516 (`MOV @>832E,@>832C`), line done >65AE (`MOVB @>8344,R0`). The loop pushes >65A6 on the GPL substack while a statement runs (`returnMarker`); it returns to >65A8, which runs the next statement after `::` or falls into the line done. `BasicDialect.atHook` answers for either BASIC.
+- **32K:** with the 32K, XB puts the line table in high memory (`programInCPU`: >8330 at >A000 or up; >8389, XB's own flag, is non-zero only while a program runs). It puts the line table, program text, numbers and array elements in the 32K's high memory; the symbol table, strings, value stack and PABs stay in VRAM. Then a number's symbol slot (entry + 6) points at its 8 bytes, and an array's limits are followed by a pointer to its elements. `BasicMemory.byte(_:cpu:)` reads either.
+- **Without 32K:** the TI BASIC layout.
+- **SUB parameters by reference** (symbol flag >20): the slot holds the caller's value (or string slot) address; with 32K it points at a word in CPU memory holding that address.
+- **Subprogram table** (>833A): flags (>40 a built-in CALL), name length, next, name pointer; a SUB then lists its parameters' symbol entries up to a zero word, then its text pointer, its line table entry + 2 and its own symbol table. The Variables tab shows the main program, then each SUB in listing order (`BasicReader.scopes`).
+- **SUB calls on the value stack:** two entries; the upper one is (subprogram entry, >6A00, caller's symbol table, 0), the lower one starts with the caller's text pointer. Inside a SUB, >833E is the SUB's table, so the main program's is the lowest frame's.
+- **SUB tokens:** SUB >A1, SUBEND >A8, CALL >9D; `!` (>83) ends the statements like REM. No line may follow the SUBs.
+- **Step Over** also takes a CALL of one of the program's SUBs (the same value stack test).
+- **Variable breakpoints:** values in the 32K are watched through `Breakpoints.memoryWrite` (`BasicRange.inCPU`). Inside a SUB the caller's variables don't resolve, so XB keeps the last watch and holds a pending write until the variable resolves again (back in the caller).
+- **Sprites:** the attribute table at >0300 and motion table at >0780 (XB's), up to the >D0; a deleted sprite (row >C0) is left out. Shown and edited in CALL SPRITE's terms (character − >60, color + 1, row and column + 1).
+- **Links:** after CALL INIT (>AA55 at >2006), the DEF table from the word at >2004 up to >4000: 6-character name, address.
+- Tested in the app (4A): line breakpoints in a SUB, Step Over a CALL, variables per SUB, by-reference parameters, a CPU-memory variable breakpoint across a CALL, Break on Write… on a SUB's variable, number and sprite edits, Links, row frames paused and running, TI BASIC with and without the XB cartridge, and XB without 32K. On the 4QI and 99/4: line breakpoints, Step Over a CALL and a variable breakpoint. The window's minimum width (940) fits the Sprites tab's seven columns (the tabs pane needs 520); extra width goes to the listing. A program typed at the XB prompt shows, with and without 32K.
 
 ## Elsewhere
 

@@ -221,13 +221,14 @@ struct AutomationStateView: View {
             lines.append("GPL PC \(gplPC)  at fetch \(cpu.pc == GPL.fetchPC)  STATUS \(hex(memory.readByte(GPL.status, ignoreSideEffects: true), 2))  "
                          + "DATSTK \(hex(memory.readByte(GPL.dataStackPointer, ignoreSideEffects: true), 2))  "
                          + "SUBSTK \(hex(memory.readByte(GPL.subroutineStackPointer, ignoreSideEffects: true), 2))")
-            // TI BASIC: the program line being run, and whether paused where the ROM starts it
+            // TI BASIC or Extended BASIC: the program line being run, and whether paused where the ROM starts it
             let basic = BasicMemory.live
-            let basicRunning = BasicReader.isProgramRunning(.tiBasic, basic, pc: cpu.pc)
-            let basicLine = (basicRunning ? BasicReader.currentLineNumber(.tiBasic, basic) : nil).map(String.init) ?? "none"
-            lines.append("BASIC line \(basicLine)  running \(basicRunning)  "
-                         + "at line start \(BasicDialect.lineStartPC != nil && cpu.pc == BasicDialect.lineStartPC)  "
-                         + "at line done \(BasicDialect.lineDonePC != nil && cpu.pc == BasicDialect.lineDonePC)")
+            let dialect = BasicDialect.active(pc: cpu.pc)
+            let basicRunning = BasicReader.isProgramRunning(dialect, basic, pc: cpu.pc)
+            let basicLine = (basicRunning ? BasicReader.currentLineNumber(dialect, basic) : nil).map(String.init) ?? "none"
+            lines.append("BASIC (\(dialect.name)) line \(basicLine)  running \(basicRunning)  "
+                         + "at line start \(dialect.lineStart != nil && cpu.pc == dialect.lineStart)  "
+                         + "at line done \(dialect.lineDone != nil && cpu.pc == dialect.lineDone)")
             if let hit = Breakpoints.shared.lastHit {
                 lines.append("Breakpoint hit: \(hit.description)")
             }

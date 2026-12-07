@@ -293,8 +293,10 @@ final class Breakpoints: @unchecked Sendable {
 
     // BASIC variable breakpoints: the VRAM bytes each one watches (resolved at every line start),
     // and the writes seen since: the line that wrote and the byte, checked at the next line start
-    private var basicWatches: [UUID: [ClosedRange<UInt16>]] = [:]
-    private var basicPending: [UUID: (line: Int?, address: UInt16)] = [:]
+    private var basicWatches: [UUID: [BasicRange]] = [:]
+    private var basicPending: [UUID: (line: Int?, address: UInt16, inCPU: Bool)] = [:]
+    /// The BASIC whose line start last set the watches
+    private var basicDialect = BasicDialect.tiBasic
 
     // Written since the last reset, for the uninitialized-read checks; nil while those are off.
     // CPU RAM is keyed by CPU address, or by SAMS physical offset in SAMS RAM.
@@ -423,21 +425,23 @@ final class Breakpoints: @unchecked Sendable {
                 hit(.breakpoint(bp.id), "GPL PC reached >\(gplPC.hex())", byInstruction: false)
             }
         }
-        if (pc == BasicDialect.lineStartPC) {
-            checkBasicLineStart()
-        } else if (pc == BasicDialect.lineDonePC && !basicPending.isEmpty) {
-            checkBasicWrites(BasicMemory.live, updateWatches: false)
+        if let dialect = BasicDialect.atHook(pc, { MemoryBus.shared.readByte($0, ignoreSideEffects: true) }) {
+            if (pc == dialect.lineStart) {
+                checkBasicLineStart(dialect)
+            } else if (!basicPending.isEmpty) {
+                checkBasicWrites(dialect, BasicMemory.live, updateWatches: false)
+            }
         }
         return isHitPending && !before
     }
 
-    /// The console ROM is about to run a TI BASIC program line: line breakpoints, variable
+    /// The console ROM (or XB's) is about to run a program line: line breakpoints, variable
     /// breakpoints written and not yet tested at the line done return, and each variable's watch.
-    private func checkBasicLineStart() {
+    private func checkBasicLineStart(_ dialect: BasicDialect) {
         let lineBreakpoints = byKind[BreakpointKind.basicLine.rawValue]
         let variableBreakpoints = byKind[BreakpointKind.basicVariable.rawValue]
         guard !lineBreakpoints.isEmpty || !variableBreakpoints.isEmpty else { return }
-        let dialect = BasicDialect.tiBasic
+        basicDialect = dialect
         let memory = BasicMemory.live
         let line = BasicReader.currentLineNumber(dialect, memory)
         if let line = line {
@@ -445,20 +449,20 @@ final class Breakpoints: @unchecked Sendable {
                 hit(.breakpoint(bp.id), "BASIC line \(line) reached", byInstruction: false)
             }
         }
-        checkBasicWrites(memory, updateWatches: true)
+        checkBasicWrites(dialect, memory, updateWatches: true)
     }
 
     /// Tests variable breakpoints whose watched bytes were written, at the line done return (so the
     /// last line run counts too) or the next line start; at a line start, re-resolves every watch.
-    private func checkBasicWrites(_ memory: BasicMemory, updateWatches: Bool) {
-        let dialect = BasicDialect.tiBasic
+    private func checkBasicWrites(_ dialect: BasicDialect, _ memory: BasicMemory, updateWatches: Bool) {
         for bp in byKind[BreakpointKind.basicVariable.rawValue] where updateWatches || basicPending[bp.id] != nil {
             guard let target = bp.variable, !target.isEmpty else { continue }
             // shortcut: resolved at every line start, a walk of the symbol table; cache it if programs with many variables slow down
             let resolved = BasicReader.resolve(target, dialect, memory)
-            if let write = basicPending.removeValue(forKey: bp.id), let resolved = resolved {
+            // Inside an XB SUB the caller's variables don't resolve: keep the write (and the watch) until they do
+            if let resolved = resolved, let write = basicPending.removeValue(forKey: bp.id) {
                 // A whole array: the element written
-                let written = resolved.variable.elements?.first { BasicReader.ranges(of: $0).contains { $0.contains(write.address) } }
+                let written = resolved.variable.elements?.first { BasicReader.ranges(of: $0).contains { $0.contains(write.address, cpu: write.inCPU) } }
                     ?? resolved.variable
                 if let value = written.value, bp.basicConditionMatches(value) {
                     hit(.breakpoint(bp.id), "BASIC variable \(written.name) written by line \(write.line.map(String.init) ?? "?"), now \(written.valueText)"
@@ -466,7 +470,7 @@ final class Breakpoints: @unchecked Sendable {
                 }
             }
             if (updateWatches) {
-                basicWatches[bp.id] = resolved?.ranges ?? []
+                basicWatches[bp.id] = resolved?.ranges ?? (dialect.isExtended ? basicWatches[bp.id] : nil) ?? []
             }
         }
     }
@@ -547,6 +551,10 @@ final class Breakpoints: @unchecked Sendable {
         let addr = address & 0xfffe
         let wrote = "Wrote \(Self.hex(value, isByte)) to"
         matchAccess(.memoryWrite, .memoryWriteWord, address, isByte: isByte, word: word, "\(wrote) >\(address.hex())")
+        noteBasicWrite(isByte ? address : addr, inCPU: true)
+        if (!isByte) {
+            noteBasicWrite(addr | 1, inCPU: true)
+        }
         if (writtenRAM != nil) {
             markRAMWritten(isByte ? address : addr)
             if (!isByte) {
@@ -695,10 +703,14 @@ final class Breakpoints: @unchecked Sendable {
     func vramWrite(_ address: UInt16, _ value: UInt8) {
         writtenVRAM?[Int(address & 0x3fff)] = true
         match(.vramWrite, address, UInt16(value), "Wrote >\(value.hex()) to VRAM >\(address.hex())")
-        if (!basicWatches.isEmpty) {
-            for (id, ranges) in basicWatches where basicPending[id] == nil && ranges.contains(where: { $0.contains(address) }) {
-                basicPending[id] = (BasicReader.currentLineNumber(.tiBasic, .live), address)
-            }
+        noteBasicWrite(address, inCPU: false)
+    }
+
+    /// A write to bytes a BASIC variable breakpoint watches, tested at the line done return.
+    private func noteBasicWrite(_ address: UInt16, inCPU: Bool) {
+        guard !basicWatches.isEmpty else { return }
+        for (id, ranges) in basicWatches where basicPending[id] == nil && ranges.contains(where: { $0.contains(address, cpu: inCPU) }) {
+            basicPending[id] = (BasicReader.currentLineNumber(basicDialect, .live), address, inCPU)
         }
     }
 

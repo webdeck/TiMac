@@ -12,7 +12,7 @@
 import Foundation
 
 // Stubs for what BasicInterpreter.swift references in the app
-final class MemoryBus { static let shared = MemoryBus(); func readByte(_ a: UInt16, ignoreSideEffects: Bool) -> UInt8 { 0 } }
+final class MemoryBus { static let shared = MemoryBus(); var gromCurrentByteAddress: UInt16 = 0; func readByte(_ a: UInt16, ignoreSideEffects: Bool) -> UInt8 { 0 } }
 enum VDP { static let current = Current(); final class Current { func liveVRAM() -> [UInt8] { [] } } }
 struct Breakpoint {
     var condition: BasicCondition? = nil
@@ -140,8 +140,8 @@ expect(snapshot.stack.map(\.kind), ["Variable", "GOSUB", "FOR"], "stack kinds")
 expect(snapshot.stack.map(\.detail), ["A, value at >3755", "return to line 50", "I TO 3 STEP 1, line 40"], "stack entries")
 
 // Breakpoint targets
-expect(BasicReader.resolve("a(3)", d, memory)?.ranges, [0x3755...0x375C], "A(3) bytes")
-expect(BasicReader.resolve("A$", d, memory)?.ranges, [0x3733...0x3734], "A$ pointer slot")
+expect(BasicReader.resolve("a(3)", d, memory)?.ranges.map { $0.range }, [0x3755...0x375C], "A(3) bytes")
+expect(BasicReader.resolve("A$", d, memory)?.ranges.map { $0.range }, [0x3733...0x3734], "A$ pointer slot")
 expect(BasicReader.resolve("A", d, memory)?.ranges.count, 6, "whole array")
 expect(BasicReader.resolve("Z", d, memory) == nil, true, "unknown variable")
 

@@ -8,7 +8,7 @@ In `type`, `{FCTN+4}` is CLEAR (BREAK). Typing waits for keyboard scans, so `res
 
 ## Steps
 
-1. Build the `TiMac` scheme and launch it with `-MCPServer YES -AutomationMenu YES`, no cartridge, console TI-99/4A. `open_window` `basicExplorer`. Expected: "No TI BASIC program here…".
+1. Build the `TiMac` scheme and launch it with `-MCPServer YES -AutomationMenu YES`, no cartridge, console TI-99/4A. `open_window` `basicExplorer`. Expected: "No BASIC program here…".
    - In TI BASIC, enter `10 X=X+1` / `20 GOTO 10` and `pause` at the prompt. Expected: `state` says `running false`, the window says "No program running", and Play, Step Line and Step Over are disabled. `RUN`: Pause is enabled; pause with it: Play and Step Line are enabled. After BREAK (FCTN+4, SHIFT+C on the 99/4), paused: disabled again.
    - Layout: with an array expanded, `app_ax_find` role `AXRow` running and paused: the Variables rows' frames are identical (`docs/ui.md`).
 2. `type` ` 1{READY}` then the program below, without `RUN`. Expected: the listing shows every line; no current line.

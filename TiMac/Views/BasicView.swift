@@ -2,8 +2,9 @@
 //  BasicView.swift
 //  TiMac
 //
-//  The TI BASIC Explorer: the running program's listing (current line, line breakpoints) beside
-//  its variables, value stack, and pointers and open files. See docs/basic-explorer.md.
+//  The BASIC Explorer (TI BASIC or Extended BASIC): the running program's listing (current line,
+//  line breakpoints, XB's SUBs) beside its variables, value stack, pointers and open files, and
+//  in XB its sprites and CALL LINK names. See docs/basic-explorer.md.
 //
 
 import SwiftUI
@@ -25,8 +26,10 @@ struct BasicView: View {
                 BasicToolbar(model: model)
                 if (model.isActive) {
                     HSplitView {
+                        // The listing takes the width the tabs don't need
                         BasicListing(model: model)
-                            .frame(minWidth: 300)
+                            .frame(minWidth: 300, maxWidth: .infinity)
+                            .layoutPriority(1)
                         TabView(selection: $tab) {
                             BasicVariables(model: model)
                                 .tabItem { Text("Variables") }
@@ -40,13 +43,27 @@ struct BasicView: View {
                             BasicFiles(model: model)
                                 .tabItem { Text("Files") }
                                 .tag(3)
+                            if (model.isExtended) {
+                                BasicSprites(model: model)
+                                    .tabItem { Text("Sprites") }
+                                    .tag(4)
+                                BasicLinks(model: model)
+                                    .tabItem { Text("Links") }
+                                    .tag(5)
+                            }
                         }
-                        .frame(minWidth: 360)
+                        .onChange(of: model.isExtended) { _, isExtended in
+                            if (!isExtended && tab > 3) {
+                                tab = 0
+                            }
+                        }
+                        // Wide enough for the Sprites tab's seven columns
+                        .frame(minWidth: 520, idealWidth: 520)
                         .padding(.leading, 8)
                     }
                 } else {
                     Spacer()
-                    Text("No TI BASIC program here: its scratchpad pointers aren't valid (another program, or paused in a DSR that borrows them)")
+                    Text("No BASIC program here: its scratchpad pointers aren't valid (another program, or paused in a DSR that borrows them)")
                         .multilineTextAlignment(.center)
                         .foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity)
@@ -81,10 +98,13 @@ private struct BasicToolbar: View {
             Button("Step Over", systemImage: "forward.end.alt.fill") { model.stepOver() }
                 .labelStyle(.iconOnly)
                 .disabled(!model.canStepOver)
-                .help("Step Over: paused at the start of a GOSUB line, run the subroutine and stop at the line after it")
+                .help("Step Over: paused at the start of a GOSUB line (or an Extended BASIC CALL of one of the program's SUBs), run the subroutine and stop at the line after it")
             Spacer().frame(width: 16)
             if let line = model.snapshot.currentLine {
                 Text("Line \(line)").bold().monospacedDigit()
+                if let sub = model.snapshot.lines.first(where: { $0.number == line })?.subprogram {
+                    Text("in SUB \(sub)").foregroundStyle(.secondary)
+                }
                 if (model.isAtLineStart) {
                     Text("(about to run)").foregroundStyle(.secondary)
                 } else if (model.isAtLineDone) {
@@ -96,6 +116,10 @@ private struct BasicToolbar: View {
                 Text(model.snapshot.isRunning ? "Running" : "No program running").foregroundStyle(.secondary)
             }
             Spacer()
+            if (model.isActive) {
+                Text(verbatim: model.snapshot.dialect + (model.snapshot.programInCPU ? ", program in 32K" : ""))
+                    .foregroundStyle(.secondary)
+            }
             if (!model.hasLineStart) {
                 Text("This console ROM has no TI BASIC line loop: no stepping or line breakpoints")
                     .foregroundStyle(.orange)
@@ -105,13 +129,48 @@ private struct BasicToolbar: View {
 }
 
 
-/// The program, one line per row: a breakpoint dot, the line number and the text.
+/// The program, one line per row: a breakpoint dot, the line number and the text. Extended
+/// BASIC's SUBs each get a section after the main program.
 private struct BasicListing: View {
     let model: BasicViewModel
 
+    /// Runs of lines in the same SUB (nil: the main program)
+    private var sections: [(id: Int, sub: String?, lines: [BasicLine])] {
+        var result: [(id: Int, sub: String?, lines: [BasicLine])] = []
+        for line in model.snapshot.lines {
+            if let last = result.last, last.sub == line.subprogram {
+                result[result.count - 1].lines.append(line)
+            } else {
+                result.append((line.number, line.subprogram, [line]))
+            }
+        }
+        return result
+    }
+
     var body: some View {
         ScrollViewReader { proxy in
-            List(model.snapshot.lines) { line in
+            let sections = self.sections
+            let hasSubs = sections.contains { $0.sub != nil }
+            List {
+                ForEach(sections, id: \.id) { section in
+                    if (hasSubs) {
+                        Section(section.sub.map { "SUB \($0)" } ?? "Main program") {
+                            ForEach(section.lines) { row($0) }
+                        }
+                    } else {
+                        ForEach(section.lines) { row($0) }
+                    }
+                }
+            }
+            .onChange(of: model.snapshot.currentLine) { _, line in
+                if let line = line {
+                    proxy.scrollTo(line)
+                }
+            }
+        }
+    }
+
+    private func row(_ line: BasicLine) -> some View {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     let hasBreakpoint = model.hasLineBreakpoint(line.number)
                     Button {
@@ -131,13 +190,6 @@ private struct BasicListing: View {
                 .font(.body.monospaced())
                 .listRowBackground(line.number == model.snapshot.currentLine ? Color.accentColor.opacity(0.25) : nil)
                 .id(line.number)
-            }
-            .onChange(of: model.snapshot.currentLine) { _, line in
-                if let line = line {
-                    proxy.scrollTo(line)
-                }
-            }
-        }
     }
 }
 
@@ -164,7 +216,25 @@ private struct BasicVariables: View {
     }
 
     private var list: some View {
-        List(model.snapshot.variables, children: \.elements) { variable in
+        List {
+            let scopes = model.snapshot.scopes
+            ForEach(scopes) { scope in
+                if (scopes.count > 1) {
+                    // Extended BASIC: the main program, then each SUB, as in the listing
+                    Section(scope.name.map { "SUB \($0)" } ?? "Main program") {
+                        OutlineGroup(scope.variables, children: \.elements) { row($0) }
+                    }
+                } else {
+                    OutlineGroup(scope.variables, children: \.elements) { row($0) }
+                }
+            }
+        }
+        .sheet(item: $newBreakpoint) { breakpoint in
+            BasicBreakpointSheet(breakpoint: breakpoint) { model.addVariableBreakpoint($0) }
+        }
+    }
+
+    private func row(_ variable: BasicVariable) -> some View {
             HStack {
                 Text(verbatim: variable.name).bold()
                     .frame(minWidth: 70, alignment: .leading)
@@ -197,10 +267,6 @@ private struct BasicVariables: View {
                     }
                 }
             }
-        }
-        .sheet(item: $newBreakpoint) { breakpoint in
-            BasicBreakpointSheet(breakpoint: breakpoint) { model.addVariableBreakpoint($0) }
-        }
     }
 }
 
@@ -339,5 +405,65 @@ private struct BasicFiles: View {
             TableColumn("Record") { Text("\($0.record)").monospacedDigit() }
                 .width(50)
         }
+    }
+}
+
+
+/// Extended BASIC's sprites as CALL SPRITE gives them; editable while paused. See docs/ui.md,
+/// Values editable while paused: an empty table stays.
+private struct BasicSprites: View {
+    let model: BasicViewModel
+
+    var body: some View {
+        Table(model.snapshot.sprites) {
+            TableColumn("#") { Text("#\($0.number)").monospacedDigit() }
+                .width(36)
+            TableColumn("Char") { cell($0, $0.character, \.character) }
+                .width(min: 36, ideal: 48, max: 56)
+            TableColumn("Color") { cell($0, $0.color, \.color) }
+                .width(min: 36, ideal: 48, max: 56)
+            TableColumn("Row") { cell($0, $0.row, \.row) }
+                .width(min: 36, ideal: 48, max: 56)
+            TableColumn("Column") { cell($0, $0.column, \.column) }
+                .width(min: 36, ideal: 48, max: 56)
+            TableColumn("Row vel") { cell($0, $0.rowVelocity, \.rowVelocity) }
+                .width(min: 36, ideal: 48, max: 56)
+            TableColumn("Col vel") { cell($0, $0.columnVelocity, \.columnVelocity) }
+                .width(min: 36, ideal: 48, max: 56)
+        }
+        .help("Char 32-143, color 1-16, row 1-256 (not 193 or 209), column 1-256, velocities -128 to 127, as CALL SPRITE takes them")
+    }
+
+    private func cell(_ sprite: BasicSprite, _ value: Int, _ field: WritableKeyPath<BasicSprite.Fields, Int>) -> some View {
+        Group {
+            if (model.isRunning) {
+                // Plain text over a hidden field of the same size, so rows don't shift on pause/resume
+                HiddenTextFieldSizer(width: 44)
+                    .frame(height: 24)
+                    .overlay(alignment: .leading) {
+                        Text(verbatim: String(value)).monospacedDigit().padding(.leading, 6)
+                    }
+            } else {
+                CommitTextField(text: String(value)) { model.setSprite(sprite, field, $0) }
+                    .frame(width: 44, height: 24)
+            }
+        }
+    }
+}
+
+
+/// The CALL LINK names CALL LOAD put in Extended BASIC's DEF table (32K only).
+private struct BasicLinks: View {
+    let model: BasicViewModel
+
+    var body: some View {
+        Table(model.snapshot.links) {
+            TableColumn("Name") { Text(verbatim: $0.name).monospaced() }
+            TableColumn("Address") { Text(verbatim: ">" + $0.address.hex()).monospaced() }
+                .width(70)
+            TableColumn("Entry") { Text(verbatim: ">" + $0.entry.hex()).monospaced() }
+                .width(70)
+        }
+        .help("CALL LINK names, from the DEF table (>2004 up to >3FFF) after CALL INIT and CALL LOAD")
     }
 }

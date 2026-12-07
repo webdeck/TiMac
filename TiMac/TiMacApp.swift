@@ -179,9 +179,9 @@ struct TiMacApp: App {
         .windowResizability(.contentSize)
         .keyboardShortcut("e", modifiers: [.command, .option, .shift])
 
-        Window("TI BASIC Explorer", id: AppWindowId.basicExplorer.rawValue) {
+        Window("BASIC Explorer", id: AppWindowId.basicExplorer.rawValue) {
             BasicView()
-                .frame(minWidth: 820, minHeight: 560)
+                .frame(minWidth: 940, minHeight: 560)
                 .onAppear {
                     handleWindowOnAppear(.basicExplorer)
                 }

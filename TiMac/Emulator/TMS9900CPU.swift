@@ -202,27 +202,37 @@ final class TMS9900CPU: @unchecked Sendable {
 
     // MARK: BASIC
 
-    /// Paused where the console ROM starts a TI BASIC program line (`BasicDialect.lineStartPC`).
+    /// Paused where the console ROM (or XB's) starts a BASIC program line.
     var isAtBasicLineStart: Bool {
-        lock.withLock { BasicDialect.lineStartPC != nil && pc == BasicDialect.lineStartPC }
+        lock.withLock { BasicDialect.atHook(pc, readByteQuietly)?.lineStart == pc }
     }
 
-    /// Runs to the start of the next TI BASIC line. `over`: a GOSUB on the line runs until it
-    /// returns, a start with the value stack no deeper than now (a FOR leaves it deeper, so only
-    /// GOSUB lines should step over).
+    private func readByteQuietly(_ address: UInt16) -> UInt8 {
+        memory.readByte(address, ignoreSideEffects: true)
+    }
+
+    /// Runs to the start of the next line of the BASIC in use. `over`: a GOSUB (or XB CALL of a
+    /// SUB) on the line runs until it returns, a start with the value stack no deeper than now (a FOR
+    /// leaves it deeper, so only those lines should step over).
     func stepBasicLine(over: Bool = false) {
-        guard !isRunning, let lineStart = BasicDialect.lineStartPC else { return }
-        lock.withLock {
-            basicStep = BasicStep(valueStackTop: over ? memory.readWord(BasicDialect.tiBasic.valueStackTop, ignoreSideEffects: true) : nil,
+        guard !isRunning else { return }
+        let started: Bool = lock.withLock {
+            let dialect = BasicDialect.atHook(pc, readByteQuietly) ?? BasicDialect.active(pc: pc)
+            guard let lineStart = dialect.lineStart else { return false }
+            basicStep = BasicStep(lineStart: lineStart,
+                                  valueStackTop: over ? memory.readWord(dialect.valueStackTop, ignoreSideEffects: true) : nil,
                                   hasLeftLineStart: pc != lineStart)
+            return true
         }
-        resume()
+        if (started) {
+            resume()
+        }
     }
 
     /// Before the instruction at `pc` runs, under the lock. True when the BASIC step is done.
     private func isBasicStepDone() -> Bool {
-        guard var step = basicStep, let lineStart = BasicDialect.lineStartPC else { return false }
-        if (pc != lineStart) {
+        guard var step = basicStep else { return false }
+        if (pc != step.lineStart) {
             if (!step.hasLeftLineStart) {
                 step.hasLeftLineStart = true
                 basicStep = step
@@ -231,7 +241,7 @@ final class TMS9900CPU: @unchecked Sendable {
         }
         guard step.hasLeftLineStart else { return false }
         if let top = step.valueStackTop {
-            return memory.readWord(BasicDialect.tiBasic.valueStackTop, ignoreSideEffects: true) <= top
+            return memory.readWord(BasicDialect.tiBasic.valueStackTop, ignoreSideEffects: true) <= top  // the same in XB
         }
         return true
     }
@@ -901,6 +911,8 @@ enum GPL {
 
 
 private struct BasicStep {
+    /// The line start of the BASIC being stepped (TI BASIC's or Extended BASIC's)
+    let lineStart: UInt16
     /// Step Over: the value stack top to get back to
     let valueStackTop: UInt16?
     var hasLeftLineStart: Bool

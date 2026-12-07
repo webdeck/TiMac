@@ -33,7 +33,7 @@ Every hook is `if Breakpoints.shared.isArmed { ... }`, one Bool load when nothin
 |---|---|
 | PC | the run loop in `TMS9900CPU.resume()` |
 | GPL PC | `checkPC`, when the PC is >0078 (the interpreter's fetch): tests `MemoryBus.gromCurrentByteAddress`. No value or bank. See `docs/gpl-explorer.md` |
-| BASIC line, BASIC variable write | `checkPC`, when the PC is the console ROM's line start (`BasicDialect.lineStartPC`); a variable write is noted by `vramWrite` and tested at the line done return (`BasicDialect.lineDonePC`), or the next line start. See `docs/basic-explorer.md` |
+| BASIC line, BASIC variable write | `checkPC`, when the PC is a line start (`BasicDialect.atHook`: the console ROM's, or XB's in its cartridge ROM); a variable write is noted by `vramWrite` (or `memoryWrite`, for XB's values in the 32K) and tested at the line done return, or the next line start. See `docs/basic-explorer.md` |
 | Interrupt mask change | the run loop compares `st.getInterruptMask()` before and after each instruction, and again after it takes a reset, LOAD or interrupt (`checkInterruptMask`); `executeIdleStep` does the same. Covers LIMI, RTWP and interrupt entry with no hook in each |
 | ROM/RAM read | `MemoryBus.readByte`/`readWord`, before the scratchpad remap |
 | RAM write | `MemoryBus.writeByte` (after the read-before-write merge) / `writeWord`, before the scratchpad remap |
