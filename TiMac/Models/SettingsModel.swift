@@ -20,6 +20,8 @@ class SettingsModel {
     static let appearance = "Appearance"
 
     static let finalGROM99FolderBookmark = "FinalGROM99FolderBookmark"
+    static let strangeCartFlashBookmark = "StrangeCartFlashImageBookmark"
+    static let strangeCartSCD1Bookmark = "StrangeCartSCD1FolderBookmark"
     
     static let tipiEnabled = "TIPIEnabled"
     static let tipiAddress = "TIPIAddress"
@@ -173,6 +175,54 @@ class SettingsModel {
         CartridgeModel.shared.resetFinalGROM99(folderURL: url)
     }
     
+    private static var strangeCartFlashURL: URL? = nil
+    private static var isStrangeCartFlashResolved = false
+    private static var strangeCartSCD1URL: URL? = nil
+    private static var isStrangeCartSCD1Resolved = false
+
+    /// The StrangeCart's serial flash image (an SC21 file), or nil for the firmware's images only.
+    static func getStrangeCartFlashURL() -> URL? {
+        if (!isStrangeCartFlashResolved) {
+            isStrangeCartFlashResolved = true
+            strangeCartFlashURL = resolveFolderBookmark(Self.strangeCartFlashBookmark)
+        }
+        return strangeCartFlashURL
+    }
+
+    /// Remembers the flash image (nil: none), read-only.
+    static func setStrangeCartFlash(_ url: URL?) throws {
+        if let url = url {
+            _ = url.startAccessingSecurityScopedResource()
+            let bookmark = try url.bookmarkData(options: [.withSecurityScope, .securityScopeAllowOnlyReadAccess],
+                                                includingResourceValuesForKeys: nil, relativeTo: nil)
+            UserDefaults.standard.set(bookmark, forKey: Self.strangeCartFlashBookmark)
+        } else {
+            UserDefaults.standard.removeObject(forKey: Self.strangeCartFlashBookmark)
+        }
+        strangeCartFlashURL?.stopAccessingSecurityScopedResource()
+        strangeCartFlashURL = url
+        isStrangeCartFlashResolved = true
+    }
+
+    /// The folder that plays the StrangeCart's SCD1 drive: the one chosen, or one in Application Support.
+    static func getStrangeCartSCD1FolderURL() -> URL {
+        if (!isStrangeCartSCD1Resolved) {
+            isStrangeCartSCD1Resolved = true
+            strangeCartSCD1URL = resolveFolderBookmark(Self.strangeCartSCD1Bookmark)
+        }
+        return strangeCartSCD1URL ?? URL.applicationSupportDirectory.appendingPathComponent("StrangeCart/SCD1")
+    }
+
+    /// Remembers the SCD1 folder (read-write, for SAVE and DELETE).
+    static func setStrangeCartSCD1Folder(_ url: URL) throws {
+        _ = url.startAccessingSecurityScopedResource()
+        let bookmark = try url.bookmarkData(options: [.withSecurityScope], includingResourceValuesForKeys: nil, relativeTo: nil)
+        UserDefaults.standard.set(bookmark, forKey: Self.strangeCartSCD1Bookmark)
+        strangeCartSCD1URL?.stopAccessingSecurityScopedResource()
+        strangeCartSCD1URL = url
+        isStrangeCartSCD1Resolved = true
+    }
+
     static func getTIPIEnabled() -> Bool {
         return UserDefaults.standard.bool(forKey: Self.tipiEnabled)
     }

@@ -20,6 +20,7 @@ The window reopens on the last tab shown (`@AppStorage` `SettingsTab`, tagged by
 - Disks: the disk controller, None, TI Disk Controller or Myarc HFDC (HFDC by default; resets the console);
 - TIPI: see `docs/tipi.md`;
 - FinalGROM99: see `docs/finalgrom99.md`;
+- StrangeCart: image picker (while inserted), flash image file, SCD1 folder; see `docs/strangecart.md`;
 - Updates: check on launch, include betas, Check for Updates Now, last check time; see `docs/updates.md`;
 - ROMs (called BIOS before; a saved BIOS selection opens ROMs): the folder of MAME ROM set zips and what was found in each;
 - Debugging: per-subsystem debug logging. Logs go to `~/Library/Logs`. Shown only with the debug flag (below).

@@ -24,6 +24,9 @@ final class CartridgeModel {
     private(set) var isFinalGROM99Inserted = false
     /// The FinalGROM 99 is running an image (not its browser). Updated by `refreshFinalGROM99State()`.
     private(set) var isFinalGROM99ImageLoaded = false
+    private(set) var isStrangeCartInserted = false
+    /// The StrangeCart's selected image. Updated by `refreshFinalGROM99State()` (CALL CARTS changes it).
+    private(set) var strangeCartSelection = 0
     
     private(set) var loadedModule: Module? = nil
     
@@ -31,6 +34,8 @@ final class CartridgeModel {
     private static let loadedModuleBookmarkKey = "loadedModuleBookmark"
     // Set instead of the bookmark while the app's own FinalGROM99.rpk is inserted (the bundle moves with updates)
     private static let loadedModuleIsBundledFinalGROM99Key = "LoadedModuleIsBundledFinalGROM99"
+    // Set while the StrangeCart is inserted (its images come from the ROMs folder and Settings)
+    private static let loadedModuleIsStrangeCartKey = "LoadedModuleIsStrangeCart"
 
     /// The FinalGROM 99 cartridge's .rpk, built into the app.
     static var bundledFinalGROM99URL: URL? {
@@ -54,6 +59,8 @@ final class CartridgeModel {
 
         if UserDefaults.standard.bool(forKey: Self.loadedModuleIsBundledFinalGROM99Key) {
             restoreBundledFinalGROM99()
+        } else if UserDefaults.standard.bool(forKey: Self.loadedModuleIsStrangeCartKey) {
+            restoreStrangeCart()
         } else if let bookmark = UserDefaults.standard.data(forKey: Self.loadedModuleBookmarkKey) {
             restoreModuleFile(bookmark: bookmark)
         }
@@ -65,6 +72,8 @@ final class CartridgeModel {
     func reloadFromDefaults() {
         if UserDefaults.standard.bool(forKey: Self.loadedModuleIsBundledFinalGROM99Key) {
             restoreBundledFinalGROM99(restoresLastSelection: false)
+        } else if UserDefaults.standard.bool(forKey: Self.loadedModuleIsStrangeCartKey) {
+            restoreStrangeCart()
         } else if let bookmark = UserDefaults.standard.data(forKey: Self.loadedModuleBookmarkKey) {
             restoreModuleFile(bookmark: bookmark, restoresLastSelection: false)
         } else {
@@ -187,12 +196,96 @@ final class CartridgeModel {
         loadModule(module: nil)
         UserDefaults.standard.removeObject(forKey: Self.loadedModuleBookmarkKey)
         UserDefaults.standard.removeObject(forKey: Self.loadedModuleIsBundledFinalGROM99Key)
+        UserDefaults.standard.removeObject(forKey: Self.loadedModuleIsStrangeCartKey)
     }
 
     private func insertBundledFinalGROM99(_ module: Module) {
         loadModule(module: module)
         UserDefaults.standard.removeObject(forKey: Self.loadedModuleBookmarkKey)
         UserDefaults.standard.set(true, forKey: Self.loadedModuleIsBundledFinalGROM99Key)
+        UserDefaults.standard.removeObject(forKey: Self.loadedModuleIsStrangeCartKey)
+    }
+
+    // MARK: StrangeCart
+
+    /// The StrangeCart with the firmware's images (ROMs folder) and the flash image's (Settings).
+    func makeStrangeCartModule() throws -> Module {
+        let flashURL = SettingsModel.getStrangeCartFlashURL()
+        var images = BIOSStore.shared.strangeCartFirmware.map { StrangeCartImage.parse($0.data, isBuiltIn: true) } ?? []
+        if let url = flashURL {
+            let accessing = url.startAccessingSecurityScopedResource()
+            defer {
+                if (accessing) {
+                    url.stopAccessingSecurityScopedResource()
+                }
+            }
+            images += StrangeCartImage.parse(try Data(contentsOf: url), isBuiltIn: false)
+        }
+        guard !images.isEmpty else {
+            throw RPKError.invalidLayout("No StrangeCart images: put the StrangeCart firmware (firmware-*.bin) in the ROMs folder, or choose a flash image in Settings > StrangeCart.")
+        }
+        let board = StrangeCartBoard(images: images, scd1Folder: SettingsModel.getStrangeCartSCD1FolderURL())
+        let source = flashURL ?? BIOSStore.shared.folderURL ?? SettingsModel.getStrangeCartSCD1FolderURL()
+        return Module(baseFilename: "StrangeCart", sourceURL: source, gromImage: nil, romImage: nil,
+                      board: board, displayName: "StrangeCart")
+    }
+
+    /// Inserts the StrangeCart, after confirming (it resets the console). With `confirm` false
+    /// (the MCP server), it neither asks nor shows an alert, and returns the error instead.
+    @discardableResult
+    func insertStrangeCart(confirm: Bool = true) -> String? {
+        guard !confirm || !NSApp.isShowingModal else { return nil }
+        do {
+            let module = try makeStrangeCartModule()
+            if (!confirm || confirmLoad(module)) {
+                insertStrangeCartModule(module)
+            }
+            return nil
+        } catch {
+            if (confirm) {
+                let alert = NSAlert()
+                alert.alertStyle = .warning
+                alert.messageText = "Unable to insert the StrangeCart"
+                alert.informativeText = error.localizedDescription
+                Automation.show(alert)
+            }
+            return error.localizedDescription
+        }
+    }
+
+    private func insertStrangeCartModule(_ module: Module) {
+        loadModule(module: module)
+        UserDefaults.standard.removeObject(forKey: Self.loadedModuleBookmarkKey)
+        UserDefaults.standard.removeObject(forKey: Self.loadedModuleIsBundledFinalGROM99Key)
+        UserDefaults.standard.set(true, forKey: Self.loadedModuleIsStrangeCartKey)
+    }
+
+    private func restoreStrangeCart() {
+        do {
+            insertStrangeCartModule(try makeStrangeCartModule())
+        } catch {
+            print("CartridgeModel: Unable to restore the StrangeCart: \(error.localizedDescription)")
+            loadModule(module: nil)
+        }
+    }
+
+    /// Rebuilds the inserted StrangeCart after its flash image changed (resetting the console).
+    func reloadStrangeCart() {
+        guard isStrangeCartInserted else { return }
+        restoreStrangeCart()
+    }
+
+    var strangeCartBoard: StrangeCartBoard? {
+        loadedModule?.board as? StrangeCartBoard
+    }
+
+    /// Selects image `index`, as the cart's buttons or CALL CARTS(n) do, with a console reset.
+    func selectStrangeCartImage(_ index: Int) {
+        guard let board = strangeCartBoard else { return }
+        TMS9900CPU.shared.resetSystem {
+            board.select(index)
+        }
+        strangeCartSelection = board.selected
     }
 
     private func restoreBundledFinalGROM99(restoresLastSelection: Bool = true) {
@@ -239,6 +332,7 @@ final class CartridgeModel {
         loadModule(module: module)
         UserDefaults.standard.set(bookmark, forKey: Self.loadedModuleBookmarkKey)
         UserDefaults.standard.removeObject(forKey: Self.loadedModuleIsBundledFinalGROM99Key)
+        UserDefaults.standard.removeObject(forKey: Self.loadedModuleIsStrangeCartKey)
     }
     
     private func restoreModuleFile(bookmark: Data, restoresLastSelection: Bool = true) {
@@ -271,6 +365,8 @@ final class CartridgeModel {
         loadedModuleName = module?.displayName
         isFinalGROM99Inserted = module?.board is FinalGROM99Board
         isFinalGROM99ImageLoaded = false
+        isStrangeCartInserted = module?.board is StrangeCartBoard
+        strangeCartSelection = (module?.board as? StrangeCartBoard)?.selected ?? 0
         
         loadedModule?.saveRAM()
         loadedModule = module
@@ -303,6 +399,9 @@ final class CartridgeModel {
         let isLoaded = (loadedModule?.board as? FinalGROM99Board)?.isImageLoaded ?? false
         if (isLoaded != isFinalGROM99ImageLoaded) {
             isFinalGROM99ImageLoaded = isLoaded
+        }
+        if let board = strangeCartBoard, board.selected != strangeCartSelection {
+            strangeCartSelection = board.selected
         }
     }
 }

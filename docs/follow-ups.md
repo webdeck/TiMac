@@ -1,7 +1,7 @@
 # Possible follow-ups
 
 - Grommy2: run the real firmware (a Cortex-M0+ core and the STM32G0 peripherals it uses: GPIO, EXTI, NVIC, SysTick, FLASH, RCC, USART1) from `grommy2-*.bin` in the ROMs folder, in place of the Swift model (`docs/grommy2.md`). Gives commands 06/07 and exact 1.0.20 behavior
-- Add support for StrangeCart (https://github.com/Speccery/StrangeCart-Doc/blob/main/README.md)
+- StrangeCart: run the real firmware (LPC54114: Cortex-M4F + M0+) for StrangeBASIC and the ARM demos, in place of the Swift model (`docs/strangecart.md`)
 - Add Find in hex row explorer windows (hex with command-F or ascii with command-option-F - add search again forward and backward options as well with appropriate key bindings)
 - Add copy/paste in explorer window hex rows (copy hex with command-C or ascii with command-option-C, paste hex with command-V or ascii with command-option-V) - paste overwrites values from the current selection point
 - Add undo/redo support for edits in the explorer window hex rows

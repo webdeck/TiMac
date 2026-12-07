@@ -131,6 +131,11 @@ struct EmulatorCommands: Commands {
             }
             .keyboardShortcut("r", modifiers: [.command, .shift])
             .disabled(!cartridge.isFinalGROM99Inserted)
+
+            Button("Insert StrangeCart") {
+                cartridge.insertStrangeCart()
+            }
+            .disabled(cartridge.isStrangeCartInserted)
         }
     }
 }

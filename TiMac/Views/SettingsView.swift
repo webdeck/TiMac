@@ -11,7 +11,7 @@ struct SettingsView: View {
     /// The tabs' names, also their tags; MCP `open_window` sets the selection through the same key
     static let tabKey = "SettingsTab"
     static var tabs: [String] {
-        ["Emulator", "Video", "Disks", "TIPI", "FinalGROM99", "Updates", "ROMs"] + (SettingsModel.isDebugEnabled ? ["Debugging"] : [])
+        ["Emulator", "Video", "Disks", "TIPI", "FinalGROM99", "StrangeCart", "Updates", "ROMs"] + (SettingsModel.isDebugEnabled ? ["Debugging"] : [])
     }
     @AppStorage(tabKey) private var tab = "Emulator"
 
@@ -47,6 +47,12 @@ struct SettingsView: View {
                     Text("FinalGROM99")
                 }
                 .tag("FinalGROM99")
+            StrangeCartSettingsView()
+                .tabItem {
+                    Image(systemName: "memorychip.fill")
+                    Text("StrangeCart")
+                }
+                .tag("StrangeCart")
             UpdatesSettingsView()
                 .tabItem {
                     Image(systemName: "arrow.triangle.2.circlepath")
@@ -645,6 +651,113 @@ struct FinalGROM99SettingsView: View {
         case .failure(let error):
             errorMessage = error.localizedDescription
             showingError = true
+        }
+    }
+}
+
+
+struct StrangeCartSettingsView: View {
+    @State private var flashPath = SettingsModel.getStrangeCartFlashURL()?.path
+    @State private var scd1Path = SettingsModel.getStrangeCartSCD1FolderURL().path
+    @State private var importing: Importing? = nil
+    @State private var errorMessage: String? = nil
+
+    private enum Importing { case flash, scd1 }
+
+    var body: some View {
+        let cartridge = CartridgeModel.shared
+        let board = cartridge.strangeCartBoard
+        VStack(alignment: .leading) {
+            if board == nil {
+                Text("To use the StrangeCart, insert it (Emulator > Insert StrangeCart). Its built-in images come from the StrangeCart firmware (firmware-*.bin) in the ROMs folder.")
+                    .fixedSize(horizontal: false, vertical: true)
+                Button("Insert StrangeCart") {
+                    cartridge.insertStrangeCart()
+                }
+                .padding(.bottom, 8)
+            } else if let board = board {
+                Picker("Image:", selection: Binding(get: { cartridge.strangeCartSelection }, set: { index in
+                    if (cartridge.confirmReset("Select \(board.images[index].name)?", detail: "This will reset the console", button: "Select")) {
+                        cartridge.selectStrangeCartImage(index)
+                    }
+                })) {
+                    ForEach(board.images.indices, id: \.self) { index in
+                        let image = board.images[index]
+                        Text("\(index) \(image.name)\(image.isBuiltIn ? " (firmware)" : "")\(image.armSize > 0 ? " (needs ARM code)" : "")")
+                            .tag(index)
+                    }
+                }
+                .automationPickerStyle()
+                .frame(maxWidth: 380)
+                .padding(.bottom, 8)
+            }
+            Text("Flash Image:").bold()
+            HStack {
+                if let path = flashPath {
+                    Text(path).lineLimit(1).truncationMode(.middle)
+                } else {
+                    Text("None").italic()
+                }
+                Button("Choose…") { choose(.flash) }
+                Button("Clear") { useFlash(nil) }
+                    .disabled(flashPath == nil)
+            }
+            Text("An SC21 image of the StrangeCart's serial flash (made with its flash_creator). Its images follow the firmware's.")
+                .foregroundColor(.gray)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.bottom, 8)
+            Text("SCD1 Folder:").bold()
+            HStack {
+                Text(scd1Path).lineLimit(1).truncationMode(.middle)
+                Button("Choose Folder…") { choose(.scd1) }
+            }
+            Text("SAVE SCD1.NAME, OLD SCD1.NAME, DELETE \"SCD1.NAME\" and CALL DIR use this folder. A change applies when the StrangeCart is next inserted.")
+                .foregroundColor(.gray)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer()
+        }
+        .fileImporter(isPresented: Binding(get: { importing != nil }, set: { if !$0 { importing = nil } }),
+                      allowedContentTypes: importing == .scd1 ? [.folder] : [.data]) { result in
+            let kind = importing
+            switch result {
+            case .success(let url): kind == .scd1 ? useSCD1(url) : useFlash(url)
+            case .failure(let error): errorMessage = error.localizedDescription
+            }
+        }
+        .alert("Unable to use file", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
+            Button("OK", role: .cancel) { }
+        } message: {
+            Text(errorMessage ?? "")
+        }
+    }
+
+    private func choose(_ kind: Importing) {
+        if (Automation.isEnabled) {
+            let panel = NSOpenPanel()
+            panel.canChooseDirectories = (kind == .scd1)
+            panel.canChooseFiles = (kind == .flash)
+            Automation.run(panel).first.map { kind == .scd1 ? useSCD1($0) : useFlash($0) }
+        } else {
+            importing = kind
+        }
+    }
+
+    private func useFlash(_ url: URL?) {
+        do {
+            try SettingsModel.setStrangeCartFlash(url)
+            flashPath = url?.path
+            CartridgeModel.shared.reloadStrangeCart()
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    private func useSCD1(_ url: URL) {
+        do {
+            try SettingsModel.setStrangeCartSCD1Folder(url)
+            scd1Path = url.path
+        } catch {
+            errorMessage = error.localizedDescription
         }
     }
 }

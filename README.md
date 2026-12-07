@@ -77,6 +77,14 @@ The FinalGROM99 can be inserted by selecting **Insert FinalGROM99** (`⇧⌘O`) 
 
 The Quick Look extension also previews FinalGROM99 `.bin` cartridge images.  Select one in the Finder and press the space bar to see the programs named in its header.  For a cartridge made of several files (`C`, `D` and `G`, such as Extended BASIC), selecting any of them shows all the files in the set, what each one holds, and the headers from all of them.  It also lists a needed file that is missing.  This works for files inside your home folder; elsewhere, only the selected file is shown.
 
+### StrangeCart
+
+The [StrangeCart](https://github.com/Speccery/StrangeCart-Doc) by Erik Piehl is a cartridge with an ARM microcontroller that serves many cartridge images from its flash.  TiMac emulates its documented behavior: it does not run the ARM firmware, so StrangeBASIC (`CALL BASIC`, `CALL RUN`, `CALL LIST`) and the ARM demos don't run.
+
+Put the StrangeCart firmware (`firmware-2024-12-31.bin` from the StrangeCart-Doc repository) in your ROMs folder: its built-in images, starting with the StrangeCart's Mini Memory, come from it.  Then choose **Emulator > Insert StrangeCart**.  In the **StrangeCart** tab of **Settings** you can pick the running image (this resets the console), add a flash image (an SC21 file made with the StrangeCart's `flash_creator`) whose images follow the firmware's, and choose the folder that plays the **SCD1** drive.
+
+From TI BASIC with image 0: `CALL CARTS` lists the images and `CALL CARTS(n)` switches to one; `SAVE SCD1.NAME`, `OLD SCD1.NAME`, `DELETE "SCD1.NAME"` and `CALL SCDIR` use the SCD1 folder; `CALL GRAM(256)` copies the system GROMs to GRAM (add 1, 2, 4 to make GROM 0, 1, 2 writable).  Banked ROM, GROM, Mini Memory and system GROM images work.  The selected image is kept across launches and in saved states, and each image with RAM (the Mini Memory images and those with RAM at `>6000`) keeps its RAM across image changes and launches.
+
 ## Keyboard
 
 When the main emulator window (**Window** > **TI-99/4A**, `⌘E`) has focus, your Mac's keyboard will send equivalent key presses on the TI keyboard.  The Mac's `Option` key acts as the TI `FCTN` key.  The Mac's arrow keys act as the TI `FCTN` arrow keys.  Similarly, punctuation symbols on the keyboard will map to their TI `FCTN` or `SHIFT` equivalents automatically.  The Mac `Caps Lock` key will map to the TI `ALPHA LOCK` key.
@@ -481,6 +489,7 @@ TiMac also follows the behavior of MAME's `tms9901.cpp`, `samsmem.cpp`, `grompor
 - **Gigacart** by Tursi, the hardware `GigacartBoard` emulates.
 - **FinalGROM 99** by Ralph Benzinger ([github.com/endlos99/finalgrom99](https://github.com/endlos99/finalgrom99)), GPL-3.0-or-later, with the 2.0 beta's prepared-image support and menu from [github.com/hexbus/finalgrom99](https://github.com/hexbus/finalgrom99/tree/beta1), including /4 changes by Jon Guidry and Lee Stewart and QI changes by Jochen Buur. `FinalGROM99Board.swift` ports the cartridge's CPLD and loader, and the bundled `FinalGROM99.rpk` holds its TI programs.
 - **Grommy2** by Erik Piehl ([github.com/Speccery/StrangeCart-Doc](https://github.com/Speccery/StrangeCart-Doc/blob/main/grommy2/README.md)). `Grommy2.swift` follows the board's documentation and its config utility's command protocol (`config.gpl`, [github.com/Speccery/1bpp2basic](https://github.com/Speccery/1bpp2basic), GPL-3.0); no code is taken from either, and the firmware isn't bundled.
+- **StrangeCart** by Erik Piehl ([github.com/Speccery/StrangeCart-Doc](https://github.com/Speccery/StrangeCart-Doc)). `StrangeCartBoard.swift` follows its wiki, its flash image format (`src/flash_header.h`) and its TI-side Mini Memory sources; no code is taken, and neither the firmware nor flash images are bundled.
 - **TePhOS 9t9** by OPA Phoenix Technologies ([tephos.com](https://tephos.com)), the operating system TiMac's Grommy2 support was built to run. It isn't bundled: its license allows use in emulators but not distribution with one.
 - **TIPI** by jedimatt42 ([github.com/jedimatt42/tipi](https://github.com/jedimatt42/tipi)). The built-in TIPI bundles its Pi software (GPL-3.0; its TI-99/4A software is under the Unlicense), which credits the Dreamcodex fonts.
 - **xdt99** by Ralph Benzinger ([github.com/endlos99/xdt99](https://github.com/endlos99/xdt99)), GPL-3.0, bundled with the built-in TIPI (tag 3.6.5).

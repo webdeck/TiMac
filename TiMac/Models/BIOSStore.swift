@@ -153,6 +153,8 @@ final class BIOSStore {
         let folderURL: URL
         var statuses: [ROMSet: SetStatus] = [:]
         var roms: [ROM: Data] = [:]
+        /// The newest StrangeCart `firmware-*.bin` in the folder (its built-in images)
+        var strangeCartFirmware: (name: String, data: Data)? = nil
 
         var hasRequiredROMs: Bool {
             ROMSet.allCases.filter(\.isRequired).allSatisfy { statuses[$0]?.isFound == true }
@@ -175,6 +177,8 @@ final class BIOSStore {
     private(set) var folderURL: URL? = nil
     private(set) var statuses: [ROMSet: SetStatus] = [:]
     private var roms: [ROM: Data] = [:]
+    /// The StrangeCart firmware found in the folder, for its built-in cartridge images
+    private(set) var strangeCartFirmware: (name: String, data: Data)? = nil
 
     private init() {
         loadSavedFolder()
@@ -256,6 +260,15 @@ final class BIOSStore {
             }
             report.statuses[set] = status
         }
+        // Dated names (firmware-2024-12-31.bin) sort oldest first
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: url.path)) ?? []
+        for name in names.filter({ $0.lowercased().hasPrefix("firmware-") && $0.lowercased().hasSuffix(".bin") }).sorted().reversed() {
+            if let data = try? Data(contentsOf: url.appendingPathComponent(name)),
+               !StrangeCartImage.parse(data, isBuiltIn: true).isEmpty {
+                report.strangeCartFirmware = (name, data)
+                break
+            }
+        }
         return report
     }
 
@@ -302,6 +315,7 @@ final class BIOSStore {
         folderURL = report.folderURL
         statuses = report.statuses
         roms = report.hasRequiredROMs ? report.roms : [:]
+        strangeCartFirmware = report.strangeCartFirmware
     }
 
     private static func bookmark(for url: URL) throws -> Data {

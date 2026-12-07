@@ -334,6 +334,8 @@ class GromMemoryPool: OverlayedModuleMemoryPool {
             }
         } else if Grommy2.shared.isEnabled {
             return Grommy2.shared.read(address)
+        } else if let board = module?.board as? StrangeCartBoard, let value = board.readSystemGromByte(address) {
+            return value
         }
         return super.getByte(address)
     }
@@ -345,6 +347,8 @@ class GromMemoryPool: OverlayedModuleMemoryPool {
             }
         } else if Grommy2.shared.isEnabled {
             return UInt16(Grommy2.shared.read(address)) << 8 | UInt16(Grommy2.shared.read((address + 1) % 0x6000))
+        } else if module?.board is StrangeCartBoard {
+            return UInt16(getByte(address)) << 8 | UInt16(getByte((address + 1) % 0x6000))
         }
         return super.getWord(address)
     }
@@ -1132,6 +1136,8 @@ class MemoryBus {
                 m.writeGromByte(writeAddress, value)
             } else if (writeAddress < 0x6000), Grommy2.shared.isEnabled {
                 Grommy2.shared.write(writeAddress, value, pc: instruction?.address)
+            } else if (writeAddress < 0x6000), let board = module?.board as? StrangeCartBoard {
+                board.writeSystemGromByte(writeAddress, value)
             }
             advanceGromAddress()
         }

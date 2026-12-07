@@ -167,7 +167,7 @@ struct MCPTools {
     /// Replies with a content block (`text(_:)`, or an image) and whether it's an error
     let run: (_ arguments: [String: Any], _ reply: @escaping ([String: Any], Bool) -> Void) -> Void
 
-    static let all: [MCPTools] = [typeText, readScreen, state, peek, poke, open, saveState, loadState, openWindow, closeWindow, cru, sound, speech, grommy2, removeCartridge, reset, pause, resume, step, screenshot, quit, waitForText, breakpoints, joystick]
+    static let all: [MCPTools] = [typeText, readScreen, state, peek, poke, open, saveState, loadState, openWindow, closeWindow, cru, sound, speech, grommy2, strangeCart, removeCartridge, reset, pause, resume, step, screenshot, quit, waitForText, breakpoints, joystick]
 
     static func text(_ text: String) -> [String: Any] { ["type": "text", "text": text] }
 
@@ -508,7 +508,7 @@ struct MCPTools {
             Opens (or brings forward) an app window, as the Window menu does: main (the emulator), \
             cpuExplorer, cruExplorer, gplExplorer, basicExplorer, vdpExplorer, memoryExplorer, gromExplorer, diskExplorer, moduleExplorer, soundExplorer, speechExplorer, \
             breakpoints, about, settings; timingStats and slowOpcodeStats only with -Debug YES (else they close again). \
-            tab picks a tab: Settings' (Emulator, Video, Disks, TIPI, FinalGROM99, Updates, ROMs; Debugging with -Debug YES), the VDP Explorer's (Registers, Enhanced, Palette, Status, GPU, Tables, Sprites, \
+            tab picks a tab: Settings' (Emulator, Video, Disks, TIPI, FinalGROM99, StrangeCart, Updates, ROMs; Debugging with -Debug YES), the VDP Explorer's (Registers, Enhanced, Palette, Status, GPU, Tables, Sprites, \
             VRAM, Memory, Config; F18A tabs only while unlocked, Config only on a PICO9918), the Disk \
             Explorer's (Catalog, Sectors, Track, Log), the CRU Explorer's (9901, Bits, Log) or the \
             Sound Explorer's (soundExplorer: Scope, Log) or the Speech Explorer's (speechExplorer: Scope, Log, Vocabulary).
@@ -830,6 +830,53 @@ struct MCPTools {
                 reply(text(text1), false)
             default:
                 reply(text("action must be state, record, stop, clear, log or power_cycle"), true)
+            }
+        })
+
+    static let strangeCart = MCPTools(
+        name: "strangecart",
+        description: """
+            The StrangeCart cartridge (Emulator > Insert StrangeCart). action state (default): whether it's \
+            inserted, its images (firmware ones first, then the flash image's) and the selected one, the ROM bank, \
+            the SCD1 folder. insert puts it in the cartridge port without asking (resets the console). select \
+            picks image index, as CALL CARTS(n) does (resets the console).
+            """,
+        inputSchema: [
+            "type": "object",
+            "properties": [
+                "action": ["type": "string", "enum": ["state", "insert", "select"]],
+                "index": ["type": "integer", "description": "select: the image number"],
+            ],
+        ],
+        run: { arguments, reply in
+            switch arguments["action"] as? String ?? "state" {
+            case "insert":
+                let error = MainActor.assumeIsolated { CartridgeModel.shared.insertStrangeCart(confirm: false) }
+                reply(text(error ?? "Inserted"), error != nil)
+            case "select":
+                let index = arguments["index"] as? Int ?? -1
+                let ok = MainActor.assumeIsolated { () -> Bool in
+                    guard let board = CartridgeModel.shared.strangeCartBoard, board.images.indices.contains(index) else { return false }
+                    CartridgeModel.shared.selectStrangeCartImage(index)
+                    return true
+                }
+                reply(text(ok ? "Selected \(index)" : "No StrangeCart inserted, or no image \(index)"), !ok)
+            case "state":
+                guard let board = MainActor.assumeIsolated({ CartridgeModel.shared.strangeCartBoard }) else {
+                    reply(text("Not inserted"), false)
+                    return
+                }
+                let lines = TMS9900CPU.shared.synchronized { () -> [String] in
+                    board.images.enumerated().map { index, image in
+                        "\(index == board.selected ? "*" : " ")\(index) \(image.name): GROM \(image.grom.count), ROM \(image.rom.count)" +
+                            (image.sysgrom.isEmpty ? "" : ", system GROM \(image.sysgrom.count)") +
+                            ", flags >\(String(image.flags, radix: 16, uppercase: true))" +
+                            (image.isBuiltIn ? " (firmware)" : "") + (image.armSize > 0 ? " (ARM code \(image.armSize), not run)" : "")
+                    } + ["ROM bank \(board.currentRomBank)", "SCD1 \(board.scd1Folder?.path ?? "none")"]
+                }
+                reply(text(lines.joined(separator: "\n")), false)
+            default:
+                reply(text("action must be state, insert or select"), true)
             }
         })
 
