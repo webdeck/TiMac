@@ -468,7 +468,7 @@ private struct AppearanceThumbnail: View {
 }
 
 
-/// The folder of MAME ROM sets the system ROMs come from, and what was found in it.
+/// The GRAM Kracker: fitted or not, its switches, and its GRAM (clear, save, restore).
 struct GRAMKrackerSettingsView: View {
     @AppStorage(GRAMKracker.enabledKey) var gramKrackerEnabled = false
     @State private var gramKrackerStatus = ""
@@ -533,6 +533,12 @@ struct GRAMKrackerSettingsView: View {
                 TMS9900CPU.shared.resetSystem { GRAMKracker.shared.clear() }
                 refreshGRAMKrackerStatus()
             }
+            HStack {
+                Button("Save GRAM…") { saveGRAM() }
+                    .help("Save the GRAM and RAM banks to a file, in MAME's 80K nvram format")
+                Button("Restore GRAM…") { restoreGRAM() }
+                    .help("Replace the GRAM and RAM banks with a saved file (MAME's gkracker nvram works too)")
+            }
             Text(gramKrackerStatus)
                 .font(.caption)
                 .foregroundStyle(.secondary)
@@ -540,7 +546,53 @@ struct GRAMKrackerSettingsView: View {
         }
     }
 
-    /// Enable, firmware version, the board's optional wires and switches, its state, and its two actions.
+    private func saveGRAM() {
+        let panel = NSSavePanel()
+        panel.title = "Save GRAM"
+        panel.prompt = "Save"
+        panel.nameFieldStringValue = "gkracker.nvram"
+        guard let url = Automation.run(panel).first else { return }
+        let data = TMS9900CPU.shared.synchronized { GRAMKracker.shared.ramData }
+        do {
+            try data.write(to: url, options: .atomic)
+            Automation.report("Saved GRAM \(url.lastPathComponent)")
+        } catch {
+            showGRAMError("Unable to save the GRAM", "\(url.lastPathComponent): \(error.localizedDescription)")
+        }
+    }
+
+    /// Resets the console, as Clear GRAM does: what's running may be in the GRAM.
+    private func restoreGRAM() {
+        let panel = NSOpenPanel()
+        panel.title = "Restore GRAM"
+        panel.prompt = "Restore"
+        panel.allowsMultipleSelection = false
+        panel.canChooseDirectories = false
+        guard let url = Automation.run(panel).first else { return }
+        let data: Data
+        do {
+            data = try Data(contentsOf: url)
+        } catch {
+            showGRAMError("Unable to restore the GRAM", "\(url.lastPathComponent): \(error.localizedDescription)")
+            return
+        }
+        guard data.count == GRAMKracker.size else {
+            showGRAMError("Unable to restore the GRAM", "\(url.lastPathComponent) is \(data.count) bytes, not a GRAM Kracker file (\(GRAMKracker.size) bytes).")
+            return
+        }
+        guard SettingsModel.confirmResettingChange("Replace the GRAM Kracker's GRAM and RAM banks with \(url.lastPathComponent)?") else { return }
+        TMS9900CPU.shared.resetSystem { GRAMKracker.shared.load(data) }
+        Automation.report("Restored GRAM \(url.lastPathComponent)")
+        refreshGRAMKrackerStatus()
+    }
+
+    private func showGRAMError(_ message: String, _ detail: String) {
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = message
+        alert.informativeText = detail
+        Automation.show(alert)
+    }
 }
 
 

@@ -190,12 +190,27 @@ final class GRAMKracker {
         guard !ramLoaded else { return }
         ramLoaded = true
         if let url = Self.fileURL, let data = try? Data(contentsOf: url) {
-            // As MAME's nvram_read: a short file leaves the rest zero
-            ram = [UInt8](repeating: 0, count: Self.size)
-            ram.replaceSubrange(0..<min(data.count, Self.size), with: data.prefix(Self.size))
+            ram = Self.paddedRAM(data)
         } else {
             ram = Self.defaultRAM()
         }
+    }
+
+    /// As MAME's nvram_read: a short file leaves the rest zero, extra bytes are ignored.
+    private static func paddedRAM(_ data: Data) -> [UInt8] {
+        var r = [UInt8](repeating: 0, count: size)
+        r.replaceSubrange(0..<min(data.count, size), with: data.prefix(size))
+        return r
+    }
+
+    /// Settings' Save GRAM: the 80K in MAME's nvram format. CPU lock held.
+    var ramData: Data { Data(ram) }
+
+    /// Settings' Restore GRAM: a file in MAME's nvram format. CPU lock held.
+    func load(_ data: Data) {
+        ramLoaded = true
+        ram = Self.paddedRAM(data)
+        changed()
     }
 
     /// MAME's nvram_default: the self-test menu in GRAM 3, each item's program a GPL EXIT.

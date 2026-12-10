@@ -5,7 +5,7 @@ Miller's Graphics GRAM Kracker: plugs into the cartridge port and has its own sl
 ## Shape
 
 - Not a `CartridgeBoard`: a singleton fitted in front of the slot, like `Grommy2`. `MemoryBus.module` stays the cartridge in its slot.
-- Settings > GRAM Kracker tab (`GRAMKrackerSettingsView`): Off/On (`GRAMKrackerEnabled`; asks and resets), the five switches (`GRAMKrackerSwitch1`–`5`, MAME's values, applied at once through `reloadSwitches()`), Clear GRAM.
+- Settings > GRAM Kracker tab (`GRAMKrackerSettingsView`): Off/On (`GRAMKrackerEnabled`; asks and resets), the five switches (`GRAMKrackerSwitch1`–`5`, MAME's values, applied at once through `reloadSwitches()`), Clear GRAM, Save GRAM… (`ramData`, MAME's raw 80K nvram format) and Restore GRAM… (refuses a file that isn't exactly 80K, confirms, then `load(_:)` inside `resetSystem`).
 - Always the 80K model (MAME): `ram` 0x00000–0x0FFFF is GRAM 0–7 indexed by the GROM address, 0x10000 and 0x12000 the two >6000 banks.
 
 ## Decode (MAME)

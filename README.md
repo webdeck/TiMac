@@ -175,7 +175,7 @@ Turn it on in the **GRAM Kracker** tab of the **Settings** window.  Turning it o
 - **Switch 4**: **Bank 1** or **Bank 2** at `>6000`, writable; **W/P** write-protects them, and writes to `>6000`/`>6002` select the bank, as Extended BASIC's do.  W/P also protects GRAM 0.
 - **Switch 5**: **Loader On** puts the loader in GROM 1 (the menu shows **GRAM KRACKER** in place of TI BASIC).
 
-A cartridge in the slot wins wherever it has a GROM or ROM, as on the real GRAM Kracker, so remove it (Emulator > Remove Cartridge) before **Init Module Space** or **Load Module**: with a ROM cartridge in the slot, the loader's RAM check reads the cartridge's ROM and stops with **Write protect active**.  **Clear GRAM…** erases everything back to the self-test menu a new GRAM Kracker shows.  The GROM Explorer edits GRAM, and saved states keep its contents.
+A cartridge in the slot wins wherever it has a GROM or ROM, as on the real GRAM Kracker, so remove it (Emulator > Remove Cartridge) before **Init Module Space** or **Load Module**: with a ROM cartridge in the slot, the loader's RAM check reads the cartridge's ROM and stops with **Write protect active**.  **Clear GRAM…** erases everything back to the self-test menu a new GRAM Kracker shows.  **Save GRAM…** writes the GRAM and both RAM banks to a file (the 80K `gkracker.nvram` format MAME uses), and **Restore GRAM…** loads one back and resets the console.  The GROM Explorer edits GRAM, and saved states keep its contents.
 
 ## Settings
 
@@ -184,7 +184,7 @@ The **Settings** window (`⌘,`) has these tabs:
   - **Console**: TI-99/4, TI-99/4A or TI-99/4QI (see **Consoles**).
   - **Memory Expansion**: None, 32k (the default), or a 1, 2, 4 or 8 MB SuperAMS.  Changing it resets the console; TiMac asks first.
   - **Grommy2**: fits the Grommy2 board, with its firmware version, wires and switches (see **Grommy2 and TePhOS 9t9**).
-  - **GRAM Kracker**: fits the GRAM Kracker, with its five switches and Clear GRAM (see **GRAM Kracker**).
+  - **GRAM Kracker**: fits the GRAM Kracker, with its five switches, and Clear, Save and Restore GRAM (see **GRAM Kracker**).
   - **Volume**, with a test beep.
   - **Enable Speech Synthesizer** and **Play Cassette Audio** (both on by default).
   - **Joystick Port** and **Alpha Lock Blocks Joystick Up** (see **Joysticks and Mouse**).
