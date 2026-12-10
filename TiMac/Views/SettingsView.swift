@@ -571,13 +571,10 @@ struct GRAMKrackerSettingsView: View {
         guard let url = Automation.run(panel).first else { return }
         let data: Data
         do {
-            data = try Data(contentsOf: url)
+            data = try GRAMKracker.readFile(url)
         } catch {
-            showGRAMError("Unable to restore the GRAM", "\(url.lastPathComponent): \(error.localizedDescription)")
-            return
-        }
-        guard data.count == GRAMKracker.size else {
-            showGRAMError("Unable to restore the GRAM", "\(url.lastPathComponent) is \(data.count) bytes, not a GRAM Kracker file (\(GRAMKracker.size) bytes).")
+            showGRAMError("Unable to restore the GRAM", error is GRAMKracker.FileError ? error.localizedDescription
+                                                                                   : "\(url.lastPathComponent): \(error.localizedDescription)")
             return
         }
         guard SettingsModel.confirmResettingChange("Replace the GRAM Kracker's GRAM and RAM banks with \(url.lastPathComponent)?") else { return }

@@ -391,13 +391,13 @@ struct MCPTools {
             }
         })
 
-    /// A file in the automation folder, for save_state and load_state
-    private static func stateURL(_ arguments: [String: Any]) -> URL? {
+    /// A file in the automation folder, for save_state, load_state and gramkracker's save and restore
+    private static func stateURL(_ arguments: [String: Any], defaultExtension: String = EmulatorSnapshot.fileExtension) -> URL? {
         guard let path = arguments["path"] as? String, !path.isEmpty else { return nil }
         var url = path.hasPrefix("/") ? URL(fileURLWithPath: path)
             : Automation.folder.map { $0.appendingPathComponent(path) } ?? URL(fileURLWithPath: path)
         if (url.pathExtension.isEmpty) {
-            url.appendPathExtension(EmulatorSnapshot.fileExtension)
+            url.appendPathExtension(defaultExtension)
         }
         return url
     }
@@ -841,15 +841,19 @@ struct MCPTools {
             found. fit with enabled true or false plugs it in or removes it (resets the console). set changes switch \
             (1-5) to value (1: 0 GK Off, 1 Normal; 2: 0 GRAM 0, 1 Op Sys; 3: 0 GRAM 1-2, 1 TI BASIC; 4: 0 Bank 1, \
             1 W/P, 2 Bank 2; 5: 0 Loader On, 1 Loader Off) at once, without a reset. clear erases GRAM to the \
-            self-test menu (resets the console).
+            self-test menu (resets the console). save writes the GRAM and both RAM banks to path (MAME's 80K \
+            nvram format, as Settings' Save GRAM…); restore loads such a file without asking and resets the console. \
+            Both need -AutomationMenu YES; a relative path is taken from the automation folder, and .nvram is added \
+            when there's no extension.
             """,
         inputSchema: [
             "type": "object",
             "properties": [
-                "action": ["type": "string", "enum": ["state", "fit", "set", "clear"]],
+                "action": ["type": "string", "enum": ["state", "fit", "set", "clear", "save", "restore"]],
                 "enabled": ["type": "boolean", "description": "fit: plug in (true) or remove (false)"],
                 "switch": ["type": "integer", "description": "set: switch 1-5"],
                 "value": ["type": "integer", "description": "set: the switch's new value"],
+                "path": ["type": "string", "description": "save, restore: file path, absolute or relative to the automation folder"],
             ],
         ],
         run: { arguments, reply in
@@ -875,11 +879,34 @@ struct MCPTools {
             case "clear":
                 TMS9900CPU.shared.resetSystem { gk.clear() }
                 reply(text("Cleared"), false)
+            case "save", "restore":
+                let saving = arguments["action"] as? String == "save"
+                MainActor.assumeIsolated {
+                    guard Automation.isEnabled else {
+                        reply(text("Launch with -AutomationMenu YES as well: it provides the folder the sandbox can use"), true)
+                        return
+                    }
+                    guard let url = stateURL(arguments, defaultExtension: "nvram") else {
+                        reply(text("\(saving ? "save" : "restore") needs path"), true)
+                        return
+                    }
+                    do {
+                        if saving {
+                            try TMS9900CPU.shared.synchronized { gk.ramData }.write(to: url, options: .atomic)
+                        } else {
+                            let data = try GRAMKracker.readFile(url)
+                            TMS9900CPU.shared.resetSystem { gk.load(data) }
+                        }
+                        reply(text("\(saving ? "Saved" : "Restored") \(url.path)"), false)
+                    } catch {
+                        reply(text("Unable to \(saving ? "save" : "restore") \(url.path): \(error.localizedDescription)"), true)
+                    }
+                }
             case "state":
                 let status = TMS9900CPU.shared.synchronized { (gk.isEnabled ? "Fitted\n" : "Not fitted\n") + gk.statusText }
                 reply(text(status), false)
             default:
-                reply(text("action must be state, fit, set or clear"), true)
+                reply(text("action must be state, fit, set, clear, save or restore"), true)
             }
         })
 

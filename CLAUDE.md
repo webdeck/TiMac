@@ -111,7 +111,7 @@ Details per area live in `docs/`. Read the file before working in that area, and
 | Read sound chip registers, log sound writes | `sound` (`state`, `record`/`log`, `set`) | the Sound Explorer |
 | Read speech status and frames, log speech commands, say a ROM word | `speech` (`state`, `record`/`log`, `words`, `speak`) | the Speech Explorer |
 | Read Grommy2 mode and banks, log its commands, power cycle it | `grommy2` (`state`, `record`/`log`, `power_cycle`) | Settings > Emulator |
-| Fit the GRAM Kracker, flip its switches | `gramkracker` (`state`, `fit`, `set`, `clear`) | Settings > GRAM Kracker |
+| Fit the GRAM Kracker, flip its switches, save or restore its GRAM | `gramkracker` (`state`, `fit`, `set`, `clear`, `save`, `restore`) | Settings > GRAM Kracker |
 | Insert the StrangeCart, list or select its images | `strangecart` (`state`, `insert`, `select`) | Emulator > Insert StrangeCart, Settings > StrangeCart |
 | Hold joystick directions | `joystick` | the Automation menu's Hold/Release |
 | Quit the app | `quit` (the app ignores `kill`'s SIGTERM) | `kill -9` |

@@ -206,7 +206,20 @@ final class GRAMKracker {
     /// Settings' Save GRAM: the 80K in MAME's nvram format. CPU lock held.
     var ramData: Data { Data(ram) }
 
-    /// Settings' Restore GRAM: a file in MAME's nvram format. CPU lock held.
+    struct FileError: LocalizedError {
+        let errorDescription: String?
+    }
+
+    /// Reads a file for `load(_:)`: MAME's nvram format, exactly 80K.
+    static func readFile(_ url: URL) throws -> Data {
+        let data = try Data(contentsOf: url)
+        guard data.count == size else {
+            throw FileError(errorDescription: "\(url.lastPathComponent) is \(data.count) bytes, not a GRAM Kracker file (\(size) bytes).")
+        }
+        return data
+    }
+
+    /// Settings' and the MCP tool's Restore GRAM: a file in MAME's nvram format. CPU lock held.
     func load(_ data: Data) {
         ramLoaded = true
         ram = Self.paddedRAM(data)
