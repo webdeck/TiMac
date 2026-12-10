@@ -438,6 +438,11 @@ class SettingsModel {
         if Grommy2.shared.isEnabled != grommy2Enabled {
             Grommy2.shared.setEnabled(grommy2Enabled)
         }
+        GRAMKracker.shared.reloadSwitches()
+        let gramKrackerEnabled = UserDefaults.standard.bool(forKey: GRAMKracker.enabledKey)
+        if GRAMKracker.shared.isEnabled != gramKrackerEnabled {
+            GRAMKracker.shared.setEnabled(gramKrackerEnabled)
+        }
         TMS9900CPU.shared.turboMode = getCPUTurboMode()
         TMS9919Sound.shared.setMasterVolume(volume: Float(getMasterVolume()))
         TMS5220Speech.shared.isEnabled = getSpeechEnabled()

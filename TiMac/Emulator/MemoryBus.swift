@@ -328,6 +328,11 @@ class GromMemoryPool: OverlayedModuleMemoryPool {
     }
 
     override func getByte(_ address: UInt16) -> UInt8 {
+        // A GRAM Kracker answers where its switches say, unless the cartridge in its slot has a GROM there
+        let gk = GRAMKracker.shared
+        if gk.isEnabled, module?.decodesGrom(address) != true, let value = gk.readGrom(address) {
+            return value
+        }
         if (address >= 0x6000) {
             if let m = module {
                 return m.getGromByte(address)
@@ -341,6 +346,9 @@ class GromMemoryPool: OverlayedModuleMemoryPool {
     }
     
     override func getWord(_ address: UInt16) -> UInt16 {
+        if GRAMKracker.shared.isEnabled {
+            return UInt16(getByte(address)) << 8 | UInt16(getByte(address &+ 1))
+        }
         if (address >= 0x6000) {
             if let m = module {
                 return m.getGromWord(address)
@@ -405,6 +413,12 @@ class MainMemoryPool: OverlayedModuleMemoryPool {
     
     override func getByte(_ address: UInt16) -> UInt8 {
         if (address >= 0x6000 && address < 0x8000) {
+            if let m = module, m.decodesRom {
+                return m.getRomByte(address)
+            }
+            if GRAMKracker.shared.isEnabled, let value = GRAMKracker.shared.readRom(Int(address) - 0x6000) {
+                return value
+            }
             if let m = module {
                 return m.getRomByte(address)
             }
@@ -417,6 +431,10 @@ class MainMemoryPool: OverlayedModuleMemoryPool {
     
     override func getWord(_ address: UInt16) -> UInt16 {
         if (address >= 0x6000 && address < 0x8000) {
+            if GRAMKracker.shared.isEnabled, module?.decodesRom != true {
+                let a = address & 0xfffe
+                return UInt16(getByte(a)) << 8 | UInt16(getByte(a + 1))
+            }
             if let m = module {
                 return m.getRomWord(address)
             }
@@ -429,6 +447,12 @@ class MainMemoryPool: OverlayedModuleMemoryPool {
     
     override func setByte(_ address: UInt16, _ value: UInt8) {
         if ((address >= 0x6000) && (address < 0x8000)) {
+            // Both the GRAM Kracker and the cartridge in its slot see the write
+            if GRAMKracker.shared.isEnabled {
+                GRAMKracker.shared.writeRom(Int(address) - 0x6000, value)
+                module?.writeRomByte(address, value)
+                return
+            }
             if let m = module {
                 m.writeRomByte(address, value)
                 return
@@ -443,6 +467,12 @@ class MainMemoryPool: OverlayedModuleMemoryPool {
     
     override func setWord(_ address: UInt16, _ value: UInt16) {
         if ((address >= 0x6000) && (address < 0x8000)) {
+            if GRAMKracker.shared.isEnabled {
+                let addr = address & 0xfffe
+                setByte(addr + 1, UInt8(value & 0x00ff))
+                setByte(addr, UInt8(value >> 8))
+                return
+            }
             if let m = module {
                 // LSB first, as the console's 8-bit multiplexer writes it
                 let addr = address & 0xfffe
@@ -575,6 +605,7 @@ class MemoryBus {
         mainMemory.loadConsoleROM()
         gromMemory.loadConsoleGROMs()
         Grommy2.shared.consoleGROMsChanged()
+        GRAMKracker.shared.loadLoader()
         (dsrMemory[TIPIDSR.cruAddress] as? TIPIDSR)?.loadDSR()
         hfdc.loadDSR()
         tiFDC.loadDSR()
@@ -989,7 +1020,17 @@ class MemoryBus {
         }
         else {
             // Read GROM data
-            let result: UInt8 = gromCurrentByte
+            var result: UInt8 = gromCurrentByte
+            // The GRAM Kracker has no prefetch (MAME): it drives its byte at read time, so a switch
+            // flipped after the address was set (the loader's Save Console) shows at once
+            let gk = GRAMKracker.shared
+            if gk.isEnabled, module?.decodesGrom(gromCurrentByteAddress) != true {
+                if let live = gk.readGrom(gromCurrentByteAddress) {
+                    result = live
+                } else if gromCurrentByteAddress < 0x6000 {
+                    result = gromMemory.getByte(gromCurrentByteAddress)  // switched back to the console's GROM
+                }
+            }
             if Grommy2.shared.isEnabled {
                 Grommy2.shared.noteDataRead()  // breaks off a command being written
             }
@@ -1132,6 +1173,9 @@ class MemoryBus {
             if (Breakpoints.shared.isArmed) {
                 Breakpoints.shared.gromWrite(writeAddress, value)
             }
+            if GRAMKracker.shared.isEnabled {
+                GRAMKracker.shared.writeGrom(writeAddress, value)
+            }
             if (writeAddress >= 0x6000), let m = module {
                 m.writeGromByte(writeAddress, value)
             } else if (writeAddress < 0x6000), Grommy2.shared.isEnabled {
@@ -1184,12 +1228,19 @@ extension MemoryBus {
     /// Whether the GROM Explorer can edit this byte: the console GROMs (>0000->5FFF), patched in
     /// memory until the BIOS is next loaded. Cartridge GROMs aren't editable.
     func canEditGROMByte(_ address: UInt16) -> Bool {
-        return address < 0x6000
+        return address < 0x6000 || isGRAMKrackerGRAM(address)
+    }
+
+    /// A GRAM Kracker GRAM byte the console reads (the cartridge in its slot has no GROM there)
+    private func isGRAMKrackerGRAM(_ address: UInt16) -> Bool {
+        GRAMKracker.shared.isEnabled && module?.decodesGrom(address) != true && GRAMKracker.shared.isGRAM(address)
     }
 
     func editGROMByte(_ address: UInt16, _ value: UInt8) {
         guard canEditGROMByte(address) else { return }
-        if Grommy2.shared.isEnabled {
+        if isGRAMKrackerGRAM(address) {
+            GRAMKracker.shared.patch(Int(address), value)
+        } else if Grommy2.shared.isEnabled {
             Grommy2.shared.patch(address, value)
         } else {
             gromMemory.patchConsoleGROM(address, value)
@@ -1228,6 +1279,8 @@ extension MemoryBus {
         var activeDSR: UInt16?
         /// The Grommy2's mode, banks and GRAM (its flash stays in its file); nil when it was off
         var grommy2: Grommy2.SavedState? = nil
+        /// The GRAM Kracker's page and 80K RAM; nil when it was off
+        var gramKracker: GRAMKracker.SavedState? = nil
     }
 
     private static func range(_ pool: MemoryPool, _ range: Range<Int>) -> Data {
@@ -1251,7 +1304,8 @@ extension MemoryBus {
                    gromCurrentByteAddress: gromCurrentByteAddress,
                    vdpLatchedByte: vdpLatchedByte,
                    activeDSR: activeDSRMemory?.cruAddress,
-                   grommy2: Grommy2.shared.isEnabled ? Grommy2.shared.savedState : nil)
+                   grommy2: Grommy2.shared.isEnabled ? Grommy2.shared.savedState : nil,
+                   gramKracker: GRAMKracker.shared.isEnabled ? GRAMKracker.shared.savedState : nil)
     }
 
     func restore(_ state: SavedState) {
@@ -1271,6 +1325,9 @@ extension MemoryBus {
         activeDSRMemory = state.activeDSR.flatMap { getDSRfor(cruAddress: $0) }
         if let grommy2 = state.grommy2 {
             Grommy2.shared.restore(grommy2)
+        }
+        if let gramKracker = state.gramKracker {
+            GRAMKracker.shared.restore(gramKracker)
         }
     }
 }

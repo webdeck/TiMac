@@ -142,6 +142,7 @@ TiMac supports the following peripherals, configured in the **Settings** window 
   - TI 32k Expansion RAM
   - SuperAMS Memory Expansion (1MB, 2MB, 4MB, or 8MB)
 - [Grommy2](https://github.com/Speccery/StrangeCart-Doc/blob/main/grommy2/README.md) system GROM replacement, for [TePhOS 9t9](https://tephos.com) (see **Grommy2 and TePhOS 9t9**)
+- Miller's Graphics GRAM Kracker, with a cartridge in its slot (see **GRAM Kracker**)
 - Disk Controllers:
   - [TI Single Density Floppy Disk Controller](https://www.ninerpedia.org/wiki/Floppy_Disk_and_Hard_Disk_Controller_Cards#Single-Density_Floppy_Disk_Controller_Card)
   - [Myarc Hard and Floppy Disk Controller (HFDC)](https://www.ninerpedia.org/wiki/Floppy_Disk_and_Hard_Disk_Controller_Cards#Myarc_Hard_and_Floppy_Disk_Controller)
@@ -163,6 +164,19 @@ To install TePhOS, download its release from tephos.com (it is not included with
 
 The **GROM Explorer** can show any Grommy2 bank, and the board's mode and banks are kept in saved states.
 
+### GRAM Kracker
+
+The GRAM Kracker by Miller's Graphics plugs into the cartridge port and has its own slot for a cartridge.  It holds 64K of GRAM that can stand in for every GROM (the console's GROMs 0–2 and a cartridge's GROMs 3–7), two 8K RAM banks at `>6000`, and a loader that copies cartridges and the console's GROMs to and from disk.
+
+Turn it on in the **GRAM Kracker** tab of the **Settings** window.  Turning it on or off resets the console; any inserted cartridge stays in its slot.  The loader comes from MAME's `ti99_gkracker.zip` (`gkracker.bin`) in your ROMs folder; without it, the GRAM Kracker works with the loader switched off.  Its contents are saved on your Mac and survive quitting, in MAME's 80K format.  The five switches change at once, as on the real thing:
+- **Switch 1**: **GK Off** hides GRAM 3–7 and the RAM banks; **Normal** shows them.
+- **Switch 2**: **GRAM 0** replaces console GROM 0; **Op Sys** keeps the console's.
+- **Switch 3**: **GRAM 1–2** replaces console GROMs 1 and 2; **TI BASIC** keeps the console's.
+- **Switch 4**: **Bank 1** or **Bank 2** at `>6000`, writable; **W/P** write-protects them, and writes to `>6000`/`>6002` select the bank, as Extended BASIC's do.  W/P also protects GRAM 0.
+- **Switch 5**: **Loader On** puts the loader in GROM 1 (the menu shows **GRAM KRACKER** in place of TI BASIC).
+
+A cartridge in the slot wins wherever it has a GROM or ROM.  **Clear GRAM…** erases everything back to the self-test menu a new GRAM Kracker shows.  The GROM Explorer edits GRAM, and saved states keep its contents.
+
 ## Settings
 
 The **Settings** window (`⌘,`) has these tabs:
@@ -170,6 +184,7 @@ The **Settings** window (`⌘,`) has these tabs:
   - **Console**: TI-99/4, TI-99/4A or TI-99/4QI (see **Consoles**).
   - **Memory Expansion**: None, 32k (the default), or a 1, 2, 4 or 8 MB SuperAMS.  Changing it resets the console; TiMac asks first.
   - **Grommy2**: fits the Grommy2 board, with its firmware version, wires and switches (see **Grommy2 and TePhOS 9t9**).
+  - **GRAM Kracker**: fits the GRAM Kracker, with its five switches and Clear GRAM (see **GRAM Kracker**).
   - **Volume**, with a test beep.
   - **Enable Speech Synthesizer** and **Play Cassette Audio** (both on by default).
   - **Joystick Port** and **Alpha Lock Blocks Joystick Up** (see **Joysticks and Mouse**).
@@ -479,6 +494,7 @@ TiMac builds on the work of many people and would not be possible without their 
 | `mfmhd.cpp`, `mfm_hd.cpp` | `MFMHardDisk.swift` | LGPL-2.1+ | Michael Zapf |
 | `mecmouse.cpp` | `MechatronicMouse.swift` | LGPL-2.1+ | Michael Zapf |
 | `tipi.cpp` | `TIPIDSR.swift` | LGPL-2.1+ | Michael Zapf |
+| `gromport/gkracker.cpp` | `GRAMKracker.swift` | LGPL-2.1+ | Michael Zapf |
 
 TiMac also follows the behavior of MAME's `tms9901.cpp`, `samsmem.cpp`, `gromport/cartridges.cpp` and `ti99_4x.cpp` (Michael Zapf) without porting their code. The Gigacart support follows Jon Guidry's (hexbus) MAME pull request [16092](https://github.com/mamedev/mame/pull/16092), which also credits him with hardware observations and dump validation.
 

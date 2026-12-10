@@ -10,7 +10,7 @@ import CryptoKit
 
 
 /// The system ROMs, from MAME's ROM set zips (`ti99_4a.zip`, `ti99_4qi.zip`, `ti99_4.zip`,
-/// `ti99_speech.zip`, `ti99_fdc.zip`, `ti99_hfdc.zip`, `ti99_tipi.zip`) in a folder the user chooses. The app doesn't bundle them.
+/// `ti99_speech.zip`, `ti99_fdc.zip`, `ti99_hfdc.zip`, `ti99_tipi.zip`, `ti99_gkracker.zip`) in a folder the user chooses. The app doesn't bundle them.
 ///
 /// Each ROM is identified by the SHA1 of its contents, as MAME does, so a file is found whatever
 /// its name in the zip. The TI-99/4A console ROMs are required (the 4QI and 99/4 sets only add
@@ -23,7 +23,7 @@ final class BIOSStore {
 
     /// A MAME ROM set: one zip.
     enum ROMSet: CaseIterable {
-        case console, console4QI, console4, speech, tiFDC, hfdc, tipi
+        case console, console4QI, console4, speech, tiFDC, hfdc, tipi, gkracker
 
         var zipName: String {
             switch self {
@@ -34,6 +34,7 @@ final class BIOSStore {
             case .tiFDC:   return "ti99_fdc.zip"
             case .hfdc:    return "ti99_hfdc.zip"
             case .tipi:    return "ti99_tipi.zip"
+            case .gkracker: return "ti99_gkracker.zip"
             }
         }
 
@@ -46,6 +47,7 @@ final class BIOSStore {
             case .tiFDC:   return "TI Disk Controller"
             case .hfdc:    return "Myarc HFDC"
             case .tipi:    return "TIPI"
+            case .gkracker: return "GRAM Kracker loader"
             }
         }
 
@@ -63,6 +65,7 @@ final class BIOSStore {
         case tiFDCDSRLow, tiFDCDSRHigh
         case hfdcDSR
         case tipiDSR
+        case gkrackerLoader
 
         var set: ROMSet {
             switch self {
@@ -73,6 +76,7 @@ final class BIOSStore {
             case .tiFDCDSRLow, .tiFDCDSRHigh: return .tiFDC
             case .hfdcDSR: return .hfdc
             case .tipiDSR: return .tipi
+            case .gkrackerLoader: return .gkracker
             }
         }
 
@@ -96,6 +100,7 @@ final class BIOSStore {
             case .tiFDCDSRHigh: return "fdc_dsr.u27"
             case .hfdcDSR:     return "hfdc_dsr.u34"
             case .tipiDSR:     return "tipidsr.u2"
+            case .gkrackerLoader: return "gkracker.bin"
             }
         }
 
@@ -117,6 +122,7 @@ final class BIOSStore {
             case .tiFDCDSRLow:  return ["0c24fb4944843ad3f08b0b139244a6bb05e1c6c2"]
             case .tiFDCDSRHigh: return ["3646c3bcd2dce16b918ee01ea65312f36ae811d2"]
             case .hfdcDSR:     return ["11df2ecef51de6f543e4eaf8b2529d3e65d0bd59"]
+            case .gkrackerLoader: return ["a3bd5257c63e190800921b52dbe3ffa91ad91113"]
             case .tipiDSR:
                 return ["4863d07e112fc8f70582bf3167496c74239743be",     // 2024 build (not in MAME)
                         "70950e647d5a5102695580064b0bf8d2703586d3",     // MAME tipidsr_2023.u2
@@ -415,7 +421,7 @@ final class BIOSStore {
     static func runFolderPanel() -> URL? {
         let panel = NSOpenPanel()
         panel.title = "Choose the TI-99/4A ROM Folder"
-        panel.message = "Choose the folder with MAME's TI-99/4A ROM sets: ti99_4a.zip, and optionally ti99_4qi.zip, ti99_4.zip, ti99_speech.zip, ti99_fdc.zip, ti99_hfdc.zip and ti99_tipi.zip, or ti99_complete.zip."
+        panel.message = "Choose the folder with MAME's TI-99/4A ROM sets: ti99_4a.zip, and optionally ti99_4qi.zip, ti99_4.zip, ti99_speech.zip, ti99_fdc.zip, ti99_hfdc.zip, ti99_tipi.zip and ti99_gkracker.zip, or ti99_complete.zip."
         panel.prompt = "Choose"
         panel.canChooseDirectories = true
         panel.canChooseFiles = false

@@ -37,6 +37,8 @@ class Module {
     private var baseFilename: String
     
     private var grom: ModuleMemoryPool? = nil
+    /// The GROM image's size: GROMs past it aren't fitted (a GRAM Kracker shows through there)
+    private var gromLength = 0
     private var rom: ModuleMemoryPool? = nil
     
     // The file the module was read from, such as an .rpk
@@ -71,6 +73,7 @@ class Module {
         
         if let gromImage = gromImage {
             grom = Self.makePool(image: gromImage, capacity: maxNumGromBanks * Module.bankSize)
+            gromLength = gromImage.count
         }
         if (board == nil), let romImage = romImage {
             rom = Self.makePool(image: romImage)
@@ -215,6 +218,16 @@ class Module {
         }
         return getBankedWord(address: address, pool: grom)
     }
+
+    /// Whether the cartridge has a GROM at this address (>6000->FFFF), so it drives the bus there
+    func decodesGrom(_ address: UInt16) -> Bool {
+        guard address >= moduleAddressOffset else { return false }
+        if let board = board, board.readGromByte(address) != nil { return true }
+        return grom != nil && Int(address) - Int(moduleAddressOffset) < gromLength
+    }
+
+    /// Whether the cartridge has ROM or a board at >6000->7FFF
+    var decodesRom: Bool { board != nil || rom != nil }
 
     /// A GROM data write (GRAM), at the GROM address being written
     func writeGromByte(_ address: UInt16, _ value: UInt8) {

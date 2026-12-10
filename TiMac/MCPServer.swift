@@ -167,7 +167,7 @@ struct MCPTools {
     /// Replies with a content block (`text(_:)`, or an image) and whether it's an error
     let run: (_ arguments: [String: Any], _ reply: @escaping ([String: Any], Bool) -> Void) -> Void
 
-    static let all: [MCPTools] = [typeText, readScreen, state, peek, poke, open, saveState, loadState, openWindow, closeWindow, cru, sound, speech, grommy2, strangeCart, removeCartridge, reset, pause, resume, step, screenshot, quit, waitForText, breakpoints, joystick]
+    static let all: [MCPTools] = [typeText, readScreen, state, peek, poke, open, saveState, loadState, openWindow, closeWindow, cru, sound, speech, grommy2, gramKracker, strangeCart, removeCartridge, reset, pause, resume, step, screenshot, quit, waitForText, breakpoints, joystick]
 
     static func text(_ text: String) -> [String: Any] { ["type": "text", "text": text] }
 
@@ -508,7 +508,7 @@ struct MCPTools {
             Opens (or brings forward) an app window, as the Window menu does: main (the emulator), \
             cpuExplorer, cruExplorer, gplExplorer, basicExplorer, vdpExplorer, memoryExplorer, gromExplorer, diskExplorer, moduleExplorer, soundExplorer, speechExplorer, \
             breakpoints, about, settings; timingStats and slowOpcodeStats only with -Debug YES (else they close again). \
-            tab picks a tab: Settings' (Emulator, Video, Disks, TIPI, FinalGROM99, StrangeCart, Updates, ROMs; Debugging with -Debug YES), the VDP Explorer's (Registers, Enhanced, Palette, Status, GPU, Tables, Sprites, \
+            tab picks a tab: Settings' (Emulator, Video, Disks, TIPI, FinalGROM99, StrangeCart, GRAM Kracker, Updates, ROMs; Debugging with -Debug YES), the VDP Explorer's (Registers, Enhanced, Palette, Status, GPU, Tables, Sprites, \
             VRAM, Memory, Config; F18A tabs only while unlocked, Config only on a PICO9918), the Disk \
             Explorer's (Catalog, Sectors, Track, Log), the CRU Explorer's (9901, Bits, Log) or the \
             Sound Explorer's (soundExplorer: Scope, Log) or the Speech Explorer's (speechExplorer: Scope, Log, Vocabulary).
@@ -830,6 +830,56 @@ struct MCPTools {
                 reply(text(text1), false)
             default:
                 reply(text("action must be state, record, stop, clear, log or power_cycle"), true)
+            }
+        })
+
+    static let gramKracker = MCPTools(
+        name: "gramkracker",
+        description: """
+            The GRAM Kracker in the cartridge port (Settings > GRAM Kracker); an inserted cartridge sits in its slot. \
+            action state (default): whether it's fitted, its five switches, the W/P page, whether the loader ROM was \
+            found. fit with enabled true or false plugs it in or removes it (resets the console). set changes switch \
+            (1-5) to value (1: 0 GK Off, 1 Normal; 2: 0 GRAM 0, 1 Op Sys; 3: 0 GRAM 1-2, 1 TI BASIC; 4: 0 Bank 1, \
+            1 W/P, 2 Bank 2; 5: 0 Loader On, 1 Loader Off) at once, without a reset. clear erases GRAM to the \
+            self-test menu (resets the console).
+            """,
+        inputSchema: [
+            "type": "object",
+            "properties": [
+                "action": ["type": "string", "enum": ["state", "fit", "set", "clear"]],
+                "enabled": ["type": "boolean", "description": "fit: plug in (true) or remove (false)"],
+                "switch": ["type": "integer", "description": "set: switch 1-5"],
+                "value": ["type": "integer", "description": "set: the switch's new value"],
+            ],
+        ],
+        run: { arguments, reply in
+            let gk = GRAMKracker.shared
+            switch arguments["action"] as? String ?? "state" {
+            case "fit":
+                guard let enable = arguments["enabled"] as? Bool else {
+                    reply(text("fit needs enabled"), true)
+                    return
+                }
+                UserDefaults.standard.set(enable, forKey: GRAMKracker.enabledKey)
+                TMS9900CPU.shared.resetSystem { gk.setEnabled(enable) }
+                reply(text(enable ? "Fitted" : "Removed"), false)
+            case "set":
+                guard let number = arguments["switch"] as? Int, let sw = GRAMKracker.Switch(rawValue: number),
+                      let value = arguments["value"] as? Int, sw.options.contains(where: { $0.0 == value }) else {
+                    reply(text("set needs switch 1-5 and one of its values"), true)
+                    return
+                }
+                UserDefaults.standard.set(value, forKey: sw.key)
+                TMS9900CPU.shared.synchronized { gk.reloadSwitches() }
+                reply(text("Switch \(number): \(sw.label(value))"), false)
+            case "clear":
+                TMS9900CPU.shared.resetSystem { gk.clear() }
+                reply(text("Cleared"), false)
+            case "state":
+                let status = TMS9900CPU.shared.synchronized { (gk.isEnabled ? "Fitted\n" : "Not fitted\n") + gk.statusText }
+                reply(text(status), false)
+            default:
+                reply(text("action must be state, fit, set or clear"), true)
             }
         })
 

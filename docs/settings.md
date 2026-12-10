@@ -5,7 +5,7 @@
 The window reopens on the last tab shown (`@AppStorage` `SettingsTab`, tagged by the tab names; MCP `open_window` sets it).
 
 `SettingsModel` and `SettingsView` cover, tab by tab:
-- Emulator, in groups split by dividers: Console, Memory Expansion and the Grommy2 (see `docs/grommy2.md`); Volume, Enable Speech Synthesizer and Play Cassette Audio; Joystick Port and Alpha Lock Blocks Joystick Up; Appearance and Explorer Windows Update (CPU turbo mode is Emulator > Turbo Mode, saved as `CPUTurboMode`):
+- Emulator, in groups split by dividers: Console, Memory Expansion, the Grommy2 (see `docs/grommy2.md`); Volume, Enable Speech Synthesizer and Play Cassette Audio; Joystick Port and Alpha Lock Blocks Joystick Up; Appearance and Explorer Windows Update (CPU turbo mode is Emulator > Turbo Mode, saved as `CPUTurboMode`):
   - Explorer Windows Update: 20 (default), 10 or 5 times a second, or once a second (`AppModel.explorerUpdatesPerSecond`, saved as `ExplorerUpdatesPerSecond`), for slower Macs: each explorer refresh runs on the main thread, which also draws the emulator window. Worded in times a second, not Hz, for users who don't know the unit. Takes effect at once;
   - master volume, with a 1397 Hz preview beep (the TI startup beep) mixed into the sound chip output;
   - Appearance: Light, Dark or Auto (follows the system, the default), chosen from window thumbnails as in the system's Appearance setting (`AppearanceSelector`, drawn in SwiftUI). Saved as `Appearance`; `SettingsModel.setAppearance` sets `NSApp.appearance` (nil for Auto), at launch in `applicationWillFinishLaunching` so no window opens in the wrong one first. Status circles in the CPU and VDP Explorers use `.primary`, not black, so they show in dark mode;
@@ -21,6 +21,7 @@ The window reopens on the last tab shown (`@AppStorage` `SettingsTab`, tagged by
 - TIPI: see `docs/tipi.md`;
 - FinalGROM99: see `docs/finalgrom99.md`;
 - StrangeCart: image picker (while inserted), flash image file, SCD1 folder; see `docs/strangecart.md`;
+- GRAM Kracker: Off/On, the five switches, Clear GRAM…; see `docs/gramkracker.md`;
 - Updates: check on launch, include betas, Check for Updates Now, last check time; see `docs/updates.md`;
 - ROMs (called BIOS before; a saved BIOS selection opens ROMs): the folder of MAME ROM set zips and what was found in each;
 - Debugging: per-subsystem debug logging. Logs go to `~/Library/Logs`. Shown only with the debug flag (below).
@@ -31,3 +32,5 @@ Launched with `--args -Debug YES` (`SettingsModel.isDebugEnabled`), the app show
 - nothing goes to stdout: a module-level `print` in `SettingsModel.swift` shadows `Swift.print` and drops everything (stderr, used by the MCP server and Automation menu, is unaffected);
 - the debug getters (`SettingsModel.getDebug…`) return false, so saved debug logging doesn't run with no UI to turn it off;
 - SceneBuilder doesn't allow `if`, so both stats windows still exist; a `CommandGroup` on Timing Stats lists them at the end of the window list, only with the flag. One restored at launch closes again (`debugWindowOnAppear`).
+
+- Tab icons: SF Symbols, except Emulator (the console: `TabConsole4A`, or `TabConsole4` for the TI-99/4), FinalGROM99, StrangeCart and GRAM Kracker, which are template SVG line drawings in `Assets.xcassets` (`Tab*.imageset`).

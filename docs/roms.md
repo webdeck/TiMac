@@ -10,3 +10,4 @@
   - `ti99_fdc.zip`: `fdc_dsr.u26` and `fdc_dsr.u27`, the TI Disk Controller's 8K DSR (4K each).
   - `ti99_hfdc.zip`: `hfdc_dsr.u34`.
   - `ti99_tipi.zip`: any of three DSRs, preferred in this order: a 2024 build (`roms/ti99_tipi.zip`, as `tipidsr.u2`), MAME's `tipidsr_2023.u2`, MAME's 2021 `tipidsr.u2`.
+  - `ti99_gkracker.zip`: `gkracker.bin`, the GRAM Kracker's 8K loader (`docs/gramkracker.md`). Without it the loader switch is disabled.

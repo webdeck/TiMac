@@ -232,12 +232,14 @@ final class FinalGROM99Board: CartridgeBoard {
     }
 
     override func readGromByte(_ address: UInt16) -> UInt8? {
+        // nil where the card doesn't drive the bus: the console reads 0 (no GROM there), and a
+        // GRAM Kracker the card sits in shows through
         guard isOnline else {
-            return 0
+            return nil
         }
         let grom = Int(address >> 13) - 3
         guard (grom >= 0), ((gromMask >> grom) & 1) != 0 else {
-            return 0
+            return nil
         }
         return sram.bytes[Self.gromBase | Int(address)]
     }

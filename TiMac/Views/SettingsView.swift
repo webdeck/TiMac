@@ -11,15 +11,16 @@ struct SettingsView: View {
     /// The tabs' names, also their tags; MCP `open_window` sets the selection through the same key
     static let tabKey = "SettingsTab"
     static var tabs: [String] {
-        ["Emulator", "Video", "Disks", "TIPI", "FinalGROM99", "StrangeCart", "Updates", "ROMs"] + (SettingsModel.isDebugEnabled ? ["Debugging"] : [])
+        ["Emulator", "Video", "Disks", "TIPI", "FinalGROM99", "StrangeCart", "GRAM Kracker", "Updates", "ROMs"] + (SettingsModel.isDebugEnabled ? ["Debugging"] : [])
     }
     @AppStorage(tabKey) private var tab = "Emulator"
+    @AppStorage(ConsoleModel.defaultsKey) private var consoleModel = ConsoleModel.defaultModel
 
     var body: some View {
         TabView(selection: $tab) {
             EmulatorSettingsView()
                 .tabItem {
-                    Image(systemName: "cpu")
+                    Image(consoleModel == .ti99_4 ? "TabConsole4" : "TabConsole4A")  // line drawings of the console
                     Text("Emulator")
                 }
                 .tag("Emulator")
@@ -43,16 +44,22 @@ struct SettingsView: View {
                 .tag("TIPI")
             FinalGROM99SettingsView()
                 .tabItem {
-                    Image(systemName: "folder")
+                    Image("TabFinalGROM99")
                     Text("FinalGROM99")
                 }
                 .tag("FinalGROM99")
             StrangeCartSettingsView()
                 .tabItem {
-                    Image(systemName: "memorychip.fill")
+                    Image("TabStrangeCart")
                     Text("StrangeCart")
                 }
                 .tag("StrangeCart")
+            GRAMKrackerSettingsView()
+                .tabItem {
+                    Image("TabGRAMKracker")
+                    Text("GRAM Kracker")
+                }
+                .tag("GRAM Kracker")
             UpdatesSettingsView()
                 .tabItem {
                     Image(systemName: "arrow.triangle.2.circlepath")
@@ -201,7 +208,6 @@ struct EmulatorSettingsView: View {
         grommy2Status = TMS9900CPU.shared.synchronized { Grommy2.shared.statusText }
     }
 
-    /// Enable, firmware version, the board's optional wires and switches, its state, and its two actions.
     @ViewBuilder private var grommy2Group: some View {
         Picker("Grommy2:", selection: grommy2Selection) {
             Text("Off").tag("")
@@ -272,7 +278,6 @@ struct EmulatorSettingsView: View {
                 .fixedSize()
 
                 grommy2Group
-
 
                 Divider()
                     .padding(.vertical, 6)
@@ -464,6 +469,81 @@ private struct AppearanceThumbnail: View {
 
 
 /// The folder of MAME ROM sets the system ROMs come from, and what was found in it.
+struct GRAMKrackerSettingsView: View {
+    @AppStorage(GRAMKracker.enabledKey) var gramKrackerEnabled = false
+    @State private var gramKrackerStatus = ""
+
+    /// Fitting or removing the GRAM Kracker resets the console, so it's asked first.
+    private var gramKrackerSelection: Binding<Bool> {
+        Binding(get: { gramKrackerEnabled }, set: { enable in
+            guard enable != gramKrackerEnabled else { return }
+            DispatchQueue.main.async {
+                guard SettingsModel.confirmResettingChange(enable ? "Plug the GRAM Kracker into the cartridge port? The cartridge goes in its slot."
+                                                                  : "Remove the GRAM Kracker?") else { return }
+                gramKrackerEnabled = enable
+                TMS9900CPU.shared.resetSystem { GRAMKracker.shared.setEnabled(enable) }
+                refreshGRAMKrackerStatus()
+            }
+        })
+    }
+
+    /// A front switch: applies at once, as the real switches do.
+    private func gramKrackerSwitch(_ sw: GRAMKracker.Switch) -> Binding<Int> {
+        Binding(get: { _ = gramKrackerStatus; return sw.storedValue }, set: { newValue in
+            UserDefaults.standard.set(newValue, forKey: sw.key)
+            TMS9900CPU.shared.synchronized { GRAMKracker.shared.reloadSwitches() }
+            refreshGRAMKrackerStatus()
+        })
+    }
+
+    private func refreshGRAMKrackerStatus() {
+        gramKrackerStatus = TMS9900CPU.shared.synchronized { GRAMKracker.shared.statusText }
+    }
+
+    /// Fitted or not, the five switches, and Clear GRAM.
+    var body: some View {
+        HStack(alignment: .top) {
+            VStack(alignment: .leading) {
+                gramKrackerGroup
+                Spacer()
+            }
+            Spacer()
+        }
+    }
+
+    @ViewBuilder private var gramKrackerGroup: some View {
+        Picker("GRAM Kracker:", selection: gramKrackerSelection) {
+            Text("Off").tag(false)
+            Text("On").tag(true)
+        }
+        .automationPickerStyle()
+        .fixedSize()
+        .help("Miller's Graphics GRAM Kracker: GRAM in place of the GROMs, RAM at >6000, and a slot for the cartridge")
+        if gramKrackerEnabled {
+            ForEach(GRAMKracker.Switch.allCases) { sw in
+                Picker("\(sw.title):", selection: gramKrackerSwitch(sw)) {
+                    ForEach(sw.options, id: \.0) { Text($0.1).tag($0.0) }
+                }
+                .automationPickerStyle()
+                .fixedSize()
+                .disabled(sw == .loader && !GRAMKracker.shared.hasLoader)
+            }
+            Button("Clear GRAM…") {
+                guard SettingsModel.confirmResettingChange("Erase the GRAM Kracker's GRAM and RAM banks? They go back to the self-test menu.") else { return }
+                TMS9900CPU.shared.resetSystem { GRAMKracker.shared.clear() }
+                refreshGRAMKrackerStatus()
+            }
+            Text(gramKrackerStatus)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .onAppear { refreshGRAMKrackerStatus() }
+        }
+    }
+
+    /// Enable, firmware version, the board's optional wires and switches, its state, and its two actions.
+}
+
+
 struct UpdatesSettingsView: View {
     @ObservedObject private var updater = UpdaterModel.shared
 
@@ -512,12 +592,12 @@ struct BIOSSettingsView: View {
                         chooseFolder()
                     }
                 }
-                Text("MAME's ROM set zips. ti99_4a.zip is required; ti99_speech.zip, ti99_fdc.zip, ti99_hfdc.zip and ti99_tipi.zip add the speech synthesizer, the TI Disk Controller, the HFDC and the TIPI. They can also come from ti99_complete.zip, which holds them all. Each ROM is checked by its SHA1. Choosing a folder resets the console.")
+                Text("MAME's ROM set zips. ti99_4a.zip is required; ti99_speech.zip, ti99_fdc.zip, ti99_hfdc.zip, ti99_tipi.zip and ti99_gkracker.zip add the speech synthesizer, the TI Disk Controller, the HFDC, the TIPI and the GRAM Kracker loader. They can also come from ti99_complete.zip, which holds them all. Each ROM is checked by its SHA1. Choosing a folder resets the console.")
                     .foregroundColor(.gray)
                     .fixedSize(horizontal: false, vertical: true)
 
                 Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 4) {
-                    ForEach(BIOSStore.ROMSet.allCases, id: \.self) { set in
+                    ForEach(BIOSStore.ROMSet.allCases.sorted { $0.zipName < $1.zipName }, id: \.self) { set in
                         GridRow {
                             Image(systemName: statuses[set]?.isFound == true ? "checkmark.circle.fill" : "xmark.circle")
                                 .foregroundColor(statuses[set]?.isFound == true ? .green : .red)
