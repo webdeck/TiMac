@@ -13,7 +13,7 @@ A TI-99/4A home computer emulator for macOS, written in Swift and SwiftUI.
 | TMS9901 CRU | `TMS9901CRU.swift` | Interrupts and timer match MAME `tms9901.cpp` |
 | Keyboard | `KeyboardMatrix.swift` | |
 | Joysticks | `GameControllerJoysticks.swift` | Game controllers via the GameController framework |
-| Mechatronic mouse | `MechatronicMouse.swift` | From MAME `mecmouse.cpp`, with the adapter's flip-flop instead of MAME's axis swap; see **Joysticks** |
+| Mechatronics mouse | `MechatronicsMouse.swift` | From MAME `mecmouse.cpp`, with the adapter's flip-flop instead of MAME's axis swap; see **Joysticks** |
 | Cassette decks CS1/CS2 | `Cassette.swift`, `CassettePort.swift` | From MAME `cassette.cpp`, `cassimg.cpp`, `wavfile.cpp` (BSD-3-Clause); wired as `ti99_4x.cpp`. See `docs/cassette.md` |
 | TIPI DSR | `TIPIDSR.swift`, `TIPIWebSocketConnection.swift`, `TIPILocalServer.swift` | Talks to a TIPI over WebSocket, or runs the built-in one (see `docs/tipi.md`). The client is NWWebSocket's, adapted (MIT): the package drops empty messages, and TIPI sends an empty DIS/VAR record as a zero-length binary message, so the TI hung waiting for it. The package still supplies the `WebSocketConnection` protocols |
 | SuperAMS (1, 2, 4 or 8 MB) | `SAMSMemory.swift` | Follows MAME `samsmem.cpp`; CRU >1E00, bit 0 = mapper registers at >4000, bit 1 = mapping mode. Over 1 MB, as Classic99 and js99er: see **Settings** |
@@ -44,7 +44,7 @@ Details per area live in `docs/`. Read the file before working in that area, and
 | Cassette tapes (CS1/CS2, `.wav`, Tapes menu, title bar cassettes) | `docs/cassette.md` |
 | TIPI connection, `tools/tipi-to-chd.py` | `docs/tipi.md` |
 | Console models (4A/4QI/99/4), VDPs, pico9918-core, F18A | `docs/console-vdp.md` |
-| Pasting text, keyboard input, key pacing, joysticks, mechatronic mouse | `docs/input.md` |
+| Pasting text, keyboard input, key pacing, joysticks, mechatronics mouse | `docs/input.md` |
 | UI refresh, view models, window size, full screen, memory edits, CRU Explorer | `docs/ui.md` |
 | Interrupts (levels, INTREQ), 9901 timer, clock mode, IDLE, system reset | `docs/interrupts.md` |
 | Sound chip and speech output, mixing, speech ports, ROM bit order, FIFO | `docs/audio.md` |

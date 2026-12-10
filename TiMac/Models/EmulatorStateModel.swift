@@ -52,7 +52,7 @@ struct EmulatorSnapshot: Codable {
     var vdp: Data
     var sound: TMS9919Sound.SavedState
     var speech: TMS5220Speech.SavedState
-    var mouse: MechatronicMouse.SavedState
+    var mouse: MechatronicsMouse.SavedState
     var cassette: CassettePort.SavedState
     var module: Module.SavedState?
     var hfdc: MyarcHFDC.SavedState
@@ -174,7 +174,7 @@ final class EmulatorStateModel {
                 screen: screen, cartridge: cartridge,
                 cpu: cpu.savedState, bus: bus.savedState, sams: bus.sams.savedState, cru: TMS9901CRU.shared.savedState,
                 vdp: vdp, sound: TMS9919Sound.shared.savedState,
-                speech: TMS5220Speech.shared.savedState, mouse: MechatronicMouse.shared.savedState,
+                speech: TMS5220Speech.shared.savedState, mouse: MechatronicsMouse.shared.savedState,
                 cassette: CassettePort.shared.savedState, module: bus.module?.savedState,
                 hfdc: bus.hfdc.savedState, tiFDC: bus.tiFDC.savedState,
                 tipi: (bus.dsrMemory[TIPIDSR.cruAddress] as? TIPIDSR)?.savedState)
@@ -348,7 +348,7 @@ final class EmulatorStateModel {
             }
             TMS9919Sound.shared.restore(snapshot.sound)
             TMS5220Speech.shared.restore(snapshot.speech)
-            MechatronicMouse.shared.restore(snapshot.mouse)
+            MechatronicsMouse.shared.restore(snapshot.mouse)
             CassettePort.shared.restore(snapshot.cassette)
             bus.hfdc.restore(snapshot.hfdc)
             bus.tiFDC.restore(snapshot.tiFDC)

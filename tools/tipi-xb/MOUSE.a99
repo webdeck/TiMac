@@ -1,0 +1,75 @@
+* Reads the TIPI mouse once: sends TIPI message >20 and leaves its answer at >3F00
+* (dx, dy as signed bytes, then buttons: bit 0 left, 1 right, 2 middle; TIPI sets >08).
+* >3F00 is >FFFF when no TIPI card was found.
+* Extended BASIC: CALL INIT :: CALL LOAD("TIPI.MOUSE") :: CALL LINK("M")
+* Assemble: xas99.py -R MOUSE.a99 -o MOUSE.obj, then xdm99.py -T MOUSE.obj -f DIS/FIX80
+* -n MOUSE -o <tipi_disk>/MOUSE
+
+       DEF  M
+
+RES    EQU  >3F00
+
+M      MOV  R11,@SAVR11
+       STWP R11
+       MOV  R11,@SAVWP
+       LWPI MYWS
+       LIMI 0
+       LI   R0,>8300
+       LI   R1,SAVPAD
+SAVL   MOV  *R0+,*R1+
+       CI   R0,>8400
+       JNE  SAVL
+       SETO @RES
+* find the card whose first device is TIPI, as TIPI's tipi_msg.c does
+       LI   R12,>1000
+CARD   SBO  0
+       MOV  @>4008,R9
+       JEQ  NXTCRD
+       C    @4(R9),@NAME
+       JNE  NXTCRD
+       C    @6(R9),@NAME+2
+       JNE  NXTCRD
+       CB   @8(R9),@NAME+4
+       JNE  NXTCRD
+* send >20, then receive the 3-byte answer, in GPLWS
+       MOV  R12,R10
+       LWPI >83E0
+       LI   R0,1
+       LI   R1,REQ
+       MOV  @>4012,R4
+       BL   *R4
+       LI   R0,3
+       LI   R1,RES
+       MOV  @>4010,R4
+       BL   *R4
+       LWPI MYWS
+       MOV  R10,R12
+       SBZ  0
+       JMP  DONE
+NXTCRD SBZ  0
+       AI   R12,>100
+       CI   R12,>2000
+       JNE  CARD
+* restore scratchpad and return to the caller's workspace
+DONE   LI   R0,>8300
+       LI   R1,SAVPAD
+RESL   MOV  *R1+,*R0+
+       CI   R0,>8400
+       JNE  RESL
+       MOV  @SAVWP,R1
+       MOV  @SAVR11,@22(R1)      ; the caller's R11, overwritten by STWP
+       CLR  R0
+       MOVB R0,@>837C
+       MOV  @SAVWP,R13
+       MOV  @SAVR11,R14
+       CLR  R15
+       RTWP
+
+NAME   BYTE 4
+       TEXT 'TIPI'
+REQ    BYTE >20
+       EVEN
+SAVR11 DATA 0
+SAVWP  DATA 0
+MYWS   BSS  32
+SAVPAD BSS  256

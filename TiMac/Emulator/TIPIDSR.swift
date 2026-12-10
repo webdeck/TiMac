@@ -529,6 +529,22 @@ class TIPIDSR : DSRMemoryPool, WebSocketConnectionDelegate {
     
     // MARK: Sending Messages to TIPI
     
+    /// Settings > TIPI > Send the Mac Mouse to the TIPI, with the TIPI enabled. Read on the main thread.
+    static let mouseDefaultsKey = "TIPIMouse"
+    static var mouseEnabled: Bool {
+        UserDefaults.standard.bool(forKey: mouseDefaultsKey) && SettingsModel.getTIPIEnabled()
+    }
+
+    /// Sends Mac mouse input to the TIPI as `MOUSE buttons dx dy` (bit 0 left, 1 right, 2 middle;
+    /// y grows downward). TIPI adds up the motion and answers the TI's mouse request (>20) with it.
+    static func sendMouse(buttons: Int, dx: Int, dy: Int) {
+        guard let tipi = MemoryBus.shared.dsrMemory[cruAddress] as? TIPIDSR, tipi.isEnabled else {
+            return
+        }
+        let connection = tipi.connectionLock.withLock { tipi.connectionViable ? tipi.connection : nil }
+        connection?.send(string: "MOUSE \(buttons) \(dx) \(dy)")
+    }
+
     private func sendMessage(string: String) {
         if (Self.debug) {
             print("TIPIDSR: sendMessage \(string)")

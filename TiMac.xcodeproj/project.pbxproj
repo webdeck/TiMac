@@ -79,7 +79,7 @@
 		BC99B3F030B13435003EE9BE /* ModuleExplorerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC99B3EF30B13435003EE9BE /* ModuleExplorerView.swift */; };
 		BC99B41A30B13D08003EE9BE /* TextPaster.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC99B41930B13D08003EE9BE /* TextPaster.swift */; };
 		BC99B41C30B13F57003EE9BE /* KeyboardTextInputView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC99B41B30B13F57003EE9BE /* KeyboardTextInputView.swift */; };
-		BC99B41E30B14CA2003EE9BE /* MechatronicMouse.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC99B41D30B14CA2003EE9BE /* MechatronicMouse.swift */; };
+		BC99B41E30B14CA2003EE9BE /* MechatronicsMouse.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC99B41D30B14CA2003EE9BE /* MechatronicsMouse.swift */; };
 		BC00AC0130F0000000000001 /* MCPServer.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC00AC0230F0000000000002 /* MCPServer.swift */; };
 		BC9AD9F72B5E31930087E044 /* TiMacApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC9AD9F62B5E31930087E044 /* TiMacApp.swift */; };
 		BC9AD9FB2B5E31940087E044 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = BC9AD9FA2B5E31940087E044 /* Assets.xcassets */; };
@@ -219,7 +219,7 @@
 		BC99B3EF30B13435003EE9BE /* ModuleExplorerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ModuleExplorerView.swift; sourceTree = "<group>"; };
 		BC99B41930B13D08003EE9BE /* TextPaster.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TextPaster.swift; sourceTree = "<group>"; };
 		BC99B41B30B13F57003EE9BE /* KeyboardTextInputView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardTextInputView.swift; sourceTree = "<group>"; };
-		BC99B41D30B14CA2003EE9BE /* MechatronicMouse.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MechatronicMouse.swift; sourceTree = "<group>"; };
+		BC99B41D30B14CA2003EE9BE /* MechatronicsMouse.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MechatronicsMouse.swift; sourceTree = "<group>"; };
 		BC9AD9F32B5E31930087E044 /* TiMac.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = TiMac.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		BC00AC0230F0000000000002 /* MCPServer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MCPServer.swift; sourceTree = "<group>"; };
 		BC9AD9F62B5E31930087E044 /* TiMacApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TiMacApp.swift; sourceTree = "<group>"; };
@@ -364,7 +364,7 @@
 				BC99B3E930B126FA003EE9BE /* ConsoleModel.swift */,
 				BC99B3EB30B13388003EE9BE /* CartridgeBank.swift */,
 				BC99B41930B13D08003EE9BE /* TextPaster.swift */,
-				BC99B41D30B14CA2003EE9BE /* MechatronicMouse.swift */,
+				BC99B41D30B14CA2003EE9BE /* MechatronicsMouse.swift */,
 				BC6C5DC630B2B949000C1919 /* TIPIWebSocketConnection.swift */,
 				BCA3482A30B8E2E400C23F6F /* TIPILocalServer.swift */,
 				BC51FDC230BA189700E613EA /* Breakpoints.swift */,
@@ -721,7 +721,7 @@
 				BC93DB1830BB7364005CC9EF /* VDPTileRenderer.swift in Sources */,
 				BC6A087030AC9B6900D20DA3 /* CartridgeBoards.swift in Sources */,
 				BC0371FC2C49FAFD00DA8006 /* TIPIDSR.swift in Sources */,
-				BC99B41E30B14CA2003EE9BE /* MechatronicMouse.swift in Sources */,
+				BC99B41E30B14CA2003EE9BE /* MechatronicsMouse.swift in Sources */,
 				BC99B41C30B13F57003EE9BE /* KeyboardTextInputView.swift in Sources */,
 				BC99B3F030B13435003EE9BE /* ModuleExplorerView.swift in Sources */,
 				BC51FDC530BA189700E613EA /* BreakpointsViewModel.swift in Sources */,

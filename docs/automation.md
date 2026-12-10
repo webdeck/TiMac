@@ -25,4 +25,4 @@ The Disk Explorer catalog's context-menu actions already have buttons under the 
 
 Holding a TI key (not a joystick) is `{HOLD X}` in `app_type`; see `docs/input.md`.
 
-Anything else the tools can't reach: the clipboard (use `app_type` on the keyboard text input; see `docs/input.md`), drag and drop from Finder (use `open -a`), and the mechatronic mouse (untested).
+Anything else the tools can't reach: the clipboard (use `app_type` on the keyboard text input; see `docs/input.md`), drag and drop from Finder (use `open -a`), and the mechatronics mouse (untested).

@@ -28,5 +28,4 @@
 - Create a GPL debugger https://share.google/aimode/g0jIlAdxjr3ruI2Qe based off its user manual but adapted to work with the emulator instead of the DS990 mini computer.
 - Add support to emulate the Geneve 9640 (TMS9995 + V9938) (with or without GenMod + 2MB MEMEX card)
 - Add Bug99 debugger support
-- TIPI mouse: send `MOUSE buttons dx dy` from `TIPIDSR` (see `docs/tipi.md`)
 - Review Module Library support via alternative GROM bases (MAME -gromport multi)

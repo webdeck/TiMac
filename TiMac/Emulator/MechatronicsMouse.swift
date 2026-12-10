@@ -1,8 +1,8 @@
 //
-//  MechatronicMouse.swift
+//  MechatronicsMouse.swift
 //  TiMac
 //
-//  The Mechatronic mouse with its adapter, plugged into the joystick port in place of the
+//  The Mechatronics mouse with its adapter, plugged into the joystick port in place of the
 //  twin joysticks. Ported from MAME `bus/ti99/joyport/mecmouse.cpp` (Michael Zapf, LGPL-2.1+).
 //
 //  Motion comes back on the left, right and down lines as a 3-bit step count (+3 to -4,
@@ -14,14 +14,14 @@
 import AppKit
 import os
 
-final class MechatronicMouse {
-    static let shared = MechatronicMouse()
+final class MechatronicsMouse {
+    static let shared = MechatronicsMouse()
 
     static let defaultsKey = "JoystickPortMouse"
 
     /// Whether the mouse is plugged in instead of the joysticks. Read on the CPU and main
     /// threads without a lock, as the console model is.
-    private(set) var isAttached = UserDefaults.standard.bool(forKey: MechatronicMouse.defaultsKey)
+    private(set) var isAttached = UserDefaults.standard.bool(forKey: MechatronicsMouse.defaultsKey)
 
     /// Mouse counts per Mac point (MAME's mouse sensitivity is 50%).
     static let countsPerPoint = 0.5
@@ -47,7 +47,7 @@ final class MechatronicMouse {
         UserDefaults.standard.set(attached, forKey: Self.defaultsKey)
         if (!attached) {
             Task { @MainActor in
-                MouseCapture.shared.release()
+                MouseCapture.shared.releaseUnlessWanted(mechatronics: false)
             }
         }
         TMS9900CPU.shared.performAtInstructionBoundary {
@@ -152,9 +152,9 @@ final class MechatronicMouse {
 }
 
 
-/// Captures the Mac pointer for the TI mouse: a click on the emulator screen hides the pointer
-/// and detaches it from the mouse, so motion goes to the TI. Escape, or the window or app
-/// losing focus, gives it back.
+/// Captures the Mac pointer for the TI mice (the Mechatronics mouse, the TIPI mouse, or both):
+/// a click on the emulator screen hides the pointer and detaches it from the mouse, so motion
+/// goes to the TI. Escape, or the window or app losing focus, gives it back.
 @MainActor
 final class MouseCapture {
     static let shared = MouseCapture()
@@ -162,11 +162,18 @@ final class MouseCapture {
     private(set) var isCaptured = false
     private weak var window: NSWindow?
     private var savedSubtitle = ""
+    // TIPI mouse: buttons held and the motion's fractions of a point not sent yet
+    private var tipiButtons = 0
+    private var tipiFractionX = 0.0
+    private var tipiFractionY = 0.0
 
     private init() {}
 
+    private var sendsMechatronics: Bool { MechatronicsMouse.shared.isAttached }
+    private var sendsTIPI: Bool { TIPIDSR.mouseEnabled }
+
     func capture(in window: NSWindow) {
-        guard (!isCaptured), MechatronicMouse.shared.isAttached, NSApp.isActive else {
+        guard (!isCaptured), sendsMechatronics || sendsTIPI, NSApp.isActive else {
             return
         }
         isCaptured = true
@@ -190,12 +197,28 @@ final class MouseCapture {
         NSCursor.unhide()
         window?.subtitle = savedSubtitle
         window = nil
-        MechatronicMouse.shared.releaseButtons()
+        MechatronicsMouse.shared.releaseButtons()
+        if (tipiButtons != 0) {
+            tipiButtons = 0
+            TIPIDSR.sendMouse(buttons: 0, dx: 0, dy: 0)
+        }
+        tipiFractionX = 0
+        tipiFractionY = 0
+    }
+
+    /// Releases the pointer when no mouse wants it any more. Settings pass the new value of the
+    /// one they changed, as the device may not have taken it yet.
+    func releaseUnlessWanted(mechatronics: Bool? = nil, tipi: Bool? = nil) {
+        if !(mechatronics ?? sendsMechatronics) && !(tipi ?? sendsTIPI) {
+            release()
+        }
     }
 
     /// Handles a mouse event in the emulator window. Returns nil when it was used.
     func handle(_ event: NSEvent, in window: NSWindow) -> NSEvent? {
-        guard MechatronicMouse.shared.isAttached else {
+        let mechatronics = sendsMechatronics
+        let tipi = sendsTIPI
+        guard mechatronics || tipi else {
             release()
             return event
         }
@@ -207,20 +230,44 @@ final class MouseCapture {
             }
             return event
         }
-        let mouse = MechatronicMouse.shared
+        let button: Int
         switch event.type {
         case .mouseMoved, .leftMouseDragged, .rightMouseDragged, .otherMouseDragged:
-            mouse.addMotion(dx: Double(event.deltaX), dy: Double(event.deltaY))
-        case .leftMouseDown:
-            mouse.setButton(0, pressed: true)
-        case .leftMouseUp:
-            mouse.setButton(0, pressed: false)
-        case .rightMouseDown:
-            mouse.setButton(1, pressed: true)
-        case .rightMouseUp:
-            mouse.setButton(1, pressed: false)
+            let dx = Double(event.deltaX), dy = Double(event.deltaY)
+            if (mechatronics) {
+                MechatronicsMouse.shared.addMotion(dx: dx, dy: dy)
+            }
+            if (tipi) {
+                // One TIPI count per point
+                let x = tipiFractionX + dx, y = tipiFractionY + dy
+                let sendX = Int(x.rounded(.towardZero)), sendY = Int(y.rounded(.towardZero))
+                tipiFractionX = x - Double(sendX)
+                tipiFractionY = y - Double(sendY)
+                if (sendX != 0) || (sendY != 0) {
+                    TIPIDSR.sendMouse(buttons: tipiButtons, dx: sendX, dy: sendY)
+                }
+            }
+            return nil
+        case .leftMouseDown, .leftMouseUp:
+            button = 0
+        case .rightMouseDown, .rightMouseUp:
+            button = 1
+        case .otherMouseDown, .otherMouseUp:
+            // The middle button is the TIPI mouse's only; the Mechatronics mouse has two
+            guard (event.buttonNumber == 2), tipi else {
+                return event
+            }
+            button = 2
         default:
             return event
+        }
+        let pressed = (event.type == .leftMouseDown) || (event.type == .rightMouseDown) || (event.type == .otherMouseDown)
+        if (mechatronics) && (button < 2) {
+            MechatronicsMouse.shared.setButton(button, pressed: pressed)
+        }
+        if (tipi) {
+            tipiButtons = pressed ? (tipiButtons | (1 << button)) : (tipiButtons & ~(1 << button))
+            TIPIDSR.sendMouse(buttons: tipiButtons, dx: 0, dy: 0)
         }
         return nil
     }
@@ -229,7 +276,7 @@ final class MouseCapture {
 
 // MARK: - Saved state
 
-extension MechatronicMouse {
+extension MechatronicsMouse {
     struct SavedState: Codable {
         var lastSelect: Int
         var readYAxis: Bool

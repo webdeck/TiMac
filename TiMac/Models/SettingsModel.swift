@@ -448,7 +448,7 @@ class SettingsModel {
         TMS5220Speech.shared.isEnabled = getSpeechEnabled()
         CassettePort.shared.isAudioEnabled = getCassetteAudioEnabled()
         TMS9901CRU.shared.alphaLockBlocksJoystickUp = UserDefaults.standard.bool(forKey: TMS9901CRU.alphaLockBlocksJoystickUpKey)
-        MechatronicMouse.shared.setAttached(UserDefaults.standard.bool(forKey: MechatronicMouse.defaultsKey))
+        MechatronicsMouse.shared.setAttached(UserDefaults.standard.bool(forKey: MechatronicsMouse.defaultsKey))
         VDPRenderClock.refreshRate = UserDefaults.standard.integer(forKey: VDPRenderClock.refreshRateKey) == 50 ? 50 : 60
         MainActor.assumeIsolated {
             setAppearance(getAppearance())

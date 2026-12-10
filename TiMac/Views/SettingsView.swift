@@ -94,7 +94,7 @@ struct EmulatorSettingsView: View {
     @AppStorage(SettingsModel.samsSize) var samsSize = 1
     @AppStorage(SettingsModel.speechEnabled) var speechEnabled = true
     @AppStorage(SettingsModel.cassetteAudioEnabled) var cassetteAudioEnabled = true
-    @AppStorage(MechatronicMouse.defaultsKey) var joystickPortMouse = false
+    @AppStorage(MechatronicsMouse.defaultsKey) var joystickPortMouse = false
     @AppStorage(TMS9901CRU.alphaLockBlocksJoystickUpKey) var alphaLockBlocksJoystickUp = false
     @AppStorage(SettingsModel.masterVolume) var masterVolume = 1.0
     @AppStorage(SettingsModel.appearance) var appearance = SettingsModel.Appearance.auto
@@ -330,7 +330,7 @@ struct EmulatorSettingsView: View {
                 .horizontalRadioGroupLayout()
                 .fixedSize()
                 .onChange(of: joystickPortMouse) { oldValue, newValue in
-                    MechatronicMouse.shared.setAttached(newValue)
+                    MechatronicsMouse.shared.setAttached(newValue)
                 }
 
                 // Only the TI-99/4A has the bug; other consoles show it off and keep the saved choice
@@ -896,6 +896,7 @@ struct TIPISettingsView: View {
     @AppStorage(SettingsModel.tipiEnabled) var tipiEnabled = false
     @AppStorage(SettingsModel.tipiAddress) var tipiAddress = "tipi"
     @AppStorage(SettingsModel.tipiBuiltIn) var tipiBuiltIn = true
+    @AppStorage(TIPIDSR.mouseDefaultsKey) var tipiMouse = false
     @AppStorage(SettingsModel.tipiCRUAddress) var tipiCRUAddress = Int(SettingsModel.getTIPICRUAddress())
     @State private var tipiFolderPath = SettingsModel.getTIPIFolderURL()?.path
     @State private var showingFolderImporter = false
@@ -964,6 +965,7 @@ struct TIPISettingsView: View {
                         // the built-in TIPI takes a moment to start, so its first attempts fail
                         reportsConnectionFailure = newValue && !isBuiltIn
                         SettingsModel.setTIPIEnabled(newValue)
+                        MouseCapture.shared.releaseUnlessWanted()
                     }
                     .onChange(of: tipiBuiltIn) { oldValue, newValue in
                         reportsConnectionFailure = false
@@ -981,6 +983,13 @@ struct TIPISettingsView: View {
                 .automationPickerStyle()
                 .fixedSize()
                 .help("At >1100, with Settings > Disks on None, the TIPI stands in for the disk controller: it handles CALL FILES and sets up disk buffers. >1E00 needs the SuperAMS off. Changing this resets the console.")
+
+                Toggle("Send the Mac Mouse to the TIPI", isOn: $tipiMouse)
+                    .disabled(!tipiEnabled)
+                    .help("A click on the emulator screen captures the pointer (Escape releases it), and TIPI passes its motion and buttons to TI programs that read the TIPI mouse. Works alongside the joysticks or the Mechatronics mouse.")
+                    .onChange(of: tipiMouse) { oldValue, newValue in
+                        MouseCapture.shared.releaseUnlessWanted(tipi: newValue)
+                    }
 
                 Button("Open TIPI Web Page") {
                     if let url = SettingsModel.tipiWebPageURL(address: tipiAddress) {

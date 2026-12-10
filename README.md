@@ -132,6 +132,8 @@ The **TIPI** tab in the **Settings** window allows you to enable TIPI emulation,
 
 When running locally, you must select the folder where the TIPI's files will reside.  This can be an empty folder, and TiMac will create the storage area for the TIPI inside.  You then can [place your TIFILES files or DSK images](https://github.com/jedimatt42/tipi/wiki/Disk-Images) into the `tipi_drive` subfolder inside of the folder location you selected.  **The contents of the tipi_drive folder are not included with TiMac and must be provided by you.**
 
+To use the TIPI mouse, turn on **Send the Mac Mouse to the TIPI** in the **TIPI** tab of the **Settings** window.  Click the emulator screen to capture the Mac's pointer; press `Escape` to release it.  TIPI passes the motion and the left, right and middle buttons to programs that read its mouse (TIPI message `>20`).  It works alongside the joysticks, and alongside the Mechatronics Mouse, which then both get the same motion.
+
 By default, the TIPI runs at CRU address `>1000` so that it is checked before any floppy or hard drives.  However, if you want to only use the TIPI and not use a hard or floppy controller, you can set the CRU address to `>1100` instead in the **TIPI** tab in the **Settings** window.  You can also set the TIPI's CRU address to any other CRU address from `>1000` to `>1F00`. Two cards can't share an address: choosing `>1100` while a disk controller is fitted, or `>1E00` while the SuperAMS is on, shows an error, and so does fitting a disk controller or turning on the SuperAMS while the TIPI is at its address. To put the TIPI at `>1100`, first choose **None** in the **Disks** tab.
 
 ## Peripherals
@@ -494,7 +496,7 @@ TiMac builds on the work of many people and would not be possible without their 
 | `hfdc.cpp` | `MyarcHFDC.swift` | LGPL-2.1+ | Michael Zapf |
 | `ti99_dsk.cpp` | `TI99DiskFormats.swift` | LGPL-2.1+ | Michael Zapf |
 | `mfmhd.cpp`, `mfm_hd.cpp` | `MFMHardDisk.swift` | LGPL-2.1+ | Michael Zapf |
-| `mecmouse.cpp` | `MechatronicMouse.swift` | LGPL-2.1+ | Michael Zapf |
+| `mecmouse.cpp` | `MechatronicsMouse.swift` | LGPL-2.1+ | Michael Zapf |
 | `tipi.cpp` | `TIPIDSR.swift` | LGPL-2.1+ | Michael Zapf |
 | `gromport/gkracker.cpp` | `GRAMKracker.swift` | LGPL-2.1+ | Michael Zapf |
 
