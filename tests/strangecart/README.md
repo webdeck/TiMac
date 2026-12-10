@@ -17,4 +17,9 @@ GRAM writes, with the Grommy2 off. TI BASIC can't write the GROM port (GPL's own
 
 Also: `OLD SCD1.NOPE` gives `* I/O ERROR 57`; a 30-line program (2,348 bytes, 19 blocks) saves, reloads and runs; `DELETE "SCD1.TEST"` removes it from `CALL SCDIR`; `CALL CARTS(99)` resets with the image unchanged.
 
-Tested 2026-12-07: all pass. `CALL DIR` is `* INCORRECT STATEMENT` with the 2024 firmware (it's `CALL SCDIR`).
+More checks:
+- System GROM: with the Grommy2 off, an image with only a system GROM payload (made with `flash_creator` from GROM 0–2, with `HOME COMPUTER` in GROM 0 changed to `SYSGROM  TEST`) shows `SYSGROM  TEST` on the title screen; selecting image 0 brings back `HOME COMPUTER`.
+- `remove_cartridge`, `quit`, relaunch: `strangecart` says Not inserted and the stock title screen shows.
+- Force Command (banked, 128K) and Bad Apple (4.6 MB) start from the flash image.
+
+Tested 2026-12-07: all pass. Not yet tested: the Settings picker, Clear and Choose Folder… clicked by hand, and Insert with no images (the alert). `CALL DIR` is `* INCORRECT STATEMENT` with the 2024 firmware (it's `CALL SCDIR`).
