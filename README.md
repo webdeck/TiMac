@@ -390,6 +390,7 @@ In the catalog listing, individual files can be exported to your computer in TIF
 When the emulator is paused, the catalog can also change the disk:
 - **Import TIFILES…** adds TIFILES files to the disk.  You can also drag them from the Finder onto the catalog.  If a file with that name already exists, TiMac asks whether to replace it, import it under a new name, or skip it.
 - **New Directory…** creates a directory (on a hard disk, or on a floppy with the Myarc HFDC).
+- **Extract Archive…** (also in an archive's right-click menu) asks for a directory name, creates that directory next to the selected Archiver archive, and writes the archive's files into it.
 - **Rename…** and **Delete…** (also in each file's right-click menu; `Delete` deletes the selected file) rename or delete a file or directory.  TiMac asks before deleting.
 
 **Show in Finder** shows the selected disk's image file in the Finder, and **Export Disk…** saves a floppy as a `DSK` sector dump, for example to convert an `HFE` image.

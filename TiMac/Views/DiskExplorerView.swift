@@ -295,6 +295,10 @@ private struct CatalogView: View {
                             .disabled(row.file.dataSectors.isEmpty)
                         Divider()
                         Button("Export as TIFILES…") { model.exportFile(row) }
+                        if (row.kind.hasPrefix("Archive")) {
+                            Button("Extract Archive into New Directory…") { model.extractArchive(row) }
+                                .disabled(!model.canCreateDirectory || model.isRunning)
+                        }
                     }
                     Divider()
                     Button("Rename…") { model.renameCatalogRow(row) }
@@ -325,6 +329,16 @@ private struct CatalogView: View {
             }
             .onChange(of: model.catalogPath) {
                 selection = nil
+            }
+            .onChange(of: model.catalogFiles) { old, new in
+                // Rows are ids by position: follow the selected file when rows are added or removed above it.
+                // Async, because the table writes back its own row index after this.
+                guard let id = selection, id < old.count else { return }
+                let row = old[id]
+                if let moved = new.firstIndex(where: { $0.directory == row.directory && $0.file.name == row.file.name
+                                                       && $0.isDirectory == row.isDirectory }), moved != id {
+                    DispatchQueue.main.async { selection = moved }
+                }
             }
             .sheet(item: Binding(get: { model.viewedFile }, set: { model.viewedFile = $0 })) { file in
                 FileContentsView(model: model, file: file)
@@ -357,6 +371,11 @@ private struct CatalogView: View {
                     if let row = selectedRow { model.exportFile(row) }
                 }
                 .disabled(selectedRow?.isDirectory ?? true)
+                Button("Extract Archive…") {
+                    if let row = selectedRow { model.extractArchive(row) }
+                }
+                .disabled(!(selectedRow?.kind.hasPrefix("Archive") ?? false) || !model.canCreateDirectory || model.isRunning)
+                .help(model.isRunning ? "Pause the CPU to change files" : "Extract the selected archive's files into a new directory")
             }
             .disabled(selectedRow == nil)
             Text((model.catalogHasDirectories ? "Double-click a directory to open it, or a file to view its contents." : "Double-click a file to view its contents.")

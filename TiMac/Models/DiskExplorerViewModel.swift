@@ -1092,6 +1092,67 @@ final class DiskExplorerViewModel: RefreshableViewModel {
         }
     }
 
+    /// Makes a directory in the one the catalog shows and writes an archive's files into it.
+    func extractArchive(_ row: CatalogFileRow) {
+        guard let target = editableCatalog() else { return }
+        guard let members = TIFileDecoder.decode(row.file, data: Self.readData(row.file, target.reader).data).members,
+              !members.isEmpty else {
+            Self.showProblem("\(row.file.name) can't be extracted.", "It isn't an archive, or it holds no files.")
+            return
+        }
+        let place = importTargetName
+        guard let name = Self.askNewName("Extract \(row.file.name) into a new directory in \(place)",
+                                         info: "Type a name of 1 to 10 characters, without spaces or periods.",
+                                         initial: "", button: "Extract", taken: Self.takenNames(target.directory)) else { return }
+        let failure = "\(row.file.name) wasn't extracted."
+        let unwritable = "\(selectedDrive.name) can't be written (it may be write-protected or read-only)."
+        var extracted: [String] = []
+        var problems: [String] = []
+        do {
+            guard writeSectors(try TIDiskWriter.createDirectory(named: name, in: target.directory, disk: target.reader,
+                                                                catalog: target.catalog)) else {
+                Self.showProblem(failure, unwritable)
+                return
+            }
+            for member in members {
+                let fileName = member.file.name
+                // Reread after each write, as importFiles does, so the next file sees the allocation
+                guard let reader = sectorReader(), let catalog = TIDiskCatalog.read(reader),
+                      let directory = catalogPath.reduce(Optional(catalog.root), { dir, component in
+                          dir?.subdirectories.first(where: { $0.name == component }) })?
+                        .subdirectories.first(where: { $0.name == name }),
+                      let image = TIFilesImage.parse(TIDiskCatalog.tifilesHeader(member.file.fdr) + member.data).image else {
+                    problems.append("\(fileName): it can't be written.")
+                    continue
+                }
+                do {
+                    let changes = try TIDiskWriter.importFile(image, name: fileName, disk: reader, catalog: catalog,
+                                                              directory: directory, replacing: false)
+                    guard writeSectors(changes) else {
+                        problems.append(unwritable)
+                        break
+                    }
+                    extracted.append(fileName)
+                } catch {
+                    problems.append("\(fileName): \((error as? TIDiskWriteError)?.message ?? error.localizedDescription)")
+                }
+            }
+        } catch let error as TIDiskWriteError {
+            Self.showProblem(failure, error.message)
+            return
+        } catch {
+            Self.showProblem(failure, error.localizedDescription)
+            return
+        }
+        loadSector()
+        readCatalog()
+        update(\.catalogMessage, to: "Extracted \(extracted.count) of \(members.count) files into \(place).\(name).")
+        if (!problems.isEmpty) {
+            Self.showProblem(extracted.isEmpty ? "Nothing was extracted." : "Some files weren't extracted.",
+                             problems.joined(separator: "\n"))
+        }
+    }
+
     /// Renames a catalog row's file or directory.
     func renameCatalogRow(_ row: CatalogFileRow) {
         guard let target = editableCatalog() else { return }
