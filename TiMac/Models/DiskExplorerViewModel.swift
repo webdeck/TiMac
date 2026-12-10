@@ -164,8 +164,12 @@ final class DiskExplorerViewModel: RefreshableViewModel {
         }
     }
 
-    var tab: DiskExplorerTab = .sectors {
+    private static let tabKey = "DiskExplorerTab"
+
+    /// Catalog at first, then the tab last shown, across launches
+    var tab: DiskExplorerTab = UserDefaults.standard.string(forKey: tabKey).flatMap(DiskExplorerTab.init(rawValue:)) ?? .catalog {
         didSet {
+            UserDefaults.standard.set(tab.rawValue, forKey: Self.tabKey)
             if (oldValue != tab && tab == .track) {
                 loadTrack()
             } else if (oldValue != tab && tab == .log) {

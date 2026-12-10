@@ -383,7 +383,7 @@ When no BASIC program is in memory, or the CPU is paused inside a routine that b
 
 ### Disk Explorer
 
-`⇧⌘D` opens this window.  It shows the contents of the inserted floppy or hard disks.  It can show the catalog listing of the drive, the raw sectors, the raw tracks, and a log of the disk controller activity.  The contents of the drive can be edited when the emulator is paused, but be careful, because it is easy to corrupt data on the disk by hand-editing it.
+`⇧⌘D` opens this window.  It shows the contents of the inserted floppy or hard disks.  It can show the catalog listing of the drive, the raw sectors, the raw tracks, and a log of the disk controller activity.  It opens on the catalog the first time, and after that on whichever tab you used last.  The contents of the drive can be edited when the emulator is paused, but be careful, because it is easy to corrupt data on the disk by hand-editing it.
 
 In the catalog listing, individual files can be exported to your computer in TIFILES format.  Exported files get the `.tfi` extension, and the Quick Look extension shows their contents when you select one in the Finder and press the space bar (a TIFILES file with no extension can't be previewed, because the Finder knows a file's type only from its extension).  The contents of directories and [Archiver](https://www.arcadeshopper.com/wp/ti-99-4a-faq-archiver/) archives can also be viewed by double-clicking on them.  The content of text files, data files, BASIC or Extended BASIC programs, E/A option 3 or option 5 files, and GIF images stored in DIS/FIX files can be viewed by double-clicking on them.  The viewer can copy the contents, save them as a text file, or save a GIF image as a `.gif` file.
 
