@@ -543,6 +543,18 @@ extension TIDiskWriter {
         return volume.disk.changes
     }
 
+    /// Sets or clears `file`'s protect flag (bit >08 of its first descriptor record's byte >0C).
+    static func setProtected(_ file: TIDiskFile, _ protected: Bool, in directory: TIDiskDirectory, disk: TISectorReader,
+                             catalog: TIDiskCatalog) throws -> Changes {
+        let volume = try Volume(disk: StagedDisk(disk: disk), isHardDisk: catalog.isHardDisk)
+        let entry = try volume.entry(of: file, in: try volume.fileIndex(of: directory), directory: directory)
+        let sector = volume.fdrSector(of: entry)
+        var fdr = try volume.disk.read(sector)
+        fdr[0x0c] = protected ? (fdr[0x0c] | 0x08) : (fdr[0x0c] & ~0x08)
+        volume.disk.write(sector, fdr)
+        return volume.disk.changes
+    }
+
     /// Creates an empty directory named `name` in `parent`: on a hard disk, any directory; on a
     /// floppy, the root, which holds three at most.
     static func createDirectory(named name: String, in parent: TIDiskDirectory, disk: TISectorReader,

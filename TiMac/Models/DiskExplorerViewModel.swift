@@ -1179,6 +1179,20 @@ final class DiskExplorerViewModel: RefreshableViewModel {
         }
     }
 
+    /// Protects a catalog row's file, or unprotects it if it's protected.
+    func toggleCatalogRowProtection(_ row: CatalogFileRow) {
+        guard let target = editableCatalog() else { return }
+        let place = importTargetName
+        let protect = !row.file.isProtected
+        let verb = protect ? "protected" : "unprotected"
+        applyCatalogChange("\(row.file.name) wasn't \(verb).", done: "\(protect ? "Protected" : "Unprotected") \(place).\(row.file.name).") {
+            guard let file = target.directory.files.first(where: { $0.fdrSector == row.file.fdrSector }) else {
+                throw TIDiskWriteError(message: "\(row.file.name) isn't in \(place) any more.")
+            }
+            return try TIDiskWriter.setProtected(file, protect, in: target.directory, disk: target.reader, catalog: target.catalog)
+        }
+    }
+
     /// Deletes a catalog row's file, or its directory with everything in it, after asking.
     func deleteCatalogRow(_ row: CatalogFileRow) {
         guard let target = editableCatalog() else { return }

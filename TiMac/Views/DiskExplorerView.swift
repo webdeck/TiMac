@@ -303,6 +303,10 @@ private struct CatalogView: View {
                     Divider()
                     Button("Rename…") { model.renameCatalogRow(row) }
                         .disabled(model.isRunning)
+                    if (!row.isDirectory) {
+                        Button(row.file.isProtected ? "Unprotect" : "Protect") { model.toggleCatalogRowProtection(row) }
+                            .disabled(model.isRunning)
+                    }
                     Button("Delete…") { model.deleteCatalogRow(row) }
                         .disabled(model.isRunning)
                 }
