@@ -175,7 +175,7 @@ Turn it on in the **GRAM Kracker** tab of the **Settings** window.  Turning it o
 - **Switch 4**: **Bank 1** or **Bank 2** at `>6000`, writable; **W/P** write-protects them, and writes to `>6000`/`>6002` select the bank, as Extended BASIC's do.  W/P also protects GRAM 0.
 - **Switch 5**: **Loader On** puts the loader in GROM 1 (the menu shows **GRAM KRACKER** in place of TI BASIC).
 
-A cartridge in the slot wins wherever it has a GROM or ROM.  **Clear GRAM…** erases everything back to the self-test menu a new GRAM Kracker shows.  The GROM Explorer edits GRAM, and saved states keep its contents.
+A cartridge in the slot wins wherever it has a GROM or ROM, as on the real GRAM Kracker, so remove it (Emulator > Remove Cartridge) before **Init Module Space** or **Load Module**: with a ROM cartridge in the slot, the loader's RAM check reads the cartridge's ROM and stops with **Write protect active**.  **Clear GRAM…** erases everything back to the self-test menu a new GRAM Kracker shows.  The GROM Explorer edits GRAM, and saved states keep its contents.
 
 ## Settings
 
