@@ -245,9 +245,10 @@ final class DiskDrivesModel {
         guard let image = FloppyDrive.loadImage(io, format: format, driveType: driveType) else {
             return fail("The \(format.name) image is corrupt or has an unsupported geometry.")
         }
-        if (showErrors && DiskController.saved == .tiFDC) {
-            let problems = TIFDCCompatibility.problems(image, driveType: driveType)
-            if (!problems.isEmpty && !Self.confirmIncompatibleInsert(url.lastPathComponent, drive: index, problems: problems)) {
+        let controller = DiskController.saved
+        if (showErrors && controller.checksFloppies) {
+            let problems = FloppyCompatibility.problems(image, driveType: driveType, singleDensityOnly: controller.readsSingleDensityOnly)
+            if (!problems.isEmpty && !Self.confirmIncompatibleInsert(url.lastPathComponent, drive: index, problems: problems, controller: controller)) {
                 if (accessing) {
                     url.stopAccessingSecurityScopedResource()
                 }
@@ -279,14 +280,14 @@ final class DiskDrivesModel {
         return true
     }
 
-    /// Asks before inserting a disk the TI Disk Controller can't read.
-    private static func confirmIncompatibleInsert(_ name: String, drive index: Int, problems: [String]) -> Bool {
+    /// Asks before inserting a disk the disk controller can't read.
+    private static func confirmIncompatibleInsert(_ name: String, drive index: Int, problems: [String], controller: DiskController) -> Bool {
         guard !Automation.isEnabled else { return true }  // automation launch: no confirmation
         let alert = NSAlert()
         alert.alertStyle = .warning
-        alert.messageText = "The TI Disk Controller can't read \(name)."
+        alert.messageText = "The \(controller.title) can't read \(name)."
         alert.informativeText = "Insert it in DSK\(index + 1) anyway?"
-        alert.accessoryView = warningAccessory(TIFDCCompatibility.sentence(problems) + " " + TIFDCCompatibility.limits
+        alert.accessoryView = warningAccessory(FloppyCompatibility.sentence(problems) + " " + controller.floppyLimits
                                                + " To use this disk, choose the Myarc HFDC in Settings > Disks.")
         alert.addButton(withTitle: "Insert Anyway")
         alert.addButton(withTitle: "Cancel")
@@ -338,14 +339,16 @@ final class DiskDrivesModel {
         NSWorkspace.shared.activateFileViewerSelecting([url])
     }
 
-    /// Why the TI Disk Controller can't read the disk in DSKn; empty when it can, or with no disk.
-    func tiFDCProblems(_ index: Int) -> [String] {
+    /// Why the disk controller can't read the disk in DSKn; empty when it can, or with no disk.
+    func floppyProblems(_ index: Int, controller: DiskController = .saved) -> [String] {
+        guard controller.checksFloppies else { return [] }
         let hfdc = self.hfdc
         return TMS9900CPU.shared.synchronized { () -> [String] in
             guard let image = hfdc.floppies[index].image else {
                 return []
             }
-            return TIFDCCompatibility.problems(image, driveType: hfdc.floppies[index].driveType)
+            return FloppyCompatibility.problems(image, driveType: hfdc.floppies[index].driveType,
+                                                singleDensityOnly: controller.readsSingleDensityOnly)
         }
     }
 

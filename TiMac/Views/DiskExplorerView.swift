@@ -121,8 +121,8 @@ private struct DiskTabsView: View {
                 Text(model.diskDescription).foregroundStyle(.secondary)
                 Spacer()
             }
-            if (!model.tiFDCWarning.isEmpty) {
-                Label(model.tiFDCWarning, systemImage: "exclamationmark.triangle.fill")
+            if (!model.floppyWarning.isEmpty) {
+                Label(model.floppyWarning, systemImage: "exclamationmark.triangle.fill")
                     .font(.callout)
                     .foregroundStyle(.orange)
                     .fixedSize(horizontal: false, vertical: true)

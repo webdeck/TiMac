@@ -268,7 +268,7 @@ final class DiskExplorerViewModel: RefreshableViewModel {
 
     private(set) var catalogHeader = ""
     /// Why the TI Disk Controller can't read the selected disk, while it's the controller; or ""
-    private(set) var tiFDCWarning = ""
+    private(set) var floppyWarning = ""
     /// Why the TI Disk Controller couldn't read the selected disk, found when its catalog is read
     @ObservationIgnored private var selectedDiskProblems: [String] = []
     private(set) var catalogFiles: [CatalogFileRow] = []
@@ -316,11 +316,11 @@ final class DiskExplorerViewModel: RefreshableViewModel {
 
         let cpu = TMS9900CPU.shared
         update(\.isRunning, to: cpu.isRunning)
-        let warning = (DiskController.saved == .tiFDC && !selectedDiskProblems.isEmpty)
-            ? "The TI Disk Controller can't read this disk: " + TIFDCCompatibility.sentence(selectedDiskProblems)
-                + " " + TIFDCCompatibility.limits
-            : ""
-        update(\.tiFDCWarning, to: warning)
+        let controller = DiskController.saved
+        let warning = selectedDiskProblems.isEmpty ? ""
+            : "The \(controller.title) can't read this disk: " + FloppyCompatibility.sentence(selectedDiskProblems)
+                + " " + controller.floppyLimits
+        update(\.floppyWarning, to: warning)
         if (cpu.isRunning && editingRow != nil) {
             editingRow = nil
         }
@@ -718,7 +718,7 @@ final class DiskExplorerViewModel: RefreshableViewModel {
             catalogWriteTime = hfdc.driveActivity[index].lastWrite
         }
         if case .floppy(let index) = selectedDrive {
-            selectedDiskProblems = DiskDrivesModel.shared.tiFDCProblems(index)
+            selectedDiskProblems = DiskDrivesModel.shared.floppyProblems(index)
         } else {
             selectedDiskProblems = []
         }

@@ -1,23 +1,29 @@
 //
-//  TIFDCCompatibility.swift
+//  FloppyCompatibility.swift
 //  TiMac
 //
-//  Whether a floppy can be read by the TI Disk Controller: its FD1771 records FM (single
-//  density) only, and its DSR steps across 40 tracks. Double- and high-density (MFM) disks and
-//  80-track disks load, but the TI can't read them.
+//  Whether a floppy can be read by the selected disk controller. The TI Disk Controller's FD1771
+//  records FM (single density) only, and its DSR steps across 40 tracks. The CorComp cards'
+//  WD2793/WD1773 read FM and MFM on 40 or 80 tracks, but not high density. Disks they can't read
+//  load, but the TI can't read them.
 //
 
 import Foundation
 
 
-enum TIFDCCompatibility {
+enum FloppyCompatibility {
 
-    /// What the TI Disk Controller reads
-    static let limits = "The TI Disk Controller reads single-density disks of up to 40 tracks."
+    /// What the card reads
+    static func limits(card: String, singleDensityOnly: Bool) -> String {
+        return singleDensityOnly
+            ? "The \(card) reads single-density disks of up to 40 tracks."
+            : "The \(card) reads single- and double-density disks of up to 80 tracks."
+    }
 
-    /// Why the TI Disk Controller can't read this disk ("double density (MFM)", "80 tracks"…);
-    /// empty when it can. Call under the CPU lock for an inserted image.
-    static func problems(_ image: FloppyImage, driveType: FloppyDriveType) -> [String] {
+    /// Why the card can't read this disk ("double density (MFM)", "80 tracks"…); empty when it
+    /// can. With singleDensityOnly false, only high density is a problem. Call under the CPU lock
+    /// for an inserted image.
+    static func problems(_ image: FloppyImage, driveType: FloppyDriveType, singleDensityOnly: Bool) -> [String] {
         var problems: [String] = []
         let geometry = image.getActualGeometry()
         // The recording, from the first formatted track: whichever cell size finds the most IDs
@@ -39,12 +45,12 @@ enum TIFDCCompatibility {
                 }
             }
         }
-        if let recording = recording, recording.isMFM {
+        if let recording = recording, recording.isMFM, (singleDensityOnly || recording.cellSize == 1000) {
             problems.append(recording.cellSize == 1000 ? "high-density (MFM)" : "double-density (MFM)")
         } else if (recording == nil && driveType == .drive35HD) {
             problems.append("high-density")
         }
-        if (geometry.tracks > 40) {
+        if (singleDensityOnly && geometry.tracks > 40) {
             problems.append("\(geometry.tracks) tracks")
         }
         return problems

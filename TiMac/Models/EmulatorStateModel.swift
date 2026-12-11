@@ -57,6 +57,8 @@ struct EmulatorSnapshot: Codable {
     var module: Module.SavedState?
     var hfdc: MyarcHFDC.SavedState
     var tiFDC: TIDiskController.SavedState
+    /// The CorComp card fitted, if one is (absent in older files)
+    var corcomp: CorCompDiskController.SavedState?
     var tipi: TIPIDSR.SavedState?
 
     private struct Version: Decodable {
@@ -177,6 +179,7 @@ final class EmulatorStateModel {
                 speech: TMS5220Speech.shared.savedState, mouse: MechatronicsMouse.shared.savedState,
                 cassette: CassettePort.shared.savedState, module: bus.module?.savedState,
                 hfdc: bus.hfdc.savedState, tiFDC: bus.tiFDC.savedState,
+                corcomp: [bus.corcomp, bus.corcompRevA].first(where: \.isEnabled)?.savedState,
                 tipi: (bus.dsrMemory[TIPIDSR.cruAddress] as? TIPIDSR)?.savedState)
         }
         try snapshot.encoded().write(to: url, options: .atomic)
@@ -352,6 +355,9 @@ final class EmulatorStateModel {
             CassettePort.shared.restore(snapshot.cassette)
             bus.hfdc.restore(snapshot.hfdc)
             bus.tiFDC.restore(snapshot.tiFDC)
+            if let state = snapshot.corcomp, let card = [bus.corcomp, bus.corcompRevA].first(where: \.isEnabled) {
+                card.restore(state)
+            }
             if let tipi = bus.dsrMemory[TIPIDSR.cruAddress] as? TIPIDSR, let state = snapshot.tipi {
                 tipi.restore(state)
             }

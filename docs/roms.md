@@ -8,6 +8,8 @@
   - `ti99_4a.zip`: the console ROM as two 4K halves, `994a_rom_hb.u610` (even bytes) and `994a_rom_lb.u611` (odd), interleaved on load like ROM_LOAD16_BYTE; the 6K GROMs `994a_grom0.u500`–`994a_grom2.u502`. A 6K TMC0430 answers >1800–>1FFF with the OR of the bytes at >0800 and >1000 below, so the loader builds that part.
   - `ti99_speech.zip`: `cd2325a.vsm` and `cd2326a.vsm`, 16K each, joined into the 32K speech ROM. They're in chip bit order (first byte >55). `TMS5220Speech.loadROM()` swaps it under the speech lock, which the audio callback takes too.
   - `ti99_fdc.zip`: `fdc_dsr.u26` and `fdc_dsr.u27`, the TI Disk Controller's 8K DSR (4K each).
+  - `ti99_ccdcc.zip`: `ccdcc_v89.u3` and `ccdcc_v89.u4`, the CorComp Disk Controller's 16K DSR (two 8K banks).
+  - `ti99_ccfdc.zip`: `ccfdc_v89mg.u1` and `ccfdc_v89mg.u2`, the CorComp Disk Controller Rev A's.
   - `ti99_hfdc.zip`: `hfdc_dsr.u34`.
   - `ti99_tipi.zip`: any of three DSRs, preferred in this order: a 2024 build (`roms/ti99_tipi.zip`, as `tipidsr.u2`), MAME's `tipidsr_2023.u2`, MAME's 2021 `tipidsr.u2`.
   - `ti99_gkracker.zip`: `gkracker.bin`, the GRAM Kracker's 8K loader (`docs/gramkracker.md`). Without it the loader switch is disabled.

@@ -526,6 +526,9 @@ class MemoryBus {
     let hfdc: MyarcHFDC
     /// The TI Disk Controller, fitted at >1100 instead of the HFDC when chosen (`DiskController`)
     let tiFDC: TIDiskController
+    /// The CorComp cards, fitted at >1100 likewise
+    let corcomp: CorCompDiskController
+    let corcompRevA: CorCompDiskController
     
     private(set) var module: Module?
     
@@ -560,12 +563,14 @@ class MemoryBus {
         let hfdc = MyarcHFDC()
         self.hfdc = hfdc
         self.tiFDC = TIDiskController(hfdc: hfdc)
+        self.corcomp = CorCompDiskController(hfdc: hfdc, revA: false)
+        self.corcompRevA = CorCompDiskController(hfdc: hfdc, revA: true)
         
         loadDSRs()
     }
     
     private func loadDSRs() {
-        dsrMemory[MyarcHFDC.cruAddress] = (DiskController.saved == .tiFDC) ? tiFDC : hfdc
+        dsrMemory[MyarcHFDC.cruAddress] = diskCard(DiskController.saved)
         // A TIPI at >1100 takes the disk controller's place (Settings keeps the controller None then)
         dsrMemory[TIPIDSR.cruAddress] = TIPIDSR()
     }
@@ -576,7 +581,7 @@ class MemoryBus {
         guard let tipi = dsrMemory[TIPIDSR.cruAddress] as? TIPIDSR else { return }
         dsrMemory[TIPIDSR.cruAddress] = nil
         if (TIPIDSR.cruAddress == MyarcHFDC.cruAddress) {
-            dsrMemory[MyarcHFDC.cruAddress] = (DiskController.saved == .tiFDC) ? tiFDC : hfdc
+            dsrMemory[MyarcHFDC.cruAddress] = diskCard(DiskController.saved)
         }
         TIPIDSR.cruAddress = cruAddress
         tipi.cruAddress = cruAddress
@@ -589,12 +594,26 @@ class MemoryBus {
     func selectDiskController(_ controller: DiskController) {
         hfdc.resetCard()
         tiFDC.resetCard()
+        corcomp.resetCard()
+        corcompRevA.resetCard()
         hfdc.isEnabled = (controller == .hfdc)
         tiFDC.isEnabled = (controller == .tiFDC)
+        corcomp.isEnabled = (controller == .corcomp)
+        corcompRevA.isEnabled = (controller == .corcompRevA)
         if (TIPIDSR.cruAddress != MyarcHFDC.cruAddress) {
-            dsrMemory[MyarcHFDC.cruAddress] = (controller == .tiFDC) ? tiFDC : hfdc
+            dsrMemory[MyarcHFDC.cruAddress] = diskCard(controller)
         }
         activeDSRMemory = nil
+    }
+
+    /// The card at >1100 for a choice; the HFDC object stands in for None (it's disabled then)
+    private func diskCard(_ controller: DiskController) -> DSRMemoryPool {
+        switch (controller) {
+        case .tiFDC: return tiFDC
+        case .corcomp: return corcomp
+        case .corcompRevA: return corcompRevA
+        case .hfdc, .none: return hfdc
+        }
     }
 
     /// Reloads every ROM from the BIOS folder (`BIOSStore`), after the folder was chosen. Run it
@@ -609,6 +628,8 @@ class MemoryBus {
         (dsrMemory[TIPIDSR.cruAddress] as? TIPIDSR)?.loadDSR()
         hfdc.loadDSR()
         tiFDC.loadDSR()
+        corcomp.loadDSR()
+        corcompRevA.loadDSR()
         TMS5220Speech.shared.loadROM()
     }
     
@@ -620,6 +641,10 @@ class MemoryBus {
             hfdc.advance(cycles: cycles)
         } else if (tiFDC.isEnabled) {
             tiFDC.advance(cycles: cycles)
+        } else if (corcomp.isEnabled) {
+            corcomp.advance(cycles: cycles)
+        } else if (corcompRevA.isEnabled) {
+            corcompRevA.advance(cycles: cycles)
         }
     }
     
@@ -926,6 +951,7 @@ class MemoryBus {
         case is TIPIDSR: return "TIPI"
         case is MyarcHFDC: return "Myarc HFDC"
         case is TIDiskController: return "TI Disk Controller"
+        case let card as CorCompDiskController: return card.name
         default: return String(describing: type(of: dsr))
         }
     }

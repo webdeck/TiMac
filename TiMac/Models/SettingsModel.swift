@@ -338,16 +338,16 @@ class SettingsModel {
         let alert = NSAlert()
         alert.messageText = (newValue == .none) ? "Remove the disk controller?" : "Change the disk controller to the \(newValue.title)?"
         alert.informativeText = "This will reset the console, and the running program will be lost."
-        if (newValue == .tiFDC) {
+        if (newValue.checksFloppies) {
             let disks = DiskDrivesModel.shared
             let unreadable = (0..<newValue.floppyDriveCount).compactMap { index -> String? in
-                let problems = disks.tiFDCProblems(index)
+                let problems = disks.floppyProblems(index, controller: newValue)
                 guard !problems.isEmpty, let name = disks.floppyNames[index] else { return nil }
-                return "DSK\(index + 1) \(name): \(TIFDCCompatibility.describe(problems))"
+                return "DSK\(index + 1) \(name): \(FloppyCompatibility.describe(problems))"
             }
             if (!unreadable.isEmpty) {
                 alert.alertStyle = .warning
-                alert.accessoryView = DiskDrivesModel.warningAccessory("\(TIFDCCompatibility.limits) It won't be able to read:\n"
+                alert.accessoryView = DiskDrivesModel.warningAccessory("\(newValue.floppyLimits) It won't be able to read:\n"
                                                                        + unreadable.joined(separator: "\n"))
             }
         }
@@ -593,6 +593,8 @@ class SettingsModel {
 enum DiskController: String, CaseIterable, Identifiable {
     case none
     case tiFDC
+    case corcomp
+    case corcompRevA
     case hfdc
 
     static let defaultsKey = "DiskController"
@@ -603,27 +605,43 @@ enum DiskController: String, CaseIterable, Identifiable {
         switch self {
         case .none: return "None"
         case .tiFDC: return "TI Disk Controller"
+        case .corcomp: return "CorComp Disk Controller"
+        case .corcompRevA: return "CorComp Disk Controller Rev A"
         case .hfdc: return "Myarc HFDC"
         }
     }
 
-    /// Floppy drives the card has: DSK1-DSK3 on the TI card, DSK1-DSK4 on the HFDC
+    /// Floppy drives the card has: DSK1-DSK3 on the TI card, DSK1-DSK4 on the others
     var floppyDriveCount: Int {
         switch self {
         case .none: return 0
         case .tiFDC: return TIDiskController.driveCount
+        case .corcomp, .corcompRevA: return CorCompDiskController.driveCount
         case .hfdc: return MyarcHFDC.floppyCount
         }
     }
 
     var hasHardDisks: Bool { return self == .hfdc }
 
+    /// Whether inserted floppies are checked for disks the card's DSR can't read: all but the
+    /// HFDC, which reads them all
+    var checksFloppies: Bool { return self != .hfdc && self != .none }
+
+    /// Whether the card reads only single density up to 40 tracks (the TI card's FD1771), rather
+    /// than anything but high density
+    var readsSingleDensityOnly: Bool { return self == .tiFDC }
+
+    /// What the card reads, for the warnings
+    var floppyLimits: String {
+        return FloppyCompatibility.limits(card: title, singleDensityOnly: readsSingleDensityOnly)
+    }
+
     /// Floppy drives the Disks menu, the Disk Explorer and the menu bar lights show: the TI card's
     /// three, otherwise the HFDC's four (disabled with no card)
     var shownFloppyCount: Int { return (self == .tiFDC) ? TIDiskController.driveCount : MyarcHFDC.floppyCount }
 
-    /// Whether WDS1-WDS3 are shown: not with the TI card, which has none
-    var showsHardDisks: Bool { return self != .tiFDC }
+    /// Whether WDS1-WDS3 are shown: only with the HFDC, or with no card (disabled)
+    var showsHardDisks: Bool { return self == .hfdc || self == .none }
 
     /// The saved choice. Before it existed, the HFDC's on/off setting chose between the HFDC and
     /// no card; that becomes the saved choice the first time it's read.

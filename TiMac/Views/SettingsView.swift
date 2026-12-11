@@ -648,7 +648,7 @@ struct BIOSSettingsView: View {
                         chooseFolder()
                     }
                 }
-                Text("MAME's ROM set zips. ti99_4a.zip is required; ti99_speech.zip, ti99_fdc.zip, ti99_hfdc.zip, ti99_tipi.zip and ti99_gkracker.zip add the speech synthesizer, the TI Disk Controller, the HFDC, the TIPI and the GRAM Kracker loader. They can also come from ti99_complete.zip, which holds them all. Each ROM is checked by its SHA1. Choosing a folder resets the console.")
+                Text("MAME's ROM set zips. ti99_4a.zip is required; ti99_speech.zip, ti99_fdc.zip, ti99_ccdcc.zip, ti99_ccfdc.zip, ti99_hfdc.zip, ti99_tipi.zip and ti99_gkracker.zip add the speech synthesizer, the TI Disk Controller, the two CorComp cards, the HFDC, the TIPI and the GRAM Kracker loader. They can also come from ti99_complete.zip, which holds them all. Each ROM is checked by its SHA1. Choosing a folder resets the console.")
                     .foregroundColor(.gray)
                     .fixedSize(horizontal: false, vertical: true)
 
@@ -1234,6 +1234,13 @@ struct VideoSettingsView: View {
 struct DiskSettingsView: View {
     @AppStorage(DiskController.defaultsKey) var diskController = DiskController.saved
     @AppStorage(SettingsModel.tipiCRUAddress) var tipiCRUAddress = Int(SettingsModel.getTIPICRUAddress())
+    @AppStorage(CorCompDiskController.headStepKey) var corcompHeadStep = CorCompDiskController.defaultHeadStep
+
+    /// One drive's two head step switches; the DSR reads them as it runs
+    private func corcompHeadStep(_ drive: Int) -> Binding<Int> {
+        Binding(get: { (corcompHeadStep >> (2 * drive)) & 3 },
+                set: { corcompHeadStep = (corcompHeadStep & ~(3 << (2 * drive))) | ($0 << (2 * drive)) })
+    }
 
     /// A new choice resets the console, so it's asked first; on Cancel the radio group stays put.
     /// The alert runs after the click is handled, not inside the binding's setter.
@@ -1264,7 +1271,16 @@ struct DiskSettingsView: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
-                Text("Both cards sit at CRU >1100, so only one is fitted. The TI Disk Controller (FD1771) has single-density drives DSK1–DSK3 and runs software that programs its chip directly, such as copy-protected disks. The Myarc HFDC has floppy drives DSK1–DSK4 and hard disks WDS1–WDS3. Changing this resets the console.")
+                if (diskController == .corcomp || diskController == .corcompRevA) {
+                    ForEach(0..<CorCompDiskController.driveCount, id: \.self) { drive in
+                        Picker("DSK\(drive + 1) head step:", selection: corcompHeadStep(drive)) {
+                            ForEach(0..<4, id: \.self) { Text(CorCompDiskController.headStepTitles[$0]).tag($0) }
+                        }
+                        .automationPickerStyle()
+                        .fixedSize()
+                    }
+                }
+                Text("All the cards sit at CRU >1100, so only one is fitted. The TI Disk Controller (FD1771) has single-density drives DSK1–DSK3 and runs software that programs its chip directly, such as copy-protected disks. The CorComp cards (WD2793, Rev A WD1773) have double-density drives DSK1–DSK4. The Myarc HFDC has floppy drives DSK1–DSK4 and hard disks WDS1–WDS3. Changing this resets the console.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)

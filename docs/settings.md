@@ -18,7 +18,7 @@ The window reopens on the last tab shown (`@AppStorage` `SettingsTab`, tagged by
   - Enable Speech Synthesizer, on by default;
   - Play Cassette Audio, on by default (`CassetteAudioEnabled`; see `docs/cassette.md`).
 - Video: the VDP, and the refresh rate, 60 Hz (NTSC, default) or 50 Hz (PAL; `VDPRenderClock.refreshRate`, saved as `VideoRefreshRate`). The rate takes effect at the next frame, without a reset;
-- Disks: the disk controller, None, TI Disk Controller or Myarc HFDC (HFDC by default; resets the console);
+- Disks: the disk controller, None, TI Disk Controller, CorComp Disk Controller, CorComp Disk Controller Rev A or Myarc HFDC (HFDC by default; resets the console); with a CorComp card, four DSKn head step pickers (15/10/6/3 ms, default 6 ms; `CorCompHeadStep`, the card's DIP switches, read live);
 - TIPI: see `docs/tipi.md`;
 - FinalGROM99: see `docs/finalgrom99.md`;
 - StrangeCart: image picker (while inserted), flash image file, SCD1 folder; see `docs/strangecart.md`;

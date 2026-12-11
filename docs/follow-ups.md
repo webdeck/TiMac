@@ -15,8 +15,6 @@
 - Add support for RS232 card (up to 2 with different CRU bases)
 - Add support for SID Master 99
 - Add support for FORTi Sound card
-- Add support for CorComp Disk Controller card
-- Add support for CorComp Disk Controller card Rev A
 - Add support for Myarc Disk Controller card
 - Add support for Nouspikel IDE interface
 - Add support for Western Horizon Technologies SCSI host adapter
