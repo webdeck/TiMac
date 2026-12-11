@@ -167,7 +167,7 @@ struct MCPTools {
     /// Replies with a content block (`text(_:)`, or an image) and whether it's an error
     let run: (_ arguments: [String: Any], _ reply: @escaping ([String: Any], Bool) -> Void) -> Void
 
-    static let all: [MCPTools] = [typeText, readScreen, state, peek, poke, open, saveState, loadState, openWindow, closeWindow, cru, sound, speech, grommy2, gramKracker, strangeCart, removeCartridge, reset, pause, resume, step, screenshot, quit, waitForText, breakpoints, joystick]
+    static let all: [MCPTools] = [typeText, readScreen, state, peek, poke, open, saveState, loadState, openWindow, closeWindow, cru, sound, speech, grommy2, gramKracker, strangeCart, removeCartridge, reset, pause, resume, step, loadInterrupt, screenshot, quit, waitForText, breakpoints, joystick]
 
     static func text(_ text: String) -> [String: Any] { ["type": "text", "text": text] }
 
@@ -1111,6 +1111,31 @@ struct MCPTools {
             }
             TMS9900CPU.shared.step(count: count)
             reply(text(pcText()), false)
+        })
+
+    static let loadInterrupt = MCPTools(
+        name: "load_interrupt",
+        description: """
+            Pulls the console's LOAD line: BLWP through >FFFC at the next instruction boundary (at once \
+            while paused). With single_step_board, turns the single-step debugger board (Settings > \
+            Emulator) on or off instead: while on, each RTWP from the LOAD workspace runs one \
+            instruction, then pulls LOAD again.
+            """,
+        inputSchema: [
+            "type": "object",
+            "properties": ["single_step_board": ["type": "boolean", "description": "Turn the single-step debugger board on or off instead of pulling LOAD"]],
+        ],
+        run: { arguments, reply in
+            MainActor.assumeIsolated {
+                if let on = arguments["single_step_board"] as? Bool {
+                    // The setting's @AppStorage sees the change; the CPU is set here in case Settings isn't open
+                    UserDefaults.standard.set(on, forKey: TMS9900CPU.singleStepBoardKey)
+                    TMS9900CPU.shared.singleStepBoard = on
+                } else {
+                    AppModel.shared.cpuViewModel.loadInterrupt()
+                }
+            }
+            reply(text("Single-step debugger board \(TMS9900CPU.shared.singleStepBoard)  " + pcText()), false)
         })
 
     static let screenshot = MCPTools(

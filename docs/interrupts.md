@@ -29,3 +29,8 @@ These match MAME (`tms9901.cpp`, `ti99_4x.cpp`, `tms9928a.cpp`).
   - While running, the reset is applied on the CPU thread at the next instruction boundary. A module swap is passed as `prepare` and runs inside that same reset, so the CPU never executes the new cartridge from the old program's state.
   - Pending preparations are chained, so a quick Reset after loading a module doesn't drop the swap.
 - **LOAD.** Emulator > Load Interrupt and the debugger's Load Int button call `TMS9900CPU.loadInterrupt()`, after a confirmation: BLWP through the vector at >FFFC, taken at the next instruction boundary (or at once while paused).
+- **Single-step debugger board.** Settings > Emulator > Single-step debugger board (MCP `load_interrupt` with `single_step_board`) sets `TMS9900CPU.singleStepBoard`, the hobbyist single-step hardware: an RTWP executed with WP equal to the word at >FFFC (the LOAD handler returning) arms it; the next instruction runs and LOAD is pulled after it. E/A DEBUG's `E` returns that way, so each `E` steps one instruction, in ROM too, where its `XOP 1` breakpoints can't go.
+  - After BLWP or XOP the LOAD waits one more instruction (`skipInterruptCheck`), as on hardware.
+  - TiMac's own Step skips interrupts, so a LOAD the switch pulls during a Step is taken on Resume.
+  - Saved between launches (`SingleStepDebuggerBoard`), not in saved states; reset clears the armed state.
+  - Tested in `tests/ea-debug-single-step`.

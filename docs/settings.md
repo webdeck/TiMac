@@ -5,7 +5,7 @@
 The window reopens on the last tab shown (`@AppStorage` `SettingsTab`, tagged by the tab names; MCP `open_window` sets it).
 
 `SettingsModel` and `SettingsView` cover, tab by tab:
-- Emulator, in groups split by dividers: Console, Memory Expansion, the Grommy2 (see `docs/grommy2.md`); Volume, Enable Speech Synthesizer and Play Cassette Audio; Joystick Port and Alpha Lock Blocks Joystick Up; Appearance and Explorer Windows Update (CPU turbo mode is Emulator > Turbo Mode, saved as `CPUTurboMode`):
+- Emulator, in groups split by dividers: Console, Memory Expansion, the Grommy2 (see `docs/grommy2.md`) and Single-step debugger board; Volume, Enable Speech Synthesizer and Play Cassette Audio; Joystick Port and Alpha Lock Blocks Joystick Up; Appearance and Explorer Windows Update (CPU turbo mode is Emulator > Turbo Mode, saved as `CPUTurboMode`):
   - Explorer Windows Update: 20 (default), 10 or 5 times a second, or once a second (`AppModel.explorerUpdatesPerSecond`, saved as `ExplorerUpdatesPerSecond`), for slower Macs: each explorer refresh runs on the main thread, which also draws the emulator window. Worded in times a second, not Hz, for users who don't know the unit. Takes effect at once;
   - master volume, with a 1397 Hz preview beep (the TI startup beep) mixed into the sound chip output;
   - Appearance: Light, Dark or Auto (follows the system, the default), chosen from window thumbnails as in the system's Appearance setting (`AppearanceSelector`, drawn in SwiftUI). Saved as `Appearance`; `SettingsModel.setAppearance` sets `NSApp.appearance` (nil for Auto), at launch in `applicationWillFinishLaunching` so no window opens in the wrong one first. Status circles in the CPU and VDP Explorers use `.primary`, not black, so they show in dark mode;
@@ -14,6 +14,7 @@ The window reopens on the last tab shown (`@AppStorage` `SettingsTab`, tagged by
     - Tested: a standalone `swiftc` test of each size (word and byte writes, read-back, the top page, wrapping, back to 1 MB); in the app at 8 MB, an Extended BASIC `CALL LOAD`/`CALL LINK` routine that maps page >7FF at >A000 and stores >5AA5: the register read back >FF07 and the Memory Explorer showed >7FF and the marker. No SAMS-aware program (RXB, a SAMS test) was run. The SuperAMS replaces the 32K expansion: `MainMemoryPool` routes >2000–>3FFF and >A000–>FFFF to it, so the Memory Explorer shows the mapped pages. While it's on, the Memory Explorer also shows the mapper (mode, and the page in each RAM block; click a page to open it) and a SAMS Page view of any physical page (`MemoryPoolViewModel.source`, `SAMSMemory.physicalByte`; page numbers have three hex digits above 1 MB), and its window grows to 470 pt;
   - Joystick Port: Joysticks or Mechatronics Mouse;
   - Alpha Lock Blocks Joystick Up, off by default (see `docs/input.md`);
+  - Single-step debugger board, off by default (`SingleStepDebuggerBoard`, `TMS9900CPU.singleStepBoard`; see `docs/interrupts.md`);
   - Enable Speech Synthesizer, on by default;
   - Play Cassette Audio, on by default (`CassetteAudioEnabled`; see `docs/cassette.md`).
 - Video: the VDP, and the refresh rate, 60 Hz (NTSC, default) or 50 Hz (PAL; `VDPRenderClock.refreshRate`, saved as `VideoRefreshRate`). The rate takes effect at the next frame, without a reset;

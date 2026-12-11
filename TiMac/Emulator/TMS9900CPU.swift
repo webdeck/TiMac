@@ -44,6 +44,13 @@ final class TMS9900CPU: @unchecked Sendable {
     private var systemResetPending: Bool = false
     private var systemResetPreparation: (() -> Void)? = nil
     private var loadInterruptPending: Bool = false
+    static let singleStepBoardKey = "SingleStepDebuggerBoard"
+    /// Single-step debugger board (Settings > Emulator): after an RTWP from the LOAD workspace (the word
+    /// at >FFFC), one instruction runs, then LOAD is pulled, so a LOAD-entered debugger (E/A DEBUG) steps
+    var singleStepBoard: Bool = UserDefaults.standard.bool(forKey: TMS9900CPU.singleStepBoardKey) {
+        didSet { if (!singleStepBoard) { singleStepArmed = false } }
+    }
+    private var singleStepArmed: Bool = false
     private var isInterruptRequested: Bool = false  // INTREQ* from the TMS9901, held until the device clears it
     private var skipInterruptCheck: Bool = false
     private var stopRunning: Bool = false
@@ -435,6 +442,7 @@ final class TMS9900CPU: @unchecked Sendable {
     
     private func resetInternal() {
         resetPending = false
+        singleStepArmed = false
         gplPC = nil
         previousGPLPC = nil
         Breakpoints.shared.resetHitCounts()
@@ -533,6 +541,14 @@ final class TMS9900CPU: @unchecked Sendable {
             let wpBefore = wp
             instruction.execute()
             checkInterruptMask(&interruptMask)
+            if (singleStepBoard) {
+                if (singleStepArmed) {
+                    singleStepArmed = false
+                    loadInterruptPending = true
+                } else if (instruction.opcode == 0x0380 && wpBefore == readWord(0xfffc, ignoreSideEffects: true)) {
+                    singleStepArmed = true
+                }
+            }
             var hasReturned = false
             if (!isStepping), let tracker = returnTracker, tracker.checkReturn(instruction, wpBefore: wpBefore, cpu: self) {
                 // Stop at the return point, not at an ISR entered after it; the interrupt is
@@ -890,6 +906,7 @@ extension TMS9900CPU {
             systemResetPending = false
             systemResetPreparation = nil
             loadInterruptPending = false
+            singleStepArmed = false
             currentInstruction = nil
             _ = decodeInstruction()
             previousInstruction = nil

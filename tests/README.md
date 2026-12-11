@@ -13,6 +13,7 @@ In-app tests, run by hand or with the computer-use tools against a built TiMac (
 | `updates/` | Sparkle update from 1.0 to a beta through a local feed: betas hidden by default, install and relaunch (`docs/updates.md`) |
 | `gpl-explorer/` | GPL Explorer: GPL PC tracking, Step, Step Over a CALL, the GPL PC breakpoint, MCP `state` (`docs/gpl-explorer.md`) |
 | `tipi-mouse/` | TIPI mouse: motion and buttons through TIPI message `>20`, with joysticks and the Mechatronics mouse (`docs/tipi.md`) |
+| `ea-debug-single-step/` | E/A DEBUG: XOP 1 breakpoints, LOAD break-in, the single-step debugger board (`docs/interrupts.md`) |
 | `step-over/` | CPU Explorer Step Over: BL return tracking, BLWP/XOP, interrupts, breakpoints (`docs/breakpoints.md`) |
 
 The built-in TIPI's scripts stay in `tools/` (`test-tipi-web.sh`, `test-tipi-xb.sh`; see `docs/tipi.md`).

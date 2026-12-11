@@ -186,6 +186,7 @@ The **Settings** window (`⌘,`) has these tabs:
   - **Console**: TI-99/4, TI-99/4A or TI-99/4QI (see **Consoles**).
   - **Memory Expansion**: None, 32k (the default), or a 1, 2, 4 or 8 MB SuperAMS.  Changing it resets the console; TiMac asks first.
   - **Grommy2**: fits the Grommy2 board, with its firmware version, wires and switches (see **Grommy2 and TePhOS 9t9**).
+  - **Single-step debugger board** (off by default): acts like the single-step hardware people added to their consoles.  While it's on, each time a debugger entered by LOAD returns to the program, the program runs one instruction and LOAD is sent again.  With the Editor/Assembler's DEBUG program, each `E` then runs one instruction, even in the console ROM.  Leave it off otherwise: a program that returns from the LOAD workspace without a debugger may crash.  See **Editor/Assembler DEBUG**.
   - **GRAM Kracker**: fits the GRAM Kracker, with its five switches, and Clear, Save and Restore GRAM (see **GRAM Kracker**).
   - **Volume**, with a test beep.
   - **Enable Speech Synthesizer** and **Play Cassette Audio** (both on by default).
@@ -344,6 +345,14 @@ There is also a button to export the breakpoints to a file to save for later, an
 - **Step-Over** button (**Emulator** > **Step Over**, `⇧⌘S`): Enabled when paused at a `BL`, `BLWP`, or `XOP` instruction.  Executes the subroutine and pauses after it returns to the caller.
 - **Reset** button (**Emulator** > **Reset Console**, `⌘R`): Resets the console via the unmaskable RESET interrupt.
 - **Load Int** button (**Emulator** > **Load Interrupt**): Sends the unmaskable LOAD interrupt to the console.
+
+### Editor/Assembler DEBUG
+
+The Editor/Assembler disk's DEBUG program (the "99/4 DEBUGGER") runs in TiMac.  Load it with Editor/Assembler option 3 (Load and Run), file `DSK1.DEBUG` with Editor/Assembler's Disk A inserted, then press Enter and type the program name `DEBUG`.
+- `R` shows and changes WP, PC and ST: type a new value or press Space to keep each one, Enter to finish.
+- `B` *address* sets a breakpoint (DEBUG writes an `XOP 1` there).  `E` runs the program until a breakpoint.
+- **Emulator** > **Load Interrupt** breaks into DEBUG from a running program.
+- To step one instruction at a time, turn on **Single-step debugger board** in the **Emulator** tab of **Settings**: each `E` then runs one instruction and returns to DEBUG.  Turn it off to run freely again.
 
 ### CRU Explorer
 

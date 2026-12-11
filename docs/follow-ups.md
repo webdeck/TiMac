@@ -24,7 +24,6 @@
 - Add support for Hexbus system - Hexbus peripheral interface and HX5012 Hexbus floppy drive
 - Add FIAD support (Files in a directory)
 - Add support for MBX
-- Add support for E/A debugger and single-step https://share.google/aimode/g0jIlAdxjr3ruI2Qe 
 - Create a GPL debugger https://share.google/aimode/g0jIlAdxjr3ruI2Qe based off its user manual but adapted to work with the emulator instead of the DS990 mini computer.
 - Add support to emulate the Geneve 9640 (TMS9995 + V9938) (with or without GenMod + 2MB MEMEX card)
 - Add Bug99 debugger support

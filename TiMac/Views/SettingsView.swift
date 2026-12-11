@@ -96,6 +96,7 @@ struct EmulatorSettingsView: View {
     @AppStorage(SettingsModel.cassetteAudioEnabled) var cassetteAudioEnabled = true
     @AppStorage(MechatronicsMouse.defaultsKey) var joystickPortMouse = false
     @AppStorage(TMS9901CRU.alphaLockBlocksJoystickUpKey) var alphaLockBlocksJoystickUp = false
+    @AppStorage(TMS9900CPU.singleStepBoardKey) var singleStepBoard = false
     @AppStorage(SettingsModel.masterVolume) var masterVolume = 1.0
     @AppStorage(SettingsModel.appearance) var appearance = SettingsModel.Appearance.auto
     @AppStorage(ConsoleModel.defaultsKey) var consoleModel = ConsoleModel.defaultModel
@@ -278,6 +279,12 @@ struct EmulatorSettingsView: View {
                 .fixedSize()
 
                 grommy2Group
+
+                Toggle("Single-step debugger board", isOn: $singleStepBoard)
+                    .onChange(of: singleStepBoard) { oldValue, newValue in
+                        TMS9900CPU.shared.singleStepBoard = newValue
+                    }
+                    .help("For debuggers entered by the LOAD interrupt, such as the Editor/Assembler's DEBUG: each time the debugger returns to the program, one instruction runs and LOAD is sent again, so the debugger steps one instruction at a time, even in the console ROM. Leave it off otherwise.")
 
                 Divider()
                     .padding(.vertical, 6)
