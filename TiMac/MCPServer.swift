@@ -1118,8 +1118,8 @@ struct MCPTools {
         description: """
             Pulls the console's LOAD line: BLWP through >FFFC at the next instruction boundary (at once \
             while paused). With single_step_board, turns the single-step debugger board (Settings > \
-            Emulator) on or off instead: while on, each RTWP from the LOAD workspace runs one \
-            instruction, then pulls LOAD again.
+            Emulator) on or off instead: while on, an SBO to CRU >13C0 (E/A DEBUG's S command) \
+            makes the next RTWP run one instruction, then pulls LOAD again.
             """,
         inputSchema: [
             "type": "object",

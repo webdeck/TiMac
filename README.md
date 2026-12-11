@@ -188,7 +188,7 @@ The **Settings** window (`⌘,`) has these tabs:
   - **Console**: TI-99/4, TI-99/4A or TI-99/4QI (see **Consoles**).
   - **Memory Expansion**: None, 32k (the default), or a 1, 2, 4 or 8 MB SuperAMS.  Changing it resets the console; TiMac asks first.
   - **Grommy2**: fits the Grommy2 board, with its firmware version, wires and switches (see **Grommy2 and TePhOS 9t9**).
-  - **Single-step debugger board** (off by default): acts like the single-step hardware people added to their consoles.  While it's on, each time a debugger entered by LOAD returns to the program, the program runs one instruction and LOAD is sent again.  With the Editor/Assembler's DEBUG program, each `E` then runs one instruction, even in the console ROM.  Leave it off otherwise: a program that returns from the LOAD workspace without a debugger may crash.  See **Editor/Assembler DEBUG**.
+  - **Single-step debugger board** (off by default): acts like the single-step hardware people added to their consoles.  While it's on, the Editor/Assembler's DEBUG program's `S` command steps one instruction, even in the console ROM; `E` still runs freely.  DEBUG turns the board on for one step through CRU >13C0, and the board sends LOAD after that instruction.  It does nothing for programs that don't use that CRU bit.  See **Editor/Assembler DEBUG**.
   - **GRAM Kracker**: fits the GRAM Kracker, with its five switches, and Clear, Save and Restore GRAM (see **GRAM Kracker**).
   - **Volume**, with a test beep.
   - **Enable Speech Synthesizer** and **Play Cassette Audio** (both on by default).
@@ -354,7 +354,7 @@ The Editor/Assembler disk's DEBUG program (the "99/4 DEBUGGER") runs in TiMac.  
 - `R` shows and changes WP, PC and ST: type a new value or press Space to keep each one, Enter to finish.
 - `B` *address* sets a breakpoint (DEBUG writes an `XOP 1` there).  `E` runs the program until a breakpoint.
 - **Emulator** > **Load Interrupt** breaks into DEBUG from a running program.
-- To step one instruction at a time, turn on **Single-step debugger board** in the **Emulator** tab of **Settings**: each `E` then runs one instruction and returns to DEBUG.  Turn it off to run freely again.
+- To step, turn on **Single-step debugger board** in the **Emulator** tab of **Settings**.  `S` then runs one instruction and shows WP, PC and ST; `S` *count* (for example `S5`) runs that many.  `E` still runs until a breakpoint.  Without the board, `S` runs freely like `E`.
 
 ### CRU Explorer
 

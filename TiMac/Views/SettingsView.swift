@@ -284,7 +284,7 @@ struct EmulatorSettingsView: View {
                     .onChange(of: singleStepBoard) { oldValue, newValue in
                         TMS9900CPU.shared.singleStepBoard = newValue
                     }
-                    .help("For debuggers entered by the LOAD interrupt, such as the Editor/Assembler's DEBUG: each time the debugger returns to the program, one instruction runs and LOAD is sent again, so the debugger steps one instruction at a time, even in the console ROM. Leave it off otherwise.")
+                    .help("Single-step hardware for the Editor/Assembler's DEBUG program: its S command then runs one instruction and returns to DEBUG, even in the console ROM, while E still runs freely. DEBUG turns the board on for each step through CRU >13C0, and the board sends LOAD after one instruction.")
 
                 Divider()
                     .padding(.vertical, 6)

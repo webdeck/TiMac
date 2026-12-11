@@ -45,11 +45,13 @@ final class TMS9900CPU: @unchecked Sendable {
     private var systemResetPreparation: (() -> Void)? = nil
     private var loadInterruptPending: Bool = false
     static let singleStepBoardKey = "SingleStepDebuggerBoard"
-    /// Single-step debugger board (Settings > Emulator): after an RTWP from the LOAD workspace (the word
-    /// at >FFFC), one instruction runs, then LOAD is pulled, so a LOAD-entered debugger (E/A DEBUG) steps
+    /// Single-step debugger board (Settings > Emulator): SBO to CRU >13C0 (E/A DEBUG's S command, not E)
+    /// requests a step; after the next RTWP one instruction runs, then LOAD is pulled and the request clears
     var singleStepBoard: Bool = UserDefaults.standard.bool(forKey: TMS9900CPU.singleStepBoardKey) {
-        didSet { if (!singleStepBoard) { singleStepArmed = false } }
+        didSet { if (!singleStepBoard) { singleStepRequested = false; singleStepArmed = false } }
     }
+    static let singleStepCRUBit: UInt16 = 0x09e0  // R12 = >13C0
+    private var singleStepRequested: Bool = false
     private var singleStepArmed: Bool = false
     private var isInterruptRequested: Bool = false  // INTREQ* from the TMS9901, held until the device clears it
     private var skipInterruptCheck: Bool = false
@@ -442,6 +444,7 @@ final class TMS9900CPU: @unchecked Sendable {
     
     private func resetInternal() {
         resetPending = false
+        singleStepRequested = false
         singleStepArmed = false
         gplPC = nil
         previousGPLPC = nil
@@ -544,8 +547,9 @@ final class TMS9900CPU: @unchecked Sendable {
             if (singleStepBoard) {
                 if (singleStepArmed) {
                     singleStepArmed = false
+                    singleStepRequested = false
                     loadInterruptPending = true
-                } else if (instruction.opcode == 0x0380 && wpBefore == readWord(0xfffc, ignoreSideEffects: true)) {
+                } else if (singleStepRequested && instruction.opcode == 0x0380) {
                     singleStepArmed = true
                 }
             }
@@ -777,6 +781,9 @@ final class TMS9900CPU: @unchecked Sendable {
     }
     
     func writeCRUBit(_ cruAddress: UInt16, _ bit: Bool, instruction: TMS9900Instruction? = nil) {
+        if (singleStepBoard && cruAddress == TMS9900CPU.singleStepCRUBit) {
+            singleStepRequested = bit
+        }
         cru.writeBit(cruAddress, bit)
     }
     
@@ -906,6 +913,7 @@ extension TMS9900CPU {
             systemResetPending = false
             systemResetPreparation = nil
             loadInterruptPending = false
+            singleStepRequested = false
             singleStepArmed = false
             currentInstruction = nil
             _ = decodeInstruction()

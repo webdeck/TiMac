@@ -36,7 +36,7 @@ Streamable HTTP, JSON responses only: `POST` a JSON-RPC message, get one JSON re
 | `reset` | none | `TMS9900CPU.reset()`: the system reset of the Reset button |
 | `pause` | none | Through `TMS9900ViewModel`, so the UI follows. Replies once the run thread has stopped (up to 2 s), with the next instruction's PC |
 | `resume` | none | Resumes |
-| `load_interrupt` | `single_step_board` (optional) | Without arguments pulls LOAD (`TMS9900CPU.loadInterrupt()`, no confirmation). With `single_step_board` it only turns the Settings > Emulator single-step debugger board on or off, saving the setting (`docs/interrupts.md`). Replies with the board and the PC. `state` shows the board on its first line |
+| `load_interrupt` | `single_step_board` (optional) | Without arguments pulls LOAD (`TMS9900CPU.loadInterrupt()`, no confirmation). With `single_step_board` it only turns the Settings > Emulator single-step debugger board on or off, saving the setting; while on, E/A DEBUG's `S` steps (`docs/interrupts.md`). Replies with the board and the PC. `state` shows the board on its first line |
 | `step` | `count` (1–1000, default 1) | Paused only. `TMS9900CPU.step(count:)`: each instruction renders a frame (`stepFrame`), as a Step does; the models refresh once at the end. Replies with the next PC |
 | `quit` | none | Replies, then `NSApp.terminate` 0.3 s later (the app ignores `kill`'s SIGTERM) |
 | `wait_for_text` | `text`, `timeout` (seconds, ≤ 300, default 10) | Checks `read_screen`'s text every 100 ms (`asyncAfter`, never blocking the main queue); replies with the screen, or on timeout with the screen as an error. Text already on screen matches at once, including the program listing and the typed `RUN` line |
