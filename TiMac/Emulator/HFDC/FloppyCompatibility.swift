@@ -4,7 +4,8 @@
 //
 //  Whether a floppy can be read by the selected disk controller. The TI Disk Controller's FD1771
 //  records FM (single density) only, and its DSR steps across 40 tracks. The CorComp cards'
-//  WD2793/WD1773 read FM and MFM on 40 or 80 tracks, but not high density. Disks they can't read
+//  WD2793/WD1773 and the Myarc Disk Controller's WD1770/WD1772 read FM and MFM on 40 or 80
+//  tracks, but not high density. Disks they can't read
 //  load, but the TI can't read them.
 //
 

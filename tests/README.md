@@ -14,6 +14,7 @@ In-app tests, run by hand or with the computer-use tools against a built TiMac (
 | `gpl-explorer/` | GPL Explorer: GPL PC tracking, Step, Step Over a CALL, the GPL PC breakpoint, MCP `state` (`docs/gpl-explorer.md`) |
 | `tipi-mouse/` | TIPI mouse: motion and buttons through TIPI message `>20`, with joysticks and the Mechatronics mouse (`docs/tipi.md`) |
 | `corcomp-fdc/` | CorComp Disk Controller and Rev A: SSSD to 80-track DSDD saves, HD warning and failure, head step switches, saved state (`docs/disks.md`) |
+| `myarc-ddcc1/` | Myarc Disk Controller: WD1770 and WD1772 saves on SSSD to 80-track DSDD, HD warning and failure, head step switches, saved state (`docs/disks.md`) |
 | `ea-debug-single-step/` | E/A DEBUG: XOP 1 breakpoints, LOAD break-in, the single-step debugger board (`docs/interrupts.md`) |
 | `step-over/` | CPU Explorer Step Over: BL return tracking, BLWP/XOP, interrupts, breakpoints (`docs/breakpoints.md`) |
 

@@ -529,6 +529,8 @@ class MemoryBus {
     /// The CorComp cards, fitted at >1100 likewise
     let corcomp: CorCompDiskController
     let corcompRevA: CorCompDiskController
+    /// The Myarc Disk Controller (DDCC-1), fitted at >1100 likewise
+    let myarcDDCC: MyarcDiskController
     
     private(set) var module: Module?
     
@@ -565,6 +567,7 @@ class MemoryBus {
         self.tiFDC = TIDiskController(hfdc: hfdc)
         self.corcomp = CorCompDiskController(hfdc: hfdc, revA: false)
         self.corcompRevA = CorCompDiskController(hfdc: hfdc, revA: true)
+        self.myarcDDCC = MyarcDiskController(hfdc: hfdc)
         
         loadDSRs()
     }
@@ -596,10 +599,12 @@ class MemoryBus {
         tiFDC.resetCard()
         corcomp.resetCard()
         corcompRevA.resetCard()
+        myarcDDCC.resetCard()
         hfdc.isEnabled = (controller == .hfdc)
         tiFDC.isEnabled = (controller == .tiFDC)
         corcomp.isEnabled = (controller == .corcomp)
         corcompRevA.isEnabled = (controller == .corcompRevA)
+        myarcDDCC.isEnabled = (controller == .myarcDDCC)
         if (TIPIDSR.cruAddress != MyarcHFDC.cruAddress) {
             dsrMemory[MyarcHFDC.cruAddress] = diskCard(controller)
         }
@@ -612,6 +617,7 @@ class MemoryBus {
         case .tiFDC: return tiFDC
         case .corcomp: return corcomp
         case .corcompRevA: return corcompRevA
+        case .myarcDDCC: return myarcDDCC
         case .hfdc, .none: return hfdc
         }
     }
@@ -630,6 +636,7 @@ class MemoryBus {
         tiFDC.loadDSR()
         corcomp.loadDSR()
         corcompRevA.loadDSR()
+        myarcDDCC.loadDSR()
         TMS5220Speech.shared.loadROM()
     }
     
@@ -645,6 +652,8 @@ class MemoryBus {
             corcomp.advance(cycles: cycles)
         } else if (corcompRevA.isEnabled) {
             corcompRevA.advance(cycles: cycles)
+        } else if (myarcDDCC.isEnabled) {
+            myarcDDCC.advance(cycles: cycles)
         }
     }
     
@@ -952,6 +961,7 @@ class MemoryBus {
         case is MyarcHFDC: return "Myarc HFDC"
         case is TIDiskController: return "TI Disk Controller"
         case let card as CorCompDiskController: return card.name
+        case let card as MyarcDiskController: return card.name
         default: return String(describing: type(of: dsr))
         }
     }

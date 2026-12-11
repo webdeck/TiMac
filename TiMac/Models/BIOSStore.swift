@@ -23,7 +23,7 @@ final class BIOSStore {
 
     /// A MAME ROM set: one zip.
     enum ROMSet: CaseIterable {
-        case console, console4QI, console4, speech, tiFDC, corcomp, corcompRevA, hfdc, tipi, gkracker
+        case console, console4QI, console4, speech, tiFDC, corcomp, corcompRevA, myarcDDCC, hfdc, tipi, gkracker
 
         var zipName: String {
             switch self {
@@ -34,6 +34,7 @@ final class BIOSStore {
             case .tiFDC:   return "ti99_fdc.zip"
             case .corcomp: return "ti99_ccdcc.zip"
             case .corcompRevA: return "ti99_ccfdc.zip"
+            case .myarcDDCC: return "ti99_ddcc1.zip"
             case .hfdc:    return "ti99_hfdc.zip"
             case .tipi:    return "ti99_tipi.zip"
             case .gkracker: return "ti99_gkracker.zip"
@@ -49,6 +50,7 @@ final class BIOSStore {
             case .tiFDC:   return "TI Disk Controller"
             case .corcomp: return "CorComp Disk Controller"
             case .corcompRevA: return "CorComp Disk Controller Rev A"
+            case .myarcDDCC: return "Myarc Disk Controller"
             case .hfdc:    return "Myarc HFDC"
             case .tipi:    return "TIPI"
             case .gkracker: return "GRAM Kracker loader"
@@ -69,6 +71,7 @@ final class BIOSStore {
         case tiFDCDSRLow, tiFDCDSRHigh
         case corcompDSRLow, corcompDSRHigh
         case corcompRevADSRLow, corcompRevADSRHigh
+        case myarcDDCCDSR
         case hfdcDSR
         case tipiDSR
         case gkrackerLoader
@@ -82,6 +85,7 @@ final class BIOSStore {
             case .tiFDCDSRLow, .tiFDCDSRHigh: return .tiFDC
             case .corcompDSRLow, .corcompDSRHigh: return .corcomp
             case .corcompRevADSRLow, .corcompRevADSRHigh: return .corcompRevA
+            case .myarcDDCCDSR: return .myarcDDCC
             case .hfdcDSR: return .hfdc
             case .tipiDSR: return .tipi
             case .gkrackerLoader: return .gkracker
@@ -110,6 +114,7 @@ final class BIOSStore {
             case .corcompDSRHigh: return "ccdcc_v89.u4"
             case .corcompRevADSRLow:  return "ccfdc_v89mg.u1"
             case .corcompRevADSRHigh: return "ccfdc_v89mg.u2"
+            case .myarcDDCCDSR: return "ddcc1.u3"
             case .hfdcDSR:     return "hfdc_dsr.u34"
             case .tipiDSR:     return "tipidsr.u2"
             case .gkrackerLoader: return "gkracker.bin"
@@ -137,6 +142,7 @@ final class BIOSStore {
             case .corcompDSRHigh: return ["26f8096ae60f3839902b4e8764c5fde283ad4ba2"]
             case .corcompRevADSRLow:  return ["bd30103d80c43d4b35e0669145cef7b5c6b9813b"]
             case .corcompRevADSRHigh: return ["7744f777b51eedf614f766576bbc3f8c2c2e0042"]
+            case .myarcDDCCDSR: return ["17af3130d3631b1bc1aa4d7e32a1b1feb66bbfb6"]
             case .hfdcDSR:     return ["11df2ecef51de6f543e4eaf8b2529d3e65d0bd59"]
             case .gkrackerLoader: return ["a3bd5257c63e190800921b52dbe3ffa91ad91113"]
             case .tipiDSR:

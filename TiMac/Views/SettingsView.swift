@@ -648,7 +648,7 @@ struct BIOSSettingsView: View {
                         chooseFolder()
                     }
                 }
-                Text("MAME's ROM set zips. ti99_4a.zip is required; ti99_speech.zip, ti99_fdc.zip, ti99_ccdcc.zip, ti99_ccfdc.zip, ti99_hfdc.zip, ti99_tipi.zip and ti99_gkracker.zip add the speech synthesizer, the TI Disk Controller, the two CorComp cards, the HFDC, the TIPI and the GRAM Kracker loader. They can also come from ti99_complete.zip, which holds them all. Each ROM is checked by its SHA1. Choosing a folder resets the console.")
+                Text("MAME's ROM set zips. ti99_4a.zip is required; ti99_speech.zip, ti99_fdc.zip, ti99_ccdcc.zip, ti99_ccfdc.zip, ti99_ddcc1.zip, ti99_hfdc.zip, ti99_tipi.zip and ti99_gkracker.zip add the speech synthesizer, the TI Disk Controller, the two CorComp cards, the Myarc Disk Controller, the HFDC, the TIPI and the GRAM Kracker loader. They can also come from ti99_complete.zip, which holds them all. Each ROM is checked by its SHA1. Choosing a folder resets the console.")
                     .foregroundColor(.gray)
                     .fixedSize(horizontal: false, vertical: true)
 
@@ -1235,11 +1235,32 @@ struct DiskSettingsView: View {
     @AppStorage(DiskController.defaultsKey) var diskController = DiskController.saved
     @AppStorage(SettingsModel.tipiCRUAddress) var tipiCRUAddress = Int(SettingsModel.getTIPICRUAddress())
     @AppStorage(CorCompDiskController.headStepKey) var corcompHeadStep = CorCompDiskController.defaultHeadStep
+    @AppStorage(MyarcDiskController.chipKey) var myarcWD1772 = false
+    @AppStorage(MyarcDiskController.turboKey) var myarcTurbo = false
+    @AppStorage(MyarcDiskController.headStepKey) var myarcHeadStep = 0
 
     /// One drive's two head step switches; the DSR reads them as it runs
     private func corcompHeadStep(_ drive: Int) -> Binding<Int> {
         Binding(get: { (corcompHeadStep >> (2 * drive)) & 3 },
                 set: { corcompHeadStep = (corcompHeadStep & ~(3 << (2 * drive))) | ($0 << (2 * drive)) })
+    }
+
+    /// One drive's head step switch (closed: 20 ms on the WD1770, 2 ms on the WD1772)
+    private func myarcHeadStep(_ drive: Int) -> Binding<Bool> {
+        Binding(get: { (myarcHeadStep & (1 << drive)) != 0 },
+                set: { myarcHeadStep = $0 ? (myarcHeadStep | (1 << drive)) : (myarcHeadStep & ~(1 << drive)) })
+    }
+
+    /// The chip is picked at reset, as MAME does, so a change asks to reset the console
+    private var myarcChipSelection: Binding<Bool> {
+        Binding(get: { myarcWD1772 }, set: { newValue in
+            guard newValue != myarcWD1772 else { return }
+            DispatchQueue.main.async {
+                guard SettingsModel.confirmReset("Change the Myarc Disk Controller's chip to the \(newValue ? "WD1772" : "WD1770")?") else { return }
+                myarcWD1772 = newValue
+                SettingsModel.setDiskController(.myarcDDCC)
+            }
+        })
     }
 
     /// A new choice resets the console, so it's asked first; on Cancel the radio group stays put.
@@ -1280,7 +1301,24 @@ struct DiskSettingsView: View {
                         .fixedSize()
                     }
                 }
-                Text("All the cards sit at CRU >1100, so only one is fitted. The TI Disk Controller (FD1771) has single-density drives DSK1–DSK3 and runs software that programs its chip directly, such as copy-protected disks. The CorComp cards (WD2793, Rev A WD1773) have double-density drives DSK1–DSK4. The Myarc HFDC has floppy drives DSK1–DSK4 and hard disks WDS1–WDS3. Changing this resets the console.")
+                if (diskController == .myarcDDCC) {
+                    Picker("Controller chip:", selection: myarcChipSelection) {
+                        Text("WD1770").tag(false)
+                        Text("WD1772").tag(true)
+                    }
+                    .automationPickerStyle()
+                    .fixedSize()
+                    Toggle("Turbo switch", isOn: $myarcTurbo)
+                    ForEach(0..<MyarcDiskController.driveCount, id: \.self) { drive in
+                        Picker("DSK\(drive + 1) head step:", selection: myarcHeadStep(drive)) {
+                            Text("6 ms").tag(false)
+                            Text(myarcWD1772 ? "2 ms" : "20 ms").tag(true)
+                        }
+                        .automationPickerStyle()
+                        .fixedSize()
+                    }
+                }
+                Text("All the cards sit at CRU >1100, so only one is fitted. The TI Disk Controller (FD1771) has single-density drives DSK1–DSK3 and runs software that programs its chip directly, such as copy-protected disks. The CorComp cards (WD2793, Rev A WD1773) and the Myarc Disk Controller (WD1770 or WD1772) have double-density drives DSK1–DSK4. The Myarc HFDC has floppy drives DSK1–DSK4 and hard disks WDS1–WDS3. Changing this resets the console.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)

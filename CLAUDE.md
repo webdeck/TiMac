@@ -20,6 +20,7 @@ A TI-99/4A home computer emulator for macOS, written in Swift and SwiftUI.
 | Memory map | `MemoryBus.swift` | Console ROM/GROM, 32K expansion, modules, and memory-mapped I/O at >8400–>9FFF |
 | TI Disk Controller | `HFDC/TIDiskController.swift`, `WDFDC.swift` | Ported from MAME `ti_fdc.cpp` and `wd_fdc.cpp` (FD1771, WD2793, WD1773, WD1770/1772); shares the HFDC's drives, see below |
 | CorComp Disk Controller, Rev A | `HFDC/CorCompDiskController.swift` | Ported from MAME `cc_fdc.cpp` (WD2793, Rev A WD1773, on-card 9901); shares the HFDC's drives |
+| Myarc Disk Controller (DDCC-1) | `HFDC/MyarcDiskController.swift` | Ported from MAME `myarcfdc.cpp` (WD1770/WD1772); shares the HFDC's drives |
 | Myarc HFDC | `HFDC/MyarcHFDC.swift`, `HDC9234.swift`, `MM58274C.swift` | Ported from MAME `hfdc.cpp`, `hdc92x4.cpp`, `fdc_pll.cpp`, `mm58274c.cpp`; drives and formats below |
 | Grommy2 | `Grommy2.swift` | Replaces the system GROMs (Erik Piehl); a Swift model of its documented behavior, not its firmware. Runs TePhOS 9t9. See `docs/grommy2.md` |
 | StrangeCart | `StrangeCartBoard.swift` | Erik Piehl's ARM cartridge; a Swift model of its images (SC21 from the user's `firmware-*.bin` and flash image), mailbox at >7FF0, SCD1 folder, GRAM. No StrangeBASIC. See `docs/strangecart.md` |
@@ -40,7 +41,7 @@ Details per area live in `docs/`. Read the file before working in that area, and
 | Grommy2 board, TePhOS 9t9 install, flash file | `docs/grommy2.md` |
 | StrangeCart board, SC21 images, mailbox, SCD1 | `docs/strangecart.md` |
 | GRAM Kracker (switches, pass-through, loader ROM, GRAM file) | `docs/gramkracker.md` |
-| Disk controllers (FD1771, CorComp, HFDC), disk formats, CHD, title bar lights, Quick Look | `docs/disks.md` |
+| Disk controllers (FD1771, CorComp, Myarc DDCC-1, HFDC), disk formats, CHD, title bar lights, Quick Look | `docs/disks.md` |
 | Disk Explorer (catalog, file decoders, import/rename/delete, sectors, track, log) | `docs/disk-explorer.md` |
 | Cassette tapes (CS1/CS2, `.wav`, Tapes menu, title bar cassettes) | `docs/cassette.md` |
 | TIPI connection, `tools/tipi-to-chd.py` | `docs/tipi.md` |
@@ -64,7 +65,7 @@ Details per area live in `docs/`. Read the file before working in that area, and
 ## Rules that apply everywhere
 
 - ROMs, cartridge images and disk images must never be committed (`roms/` and `FinalGROM99/` are git-ignored; ROMs and images were expunged from the history).
-- `HFDC/` is compiled into the `TIFilePreview` extension too, except `HDC9234`, `MFMHardDisk`, `MM58274C` and `MyarcHFDC`, so app-only code that uses the card goes outside that folder.
+- `HFDC/` is compiled into the `TIFilePreview` extension too, except `CorCompDiskController`, `HDC9234`, `MFMHardDisk`, `MM58274C`, `MyarcDiskController`, `MyarcHFDC`, `TIDiskController` and `WDFDC`, so app-only code that uses the card goes outside that folder.
 - Keep HFDC scheduler times whole nanoseconds (`MFMHardDisk` counts 100 ns cells by division).
 - Explorer values editable only while paused must keep the same row size while running: follow the recipe under **Values editable while paused** in `docs/ui.md` (`HiddenTextFieldSizer`), and compare row frames paused and running. Tables and lists stay when empty (no placeholder swap).
 - A new user-visible feature must be documented in `README.md` and tested in the running app (the MCP server, or computer use for things like Finder and Quick Look) before offering to commit it.

@@ -148,6 +148,7 @@ TiMac supports the following peripherals, configured in the **Settings** window 
 - Disk Controllers:
   - [TI Single Density Floppy Disk Controller](https://www.ninerpedia.org/wiki/Floppy_Disk_and_Hard_Disk_Controller_Cards#Single-Density_Floppy_Disk_Controller_Card)
   - CorComp Disk Controller (WD2793) and CorComp Disk Controller Rev A (WD1773), double density, DSK1–DSK4
+  - Myarc Disk Controller (DDCC-1, WD1770 or WD1772), double density, DSK1–DSK4
   - [Myarc Hard and Floppy Disk Controller (HFDC)](https://www.ninerpedia.org/wiki/Floppy_Disk_and_Hard_Disk_Controller_Cards#Myarc_Hard_and_Floppy_Disk_Controller)
 - [TIPI](https://github.com/jedimatt42/tipi/wiki):
   - Running [locally on the Mac](https://github.com/jedimatt42/tipi/blob/main/emulation/local/README.md), or
@@ -195,7 +196,7 @@ The **Settings** window (`⌘,`) has these tabs:
   - **Appearance**: Light, Dark or Auto (follows macOS).
   - **Explorer Windows Update**: how often the **Explorer** windows refresh while the emulator runs (see **Explorers**).
 - **Video**: the video display processor and the refresh rate (see **Video Display Processors**).
-- **Disks**: the disk controller: None, TI Disk Controller, CorComp Disk Controller, CorComp Disk Controller Rev A or Myarc HFDC (see **Disks**). With a CorComp card, each drive's head step (15, 10, 6 or 3 ms; the card's DIP switches).
+- **Disks**: the disk controller: None, TI Disk Controller, CorComp Disk Controller, CorComp Disk Controller Rev A, Myarc Disk Controller or Myarc HFDC (see **Disks**). With a CorComp card, each drive's head step (15, 10, 6 or 3 ms; the card's DIP switches). With the Myarc Disk Controller, its chip (WD1770 or WD1772; resets the console), the Turbo switch and each drive's head step (6 ms, or 20 ms on the WD1770 and 2 ms on the WD1772).
 - **TIPI** (see **TIPI**), **FinalGROM99** (see **FinalGROM99**), **Updates** (see **Updates**).
 - **ROMs**: the folder with the ROM images, and which ROM sets were found in it (see **Installation**).
 
@@ -262,7 +263,7 @@ A list of every menu item.  Items that need a paused emulator, a cartridge, a di
 - **Insert FinalGROM99** (`⇧⌘O`) and **Reset FinalGROM99** (`⇧⌘R`): see **FinalGROM99**.
 
 **Disks** (greyed out when **Settings** > **Disks** has no disk controller)
-- **DSK1** to **DSK3** (the TI Disk Controller) or **DSK1** to **DSK4** (the CorComp cards and the Myarc HFDC): each submenu shows the disk in that drive, with **Insert Disk…**, **Eject** and **Show in Finder**.
+- **DSK1** to **DSK3** (the TI Disk Controller) or **DSK1** to **DSK4** (the CorComp cards, the Myarc Disk Controller and the Myarc HFDC): each submenu shows the disk in that drive, with **Insert Disk…**, **Eject** and **Show in Finder**.
 - **WDS1** to **WDS3** (Myarc HFDC only): the same for hard disk images, with **Insert Hard Disk…**.
 - **New Floppy Image…**: creates a blank floppy image of the size you choose, and offers to insert it.  Format it from the TI (for example with the Disk Manager cartridge) before use.
 - **New Hard Disk Image…** (Myarc HFDC only): creates a blank hard disk image.
@@ -504,6 +505,7 @@ TiMac builds on the work of many people and would not be possible without their 
 | `chd.h`, `chd.cpp` | `CHDFile.swift` | BSD-3-Clause | Aaron Giles |
 | `ti_fdc.cpp` | `TIDiskController.swift` | LGPL-2.1+ | Michael Zapf |
 | `cc_fdc.cpp` | `CorCompDiskController.swift` | LGPL-2.1+ | Michael Zapf |
+| `myarcfdc.cpp` | `MyarcDiskController.swift` | LGPL-2.1+ | Michael Zapf |
 | `hfdc.cpp` | `MyarcHFDC.swift` | LGPL-2.1+ | Michael Zapf |
 | `ti99_dsk.cpp` | `TI99DiskFormats.swift` | LGPL-2.1+ | Michael Zapf |
 | `mfmhd.cpp`, `mfm_hd.cpp` | `MFMHardDisk.swift` | LGPL-2.1+ | Michael Zapf |

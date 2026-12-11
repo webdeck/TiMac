@@ -282,6 +282,7 @@
 				HDC9234.swift,
 				MFMHardDisk.swift,
 				MM58274C.swift,
+				MyarcDiskController.swift,
 				MyarcHFDC.swift,
 				TIDiskController.swift,
 				WDFDC.swift,

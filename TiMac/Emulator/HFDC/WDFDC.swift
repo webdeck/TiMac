@@ -461,7 +461,10 @@ final class WDFDC {
     private func describeStatus() -> (String, Bool) {
         var parts: [String] = []
         var isError = false
-        if ((status & Self.sNRDY) != 0) { parts.append("not ready"); isError = true }
+        if ((status & Self.sNRDY) != 0) {
+            // Bit 7 is Motor On on the WD177x
+            if (motorControl) { parts.append("motor on") } else { parts.append("not ready"); isError = true }
+        }
         if (statusType1) {
             if ((status & Self.sWP) != 0) { parts.append("write protected") }
             if ((status & Self.sRNF) != 0) { parts.append("seek error"); isError = true }

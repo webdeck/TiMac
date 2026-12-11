@@ -356,6 +356,18 @@ class SettingsModel {
         return alert.runModal() == .alertFirstButtonReturn
     }
 
+    /// Asks before a setting change that resets the console. Returns true to go ahead.
+    @MainActor static func confirmReset(_ message: String) -> Bool {
+        guard !Automation.isEnabled else { return true }  // automation launch: no confirmation
+        guard !NSApp.isShowingModal else { return false }
+        let alert = NSAlert()
+        alert.messageText = message
+        alert.informativeText = "This will reset the console, and the running program will be lost."
+        alert.addButton(withTitle: "Reset")
+        alert.addButton(withTitle: "Cancel")
+        return alert.runModal() == .alertFirstButtonReturn
+    }
+
     /// The console looks for cards' DSRs at power-up, so changing the card resets it.
     static func setDiskController(_ newValue: DiskController) {
         TMS9900CPU.shared.resetSystem {
@@ -595,6 +607,7 @@ enum DiskController: String, CaseIterable, Identifiable {
     case tiFDC
     case corcomp
     case corcompRevA
+    case myarcDDCC
     case hfdc
 
     static let defaultsKey = "DiskController"
@@ -607,6 +620,7 @@ enum DiskController: String, CaseIterable, Identifiable {
         case .tiFDC: return "TI Disk Controller"
         case .corcomp: return "CorComp Disk Controller"
         case .corcompRevA: return "CorComp Disk Controller Rev A"
+        case .myarcDDCC: return "Myarc Disk Controller"
         case .hfdc: return "Myarc HFDC"
         }
     }
@@ -617,6 +631,7 @@ enum DiskController: String, CaseIterable, Identifiable {
         case .none: return 0
         case .tiFDC: return TIDiskController.driveCount
         case .corcomp, .corcompRevA: return CorCompDiskController.driveCount
+        case .myarcDDCC: return MyarcDiskController.driveCount
         case .hfdc: return MyarcHFDC.floppyCount
         }
     }
