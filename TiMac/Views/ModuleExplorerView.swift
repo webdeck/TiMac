@@ -57,7 +57,7 @@ struct ModuleExplorerView: View {
             } else {
                 VStack(spacing: 8) {
                     Text("No cartridge inserted").font(.title3)
-                    Text("Use Emulator > Open Cartridge… or Insert FinalGROM99.")
+                    Text("Use Cartridges > Open Cartridge… or Insert FinalGROM99.")
                         .foregroundStyle(.secondary)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)

@@ -1,6 +1,6 @@
 # Saved states
 
-Emulator > Save State… (⌥⌘S) and Restore State… (⌥⌘O) write and read a `.tistate` file: the settings plus every chip's internal state, the F18A unlock included. Both need the CPU paused (the items are disabled while it runs). Code: `TiMac/Models/EmulatorStateModel.swift`, plus a `SavedState` extension in each component's own file. The Save panel's default name is the cartridge's, or the FinalGROM 99 image's menu name while one runs.
+Emulator > Save State… (⌥⌘S) and Restore State… (⌥⌘O) write and read a `.tistate` file (Restore Recent State lists the last 20 saved or restored, `RecentFiles` `.state`, see `docs/disks.md`): the settings plus every chip's internal state, the F18A unlock included. Both need the CPU paused (the items are disabled while it runs). Code: `TiMac/Models/EmulatorStateModel.swift`, plus a `SavedState` extension in each component's own file. The Save panel's default name is the cartridge's, or the FinalGROM 99 image's menu name while one runs.
 
 Other ways in:
 - Finder double-click, or `AppDelegate.open` (the MCP `open` tool): `.tistate` is an exported type (`com.webdeck.timac.state`, Info.plist). Refused with an alert while running.

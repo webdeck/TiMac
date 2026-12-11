@@ -913,7 +913,7 @@ struct MCPTools {
     static let strangeCart = MCPTools(
         name: "strangecart",
         description: """
-            The StrangeCart cartridge (Emulator > Insert StrangeCart). action state (default): whether it's \
+            The StrangeCart cartridge (Cartridges > Insert StrangeCart, or Settings > StrangeCart). action state (default): whether it's \
             inserted, its images (firmware ones first, then the flash image's) and the selected one, the ROM bank, \
             the SCD1 folder. insert puts it in the cartridge port without asking (resets the console). select \
             picks image index, as CALL CARTS(n) does (resets the console).
@@ -1051,7 +1051,7 @@ struct MCPTools {
 
     static let removeCartridge = MCPTools(
         name: "remove_cartridge",
-        description: "Removes the inserted cartridge (resets the console), as Emulator > Remove Cartridge does, without asking.",
+        description: "Removes the inserted cartridge (resets the console), as Cartridges > Remove Cartridge does, without asking.",
         inputSchema: ["type": "object", "properties": [:] as [String: Any]],
         run: { _, reply in
             let name = MainActor.assumeIsolated {

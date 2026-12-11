@@ -32,7 +32,7 @@ Streamable HTTP, JSON responses only: `POST` a JSON-RPC message, get one JSON re
 | `close_window` | `window` | `AppModel.closeWindowAction` (`dismissWindow`), as the close button: the window is forgotten for the next launch. Refuses `main`: the emulator window can't be closed. `settings` has no id for `dismissWindow`, so it closes the visible window whose identifier is `com_apple_SwiftUI_Settings_window` |
 | `save_state` | `path` | Paused only, needs `-AutomationMenu YES`. `EmulatorStateModel.save(to:)` into the automation folder (relative path; `.tistate` added when there's no extension). See `docs/save-state.md` |
 | `load_state` | `path` | Paused only, same path rules. Restores without asking; the reply lists any warnings (missing or changed media, VDP mismatch) |
-| `remove_cartridge` | none | `CartridgeModel.removeCartridge()`, as Emulator > Remove Cartridge, without asking: resets the console with no cartridge and forgets it for the next launch |
+| `remove_cartridge` | none | `CartridgeModel.removeCartridge()`, as Cartridges > Remove Cartridge, without asking: resets the console with no cartridge and forgets it for the next launch |
 | `reset` | none | `TMS9900CPU.reset()`: the system reset of the Reset button |
 | `pause` | none | Through `TMS9900ViewModel`, so the UI follows. Replies once the run thread has stopped (up to 2 s), with the next instruction's PC |
 | `resume` | none | Resumes |

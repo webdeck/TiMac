@@ -34,7 +34,7 @@ TiMac emulates the TMS9900 CPU, the Video Display Processor, the TMS9919 sound c
 
 ## Cartridges
 
-[MAME RPK cartridge images](https://www.ninermame.org/setup/newrpkcarts) can be inserted by selecting **Open Cartridge...** (`⌘O`) from the **Emulator** menu.  **Cartridge images are not included with TiMac and must be provided by you.**  You must legally possess a copy of any cartridges used with this emulator.
+[MAME RPK cartridge images](https://www.ninermame.org/setup/newrpkcarts) can be inserted by selecting **Open Cartridge...** (`⌘O`) from the **Cartridges** menu.  **Cartridge images are not included with TiMac and must be provided by you.**  You must legally possess a copy of any cartridges used with this emulator.
 
 ### MAME RPK Format
 
@@ -73,7 +73,7 @@ Alternatively, TiMac includes support to emulate the popular **FinalGROM99** car
 
 In order to use the FinalGROM99, you must provide a folder on your computer that contains the cartridge images in the [FinalGROM99 format and naming convention](https://endlos99.github.io/finalgrom99/) - this is effectively the SD card used with the FinalGROM99.  Select this folder on the **FinalGROM99** tab of the **Settings** window.  **The FinalGROM99's SD card cartridge image files are not included with TiMac and must be provided by you.**  You must legally possess a copy of the cartridges in order to use them with this emulator.
 
-The FinalGROM99 can be inserted by selecting **Insert FinalGROM99** (`⇧⌘O`) from the **Emulator** menu.  When the FinalGROM99 is first inserted, after exiting the title screen, it will display a menu of all of the cartridge images found in its folder.  Once a cartridge is chosen, it will remain in place if the emulator is reset.  Choose **Reset FinalGROM99** (`⇧⌘R`) from the **Emulator** menu to reset the console to the title screen and then press any key and select the option for **FINALGROM 99** to return to the FinalGROM99 selection menu.
+The FinalGROM99 can be inserted by selecting **Insert FinalGROM99** (`⇧⌘O`) from the **Cartridges** menu.  When the FinalGROM99 is first inserted, after exiting the title screen, it will display a menu of all of the cartridge images found in its folder.  Once a cartridge is chosen, it will remain in place if the emulator is reset.  Choose **Reset FinalGROM99** (`⇧⌘R`) from the **Cartridges** menu to reset the console to the title screen and then press any key and select the option for **FINALGROM 99** to return to the FinalGROM99 selection menu.
 
 The Quick Look extension also previews FinalGROM99 `.bin` cartridge images.  Select one in the Finder and press the space bar to see the programs named in its header.  For a cartridge made of several files (`C`, `D` and `G`, such as Extended BASIC), selecting any of them shows all the files in the set, what each one holds, and the headers from all of them.  It also lists a needed file that is missing.  This works for files inside your home folder; elsewhere, only the selected file is shown.
 
@@ -81,7 +81,7 @@ The Quick Look extension also previews FinalGROM99 `.bin` cartridge images.  Sel
 
 The [StrangeCart](https://github.com/Speccery/StrangeCart-Doc) by Erik Piehl is a cartridge with an ARM microcontroller that serves many cartridge images from its flash.  TiMac emulates its documented behavior: it does not run the ARM firmware, so StrangeBASIC (`CALL BASIC`, `CALL RUN`, `CALL LIST`) and the ARM demos don't run.
 
-Put the StrangeCart firmware (`firmware-2024-12-31.bin` from the StrangeCart-Doc repository) in your ROMs folder: its built-in images, starting with the StrangeCart's Mini Memory, come from it.  Then choose **Emulator > Insert StrangeCart**.  In the **StrangeCart** tab of **Settings** you can pick the running image (this resets the console), add a flash image (an SC21 file made with the StrangeCart's `flash_creator`) whose images follow the firmware's, and choose the folder that plays the **SCD1** drive.
+Put the StrangeCart firmware (`firmware-2024-12-31.bin` from the StrangeCart-Doc repository) in your ROMs folder: its built-in images, starting with the StrangeCart's Mini Memory, come from it.  Then choose **Cartridges > Insert StrangeCart** for the firmware's images alone, or **Cartridges > Insert StrangeCart with Flash Image…** and pick a flash image (an SC21 file made with the StrangeCart's `flash_creator`), whose images follow the firmware's; **Insert Recent StrangeCart** lists the flash images you've used.  In the **StrangeCart** tab of **Settings** you can pick the running image (this resets the console), change or clear the flash image, and choose the folder that plays the **SCD1** drive (also **Cartridges > Choose StrangeCart SCD1 Folder…**).
 
 From TI BASIC with image 0: `CALL CARTS` lists the images and `CALL CARTS(n)` switches to one; `SAVE SCD1.NAME`, `OLD SCD1.NAME`, `DELETE "SCD1.NAME"` and `CALL SCDIR` use the SCD1 folder; `CALL GRAM(256)` copies the system GROMs to GRAM (add 1, 2, 4 to make GROM 0, 1, 2 writable).  Banked ROM, GROM, Mini Memory and system GROM images work.  The selected image is kept across launches and in saved states, and each image with RAM (the Mini Memory images and those with RAM at `>6000`) keeps its RAM across image changes and launches.
 
@@ -172,14 +172,14 @@ The **GROM Explorer** can show any Grommy2 bank, and the board's mode and banks 
 
 The GRAM Kracker by Miller's Graphics plugs into the cartridge port and has its own slot for a cartridge.  It holds 64K of GRAM that can stand in for every GROM (the console's GROMs 0–2 and a cartridge's GROMs 3–7), two 8K RAM banks at `>6000`, and a loader that copies cartridges and the console's GROMs to and from disk.
 
-Turn it on in the **GRAM Kracker** tab of the **Settings** window.  Turning it on or off resets the console; any inserted cartridge stays in its slot.  The loader comes from MAME's `ti99_gkracker.zip` (`gkracker.bin`) in your ROMs folder; without it, the GRAM Kracker works with the loader switched off.  Its contents are saved on your Mac and survive quitting, in MAME's 80K format.  The five switches change at once, as on the real thing:
+Turn it on with **Cartridges > Enable GRAM Kracker** or in the **GRAM Kracker** tab of the **Settings** window.  While it's in, the **Cartridges** menu also has its switches and GRAM items.  Turning it on or off resets the console; any inserted cartridge stays in its slot.  The loader comes from MAME's `ti99_gkracker.zip` (`gkracker.bin`) in your ROMs folder; without it, the GRAM Kracker works with the loader switched off.  Its contents are saved on your Mac and survive quitting, in MAME's 80K format.  The five switches change at once, as on the real thing:
 - **Switch 1**: **GK Off** hides GRAM 3–7 and the RAM banks; **Normal** shows them.
 - **Switch 2**: **GRAM 0** replaces console GROM 0; **Op Sys** keeps the console's.
 - **Switch 3**: **GRAM 1–2** replaces console GROMs 1 and 2; **TI BASIC** keeps the console's.
 - **Switch 4**: **Bank 1** or **Bank 2** at `>6000`, writable; **W/P** write-protects them, and writes to `>6000`/`>6002` select the bank, as Extended BASIC's do.  W/P also protects GRAM 0.
 - **Switch 5**: **Loader On** puts the loader in GROM 1 (the menu shows **GRAM KRACKER** in place of TI BASIC).
 
-A cartridge in the slot wins wherever it has a GROM or ROM, as on the real GRAM Kracker, so remove it (Emulator > Remove Cartridge) before **Init Module Space** or **Load Module**: with a ROM cartridge in the slot, the loader's RAM check reads the cartridge's ROM and stops with **Write protect active**.  **Clear GRAM…** erases everything back to the self-test menu a new GRAM Kracker shows.  **Save GRAM…** writes the GRAM and both RAM banks to a file (the 80K `gkracker.nvram` format MAME uses), and **Restore GRAM…** loads one back and resets the console.  The GROM Explorer edits GRAM, and saved states keep its contents.
+A cartridge in the slot wins wherever it has a GROM or ROM, as on the real GRAM Kracker, so remove it (Cartridges > Remove Cartridge) before **Init Module Space** or **Load Module**: with a ROM cartridge in the slot, the loader's RAM check reads the cartridge's ROM and stops with **Write protect active**.  **Clear GRAM…** erases everything back to the self-test menu a new GRAM Kracker shows.  **Save GRAM…** writes the GRAM and both RAM banks to a file (the 80K `gkracker.nvram` format MAME uses), and **Restore GRAM…** (or **Cartridges > Restore Recent GRAM**) loads one back and resets the console.  The Quick Look extension previews a saved GRAM file: select it in the Finder and press the space bar to see what each GRAM and RAM bank holds (the programs, DSRs and subprograms in its header).  The GROM Explorer edits GRAM, and saved states keep its contents.
 
 ## Settings
 
@@ -206,7 +206,7 @@ You can save the complete state of the emulator to a file and restore it later, 
 
 A saved state contains all of TiMac's settings (console, video processor, peripherals, and so on), and the state of the CPU, memory, video processor (including whether an F18A has been unlocked), sound and speech chips, disk controllers, cassette decks, and cartridge.  The cartridge, disk, and tape files themselves are not copied into the saved state; it refers to the files that were inserted when it was saved, so keep those files where they are.
 
-To restore a saved state, pause the emulator and choose **Restore State...** (`⌥⌘O`) from the **Emulator** menu, or double-click a `.tistate` file in the Finder.  TiMac asks before restoring, because restoring replaces the program that is running, your settings, and the inserted cartridge, disks, and tapes with the saved ones.  If a disk or tape file has been moved, deleted, or changed since the state was saved, TiMac tells you after restoring: a missing file leaves its drive empty.
+To restore a saved state, pause the emulator and choose **Restore State...** (`⌥⌘O`) from the **Emulator** menu (or a recent one from **Restore Recent State**), or double-click a `.tistate` file in the Finder.  TiMac asks before restoring, because restoring replaces the program that is running, your settings, and the inserted cartridge, disks, and tapes with the saved ones.  If a disk or tape file has been moved, deleted, or changed since the state was saved, TiMac tells you after restoring: a missing file leaves its drive empty.
 
 A few details are not restored exactly.  A TIPI reconnects from scratch.  The clock on the Myarc HFDC comes back with the time it had when the state was saved.  With a PICO9918 or F18A-class video processor, its startup splash briefly appears again, as it does after a reset.
 
@@ -258,12 +258,23 @@ A list of every menu item.  Items that need a paused emulator, a cartridge, a di
 - **Reset Console** (`⌘R`): resets the console, as if you'd switched it off and on.  TiMac asks first.
 - **Load Interrupt**: sends the console's LOAD interrupt, which some programs use to break into a debugger or monitor.  TiMac asks first.
 - **Save State…** (`⌥⌘S`) and **Restore State…** (`⌥⌘O`): see **Saved States**.
+- **Restore Recent State**: the last 20 states saved or restored, newest first, and **Clear Menu**.
+
+**Cartridges**
 - **Open Cartridge…** (`⌘O`): inserts a `.rpk` cartridge image (see **Cartridges**).
+- **Open Recent**: the last 20 cartridges opened, newest first, and **Clear Menu**.
 - **Remove Cartridge**: takes the cartridge out and resets the console.  TiMac asks first.
 - **Insert FinalGROM99** (`⇧⌘O`) and **Reset FinalGROM99** (`⇧⌘R`): see **FinalGROM99**.
+- **Choose FinalGROM99 Folder…**: the folder of modules the FinalGROM99 lists.  With the FinalGROM99 inserted, it asks first and resets the console.
+- **Insert StrangeCart**: inserts the StrangeCart with only its firmware's images.  With it already in, it removes the flash image (asking first, since that resets the console).  See **StrangeCart**.
+- **Insert StrangeCart with Flash Image…**: asks for a flash image (an SC21 file), then inserts the StrangeCart with it.  With the StrangeCart already in, it switches to the new flash image and resets the console.
+- **Insert Recent StrangeCart**: the last 20 flash images used, newest first, and **Clear Menu**.
+- **StrangeCart Image**: the StrangeCart's images; choosing one runs it and resets the console (greyed out unless the StrangeCart is inserted).
+- **Choose StrangeCart SCD1 Folder…**: the folder that plays the StrangeCart's **SCD1** drive.
+- **Enable GRAM Kracker** / **Disable GRAM Kracker**: plugs the GRAM Kracker in or takes it out (it asks first and resets the console).  Then **Switch 1** to **Switch 5**, each a submenu of its positions, **Clear GRAM…**, **Save GRAM…**, **Restore GRAM…** and **Restore Recent GRAM** (the last 20 GRAM files saved or restored, and **Clear Menu**), shown while the GRAM Kracker is in.  See **GRAM Kracker**.
 
 **Disks** (greyed out when **Settings** > **Disks** has no disk controller)
-- **DSK1** to **DSK3** (the TI Disk Controller) or **DSK1** to **DSK4** (the CorComp cards, the Myarc Disk Controller and the Myarc HFDC): each submenu shows the disk in that drive, with **Insert Disk…**, **Eject** and **Show in Finder**.
+- **DSK1** to **DSK3** (the TI Disk Controller) or **DSK1** to **DSK4** (the CorComp cards, the Myarc Disk Controller and the Myarc HFDC): each submenu shows the disk in that drive, with **Insert Disk…**, **Insert Recent** (the last 20 disks inserted in any drive, and **Clear Menu**), **Eject** and **Show in Finder**.  The **WDS** hard disk submenus have their own **Insert Recent** list.
 - **WDS1** to **WDS3** (Myarc HFDC only): the same for hard disk images, with **Insert Hard Disk…**.
 - **New Floppy Image…**: creates a blank floppy image of the size you choose, and offers to insert it.  Format it from the TI (for example with the Disk Manager cartridge) before use.
 - **New Hard Disk Image…** (Myarc HFDC only): creates a blank hard disk image.
@@ -272,7 +283,7 @@ A list of every menu item.  Items that need a paused emulator, a cartridge, a di
 - **CS1** and **CS2 (record only)**: each submenu shows the tape in that deck and its position, with:
   - **Play** (CS1 only), **Record** and **Stop**.  These work like the deck's buttons: the TI starts and stops the motor when it reads or writes the tape.  **Record** is greyed out for a read-only file.
   - **Rewind to Start**, **Rewind 30 Seconds** and **Fast Forward 30 Seconds**.
-  - **Insert Tape…** (a `WAV` file), **Insert Blank Tape…** (creates a new empty `WAV` file), **Eject** and **Show in Finder**.
+  - **Insert Tape…** (a `WAV` file), **Insert Recent** (the last 20 tapes inserted in either deck, and **Clear Menu**), **Insert Blank Tape…** (creates a new empty `WAV` file), **Eject** and **Show in Finder**.
 
 **Window**
 - **TI-99/4A** (`⌘E`): the emulator window.
@@ -283,7 +294,7 @@ A list of every menu item.  Items that need a paused emulator, a cartridge, a di
 The right side of the emulator window's title bar has icons that show what the tape decks, disk drives and TIPI are doing.  Click an icon for a menu.  The icons are only in the emulator window.  The **Disks** and **Tapes** menus have the same controls, except the cassette slider.
 
 - **Cassettes** (CS1 and CS2): green while playing, red while recording, plain when stopped, and dimmed with no tape.  The reels turn while the tape moves.  The menu has the same items as the **Tapes** menu, plus a slider per deck that shows the tape's position.  Drag it to move through the tape; you hear the tape as you go.
-- **Disk drives**, the same drives as the **Disks** menu: each drive is green while it reads, red while it writes, plain when idle, and dimmed with no disk.  The menu lists each drive's disk, with **Insert Disk…** (or **Insert Hard Disk…**), **Eject** and **Show in Finder**, and **Show Disk Explorer** at the bottom.
+- **Disk drives**, the same drives as the **Disks** menu: each drive is green while it reads, red while it writes, plain when idle, and dimmed with no disk.  The menu lists each drive's disk, with **Insert Disk…** (or **Insert Hard Disk…**), **Insert Recent**, **Eject** and **Show in Finder**, and **Show Disk Explorer** at the bottom.
 - **TIPI**: shown only while the TIPI is turned on.  The up arrow flashes red as the TI sends to the TIPI, and the down arrow green as it receives.  The icon is dimmed while TiMac isn't connected to the TIPI.  The menu shows the connection state (and why it failed, if it did), the TIPI's address, and **Open TIPI Web Page**.
 
 ## Explorers

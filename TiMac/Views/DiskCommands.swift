@@ -22,6 +22,9 @@ struct DiskCommands: Commands {
                         Button("Insert Disk…") {
                             disks.chooseFloppy(index)
                         }
+                        RecentFilesMenu(title: "Insert Recent", kind: .floppy) { url in
+                            disks.insertFloppy(index, url: url, showErrors: true)
+                        }
                         Button("Eject") {
                             disks.ejectFloppy(index)
                         }
@@ -41,6 +44,9 @@ struct DiskCommands: Commands {
                         Divider()
                         Button("Insert Hard Disk…") {
                             disks.chooseHardDisk(index)
+                        }
+                        RecentFilesMenu(title: "Insert Recent", kind: .hardDisk) { url in
+                            disks.insertHardDisk(index, url: url, showErrors: true)
                         }
                         Button("Eject") {
                             disks.ejectHardDisk(index)
@@ -69,6 +75,59 @@ struct DiskCommands: Commands {
             }
             .disabled(diskController == .none)
         }
+    }
+}
+
+
+/// An Open Recent submenu: the kind's recent files, newest first, then Clear Menu.
+struct RecentFilesMenu: View {
+    let title: String
+    let kind: RecentFiles.Kind
+    /// A submenu in the menu bar ignores an enclosing .disabled, so it's passed in
+    var isEnabled = true
+    let open: (URL) -> Void
+    private let recents = RecentFiles.shared
+
+    var body: some View {
+        Menu(title) {
+            ForEach(recents.entries(kind), id: \.path) { entry in
+                Button(entry.name) {
+                    if let url = recents.resolve(entry, kind: kind) {
+                        open(url)
+                    }
+                }
+            }
+            Divider()
+            Button("Clear Menu") {
+                recents.clear(kind)
+            }
+            .disabled(recents.entries(kind).isEmpty)
+        }
+        .disabled(!isEnabled)
+    }
+}
+
+/// The same submenu for the title bar's AppKit menus.
+extension RecentFiles {
+    func menuItem(_ title: String, kind: Kind, enabled: Bool = true, open: @escaping (URL) -> Void) -> NSMenuItem {
+        let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+        item.isEnabled = enabled
+        let submenu = NSMenu()
+        submenu.autoenablesItems = false
+        for entry in entries(kind) {
+            submenu.addItem(ClosureMenuItem(entry.name) { [self] in
+                NSApp.activate(ignoringOtherApps: true)
+                if let url = resolve(entry, kind: kind) {
+                    open(url)
+                }
+            })
+        }
+        submenu.addItem(.separator())
+        let clear = ClosureMenuItem("Clear Menu") { [self] in clear(kind) }
+        clear.isEnabled = !entries(kind).isEmpty
+        submenu.addItem(clear)
+        item.submenu = submenu
+        return item
     }
 }
 
@@ -203,6 +262,9 @@ final class DiskMenuLights: NSObject, NSMenuDelegate {
         for index in 0..<controller.shownFloppyCount {
             menu.addItem(driveItem("DSK\(index + 1)", media: disks.floppyNames[index], enabled: index < controller.floppyDriveCount,
                                    insertTitle: "Insert Disk…", insert: { disks.chooseFloppy(index) },
+                                   recent: RecentFiles.shared.menuItem("Insert Recent", kind: .floppy, enabled: index < controller.floppyDriveCount) {
+                                       disks.insertFloppy(index, url: $0, showErrors: true)
+                                   },
                                    eject: { disks.ejectFloppy(index) },
                                    reveal: { DiskDrivesModel.revealInFinder(disks.floppyURL(index)) }))
         }
@@ -212,6 +274,9 @@ final class DiskMenuLights: NSObject, NSMenuDelegate {
             }
             menu.addItem(driveItem("WDS\(index + 1)", media: disks.hardDiskNames[index], enabled: controller.hasHardDisks,
                                    insertTitle: "Insert Hard Disk…", insert: { disks.chooseHardDisk(index) },
+                                   recent: RecentFiles.shared.menuItem("Insert Recent", kind: .hardDisk, enabled: controller.hasHardDisks) {
+                                       disks.insertHardDisk(index, url: $0, showErrors: true)
+                                   },
                                    eject: { disks.ejectHardDisk(index) },
                                    reveal: { DiskDrivesModel.revealInFinder(disks.hardDiskURL(index)) }))
         }
@@ -223,7 +288,7 @@ final class DiskMenuLights: NSObject, NSMenuDelegate {
     }
 
     private func driveItem(_ name: String, media: String?, enabled: Bool, insertTitle: String,
-                           insert: @escaping () -> Void, eject: @escaping () -> Void,
+                           insert: @escaping () -> Void, recent: NSMenuItem, eject: @escaping () -> Void,
                            reveal: @escaping () -> Void) -> NSMenuItem {
         let item = NSMenuItem(title: "\(name): \(media ?? "Empty")", action: nil, keyEquivalent: "")
         let submenu = NSMenu()
@@ -234,6 +299,7 @@ final class DiskMenuLights: NSObject, NSMenuDelegate {
         }
         insertItem.isEnabled = enabled
         submenu.addItem(insertItem)
+        submenu.addItem(recent)
         let ejectItem = ClosureMenuItem("Eject", eject)
         ejectItem.isEnabled = enabled && media != nil
         submenu.addItem(ejectItem)

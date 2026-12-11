@@ -1,10 +1,8 @@
 # Possible follow-ups
 
-- Grommy2: run the real firmware (a Cortex-M0+ core and the STM32G0 peripherals it uses: GPIO, EXTI, NVIC, SysTick, FLASH, RCC, USART1) from `grommy2-*.bin` in the ROMs folder, in place of the Swift model (`docs/grommy2.md`). Gives commands 06/07 and exact 1.0.20 behavior
-- StrangeCart: run the real firmware (LPC54114: Cortex-M4F + M0+) for StrangeBASIC and the ARM demos, in place of the Swift model (`docs/strangecart.md`)
-- Add Find in hex row explorer windows (hex with command-F or ascii with command-option-F - add search again forward and backward options as well with appropriate key bindings)
-- Add copy/paste in explorer window hex rows (copy hex with command-C or ascii with command-option-C, paste hex with command-V or ascii with command-option-V) - paste overwrites values from the current selection point
-- Add undo/redo support for edits in the explorer window hex rows
+- Add Find in hex/ascii explorer windows (with search again forward/backward and find/replace option, which must match length of find and replace items)
+- Add copy/paste in explorer windows hex/ascii. paste overwrites instead of inserting.
+- Add undo/redo support for edits in the explorer windows hex/ascii
 - Expose the memory heatmap - make the heatmap apply over a timerange with a slider between 1 second and some upper limit that is reasonable - provide option to reset the heat map (can be done even when emulator is running)
 - Add support for Myarc Memory Expansion Card MEXP-1
 - Add support for Horizon 4000 RamDisk
@@ -21,7 +19,8 @@
 - Add support for Hexbus system - Hexbus peripheral interface and HX5012 Hexbus floppy drive
 - Add FIAD support (Files in a directory)
 - Add support for MBX
-- GPL symbol loading: load an xga99 listing or symbol file so the GROM Explorer's GPL disassembly, the GPL Explorer and GPL PC breakpoints show labels instead of bare GROM addresses. (Replaces porting TI's 1979 DS990 GPL Debugger, `manuals/GPL Debugger Operation Guide 1979-11-15 (Reduced).pdf`: the explorers already cover its target commands; its symbols were the one gap.)
-- Add support to emulate the Geneve 9640 (TMS9995 + V9938) (with or without GenMod + 2MB MEMEX card)
-- Add Bug99 debugger support
 - Review Module Library support via alternative GROM bases (MAME -gromport multi)
+- Grommy2: run the real firmware (a Cortex-M0+ core and the STM32G0 peripherals it uses: GPIO, EXTI, NVIC, SysTick, FLASH, RCC, USART1) from `grommy2-*.bin` in the ROMs folder, in place of the Swift model (`docs/grommy2.md`). Gives commands 06/07 and exact 1.0.20 behavior
+- StrangeCart: run the real firmware (LPC54114: Cortex-M4F + M0+) for StrangeBASIC and the ARM demos, in place of the Swift model (`docs/strangecart.md`)
+- GPL symbol loading: load an xga99 listing or symbol file so the GROM Explorer's GPL disassembly, the GPL Explorer and GPL PC breakpoints show labels instead of bare GROM addresses.
+- Add support to emulate the Geneve 9640 (TMS9995 + V9938) (with or without GenMod + 2MB MEMEX card)

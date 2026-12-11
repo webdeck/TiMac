@@ -44,6 +44,88 @@ final class FloppyImageFile: @unchecked Sendable {
 }
 
 
+/// The recent lists for floppies, hard disks, tapes, cartridges, saved states, StrangeCart flash images and GRAM files: the last files inserted
+/// by the user (not restored at launch), newest first, kept as security-scoped bookmarks so the
+/// sandbox lets them open again.
+@MainActor
+@Observable
+final class RecentFiles {
+    static let shared = RecentFiles()
+    static let limit = 20
+
+    enum Kind: String, CaseIterable {
+        case floppy = "RecentFloppies"
+        case hardDisk = "RecentHardDisks"
+        case tape = "RecentTapes"
+        case cartridge = "RecentCartridges"
+        case state = "RecentStates"
+        case strangeCartFlash = "RecentStrangeCartFlashImages"
+        case gram = "RecentGRAMFiles"
+    }
+
+    struct Entry {
+        let path: String
+        let bookmark: Data
+        var name: String { return (path as NSString).lastPathComponent }
+    }
+
+    private var lists: [Kind: [Entry]] = [:]
+
+    private init() {
+        for kind in Kind.allCases {
+            let stored = UserDefaults.standard.array(forKey: kind.rawValue) as? [[String: Any]] ?? []
+            lists[kind] = stored.compactMap { item in
+                guard let path = item["path"] as? String, let bookmark = item["bookmark"] as? Data else { return nil }
+                return Entry(path: path, bookmark: bookmark)
+            }
+        }
+    }
+
+    func entries(_ kind: Kind) -> [Entry] { return lists[kind] ?? [] }
+
+    /// Puts `url` first in the list, read-only for all but disks and tapes.
+    func note(_ url: URL, kind: Kind) {
+        var options: URL.BookmarkCreationOptions = [.withSecurityScope]
+        if ([.cartridge, .state, .strangeCartFlash, .gram].contains(kind)) {
+            options.insert(.securityScopeAllowOnlyReadAccess)
+        }
+        guard let bookmark = try? url.bookmarkData(options: options, includingResourceValuesForKeys: nil, relativeTo: nil) else {
+            print("RecentFiles: Unable to create bookmark for \(url.path)")
+            return
+        }
+        var list = entries(kind).filter { $0.path != url.path }
+        list.insert(Entry(path: url.path, bookmark: bookmark), at: 0)
+        save(Array(list.prefix(Self.limit)), kind: kind)
+    }
+
+    /// The entry's file, or nil (and the entry is dropped) when it can't be found.
+    func resolve(_ entry: Entry, kind: Kind) -> URL? {
+        var isStale = false
+        if let url = try? URL(resolvingBookmarkData: entry.bookmark, options: [.withSecurityScope],
+                              relativeTo: nil, bookmarkDataIsStale: &isStale),
+           FileManager.default.fileExists(atPath: url.path) {
+            return url
+        }
+        save(entries(kind).filter { $0.path != entry.path }, kind: kind)
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = "Unable to open \(entry.name)"
+        alert.informativeText = "\(entry.path) can't be found. It was removed from the recent list."
+        Automation.show(alert)
+        return nil
+    }
+
+    func clear(_ kind: Kind) {
+        save([], kind: kind)
+    }
+
+    private func save(_ list: [Entry], kind: Kind) {
+        lists[kind] = list
+        UserDefaults.standard.set(list.map { ["path": $0.path, "bookmark": $0.bookmark] }, forKey: kind.rawValue)
+    }
+}
+
+
 @MainActor
 @Observable
 final class DiskDrivesModel {
@@ -274,6 +356,9 @@ final class DiskDrivesModel {
         floppyURLs[index] = url
         floppyNames[index] = url.lastPathComponent + (readOnly ? " (read-only)" : "")
         Self.saveBookmark(url, key: Self.floppyBookmarkKey(index))
+        if (showErrors) {
+            RecentFiles.shared.note(url, kind: .floppy)
+        }
         if (Self.debugEnabled) {
             print("DiskDrivesModel: DSK\(index + 1) = \(url.lastPathComponent), \(format.name), \(driveType.displayName)")
         }
@@ -431,6 +516,9 @@ final class DiskDrivesModel {
         hardDiskURLs[index] = url
         hardDiskNames[index] = url.lastPathComponent + (chd.isWritable ? "" : " (read-only)")
         Self.saveBookmark(url, key: Self.hardDiskBookmarkKey(index))
+        if (showErrors) {
+            RecentFiles.shared.note(url, kind: .hardDisk)
+        }
         return true
     }
 

@@ -14,6 +14,7 @@ struct EmulatorCommands: Commands {
     private let windowScale = EmulatorWindowScale.shared
     private let paster = TextPaster.shared
     @AppStorage(SettingsModel.cpuTurboMode) private var cpuTurboMode = false
+    @AppStorage(GRAMKracker.enabledKey) private var gramKrackerEnabled = false
 
     var body: some Commands {
         CommandGroup(after: .pasteboard) {
@@ -104,12 +105,19 @@ struct EmulatorCommands: Commands {
             .keyboardShortcut("o", modifiers: [.command, .option])
             .disabled(model.isRunning)
 
-            Divider()
-
+            RecentFilesMenu(title: "Restore Recent State", kind: .state, isEnabled: !model.isRunning) { url in
+                EmulatorStateModel.shared.restore(from: url, confirm: true)
+            }
+        }
+        CommandMenu("Cartridges") {
             Button("Open Cartridge…") {
                 cartridge.openCartridge()
             }
             .keyboardShortcut("o")
+
+            RecentFilesMenu(title: "Open Recent", kind: .cartridge) { url in
+                cartridge.openCartridgeFile(url, confirm: true)
+            }
 
             Button("Remove Cartridge") {
                 if (cartridge.confirmReset("Remove the cartridge?", detail: "This will reset the console", button: "Remove")) {
@@ -117,6 +125,8 @@ struct EmulatorCommands: Commands {
                 }
             }
             .disabled(cartridge.loadedModuleName == nil)
+
+            Divider()
 
             Button("Insert FinalGROM99") {
                 cartridge.insertFinalGROM99()
@@ -132,10 +142,86 @@ struct EmulatorCommands: Commands {
             .keyboardShortcut("r", modifiers: [.command, .shift])
             .disabled(!cartridge.isFinalGROM99Inserted)
 
-            Button("Insert StrangeCart") {
-                cartridge.insertStrangeCart()
+            Button("Choose FinalGROM99 Folder…") {
+                cartridge.chooseFinalGROM99Folder()
             }
-            .disabled(cartridge.isStrangeCartInserted)
+
+            Divider()
+
+            Button("Insert StrangeCart") {
+                cartridge.insertStrangeCartWithoutFlash()
+            }
+
+            Button("Insert StrangeCart with Flash Image…") {
+                cartridge.insertStrangeCartChoosingFlash()
+            }
+
+            RecentFilesMenu(title: "Insert Recent StrangeCart", kind: .strangeCartFlash) { url in
+                cartridge.insertStrangeCart(flash: url)
+            }
+
+            Picker("StrangeCart Image", selection: Binding(get: { cartridge.strangeCartSelection }, set: { index in
+                cartridge.confirmSelectStrangeCartImage(index)
+            })) {
+                let images = cartridge.strangeCartBoard?.images ?? []
+                ForEach(images.indices, id: \.self) { index in
+                    Text("\(index) \(images[index].name)\(images[index].isBuiltIn ? " (firmware)" : "")").tag(index)
+                }
+            }
+            .disabled(cartridge.strangeCartBoard == nil)
+
+            Button("Choose StrangeCart SCD1 Folder…") {
+                cartridge.chooseStrangeCartSCD1Folder()
+            }
+
+            Divider()
+
+            Button(gramKrackerEnabled ? "Disable GRAM Kracker" : "Enable GRAM Kracker") {
+                cartridge.setGRAMKrackerEnabled(!gramKrackerEnabled)
+            }
+
+            if (gramKrackerEnabled) {
+                ForEach(GRAMKracker.Switch.allCases) { sw in
+                    GRAMKrackerSwitchMenu(sw: sw)
+                }
+
+                Button("Clear GRAM…") {
+                    cartridge.clearGRAM()
+                }
+
+                Button("Save GRAM…") {
+                    cartridge.saveGRAM()
+                }
+
+                Button("Restore GRAM…") {
+                    cartridge.restoreGRAMWithPanel()
+                }
+
+                RecentFilesMenu(title: "Restore Recent GRAM", kind: .gram) { url in
+                    cartridge.restoreGRAM(from: url)
+                }
+            }
         }
+    }
+}
+
+
+/// A GRAM Kracker front switch as a submenu of its positions. Applies at once, as the real switches do.
+struct GRAMKrackerSwitchMenu: View {
+    let sw: GRAMKracker.Switch
+    @AppStorage private var value: Int
+
+    init(sw: GRAMKracker.Switch) {
+        self.sw = sw
+        _value = AppStorage(wrappedValue: sw.defaultValue, sw.key)
+    }
+
+    var body: some View {
+        Picker(sw.title, selection: Binding(get: { value }, set: { newValue in
+            CartridgeModel.shared.setGRAMKrackerSwitch(sw, to: newValue)
+        })) {
+            ForEach(sw.options, id: \.0) { Text($0.1).tag($0.0) }
+        }
+        .disabled(sw == .loader && !GRAMKracker.shared.hasLoader)
     }
 }

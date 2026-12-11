@@ -130,6 +130,7 @@ final class EmulatorStateModel {
         }
         do {
             try save(to: url)
+            RecentFiles.shared.note(url, kind: .state)
             Automation.report("Saved state \(url.lastPathComponent)")
         } catch {
             Self.showError("Unable to save the state", "\(url.lastPathComponent): \(error.localizedDescription)")
@@ -254,6 +255,7 @@ final class EmulatorStateModel {
         do {
             let warnings = try restore(from: url) { confirm ? Self.confirmRestore(url) : true }
             if let warnings = warnings {
+                RecentFiles.shared.note(url, kind: .state)
                 Automation.report("Restored state \(url.lastPathComponent)")
                 if (!warnings.isEmpty) {
                     let alert = NSAlert()

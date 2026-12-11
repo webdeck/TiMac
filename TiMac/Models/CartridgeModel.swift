@@ -21,6 +21,9 @@ final class CartridgeModel {
     private(set) static var isInitialized = false
 
     private(set) var loadedModuleName: String?
+    /// Counts changes made from the Cartridges menu that Settings shows (folders, flash image, GRAM
+    /// Kracker), so its tabs can re-read them.
+    private(set) var settingsChanges = 0
     private(set) var isFinalGROM99Inserted = false
     /// The FinalGROM 99 is running an image (not its browser). Updated by `refreshFinalGROM99State()`.
     private(set) var isFinalGROM99ImageLoaded = false
@@ -123,7 +126,7 @@ final class CartridgeModel {
     }
 
     /// Reads, optionally confirms, and inserts an .rpk (resetting the console), showing an alert if it can't be read
-    private func openCartridgeFile(_ url: URL, confirm: Bool) {
+    func openCartridgeFile(_ url: URL, confirm: Bool) {
         let module: Module
         do {
             // Read first, so the confirmation shows the cartridge's name and bad files fail here
@@ -139,6 +142,7 @@ final class CartridgeModel {
         
         if (!confirm || confirmLoad(module)) {
             insertModuleFile(module, url: url)
+            RecentFiles.shared.note(url, kind: .cartridge)
         }
     }
 
@@ -425,5 +429,202 @@ extension NSApplication {
         } else {
             action()
         }
+    }
+}
+
+
+// MARK: - Cartridges menu: FinalGROM 99 folder, StrangeCart flash and SCD1, GRAM Kracker files
+// (Settings uses the same actions)
+
+extension CartridgeModel {
+    static func showError(_ message: String, _ detail: String) {
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = message
+        alert.informativeText = detail
+        Automation.show(alert)
+    }
+
+    /// Asks for a folder. Panel cancelled: nil.
+    private static func chooseFolder(_ title: String) -> URL? {
+        guard !NSApp.isShowingModal else { return nil }
+        let panel = NSOpenPanel()
+        panel.title = title
+        panel.prompt = "Choose"
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.allowsMultipleSelection = false
+        return Automation.run(panel).first
+    }
+
+    /// Makes `url` the FinalGROM 99's modules folder, after confirming when it's inserted (then it resets the
+    /// console). Returns whether it did.
+    @discardableResult
+    func useFinalGROM99Folder(_ url: URL) -> Bool {
+        if (isFinalGROM99Inserted) {
+            guard confirmReset("Use “\(url.lastPathComponent)” as the modules folder?", detail: Self.resetFinalGROM99Detail) else { return false }
+        }
+        do {
+            try SettingsModel.setFinalGROM99Folder(url)
+            settingsChanges += 1
+            return true
+        } catch {
+            Self.showError("Unable to use folder", "\(url.lastPathComponent): \(error.localizedDescription)")
+            return false
+        }
+    }
+
+    func chooseFinalGROM99Folder() {
+        if let url = Self.chooseFolder("Choose FinalGROM99 Folder") {
+            useFinalGROM99Folder(url)
+        }
+    }
+
+    /// Asks for a flash image (an SC21 file), then inserts the StrangeCart with it.
+    func insertStrangeCartChoosingFlash() {
+        guard !NSApp.isShowingModal else { return }
+        let panel = NSOpenPanel()
+        panel.title = "Insert StrangeCart"
+        panel.message = "Choose the StrangeCart's flash image (an SC21 file made with flash_creator)."
+        panel.prompt = "Insert"
+        panel.allowsMultipleSelection = false
+        panel.canChooseDirectories = false
+        if let url = Automation.run(panel).first {
+            insertStrangeCart(flash: url)
+        }
+    }
+
+    /// Inserts the StrangeCart with the firmware's images only, clearing any flash image; with it already in,
+    /// asks, then reloads it without the flash image.
+    func insertStrangeCartWithoutFlash() {
+        if (isStrangeCartInserted) {
+            guard confirmReset("Remove the flash image?", detail: "The StrangeCart keeps the firmware's images. This will reset the console", button: "Remove") else { return }
+        }
+        do {
+            try SettingsModel.setStrangeCartFlash(nil)
+        } catch {
+            Self.showError("Unable to clear the flash image", error.localizedDescription)
+            return
+        }
+        settingsChanges += 1
+        if (isStrangeCartInserted) {
+            reloadStrangeCart()
+        } else {
+            insertStrangeCart()
+        }
+    }
+
+    /// Uses `url` as the flash image and inserts the StrangeCart, or reloads it (asking first) when it's in.
+    func insertStrangeCart(flash url: URL) {
+        if (isStrangeCartInserted) {
+            guard confirmReset("Use the flash image \(url.lastPathComponent)?", detail: "This will reset the console", button: "Use") else { return }
+        }
+        do {
+            try SettingsModel.setStrangeCartFlash(url)
+        } catch {
+            Self.showError("Unable to use the flash image", "\(url.lastPathComponent): \(error.localizedDescription)")
+            return
+        }
+        RecentFiles.shared.note(url, kind: .strangeCartFlash)
+        settingsChanges += 1
+        if (isStrangeCartInserted) {
+            reloadStrangeCart()
+        } else {
+            insertStrangeCart()
+        }
+    }
+
+    func chooseStrangeCartSCD1Folder() {
+        guard let url = Self.chooseFolder("Choose StrangeCart SCD1 Folder") else { return }
+        do {
+            try SettingsModel.setStrangeCartSCD1Folder(url)
+            settingsChanges += 1
+        } catch {
+            Self.showError("Unable to use folder", "\(url.lastPathComponent): \(error.localizedDescription)")
+        }
+    }
+
+    func clearGRAM() {
+        guard SettingsModel.confirmResettingChange("Erase the GRAM Kracker's GRAM and RAM banks? They go back to the self-test menu.") else { return }
+        TMS9900CPU.shared.resetSystem { GRAMKracker.shared.clear() }
+        settingsChanges += 1
+    }
+
+    /// Plugs in or removes the GRAM Kracker, after confirming (it resets the console). Returns whether it did.
+    @discardableResult
+    func setGRAMKrackerEnabled(_ enable: Bool) -> Bool {
+        guard enable != UserDefaults.standard.bool(forKey: GRAMKracker.enabledKey),
+              SettingsModel.confirmResettingChange(enable ? "Plug the GRAM Kracker into the cartridge port? The cartridge goes in its slot."
+                                                          : "Remove the GRAM Kracker?") else { return false }
+        UserDefaults.standard.set(enable, forKey: GRAMKracker.enabledKey)
+        TMS9900CPU.shared.resetSystem { GRAMKracker.shared.setEnabled(enable) }
+        settingsChanges += 1
+        return true
+    }
+
+    /// Sets a front switch; it applies at once, as the real switches do.
+    func setGRAMKrackerSwitch(_ sw: GRAMKracker.Switch, to value: Int) {
+        UserDefaults.standard.set(value, forKey: sw.key)
+        TMS9900CPU.shared.synchronized { GRAMKracker.shared.reloadSwitches() }
+        settingsChanges += 1
+    }
+
+    /// Selects StrangeCart image `index` after confirming (it resets the console).
+    func confirmSelectStrangeCartImage(_ index: Int) {
+        guard let board = strangeCartBoard, board.images.indices.contains(index),
+              confirmReset("Select \(board.images[index].name)?", detail: "This will reset the console", button: "Select") else { return }
+        selectStrangeCartImage(index)
+    }
+
+    func saveGRAM() {
+        guard !NSApp.isShowingModal else { return }
+        let panel = NSSavePanel()
+        panel.title = "Save GRAM"
+        panel.prompt = "Save"
+        panel.nameFieldStringValue = "gkracker.nvram"
+        guard let url = Automation.run(panel).first else { return }
+        let data = TMS9900CPU.shared.synchronized { GRAMKracker.shared.ramData }
+        do {
+            try data.write(to: url, options: .atomic)
+            RecentFiles.shared.note(url, kind: .gram)
+            Automation.report("Saved GRAM \(url.lastPathComponent)")
+        } catch {
+            Self.showError("Unable to save the GRAM", "\(url.lastPathComponent): \(error.localizedDescription)")
+        }
+    }
+
+    func restoreGRAMWithPanel() {
+        guard !NSApp.isShowingModal else { return }
+        let panel = NSOpenPanel()
+        panel.title = "Restore GRAM"
+        panel.prompt = "Restore"
+        panel.allowsMultipleSelection = false
+        panel.canChooseDirectories = false
+        if let url = Automation.run(panel).first {
+            restoreGRAM(from: url)
+        }
+    }
+
+    /// Resets the console, as Clear GRAM does: what's running may be in the GRAM.
+    func restoreGRAM(from url: URL) {
+        let accessing = url.startAccessingSecurityScopedResource()
+        defer {
+            if (accessing) {
+                url.stopAccessingSecurityScopedResource()
+            }
+        }
+        let data: Data
+        do {
+            data = try GRAMKracker.readFile(url)
+        } catch {
+            Self.showError("Unable to restore the GRAM", error is GRAMKracker.FileError ? error.localizedDescription
+                                                                                     : "\(url.lastPathComponent): \(error.localizedDescription)")
+            return
+        }
+        guard SettingsModel.confirmResettingChange("Replace the GRAM Kracker's GRAM and RAM banks with \(url.lastPathComponent)?") else { return }
+        TMS9900CPU.shared.resetSystem { GRAMKracker.shared.load(data) }
+        RecentFiles.shared.note(url, kind: .gram)
+        settingsChanges += 1
+        Automation.report("Restored GRAM \(url.lastPathComponent)")
     }
 }

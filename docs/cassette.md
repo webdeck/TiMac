@@ -52,7 +52,7 @@ The tape is mixed into the sound chip's SDL device, sampled at its rate of about
 - **Tapes menu** (`TapeCommands`): for CS1 and CS2, the tape name and its state and position (e.g. "Playing — 0:42 / 1:45"), plus:
   - Play (CS1 only), Record, Stop;
   - Rewind to Start, Rewind 30 Seconds, Fast Forward 30 Seconds (MAME's tape-control steps);
-  - Insert Tape…, Insert Blank Tape…, Eject, Show in Finder.
+  - Insert Tape…, Insert Recent (`RecentFiles`, see `docs/disks.md`), Insert Blank Tape…, Eject, Show in Finder.
 - **Title bar cassettes** (`TapeMenuLights`), first of the emulator window's title bar lights (see **Title bar lights** in `docs/disks.md`):
   - colors: green in Play, red in Record, plain when stopped, dimmed with no tape;
   - the reels turn while the tape moves;

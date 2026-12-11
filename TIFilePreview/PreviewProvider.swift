@@ -5,7 +5,8 @@
 //  Quick Look previews of TI-99 disk images: a catalog of the files on a floppy (V9T9, PC99,
 //  HFE) or an HFDC hard disk (uncompressed CHD). Also describes .rpk cartridges (RPKCatalog,
 //  shared with the app's Open Cartridge panel), saved states (.tistate: the screen and setup),
-//  FinalGROM 99 .bin images (their GROM and ROM headers) and TIFILES files (.tfi: decoded contents).
+//  FinalGROM 99 .bin images (their GROM and ROM headers), TIFILES files (.tfi: decoded contents)
+//  and GRAM Kracker files (.nvram: each GRAM and RAM bank's header).
 //
 
 import Cocoa
@@ -21,6 +22,13 @@ class PreviewProvider: QLPreviewProvider, QLPreviewingController {
         case "rpk":     html = Self.cartridgeHTML(url: url)
         case "tistate": html = Self.stateHTML(url: url)
         case "tfi", "tifiles": html = Self.tifilesHTML(url: url)
+        case "nvram":
+            // only an 80K GRAM Kracker file; another nvram gets Quick Look's usual preview
+            guard let data = try? Data(contentsOf: url),
+                  let listing = RPKCatalog.gramKrackerListing(data: data, fileName: url.lastPathComponent) else {
+                throw CocoaError(.fileReadCorruptFile)
+            }
+            html = Self.page(title: url.lastPathComponent, body: Self.escape(listing))
         case "bin":
             // .bin is any binary: decline what isn't a TI image, so Quick Look shows its usual preview
             guard let listing = RPKCatalog.finalGROMListing(url: url) else {

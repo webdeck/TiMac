@@ -240,6 +240,9 @@ final class TapeDecksModel {
         decks[index].name = url.lastPathComponent + (readOnly ? " (read-only)" : "")
         decks[index].isReadOnly = readOnly
         Self.saveBookmark(url, key: Self.bookmarkKey(index))
+        if (showErrors) {
+            RecentFiles.shared.note(url, kind: .tape)
+        }
         refresh()
         return true
     }

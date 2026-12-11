@@ -14,7 +14,7 @@ Last run: 2026-12-07, passed (steps 1–11).
 ## Steps
 
 1. Launch with `-MCPServer YES -AutomationMenu YES`. Settings > Emulator: Grommy2 → On (Firmware 0.7.91). `grommy2` → `Mode 1 (grommy2 banking), bank 0`. The title screen and menu appear as usual.
-2. `grommy2 record`. Emulator > Insert FinalGROM99, `type` ` {READY}2{READY}`, choose the TEPHOS folder, then GROMMY2 CONFIG. It shows `VER 0.7.91 BANK 0 SHADOW 0 MODE 1` (use `wait_for_text` on `VER 0.7.91`: the line starts as a `VER 0.0.00` template).
+2. `grommy2 record`. Cartridges > Insert FinalGROM99, `type` ` {READY}2{READY}`, choose the TEPHOS folder, then GROMMY2 CONFIG. It shows `VER 0.7.91 BANK 0 SHADOW 0 MODE 1` (use `wait_for_text` on `VER 0.7.91`: the line starts as a `VER 0.0.00` template).
 3. Press `A` (copy bank 0 to GRAM), then `4` (read GRAM): `BANK 4`, the program keeps running. `0` back to bank 0. `P` shows the banking modes with `1*`. `grommy2 log` lists version, copy, select bank, all `ok`.
 4. `open` `TEPHOSV181.dsk`. Reset FinalGROM99, choose 9T9 TEPHOS UPGRADER, press a key at the logo. Expect `Current: HOME COMPUTER >0B5BC3`, `Upgrade: V1.81.2506.02 >0AAE9E`, `Grommy2: V00.07.5B Y1808.0F`. Enter (accessory device DSK1), then `YES{ENTER}`. `grommy2 log`: for banks 0–3 select bank, shadow 1, program flash `>3F`, shadow 0; then banking mode 0.
 5. Quit, relaunch, `remove_cartridge`: the title reads TEXAS PHOENIX O/S V1.81.2506.02 (the flash persisted). A key opens the Micro-Manager.

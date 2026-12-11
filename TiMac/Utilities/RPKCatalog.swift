@@ -317,6 +317,36 @@ struct RPKCatalog {
         return lines.joined(separator: "\n")
     }
 
+    /// A GRAM Kracker file (MAME's 80K gkracker nvram: GRAM 0–7, then RAM banks 1 and 2 at >6000):
+    /// each 8K part's header, or nil when the file isn't that size.
+    static func gramKrackerListing(data: Data, fileName: String) -> String? {
+        guard data.count == 0x14000 else {
+            return nil
+        }
+        func describe(_ part: Data, base: Int) -> String {
+            if let header = Header(image: part, at: 0, base: base) {
+                return header.summary
+            }
+            if let first = part.first, part.allSatisfy({ $0 == first }) {
+                return String(format: "empty (all >%02X)", first)
+            }
+            return "no header"
+        }
+        var lines = ["File:     \(fileName)", "", "GRAM Kracker GRAM and RAM (80K):"]
+        for bank in 0..<8 {
+            let start = bank * bankSize
+            let label = (bank < 3 ? "GRAM \(bank) (console GROM \(bank))" : "GRAM \(bank) (cartridge GROM \(bank))")
+            lines.append("  \(label.padding(toLength: 30, withPad: " ", startingAt: 0)) >\(String(format: "%04X", start)): "
+                         + describe(data.subdata(in: start..<(start + bankSize)), base: start))
+        }
+        for bank in 0..<2 {
+            let start = 0x10000 + bank * bankSize
+            lines.append("  \("RAM bank \(bank + 1) at >6000".padding(toLength: 30, withPad: " ", startingAt: 0)) >6000: "
+                         + describe(data.subdata(in: start..<(start + bankSize)), base: moduleBase))
+        }
+        return lines.joined(separator: "\n")
+    }
+
     private static func sizeText(_ size: Int) -> String {
         return (size >= 1024 && size % 1024 == 0) ? "\(size / 1024)K" : "\(size) bytes"
     }

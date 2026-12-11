@@ -485,11 +485,7 @@ struct GRAMKrackerSettingsView: View {
         Binding(get: { gramKrackerEnabled }, set: { enable in
             guard enable != gramKrackerEnabled else { return }
             DispatchQueue.main.async {
-                guard SettingsModel.confirmResettingChange(enable ? "Plug the GRAM Kracker into the cartridge port? The cartridge goes in its slot."
-                                                                  : "Remove the GRAM Kracker?") else { return }
-                gramKrackerEnabled = enable
-                TMS9900CPU.shared.resetSystem { GRAMKracker.shared.setEnabled(enable) }
-                refreshGRAMKrackerStatus()
+                CartridgeModel.shared.setGRAMKrackerEnabled(enable)
             }
         })
     }
@@ -497,9 +493,7 @@ struct GRAMKrackerSettingsView: View {
     /// A front switch: applies at once, as the real switches do.
     private func gramKrackerSwitch(_ sw: GRAMKracker.Switch) -> Binding<Int> {
         Binding(get: { _ = gramKrackerStatus; return sw.storedValue }, set: { newValue in
-            UserDefaults.standard.set(newValue, forKey: sw.key)
-            TMS9900CPU.shared.synchronized { GRAMKracker.shared.reloadSwitches() }
-            refreshGRAMKrackerStatus()
+            CartridgeModel.shared.setGRAMKrackerSwitch(sw, to: newValue)
         })
     }
 
@@ -536,9 +530,7 @@ struct GRAMKrackerSettingsView: View {
                 .disabled(sw == .loader && !GRAMKracker.shared.hasLoader)
             }
             Button("Clear GRAM…") {
-                guard SettingsModel.confirmResettingChange("Erase the GRAM Kracker's GRAM and RAM banks? They go back to the self-test menu.") else { return }
-                TMS9900CPU.shared.resetSystem { GRAMKracker.shared.clear() }
-                refreshGRAMKrackerStatus()
+                CartridgeModel.shared.clearGRAM()
             }
             HStack {
                 Button("Save GRAM…") { saveGRAM() }
@@ -550,52 +542,16 @@ struct GRAMKrackerSettingsView: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .onAppear { refreshGRAMKrackerStatus() }
+                .onChange(of: CartridgeModel.shared.settingsChanges) { refreshGRAMKrackerStatus() }
         }
     }
 
     private func saveGRAM() {
-        let panel = NSSavePanel()
-        panel.title = "Save GRAM"
-        panel.prompt = "Save"
-        panel.nameFieldStringValue = "gkracker.nvram"
-        guard let url = Automation.run(panel).first else { return }
-        let data = TMS9900CPU.shared.synchronized { GRAMKracker.shared.ramData }
-        do {
-            try data.write(to: url, options: .atomic)
-            Automation.report("Saved GRAM \(url.lastPathComponent)")
-        } catch {
-            showGRAMError("Unable to save the GRAM", "\(url.lastPathComponent): \(error.localizedDescription)")
-        }
+        CartridgeModel.shared.saveGRAM()
     }
 
-    /// Resets the console, as Clear GRAM does: what's running may be in the GRAM.
     private func restoreGRAM() {
-        let panel = NSOpenPanel()
-        panel.title = "Restore GRAM"
-        panel.prompt = "Restore"
-        panel.allowsMultipleSelection = false
-        panel.canChooseDirectories = false
-        guard let url = Automation.run(panel).first else { return }
-        let data: Data
-        do {
-            data = try GRAMKracker.readFile(url)
-        } catch {
-            showGRAMError("Unable to restore the GRAM", error is GRAMKracker.FileError ? error.localizedDescription
-                                                                                   : "\(url.lastPathComponent): \(error.localizedDescription)")
-            return
-        }
-        guard SettingsModel.confirmResettingChange("Replace the GRAM Kracker's GRAM and RAM banks with \(url.lastPathComponent)?") else { return }
-        TMS9900CPU.shared.resetSystem { GRAMKracker.shared.load(data) }
-        Automation.report("Restored GRAM \(url.lastPathComponent)")
-        refreshGRAMKrackerStatus()
-    }
-
-    private func showGRAMError(_ message: String, _ detail: String) {
-        let alert = NSAlert()
-        alert.alertStyle = .warning
-        alert.messageText = message
-        alert.informativeText = detail
-        Automation.show(alert)
+        CartridgeModel.shared.restoreGRAMWithPanel()
     }
 }
 
@@ -714,7 +670,7 @@ struct FinalGROM99SettingsView: View {
         HStack(alignment: .top) {
             VStack(alignment: .leading, content: {
                 if !isInserted {
-                    Text("To use the FinalGROM 99, insert it (Emulator > Insert FinalGROM99).")
+                    Text("To use the FinalGROM 99, insert it (Cartridges > Insert FinalGROM99).")
                         .fixedSize(horizontal: false, vertical: true)
                     Button("Insert FinalGROM99") {
                         cartridge.insertFinalGROM99()
@@ -750,9 +706,8 @@ struct FinalGROM99SettingsView: View {
                         }
                     }
                 }
-                .disabled(!isInserted)
-                .foregroundStyle(isInserted ? .primary : .secondary)
-                Text("The FinalGROM 99 lists the modules in this folder, like the cartridge's SD card. Choosing a folder resets the FinalGROM 99 and the console.")
+                .onChange(of: cartridge.settingsChanges) { folderPath = SettingsModel.getFinalGROM99FolderURL()?.path }
+                Text("The FinalGROM 99 lists the modules in this folder, like the cartridge's SD card. Choosing a folder while it's inserted resets the FinalGROM 99 and the console.")
                     .foregroundColor(.gray)
                     .fixedSize(horizontal: false, vertical: true)
                 
@@ -774,14 +729,8 @@ struct FinalGROM99SettingsView: View {
         case .success(let url):
             // after the file importer has closed, so the alert isn't refused as a second modal
             DispatchQueue.main.async {
-                guard CartridgeModel.shared.confirmReset("Use “\(url.lastPathComponent)” as the modules folder?",
-                                             detail: CartridgeModel.resetFinalGROM99Detail) else { return }
-                do {
-                    try SettingsModel.setFinalGROM99Folder(url)
+                if (CartridgeModel.shared.useFinalGROM99Folder(url)) {
                     folderPath = url.path
-                } catch {
-                    errorMessage = "\(url.lastPathComponent): \(error.localizedDescription)"
-                    showingError = true
                 }
             }
         case .failure(let error):
@@ -805,7 +754,7 @@ struct StrangeCartSettingsView: View {
         let board = cartridge.strangeCartBoard
         VStack(alignment: .leading) {
             if board == nil {
-                Text("To use the StrangeCart, insert it (Emulator > Insert StrangeCart). Its built-in images come from the StrangeCart firmware (firmware-*.bin) in the ROMs folder.")
+                Text("To use the StrangeCart, insert it (Cartridges > Insert StrangeCart, or Insert StrangeCart with Flash Image…). Its built-in images come from the StrangeCart firmware (firmware-*.bin) in the ROMs folder.")
                     .fixedSize(horizontal: false, vertical: true)
                 Button("Insert StrangeCart") {
                     cartridge.insertStrangeCart()
@@ -813,9 +762,7 @@ struct StrangeCartSettingsView: View {
                 .padding(.bottom, 8)
             } else if let board = board {
                 Picker("Image:", selection: Binding(get: { cartridge.strangeCartSelection }, set: { index in
-                    if (cartridge.confirmReset("Select \(board.images[index].name)?", detail: "This will reset the console", button: "Select")) {
-                        cartridge.selectStrangeCartImage(index)
-                    }
+                    cartridge.confirmSelectStrangeCartImage(index)
                 })) {
                     ForEach(board.images.indices, id: \.self) { index in
                         let image = board.images[index]
@@ -852,6 +799,10 @@ struct StrangeCartSettingsView: View {
                 .fixedSize(horizontal: false, vertical: true)
             Spacer()
         }
+        .onChange(of: cartridge.settingsChanges) {
+            flashPath = SettingsModel.getStrangeCartFlashURL()?.path
+            scd1Path = SettingsModel.getStrangeCartSCD1FolderURL().path
+        }
         .fileImporter(isPresented: Binding(get: { importing != nil }, set: { if !$0 { importing = nil } }),
                       allowedContentTypes: importing == .scd1 ? [.folder] : [.data]) { result in
             let kind = importing
@@ -882,6 +833,9 @@ struct StrangeCartSettingsView: View {
         do {
             try SettingsModel.setStrangeCartFlash(url)
             flashPath = url?.path
+            if let url = url {
+                RecentFiles.shared.note(url, kind: .strangeCartFlash)
+            }
             CartridgeModel.shared.reloadStrangeCart()
         } catch {
             errorMessage = error.localizedDescription
