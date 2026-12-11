@@ -27,7 +27,7 @@ final class TIDiskController: DSRMemoryPool {
 
     private unowned let hfdc: MyarcHFDC
     private var scheduler: EmulatedScheduler { return hfdc.scheduler }
-    let fdc: FD1771
+    let fdc: WDFDC
     private let dsrROM: UnsafeMutablePointer<UInt8>
 
     private var motorTimer: EmulatedTimer! = nil
@@ -52,7 +52,7 @@ final class TIDiskController: DSRMemoryPool {
 
     init(hfdc: MyarcHFDC) {
         self.hfdc = hfdc
-        fdc = FD1771(scheduler: hfdc.scheduler)
+        fdc = WDFDC(variant: .fd1771, clockPeriod: 1000, scheduler: hfdc.scheduler)
         dsrROM = UnsafeMutablePointer<UInt8>.allocate(capacity: Self.romSize)
         dsrROM.initialize(repeating: 0xff, count: Self.romSize)
         super.init(cruAddress: Self.cruAddress)
@@ -369,7 +369,7 @@ extension TIDiskController {
         var selectedFloppy: Int
         var waitCycles: Int
         var prepaidCycles: Int
-        var fdc: FD1771.SavedState
+        var fdc: WDFDC.SavedState
     }
 
     var savedState: SavedState {

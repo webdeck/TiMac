@@ -1,18 +1,19 @@
 //
-//  FD1771.swift
+//  WDFDC.swift
 //  TiMac
 //
-//  The Western Digital FD1771 floppy disk controller of the TI Disk Controller card.
+//  The Western Digital floppy disk controllers of the TI-99 disk cards: the FD1771 (TI Disk
+//  Controller), WD2793 (CorComp DCC), WD1773 (CorComp FDC Rev A) and WD1770/WD1772 (Myarc DDCC-1).
 //  Ported from MAME's devices/machine/wd_fdc.cpp (BSD-3-Clause, Olivier Galibert): the
-//  wd_fdc_device_base state machines and live (bit-level) processing with the analog PLL, for
-//  the FD1771's configuration only (FM, inverted data bus, head load, no motor or side control).
+//  wd_fdc_device_base state machines and live (bit-level) processing, with the analog PLL
+//  (FD1771, WD2793) or the digital one (WD177x). Each chip's constructor flags are `Variant`'s.
 //  MAME's structure and state names are kept so the two can be compared.
 //
 
 import Foundation
 
 
-final class FD1771 {
+final class WDFDC {
 
     // MARK: States (MAME's enum, same order)
 
@@ -110,21 +111,47 @@ final class FD1771 {
     private static let iIDX = 0x04
     private static let iIMM = 0x08
 
-    // MARK: FD1771 configuration (MAME's fd1771_device constructor)
+    static let sMON: UInt8 = 0x80       // WD1770, WD1772
+    static let sSPIN: UInt8 = 0x20      // WD1770, WD1772
 
-    private static let stepTimes = [12000, 12000, 20000, 40000]
-    private static let delayRegisterCommit = 16 / 2     // doubled for FM
-    private static let delayCommandCommit = 20 / 2
-    private static let busInvertValue: UInt8 = 0xff
-    private static let hldTimeout = 3
-    /// Nanoseconds per clock: the TI card runs it at 1 MHz (2 MHz / 2)
-    private static let clockPeriod: EmuTime = 1000
+    // MARK: Chip configuration (MAME's device constructors)
+
+    enum Variant: String, Codable {
+        case fd1771, wd2793, wd1773, wd1770, wd1772
+
+        var name: String { return rawValue.uppercased() }
+    }
+
+    let variant: Variant
+    private let stepTimes: [Int]
+    private let delayRegisterCommit: Int    // doubled in FM
+    private let delayCommandCommit: Int
+    private let disableMFM: Bool
+    private let busInvertValue: UInt8
+    private let sideCompare: Bool
+    private let headControl: Bool
+    private let hldTimeout: Int
+    private let motorControl: Bool
+    private let readyHooked: Bool
+    private let spinupOnInterrupt: Bool
+    private let extendedDDAM: Bool
+    /// The WD177x's digital PLL and 4× slower command clock (MAME's wd_fdc_digital_device_base)
+    private let isDigital: Bool
+    /// Nanoseconds per input clock: 1000 for the 1 MHz FD1771 and WD2793, 125 for the 8 MHz WD177x
+    private let clockPeriod: EmuTime
+    private var clockRatio: Int { return isDigital ? 4 : 1 }
+    private var settleTime: Int { return (variant == .wd1772) ? 30000 : 60000 }
+
+    private static let fd179xStepTimes = [6000, 12000, 20000, 30000]
+    private static let digitalStepTimes = [12000, 24000, 40000, 60000]
 
     // MARK: Lines out
 
     var intrqCallback: ((Bool) -> Void)? = nil
     var drqCallback: ((Bool) -> Void)? = nil
     var hldCallback: ((Bool) -> Void)? = nil
+    /// The MON line (WD177x), active low: false turns the motors on
+    var monCallback: ((Bool) -> Void)? = nil
     /// A data byte reached or left the drive (true for a read), for the activity lights
     var transferCallback: ((Bool) -> Void)? = nil
 
@@ -133,9 +160,13 @@ final class FD1771 {
     private let scheduler: EmulatedScheduler
     private(set) var floppy: FloppyDrive? = nil
 
-    /// Forced ready: the TI card ties READY to the motor monoflop
+    /// Forced ready: the TI and CorComp cards tie READY to the motor monoflop
     var forceReady = false
+    /// The card drives the motors from the MON line itself (Myarc DDCC-1)
+    var disableMotorControl = false
     private var hlt = true      // assume tied to VCC
+    /// Single density (FM) when true; the FD1771 has only FM
+    private(set) var dden = true
 
     private var mainState: State = .idle
     private var subState: State = .idle
@@ -165,6 +196,8 @@ final class FD1771 {
     private var checkpointLive = LiveInfo()
     private var curPLL = FDCPLL()
     private var checkpointPLL = FDCPLL()
+    private var curDPLL = WDDigitalPLL()
+    private var checkpointDPLL = WDDigitalPLL()
 
     private var tGen: EmulatedTimer! = nil
     private var tCmd: EmulatedTimer! = nil
@@ -177,8 +210,69 @@ final class FD1771 {
     }
 
 
-    init(scheduler: EmulatedScheduler) {
+    init(variant: Variant, clockPeriod: EmuTime, scheduler: EmulatedScheduler) {
+        self.variant = variant
+        self.clockPeriod = clockPeriod
         self.scheduler = scheduler
+        switch (variant) {
+        case .fd1771:
+            stepTimes = [12000, 12000, 20000, 40000]
+            delayRegisterCommit = 16 / 2
+            delayCommandCommit = 20 / 2
+            disableMFM = true
+            busInvertValue = 0xff
+            sideCompare = false
+            headControl = true
+            hldTimeout = 3
+            motorControl = false
+            readyHooked = true
+            spinupOnInterrupt = true
+            extendedDDAM = true
+            isDigital = false
+        case .wd2793:
+            stepTimes = Self.fd179xStepTimes
+            delayRegisterCommit = 16
+            delayCommandCommit = 12
+            disableMFM = false
+            busInvertValue = 0x00
+            sideCompare = true
+            headControl = true
+            hldTimeout = 15
+            motorControl = false
+            readyHooked = true
+            spinupOnInterrupt = false
+            extendedDDAM = false
+            isDigital = false
+        case .wd1773:
+            stepTimes = Self.digitalStepTimes
+            delayRegisterCommit = 16
+            delayCommandCommit = 48
+            disableMFM = false
+            busInvertValue = 0x00
+            sideCompare = true
+            headControl = false
+            hldTimeout = 0
+            motorControl = false
+            readyHooked = true
+            spinupOnInterrupt = false
+            extendedDDAM = false
+            isDigital = true
+        case .wd1770, .wd1772:
+            stepTimes = (variant == .wd1772) ? [12000, 24000, 4000, 6000] : Self.digitalStepTimes
+            delayRegisterCommit = 16
+            delayCommandCommit = (variant == .wd1772) ? 48 : 36
+            disableMFM = false
+            busInvertValue = 0x00
+            sideCompare = false
+            headControl = false
+            hldTimeout = 0
+            motorControl = true
+            readyHooked = false
+            spinupOnInterrupt = (variant == .wd1772)
+            extendedDDAM = false
+            isDigital = true
+        }
+        dden = disableMFM
         tGen = scheduler.makeTimer { [unowned self] in self.genericTick() }
         tCmd = scheduler.makeTimer { [unowned self] in self.cmdWTick() }
         tTrack = scheduler.makeTimer { [unowned self] in self.trackWTick() }
@@ -222,16 +316,23 @@ final class FD1771 {
             intrqCallback?(intrq)
             drq = false
             drqCallback?(drq)
-            hld = false
-            hldCallback?(hld)
+            if (headControl) {
+                hld = false
+                hldCallback?(hld)
+            }
+
+            monCallback?(true)  // clear the MON* line
 
             intrqCond = 0
             liveAbort()
         } else if (state && !mr) {
-            // No motor control: a restore follows the reset, once the floppy is reset too
-            status |= Self.sBusy
-            subState = .initialRestore
-            tGen.adjust(0)
+            // The WD1770/72 (supposedly) don't restore after a reset. The others restore once
+            // everything else, the floppy included, is reset too.
+            if (!motorControl) {
+                status |= Self.sBusy
+                subState = .initialRestore
+                tGen.adjust(0)
+            }
             mr = true
         }
     }
@@ -243,7 +344,24 @@ final class FD1771 {
         // Deselecting a drive does not stop its motor
         floppy?.indexPulseCallback = nil
         floppy = newFloppy
-        floppy?.indexPulseCallback = { [unowned self] drive, state in self.indexCallback(drive, state) }
+        if (motorControl) {
+            monCallback?((status & Self.sMON) == 0)
+        }
+        if let floppy = floppy {
+            if (motorControl && !disableMotorControl) {
+                floppy.monW((status & Self.sMON) != 0 ? 0 : 1)
+            }
+            floppy.indexPulseCallback = { [unowned self] drive, state in self.indexCallback(drive, state) }
+        }
+        // shortcut: no ready_callback, so no Force Interrupt on a ready change (I_RDY/I_NRDY); the
+        // cards' DSRs don't use it. Port MAME's ready_callback if software needs it.
+    }
+
+    /// Density select: true for FM (single density). Chips without MFM ignore it.
+    func ddenW(_ state: Bool) {
+        if (!disableMFM) {
+            dden = state
+        }
     }
 
     func hltW(_ state: Bool) {
@@ -278,7 +396,23 @@ final class FD1771 {
     }
 
     private func delayCycles(_ timer: EmulatedTimer, _ cycles: Int) {
-        timer.adjust(EmuTime(cycles) * Self.clockPeriod)
+        timer.adjust(EmuTime(cycles * clockRatio) * clockPeriod)
+    }
+
+    private func spinup() {
+        if ((command & 0x08) != 0) {
+            subState = .spinupDone
+        } else {
+            subState = .spinupWait
+            counter = 0
+        }
+
+        status |= Self.sMON | Self.sSPIN
+
+        monCallback?(false)
+        if let floppy = floppy, !disableMotorControl {
+            floppy.monW(0)
+        }
     }
 
 
@@ -338,7 +472,9 @@ final class FD1771 {
             if ((kind == 0xa0 || kind == 0xb0 || kind == 0xf0) && (status & Self.sWP) != 0) {
                 parts.append("write protected"); isError = true
             }
-            if (kind == 0x80 || kind == 0x90) {
+            if ((kind == 0x80 || kind == 0x90) && !extendedDDAM) {
+                if ((status & Self.sDDM) != 0) { parts.append("deleted data mark") }
+            } else if (kind == 0x80 || kind == 0x90) {
                 // FD1771 record type bits 6-5: the data mark read
                 let mark = [0xfb, 0xfa, 0xf9, 0xf8][Int((status >> 5) & 0x03)]
                 parts.append(String(format: "mark >%02X", mark))
@@ -354,13 +490,15 @@ final class FD1771 {
 
     private func seekStart(_ state: State) {
         mainState = state
-        status &= ~(Self.sCRC | Self.sRNF)
-        subState = .spinupDone
+        status &= ~(Self.sCRC | Self.sRNF | Self.sSPIN)
+        subState = motorControl ? .spinup : .spinupDone
         statusType1 = true
-        if ((command & 0x08) != 0) {
-            setHLD()
-        } else {
-            dropHLD()
+        if (headControl) {
+            if ((command & 0x08) != 0) {
+                setHLD()
+            } else {
+                dropHLD()
+            }
         }
         seekContinue()
     }
@@ -368,11 +506,24 @@ final class FD1771 {
     private func seekContinue() {
         while (true) {
             switch (subState) {
+            case .spinup:
+                if ((status & Self.sMON) == 0) {
+                    spinup()
+                    return
+                }
+                if ((command & 0x08) == 0) {
+                    status |= Self.sSPIN
+                }
+                subState = .spinupDone
+
+            case .spinupWait:
+                return
+
             case .spinupDone:
                 if (mainState == .restore), let floppy = floppy, !floppy.trk00R() {
                     // Already at track 0: one step time, then done
                     subState = .seekWaitStepTime
-                    delayCycles(tGen, Self.stepTimes[Int(command & 3)])
+                    delayCycles(tGen, stepTimes[Int(command & 3)])
                 }
 
                 if (mainState == .seek && track == data) {
@@ -403,7 +554,7 @@ final class FD1771 {
                 }
                 counter += 1
                 subState = .seekWaitStepTime
-                delayCycles(tGen, Self.stepTimes[Int(command & 3)])
+                delayCycles(tGen, stepTimes[Int(command & 3)])
                 return
 
             case .seekWaitStepTime:
@@ -484,25 +635,28 @@ final class FD1771 {
         }
     }
 
-    /// MAME: no side compare on the FD1771
+    /// The 279x and WD1773 compare the side in the ID with command bit 3 when bit 1 is set
     private func sectorMatches() -> Bool {
-        return curLive.idbuf.0 == track && curLive.idbuf.2 == sector
+        if (curLive.idbuf.0 != track || curLive.idbuf.2 != sector) {
+            return false
+        }
+        if (!sideCompare || (command & 2) == 0) {
+            return true
+        }
+        return ((command & 8) != 0) == ((curLive.idbuf.1 & 1) != 0)
     }
 
     private func isReady() -> Bool {
-        return forceReady || (floppy != nil && !floppy!.readyR())
+        return !readyHooked || forceReady || (floppy != nil && !floppy!.readyR())
     }
 
-    /// FD1771: bit 3 of the command picks IBM sizes (128 << n); otherwise n × 16, 0 = 4096
+    /// FD1771: bit 3 of the command picks IBM sizes (128 << n); otherwise n × 16, 0 = 4096.
+    /// The others always use IBM sizes.
     private func calcSectorSize(_ size: UInt8, _ command: UInt8) -> Int {
-        if ((command & 0x08) != 0) {
+        if (variant != .fd1771 || (command & 0x08) != 0) {
             return 128 << Int(size & 3)
         }
         return (size != 0) ? Int(size) << 4 : 4096
-    }
-
-    private func settleTime() -> Int {
-        return 60000
     }
 
     private func readSectorStart() {
@@ -513,7 +667,7 @@ final class FD1771 {
         mainState = .readSector
         status &= ~(Self.sCRC | Self.sLost | Self.sRNF | Self.sWP | Self.sDDM)
         setHLD()
-        subState = .spinupDone
+        subState = motorControl ? .spinup : .spinupDone
         statusType1 = false
         readSectorContinue()
     }
@@ -521,10 +675,20 @@ final class FD1771 {
     private func readSectorContinue() {
         while (true) {
             switch (subState) {
+            case .spinup:
+                if ((status & Self.sMON) == 0) {
+                    spinup()
+                    return
+                }
+                subState = .spinupDone
+
+            case .spinupWait:
+                return
+
             case .spinupDone:
                 if ((command & 4) != 0) {
                     subState = .settleWait
-                    delayCycles(tGen, settleTime())
+                    delayCycles(tGen, settleTime)
                     return
                 }
                 subState = .settleDone
@@ -584,7 +748,7 @@ final class FD1771 {
         mainState = .readTrack
         status &= ~(Self.sLost | Self.sRNF)
         setHLD()
-        subState = .spinupDone
+        subState = motorControl ? .spinup : .spinupDone
         statusType1 = false
         readTrackContinue()
     }
@@ -592,10 +756,20 @@ final class FD1771 {
     private func readTrackContinue() {
         while (true) {
             switch (subState) {
+            case .spinup:
+                if ((status & Self.sMON) == 0) {
+                    spinup()
+                    return
+                }
+                subState = .spinupDone
+
+            case .spinupWait:
+                return
+
             case .spinupDone:
                 if ((command & 4) != 0) {
                     subState = .settleWait
-                    delayCycles(tGen, settleTime())
+                    delayCycles(tGen, settleTime)
                     return
                 }
                 subState = .settleDone
@@ -633,7 +807,7 @@ final class FD1771 {
         mainState = .readID
         status &= ~(Self.sWP | Self.sDDM | Self.sLost | Self.sRNF)
         setHLD()
-        subState = .spinupDone
+        subState = motorControl ? .spinup : .spinupDone
         statusType1 = false
         readIDContinue()
     }
@@ -641,10 +815,20 @@ final class FD1771 {
     private func readIDContinue() {
         while (true) {
             switch (subState) {
+            case .spinup:
+                if ((status & Self.sMON) == 0) {
+                    spinup()
+                    return
+                }
+                subState = .spinupDone
+
+            case .spinupWait:
+                return
+
             case .spinupDone:
                 if ((command & 4) != 0) {
                     subState = .settleWait
-                    delayCycles(tGen, settleTime())
+                    delayCycles(tGen, settleTime)
                     return
                 }
                 subState = .settleDone
@@ -681,7 +865,7 @@ final class FD1771 {
         mainState = .writeTrack
         status &= ~(Self.sWP | Self.sDDM | Self.sLost | Self.sRNF)
         setHLD()
-        subState = .spinupDone
+        subState = motorControl ? .spinup : .spinupDone
         statusType1 = false
         writeTrackContinue()
     }
@@ -689,10 +873,20 @@ final class FD1771 {
     private func writeTrackContinue() {
         while (true) {
             switch (subState) {
+            case .spinup:
+                if ((status & Self.sMON) == 0) {
+                    spinup()
+                    return
+                }
+                subState = .spinupDone
+
+            case .spinupWait:
+                return
+
             case .spinupDone:
                 if ((command & 4) != 0) {
                     subState = .settleWait
-                    delayCycles(tGen, settleTime())
+                    delayCycles(tGen, settleTime)
                     return
                 }
                 subState = .settleDone
@@ -737,7 +931,7 @@ final class FD1771 {
             case .waitIndexDone:
                 subState = .trackDone
                 liveStart(.writeTrackData)
-                curPLL.startWriting(now)
+                pllStartWriting(now)
                 return
 
             case .trackDone:
@@ -759,7 +953,7 @@ final class FD1771 {
         mainState = .writeSector
         status &= ~(Self.sCRC | Self.sLost | Self.sRNF | Self.sWP | Self.sDDM)
         setHLD()
-        subState = .spinupDone
+        subState = motorControl ? .spinup : .spinupDone
         statusType1 = false
         writeSectorContinue()
     }
@@ -767,10 +961,20 @@ final class FD1771 {
     private func writeSectorContinue() {
         while (true) {
             switch (subState) {
+            case .spinup:
+                if ((status & Self.sMON) == 0) {
+                    spinup()
+                    return
+                }
+                subState = .spinupDone
+
+            case .spinupWait:
+                return
+
             case .spinupDone:
                 if ((command & 4) != 0) {
                     subState = .settleWait
-                    delayCycles(tGen, settleTime())
+                    delayCycles(tGen, settleTime)
                     return
                 }
                 subState = .settleDone
@@ -861,9 +1065,22 @@ final class FD1771 {
             intrqCallback?(intrq)
         }
 
-        // spinup_on_interrupt (FD1771): no motor control, so only the head load
-        motorTimeout = 0
-        setHLD()
+        if (spinupOnInterrupt) {   // FD1771, WD1772
+            motorTimeout = 0
+
+            if (headControl) {
+                setHLD()
+            }
+
+            if (motorControl) {
+                status |= Self.sMON | Self.sSPIN
+
+                monCallback?(false)
+                if let floppy = floppy, !disableMotorControl {
+                    floppy.monW(0)
+                }
+            }
+        }
     }
 
     private func generalContinue() {
@@ -958,7 +1175,7 @@ final class FD1771 {
     // MARK: Registers
 
     private func cmdW(_ value: UInt8) {
-        let val = value ^ Self.busInvertValue
+        let val = value ^ busInvertValue
         if (!mr) {
             return
         }
@@ -977,13 +1194,13 @@ final class FD1771 {
         cmdBuffer = Int(val)
 
         if ((val & 0xf0) == 0xd0) {
-            delayCycles(tCmd, Self.delayRegisterCommit * 2)
+            delayCycles(tCmd, (dden ? delayRegisterCommit * 2 : delayRegisterCommit))
         } else {
             intrqCond = 0
             dropDRQ()
             // Set busy, then a timer to process the command
             status |= Self.sBusy
-            delayCycles(tCmd, Self.delayCommandCommit * 2)
+            delayCycles(tCmd, (dden ? delayCommandCommit * 2 : delayCommandCommit))
         }
     }
 
@@ -1008,7 +1225,7 @@ final class FD1771 {
             }
         }
 
-        if (statusType1) {
+        if (statusType1 && headControl) {
             // HLD latch AND the HLT input
             if (hld && hlt) {
                 status |= Self.sHLD
@@ -1029,13 +1246,15 @@ final class FD1771 {
             }
         }
 
-        if (!isReady()) {
-            status |= Self.sNRDY
-        } else {
-            status &= ~Self.sNRDY
+        if (readyHooked) {
+            if (!isReady()) {
+                status |= Self.sNRDY
+            } else {
+                status &= ~Self.sNRDY
+            }
         }
 
-        return status ^ Self.busInvertValue
+        return status ^ busInvertValue
     }
 
     private func doTrackW() {
@@ -1051,8 +1270,8 @@ final class FD1771 {
         if (trackBuffer != -1 || !mr) {
             return
         }
-        trackBuffer = Int(value ^ Self.busInvertValue)
-        delayCycles(tTrack, Self.delayRegisterCommit * 2)
+        trackBuffer = Int(value ^ busInvertValue)
+        delayCycles(tTrack, (dden ? delayRegisterCommit * 2 : delayRegisterCommit))
     }
 
     private func doSectorW() {
@@ -1067,10 +1286,10 @@ final class FD1771 {
         if (!mr) {
             return
         }
-        sectorBuffer = Int(value ^ Self.busInvertValue)
+        sectorBuffer = Int(value ^ busInvertValue)
         // Only if an update isn't already under way
         if (!tSector.isEnabled) {
-            delayCycles(tSector, Self.delayRegisterCommit * 2)
+            delayCycles(tSector, (dden ? delayRegisterCommit * 2 : delayRegisterCommit))
         }
     }
 
@@ -1078,7 +1297,7 @@ final class FD1771 {
         if (!mr) {
             return
         }
-        data = value ^ Self.busInvertValue
+        data = value ^ busInvertValue
         dropDRQ()
     }
 
@@ -1086,7 +1305,7 @@ final class FD1771 {
         if (sideEffects) {
             dropDRQ()
         }
-        return data ^ Self.busInvertValue
+        return data ^ busInvertValue
     }
 
     func write(_ reg: Int, _ value: UInt8) {
@@ -1101,8 +1320,8 @@ final class FD1771 {
     func read(_ reg: Int) -> UInt8 {
         switch (reg) {
         case 0: return statusR(sideEffects: true)
-        case 1: return track ^ Self.busInvertValue
-        case 2: return sector ^ Self.busInvertValue
+        case 1: return track ^ busInvertValue
+        case 2: return sector ^ busInvertValue
         default: return dataR(sideEffects: true)
         }
     }
@@ -1113,8 +1332,8 @@ final class FD1771 {
         case 0:
             // The status register's live bits are computed on reading; leave INTRQ alone
             return statusR(sideEffects: false)
-        case 1: return track ^ Self.busInvertValue
-        case 2: return sector ^ Self.busInvertValue
+        case 1: return track ^ busInvertValue
+        case 2: return sector ^ busInvertValue
         default: return dataR(sideEffects: false)
         }
     }
@@ -1131,14 +1350,33 @@ final class FD1771 {
 
         switch (subState) {
         case .idle:
-            // Head control: unload the head after a few revolutions
-            motorTimeout += 1
-            if (motorTimeout >= Self.hldTimeout) {
-                dropHLD()
+            if (motorControl || headControl) {
+                motorTimeout += 1
+                // Spindown delay is 9 revs according to spec
+                if (motorControl && motorTimeout >= 8) {
+                    status &= ~Self.sMON
+                    monCallback?(true)
+                    if let floppy = floppy, !disableMotorControl {
+                        floppy.monW(1)
+                    }
+                }
+                // Unload the head after a few revolutions
+                if (headControl && motorTimeout >= hldTimeout) {
+                    dropHLD()
+                }
             }
             if (!intrq && (intrqCond & Self.iIDX) != 0) {
                 intrq = true
                 intrqCallback?(intrq)
+            }
+
+        case .spinupWait:
+            counter += 1
+            if (counter == 6) {
+                subState = .spinupDone
+                if (statusType1) {
+                    status |= Self.sSPIN
+                }
             }
 
         case .scanID:
@@ -1180,24 +1418,64 @@ final class FD1771 {
         curLive.dataBitContext = false
         curLive.byteCounter = 0
 
-        // FM, no ENMF: 4 clocks per cell
-        curPLL.reset(curLive.tm)
-        curPLL.setClock(4 * Self.clockPeriod)
+        pllReset(dden, curLive.tm)
         checkpointLive = curLive
-        checkpointPLL = curPLL
+        pllSaveCheckpoint()
 
         liveRun()
     }
 
     private func checkpoint() {
-        curPLL.commit(floppy, curLive.tm)
+        pllCommit(floppy, curLive.tm)
         checkpointLive = curLive
-        checkpointPLL = curPLL
+        pllSaveCheckpoint()
     }
 
     private func rollback() {
         curLive = checkpointLive
-        curPLL = checkpointPLL
+        pllRetrieveCheckpoint()
+    }
+
+    // MARK: PLL (MAME's analog and digital device bases)
+
+    /// Clocks per cell: FM doubles them (no ENMF on these cards)
+    private func pllReset(_ fm: Bool, _ when: EmuTime) {
+        let clocks = (isDigital ? 1 : 2) * (fm ? 2 : 1)
+        if (isDigital) {
+            curDPLL.reset(when)
+            curDPLL.setClock(EmuTime(clocks) * clockPeriod)
+        } else {
+            curPLL.reset(when)
+            curPLL.setClock(EmuTime(clocks) * clockPeriod)
+        }
+    }
+
+    private func pllStartWriting(_ tm: EmuTime) {
+        if (isDigital) { curDPLL.startWriting(tm) } else { curPLL.startWriting(tm) }
+    }
+
+    private func pllCommit(_ floppy: FloppyDrive?, _ tm: EmuTime) {
+        if (isDigital) { curDPLL.commit(floppy, tm) } else { curPLL.commit(floppy, tm) }
+    }
+
+    private func pllStopWriting(_ floppy: FloppyDrive?, _ tm: EmuTime) {
+        if (isDigital) { curDPLL.stopWriting(floppy, tm) } else { curPLL.stopWriting(floppy, tm) }
+    }
+
+    private func pllSaveCheckpoint() {
+        if (isDigital) { checkpointDPLL = curDPLL } else { checkpointPLL = curPLL }
+    }
+
+    private func pllRetrieveCheckpoint() {
+        if (isDigital) { curDPLL = checkpointDPLL } else { curPLL = checkpointPLL }
+    }
+
+    private func pllGetNextBit(_ tm: inout EmuTime, _ floppy: FloppyDrive?, _ limit: EmuTime) -> Int {
+        return isDigital ? curDPLL.getNextBit(&tm, floppy, limit) : curPLL.getNextBit(&tm, floppy, limit)
+    }
+
+    private func pllWriteNextBit(_ bit: Bool, _ tm: inout EmuTime, _ floppy: FloppyDrive?, _ limit: EmuTime) -> Bool {
+        return isDigital ? curDPLL.writeNextBit(bit, &tm, floppy, limit) : curPLL.writeNextBit(bit, &tm, floppy, limit)
     }
 
     private func liveDelay(_ state: State) {
@@ -1210,15 +1488,15 @@ final class FD1771 {
             if (curLive.tm > now) {
                 rollback()
                 liveRun(now)
-                curPLL.commit(floppy, curLive.tm)
+                pllCommit(floppy, curLive.tm)
             } else {
-                curPLL.commit(floppy, curLive.tm)
+                pllCommit(floppy, curLive.tm)
                 if let next = curLive.nextState {
                     curLive.state = next
                     curLive.nextState = nil
                 }
                 if (curLive.state == .idle) {
-                    curPLL.stopWriting(floppy, curLive.tm)
+                    pllStopWriting(floppy, curLive.tm)
                     curLive.tm = .never
                 }
             }
@@ -1233,14 +1511,14 @@ final class FD1771 {
             liveRun(now)
         }
 
-        curPLL.stopWriting(floppy, curLive.tm)
+        pllStopWriting(floppy, curLive.tm)
         curLive.tm = .never
         curLive.state = .idle
         curLive.nextState = nil
     }
 
     private func readOneBit(_ limit: EmuTime) -> Bool {
-        let bit = curPLL.getNextBit(&curLive.tm, floppy, limit)
+        let bit = pllGetNextBit(&curLive.tm, floppy, limit)
         if (bit < 0) {
             return true
         }
@@ -1266,7 +1544,7 @@ final class FD1771 {
 
     private func writeOneBit(_ limit: EmuTime) -> Bool {
         let bit = (curLive.shiftReg & 0x8000) != 0
-        if (curPLL.writeNextBit(bit, &curLive.tm, floppy, limit)) {
+        if (pllWriteNextBit(bit, &curLive.tm, floppy, limit)) {
             return true
         }
         if ((curLive.bitCounter & 1) != 0) {
@@ -1284,6 +1562,23 @@ final class FD1771 {
     private func liveWriteRaw(_ raw: UInt16) {
         curLive.shiftReg = UInt32(raw)
         curLive.dataBitContext = (raw & 1) != 0
+    }
+
+    private func liveWriteMFM(_ mfm: UInt8) {
+        var context = curLive.dataBitContext
+        var raw: UInt16 = 0
+        for i in 0..<8 {
+            let bit = (mfm & (0x80 >> UInt8(i))) != 0
+            if (!(bit || context)) {
+                raw |= 0x8000 >> UInt16(2 * i)
+            }
+            if (bit) {
+                raw |= 0x4000 >> UInt16(2 * i)
+            }
+            context = bit
+        }
+        curLive.shiftReg = UInt32(raw)
+        curLive.dataBitContext = context
     }
 
     private func liveWriteFM(_ fm: UInt8) {
@@ -1320,8 +1615,15 @@ final class FD1771 {
                 if (readOneBit(limit)) {
                     return
                 }
+                // MFM: A1 with a missing clock
+                if (!dden && curLive.shiftRegLow(16) == 0x4489) {
+                    curLive.crc = 0x443b
+                    resetDataSync()
+                    curLive.state = .readHeaderBlockHeader
+                }
+
                 // FM ID address mark: clock C7, data FE
-                if (curLive.shiftRegLow(23) == 0x2af57e) {
+                if (dden && curLive.shiftRegLow(23) == 0x2af57e) {
                     curLive.crc = 0xef21
                     resetDataSync()
                     if (mainState == .readID) {
@@ -1330,6 +1632,27 @@ final class FD1771 {
                         curLive.state = .readIDBlockToLocal
                     }
                 }
+
+            case .readHeaderBlockHeader:
+                if (readOneBit(limit)) {
+                    return
+                }
+                if ((curLive.bitCounter & 15) != 0) {
+                    break
+                }
+                let slot = curLive.bitCounter >> 4
+                if (slot < 3) {
+                    if (curLive.shiftRegLow(16) != 0x4489) {
+                        curLive.state = .searchAddressMarkHeader
+                    }
+                    break
+                }
+                if (curLive.dataReg != 0xfe && curLive.dataReg != 0xff) {
+                    curLive.state = .searchAddressMarkHeader
+                    break
+                }
+                curLive.bitCounter = 0
+                curLive.state = (mainState == .readID) ? .readIDBlockToDMA : .readIDBlockToLocal
 
             case .readIDBlockToLocal:
                 if (readOneBit(limit)) {
@@ -1379,30 +1702,72 @@ final class FD1771 {
                 if (readOneBit(limit)) {
                     return
                 }
-                if (curLive.bitCounter > 23 * 16) {
+                if (!dden) {
+                    if (curLive.bitCounter > 43 * 16) {
+                        liveDelay(.searchAddressMarkDataFailed)
+                        return
+                    }
+                    if (curLive.bitCounter >= 28 * 16 && curLive.shiftRegLow(16) == 0x4489) {
+                        curLive.crc = 0x443b
+                        resetDataSync()
+                        curLive.state = .readDataBlockHeader
+                    }
+                } else {
+                    if (curLive.bitCounter > 23 * 16) {
+                        liveDelay(.searchAddressMarkDataFailed)
+                        return
+                    }
+                    let low = curLive.shiftRegLow(16)
+                    if (curLive.bitCounter >= 11 * 16 && (low == 0xf56a || low == 0xf56b || low == 0xf56e || low == 0xf56f)) {
+                        curLive.crc =
+                            low == 0xf56a ? 0x8fe7 :
+                            low == 0xf56b ? 0x9fc6 :
+                            low == 0xf56e ? 0xafa5 :
+                            0xbf84
+
+                        resetDataSync()
+
+                        if (extendedDDAM) {
+                            // FD1771: F8-FB report their two low bits in status bits 5 and 6
+                            if ((curLive.dataReg & 1) == 0) {
+                                status |= Self.sDDM
+                            }
+                            if ((curLive.dataReg & 2) == 0) {
+                                status |= Self.sDDM << 1
+                            }
+                        } else if ((curLive.dataReg & 0xfe) == 0xf8) {
+                            status |= Self.sDDM
+                        }
+
+                        curLive.state = .readSectorData
+                    }
+                }
+
+            case .readDataBlockHeader:
+                if (readOneBit(limit)) {
+                    return
+                }
+                if ((curLive.bitCounter & 15) != 0) {
+                    break
+                }
+                let slot = curLive.bitCounter >> 4
+                if (slot < 3) {
+                    if (curLive.shiftRegLow(16) != 0x4489) {
+                        liveDelay(.searchAddressMarkDataFailed)
+                        return
+                    }
+                    break
+                }
+                if ((curLive.dataReg & 0xfe) != 0xfa && (curLive.dataReg & 0xfe) != 0xf8) {
                     liveDelay(.searchAddressMarkDataFailed)
                     return
                 }
-                let low = curLive.shiftRegLow(16)
-                if (curLive.bitCounter >= 11 * 16 && (low == 0xf56a || low == 0xf56b || low == 0xf56e || low == 0xf56f)) {
-                    curLive.crc =
-                        low == 0xf56a ? 0x8fe7 :
-                        low == 0xf56b ? 0x9fc6 :
-                        low == 0xf56e ? 0xafa5 :
-                        0xbf84
-
-                    resetDataSync()
-
-                    // Extended DDAM: F8-FB report their two low bits in status bits 5 and 6
-                    if ((curLive.dataReg & 1) == 0) {
-                        status |= Self.sDDM
-                    }
-                    if ((curLive.dataReg & 2) == 0) {
-                        status |= Self.sDDM << 1
-                    }
-
-                    curLive.state = .readSectorData
+                curLive.bitCounter = 0
+                if ((curLive.dataReg & 0xfe) == 0xf8) {
+                    status |= Self.sDDM
                 }
+                liveDelay(.readSectorData)
+                return
 
             case .searchAddressMarkDataFailed:
                 status |= Self.sRNF
@@ -1440,15 +1805,30 @@ final class FD1771 {
                 if (readOneBit(limit)) {
                     return
                 }
-                // FM prefix match (17 bits)
-                if (curLive.shiftRegLow(17) == 0xabd5) {
-                    curLive.dataSeparatorPhase = false
-                    curLive.bitCounter = 5 * 2      // prefix is 5 of 8 bits
-                    curLive.dataReg = 0xff
+                if (dden) {
+                    // FM prefix match (17 bits)
+                    if (curLive.shiftRegLow(17) == 0xabd5) {
+                        curLive.dataSeparatorPhase = false
+                        curLive.bitCounter = 5 * 2      // prefix is 5 of 8 bits
+                        curLive.dataReg = 0xff
+                        break
+                    } else if (curLive.bitCounter == 16) {
+                        curLive.dataSeparatorPhase = false
+                        curLive.bitCounter = 0
+                        liveDelay(.readTrackDataByte)
+                        return
+                    }
                     break
-                } else if (curLive.bitCounter == 16) {
-                    curLive.dataSeparatorPhase = false
-                    curLive.bitCounter = 0
+                }
+                // MFM resyncs on A1 and C2
+                let low16 = curLive.shiftRegLow(16)
+                if (curLive.bitCounter != 16 && !(low16 == 0x4489 || low16 == 0x5224)) {
+                    break
+                }
+                // MZ: TI99 "DISkASSEMBLER" copy protection requires a threshold of 8
+                let outputByte = curLive.bitCounter > 8
+                resetDataSync()
+                if (outputByte) {
                     liveDelay(.readTrackDataByte)
                     return
                 }
@@ -1465,41 +1845,64 @@ final class FD1771 {
                     status |= Self.sLost
                     data = 0
                 }
-                switch (data) {
-                case 0xf7:
-                    if (curLive.previousType == .crc2) {
+                if (!dden) {
+                    switch (data) {
+                    case 0xf5:
+                        liveWriteRaw(0x4489)
+                        curLive.crc = 0x968b    // the CRC is CDB4 after writing the byte
                         curLive.previousType = .none
-                        liveWriteFM(0xf7)
-                    } else {
-                        curLive.previousType = .crc1
-                        liveWriteFM(UInt8(curLive.crc >> 8))
+                    case 0xf6:
+                        curLive.previousType = .none
+                        liveWriteRaw(0x5224)
+                    case 0xf7:
+                        if (curLive.previousType == .crc2) {
+                            curLive.previousType = .none
+                            liveWriteMFM(0xf7)
+                        } else {
+                            curLive.previousType = .crc1
+                            liveWriteMFM(UInt8(curLive.crc >> 8))
+                        }
+                    default:
+                        curLive.previousType = .none
+                        liveWriteMFM(data)
                     }
-                case 0xf8:
-                    liveWriteRaw(0xf56a)
-                    curLive.crc = 0xffff
-                    curLive.previousType = .none
-                case 0xf9:
-                    liveWriteRaw(0xf56b)
-                    curLive.crc = 0xffff
-                    curLive.previousType = .none
-                case 0xfa:
-                    liveWriteRaw(0xf56e)
-                    curLive.crc = 0xffff
-                    curLive.previousType = .none
-                case 0xfb:
-                    liveWriteRaw(0xf56f)
-                    curLive.crc = 0xffff
-                    curLive.previousType = .none
-                case 0xfc:
-                    liveWriteRaw(0xf77a)
-                    curLive.previousType = .none
-                case 0xfe:
-                    liveWriteRaw(0xf57e)
-                    curLive.crc = 0xffff
-                    curLive.previousType = .none
-                default:
-                    curLive.previousType = .none
-                    liveWriteFM(data)
+                } else {
+                    switch (data) {
+                    case 0xf7:
+                        if (curLive.previousType == .crc2) {
+                            curLive.previousType = .none
+                            liveWriteFM(0xf7)
+                        } else {
+                            curLive.previousType = .crc1
+                            liveWriteFM(UInt8(curLive.crc >> 8))
+                        }
+                    case 0xf8:
+                        liveWriteRaw(0xf56a)
+                        curLive.crc = 0xffff
+                        curLive.previousType = .none
+                    case 0xf9:
+                        liveWriteRaw(0xf56b)
+                        curLive.crc = 0xffff
+                        curLive.previousType = .none
+                    case 0xfa:
+                        liveWriteRaw(0xf56e)
+                        curLive.crc = 0xffff
+                        curLive.previousType = .none
+                    case 0xfb:
+                        liveWriteRaw(0xf56f)
+                        curLive.crc = 0xffff
+                        curLive.previousType = .none
+                    case 0xfc:
+                        liveWriteRaw(0xf77a)
+                        curLive.previousType = .none
+                    case 0xfe:
+                        liveWriteRaw(0xf57e)
+                        curLive.crc = 0xffff
+                        curLive.previousType = .none
+                    default:
+                        curLive.previousType = .none
+                        liveWriteFM(data)
+                    }
                 }
                 setDRQ()
                 transferCallback?(false)
@@ -1521,7 +1924,11 @@ final class FD1771 {
                 case .trackDone:
                     if (curLive.previousType == .crc1) {
                         curLive.previousType = .crc2
-                        liveWriteFM(UInt8(curLive.crc >> 8))
+                        if (dden) {
+                            liveWriteFM(UInt8(curLive.crc >> 8))
+                        } else {
+                            liveWriteMFM(UInt8(curLive.crc >> 8))
+                        }
                         curLive.state = .writeByte
                         curLive.bitCounter = 16
                         checkpoint()
@@ -1534,41 +1941,84 @@ final class FD1771 {
                     curLive.bitCounter = 16
                     curLive.byteCounter += 1
 
-                    if (curLive.byteCounter < 6) {
-                        liveWriteFM(0x00)
-                    } else if (curLive.byteCounter < 7) {
-                        curLive.crc = 0xffff
-                        // Extended DDAM: the command's two low bits pick FB, FA, F9 or F8
-                        let dam: [UInt16] = [0xf56f, 0xf56e, 0xf56b, 0xf56a]
-                        liveWriteRaw(dam[Int(command & 3)])
-                    } else if (curLive.byteCounter < sectorSize + 7 - 1) {
-                        if (drq) {
-                            status |= Self.sLost
-                            data = 0
-                        }
-                        liveWriteFM(data)
-                        setDRQ()
-                        transferCallback?(false)
-                    } else if (curLive.byteCounter < sectorSize + 7) {
-                        if (drq) {
-                            status |= Self.sLost
-                            data = 0
-                        }
-                        liveWriteFM(data)
-                        transferCallback?(false)
-                    } else if (curLive.byteCounter < sectorSize + 7 + 2) {
-                        liveWriteFM(UInt8(curLive.crc >> 8))
-                    } else if (curLive.byteCounter < sectorSize + 7 + 3) {
-                        liveWriteFM(0xff)
-                    } else {
-                        curPLL.stopWriting(floppy, curLive.tm)
-                        curLive.state = .idle
+                    if (dden) {
+                        if (curLive.byteCounter < 6) {
+                            liveWriteFM(0x00)
+                        } else if (curLive.byteCounter < 7) {
+                            curLive.crc = 0xffff
+                            if (extendedDDAM) {
+                                // FD1771: the command's two low bits pick FB, FA, F9 or F8
+                                let dam: [UInt16] = [0xf56f, 0xf56e, 0xf56b, 0xf56a]
+                                liveWriteRaw(dam[Int(command & 3)])
+                            } else {
+                                liveWriteRaw((command & 1) != 0 ? 0xf56a : 0xf56f)
+                            }
+                        } else if (curLive.byteCounter < sectorSize + 7 - 1) {
+                            if (drq) {
+                                status |= Self.sLost
+                                data = 0
+                            }
+                            liveWriteFM(data)
+                            setDRQ()
+                            transferCallback?(false)
+                        } else if (curLive.byteCounter < sectorSize + 7) {
+                            if (drq) {
+                                status |= Self.sLost
+                                data = 0
+                            }
+                            liveWriteFM(data)
+                            transferCallback?(false)
+                        } else if (curLive.byteCounter < sectorSize + 7 + 2) {
+                            liveWriteFM(UInt8(curLive.crc >> 8))
+                        } else if (curLive.byteCounter < sectorSize + 7 + 3) {
+                            liveWriteFM(0xff)
+                        } else {
+                            pllStopWriting(floppy, curLive.tm)
+                            curLive.state = .idle
 
-                        // Act on a delayed interrupt
-                        if (delayInt) {
-                            interruptStart()
+                            // Act on a delayed interrupt
+                            if (delayInt) {
+                                interruptStart()
+                            }
+                            return
                         }
-                        return
+                    } else {
+                        if (curLive.byteCounter < 12) {
+                            liveWriteMFM(0x00)
+                        } else if (curLive.byteCounter < 15) {
+                            liveWriteRaw(0x4489)
+                        } else if (curLive.byteCounter < 16) {
+                            curLive.crc = 0xcdb4
+                            liveWriteMFM((command & 1) != 0 ? 0xf8 : 0xfb)
+                        } else if (curLive.byteCounter < sectorSize + 16 - 1) {
+                            if (drq) {
+                                status |= Self.sLost
+                                data = 0
+                            }
+                            liveWriteMFM(data)
+                            setDRQ()
+                            transferCallback?(false)
+                        } else if (curLive.byteCounter < sectorSize + 16) {
+                            if (drq) {
+                                status |= Self.sLost
+                                data = 0
+                            }
+                            liveWriteMFM(data)
+                            transferCallback?(false)
+                        } else if (curLive.byteCounter < sectorSize + 16 + 2) {
+                            liveWriteMFM(UInt8(curLive.crc >> 8))
+                        } else if (curLive.byteCounter < sectorSize + 16 + 3) {
+                            liveWriteMFM(0xff)
+                        } else {
+                            pllStopWriting(floppy, curLive.tm)
+                            curLive.state = .idle
+
+                            // Act on a delayed interrupt
+                            if (delayInt) {
+                                interruptStart()
+                            }
+                            return
+                        }
                     }
                     checkpoint()
 
@@ -1602,12 +2052,21 @@ final class FD1771 {
                         return
                     }
                 case 11:
+                    if (dden) {
+                        curLive.state = .writeByte
+                        curLive.bitCounter = 16
+                        curLive.byteCounter = 0
+                        curLive.dataBitContext = (curLive.dataReg & 1) != 0
+                        pllStartWriting(curLive.tm)
+                        liveWriteFM(0x00)
+                    }
+                case 22:
                     curLive.state = .writeByte
                     curLive.bitCounter = 16
                     curLive.byteCounter = 0
                     curLive.dataBitContext = (curLive.dataReg & 1) != 0
-                    curPLL.startWriting(curLive.tm)
-                    liveWriteFM(0x00)
+                    pllStartWriting(curLive.tm)
+                    liveWriteMFM(0x00)
                 default:
                     break
                 }
@@ -1638,7 +2097,7 @@ final class FD1771 {
     }
 
     private func setHLD() {
-        if (!hld) {
+        if (headControl && !hld) {
             hld = true
             let temp = subState
             subState = .dummy
@@ -1648,7 +2107,7 @@ final class FD1771 {
     }
 
     private func dropHLD() {
-        if (hld) {
+        if (headControl && hld) {
             hld = false
             let temp = subState
             subState = .dummy
@@ -1661,7 +2120,7 @@ final class FD1771 {
 
 // MARK: - Saved state
 
-extension FD1771.LiveInfo: Codable {
+extension WDFDC.LiveInfo: Codable {
     private enum CodingKeys: String, CodingKey {
         case tm, state, nextState, shiftReg, crc, bitCounter, byteCounter, previousType
         case dataSeparatorPhase, dataBitContext, dataReg, idbuf
@@ -1671,13 +2130,13 @@ extension FD1771.LiveInfo: Codable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         self.init()
         tm = try c.decode(EmuTime.self, forKey: .tm)
-        state = try c.decode(FD1771.State.self, forKey: .state)
-        nextState = try c.decodeIfPresent(FD1771.State.self, forKey: .nextState)
+        state = try c.decode(WDFDC.State.self, forKey: .state)
+        nextState = try c.decodeIfPresent(WDFDC.State.self, forKey: .nextState)
         shiftReg = try c.decode(UInt32.self, forKey: .shiftReg)
         crc = try c.decode(UInt16.self, forKey: .crc)
         bitCounter = try c.decode(Int.self, forKey: .bitCounter)
         byteCounter = try c.decode(Int.self, forKey: .byteCounter)
-        previousType = try c.decode(FD1771.PreviousType.self, forKey: .previousType)
+        previousType = try c.decode(WDFDC.PreviousType.self, forKey: .previousType)
         dataSeparatorPhase = try c.decode(Bool.self, forKey: .dataSeparatorPhase)
         dataBitContext = try c.decode(Bool.self, forKey: .dataBitContext)
         dataReg = try c.decode(UInt8.self, forKey: .dataReg)
@@ -1704,7 +2163,7 @@ extension FD1771.LiveInfo: Codable {
     }
 }
 
-extension FD1771 {
+extension WDFDC {
     struct SavedState: Codable {
         fileprivate var forceReady: Bool
         fileprivate var hlt: Bool
@@ -1733,6 +2192,10 @@ extension FD1771 {
         fileprivate var checkpointLive: LiveInfo
         fileprivate var curPLL: FDCPLL
         fileprivate var checkpointPLL: FDCPLL
+        // Added with the WD279x/177x; absent in older saved states (FD1771 only)
+        fileprivate var dden: Bool?
+        fileprivate var curDPLL: WDDigitalPLL?
+        fileprivate var checkpointDPLL: WDDigitalPLL?
         fileprivate var tGen: EmulatedTimerState
         fileprivate var tCmd: EmulatedTimerState
         fileprivate var tTrack: EmulatedTimerState
@@ -1768,6 +2231,9 @@ extension FD1771 {
                    checkpointLive: checkpointLive,
                    curPLL: curPLL,
                    checkpointPLL: checkpointPLL,
+                   dden: dden,
+                   curDPLL: curDPLL,
+                   checkpointDPLL: checkpointDPLL,
                    tGen: tGen.savedState,
                    tCmd: tCmd.savedState,
                    tTrack: tTrack.savedState,
@@ -1803,9 +2269,187 @@ extension FD1771 {
         checkpointLive = state.checkpointLive
         curPLL = state.curPLL
         checkpointPLL = state.checkpointPLL
+        dden = disableMFM || (state.dden ?? true)
+        curDPLL = state.curDPLL ?? WDDigitalPLL()
+        checkpointDPLL = state.checkpointDPLL ?? WDDigitalPLL()
         tGen.restore(state.tGen)
         tCmd.restore(state.tCmd)
         tTrack.restore(state.tTrack)
         tSector.restore(state.tSector)
+    }
+}
+
+
+/// The WD177x's digital data separator: MAME's wd_fdc_digital_device_base::digital_pll_t.
+struct WDDigitalPLL: Codable {
+    var ctime: EmuTime = 0
+    var delays = [EmuTime](repeating: 0, count: 42)
+    var counter: UInt16 = 0
+    var increment: UInt16 = 128
+    var transitionTime: UInt16 = 0xffff
+    var history: UInt8 = 0x80
+    var slot = 0
+    var phaseAdd: UInt8 = 0
+    var phaseSub: UInt8 = 0
+    var freqAdd: UInt8 = 0
+    var freqSub: UInt8 = 0
+    var writeStartTime: EmuTime = .never
+    var writeBuffer = [EmuTime](repeating: 0, count: 32)
+    var writePosition = 0
+
+    private static let pha: [UInt8] = [0xf, 0x7, 0x3, 0x1, 0, 0, 0, 0]
+    private static let phs: [UInt8] = [0, 0, 0, 0, 0x1, 0x3, 0x7, 0xf]
+    private static let freqa: [[UInt8]] = [
+        [0xf, 0x7, 0x3, 0x1, 0, 0, 0, 0],
+        [0x7, 0x3, 0x1, 0, 0, 0, 0, 0],
+        [0x7, 0x3, 0x1, 0, 0, 0, 0, 0],
+        [0, 0, 0, 0, 0, 0, 0, 0],
+    ]
+    private static let freqs: [[UInt8]] = [
+        [0, 0, 0, 0, 0, 0, 0, 0],
+        [0, 0, 0, 0, 0, 0x1, 0x3, 0x7],
+        [0, 0, 0, 0, 0, 0x1, 0x3, 0x7],
+        [0, 0, 0, 0, 0x1, 0x3, 0x7, 0xf],
+    ]
+
+    mutating func setClock(_ period: EmuTime) {
+        for i in 0..<42 {
+            delays[i] = period * EmuTime(i + 1)
+        }
+    }
+
+    mutating func reset(_ when: EmuTime) {
+        counter = 0
+        increment = 128
+        transitionTime = 0xffff
+        history = 0x80
+        slot = 0
+        ctime = when
+        phaseAdd = 0
+        phaseSub = 0
+        freqAdd = 0
+        freqSub = 0
+        writePosition = 0
+        writeStartTime = .never
+    }
+
+    mutating func getNextBit(_ tm: inout EmuTime, _ floppy: FloppyDrive?, _ limit: EmuTime) -> Int {
+        let when = floppy?.getNextTransition(ctime) ?? .never
+
+        while (true) {
+            let etime = ctime + delays[slot]
+            if (etime > limit) {
+                return -1
+            }
+            if (transitionTime == 0xffff && !when.isNever && etime >= when) {
+                transitionTime = counter
+            }
+            if (slot < 8) {
+                let mask = UInt8(1) << UInt8(slot)
+                if ((phaseAdd & mask) != 0) {
+                    counter &+= 226
+                } else if ((phaseSub & mask) != 0) {
+                    counter &+= 30
+                } else {
+                    counter &+= increment
+                }
+
+                if ((freqAdd & mask) != 0 && increment < 140) {
+                    increment += 1
+                } else if ((freqSub & mask) != 0 && increment > 117) {
+                    increment -= 1
+                }
+            } else {
+                counter &+= increment
+            }
+
+            slot += 1
+            tm = etime
+            if ((counter & 0x800) != 0) {
+                break
+            }
+        }
+        let bit = (transitionTime != 0xffff) ? 1 : 0
+
+        if (transitionTime != 0xffff) {
+            let cslot = Int(transitionTime >> 8)
+            phaseAdd = Self.pha[cslot]
+            phaseSub = Self.phs[cslot]
+            let way = (transitionTime & 0x400) != 0
+            if ((history & 0x80) != 0) {
+                history = way ? 0x80 : 0x83
+            } else if ((history & 0x40) != 0) {
+                history = way ? history & 2 : (history & 2) | 1
+            }
+            freqAdd = Self.freqa[Int(history & 3)][cslot]
+            freqSub = Self.freqs[Int(history & 3)][cslot]
+            history = way ? (history >> 1) | 2 : history >> 1
+        } else {
+            phaseAdd = 0
+            phaseSub = 0
+            freqAdd = 0
+            freqSub = 0
+        }
+
+        counter &= 0x7ff
+
+        ctime = tm
+        transitionTime = 0xffff
+        slot = 0
+
+        return bit
+    }
+
+    mutating func startWriting(_ tm: EmuTime) {
+        writeStartTime = tm
+        writePosition = 0
+    }
+
+    mutating func stopWriting(_ floppy: FloppyDrive?, _ tm: EmuTime) {
+        commit(floppy, tm)
+        writeStartTime = .never
+    }
+
+    mutating func writeNextBit(_ bit: Bool, _ tm: inout EmuTime, _ floppy: FloppyDrive?, _ limit: EmuTime) -> Bool {
+        if (writeStartTime.isNever) {
+            writeStartTime = ctime
+            writePosition = 0
+        }
+
+        while (true) {
+            let etime = ctime + delays[slot]
+            if (etime > limit) {
+                return true
+            }
+            let preCounter = counter
+            counter &+= increment
+            if (bit && (preCounter & 0x400) == 0 && (counter & 0x400) != 0) {
+                if (writePosition < writeBuffer.count) {
+                    writeBuffer[writePosition] = etime
+                    writePosition += 1
+                }
+            }
+            slot += 1
+            tm = etime
+            if ((counter & 0x800) != 0) {
+                break
+            }
+        }
+
+        counter &= 0x7ff
+
+        ctime = tm
+        slot = 0
+
+        return false
+    }
+
+    mutating func commit(_ floppy: FloppyDrive?, _ tm: EmuTime) {
+        if (writeStartTime.isNever || tm == writeStartTime) {
+            return
+        }
+        floppy?.writeFlux(start: writeStartTime, end: tm, transitions: writeBuffer[0..<writePosition])
+        writeStartTime = tm
+        writePosition = 0
     }
 }

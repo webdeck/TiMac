@@ -493,7 +493,7 @@ TiMac builds on the work of many people and would not be possible without their 
 | `tms5220.cpp`, `tms5110r.hxx` | `TMS5220Speech.swift` | BSD-3-Clause | Frank Palazzolo, Aaron Giles, Jonathan Gevaryahu, Raphael Nabet, Couriersud, Michael Zapf |
 | `tms6100.cpp` | `TMS5220Speech.swift` | BSD-3-Clause | hap, Couriersud |
 | `cassette.cpp`, `cassimg.cpp`, `wavfile.cpp` | `Cassette.swift` | BSD-3-Clause | Nathan Woods, Miodrag Milanovic |
-| `wd_fdc.cpp` | `FD1771.swift` | BSD-3-Clause | Olivier Galibert |
+| `wd_fdc.cpp` | `WDFDC.swift` | BSD-3-Clause | Olivier Galibert |
 | `flopimg.cpp` | `FloppyImage.swift` | BSD-3-Clause | Olivier Galibert |
 | `floppy.cpp` | `FloppyDrive.swift` | BSD-3-Clause | Nathan Woods, Olivier Galibert, Miodrag Milanovic |
 | `hdc92x4.cpp` | `HDC9234.swift` | BSD-3-Clause | Michael Zapf |
