@@ -24,7 +24,7 @@
 - Add support for Hexbus system - Hexbus peripheral interface and HX5012 Hexbus floppy drive
 - Add FIAD support (Files in a directory)
 - Add support for MBX
-- Create a GPL debugger https://share.google/aimode/g0jIlAdxjr3ruI2Qe based off its user manual but adapted to work with the emulator instead of the DS990 mini computer.
+- GPL symbol loading: load an xga99 listing or symbol file so the GROM Explorer's GPL disassembly, the GPL Explorer and GPL PC breakpoints show labels instead of bare GROM addresses. (Replaces porting TI's 1979 DS990 GPL Debugger, `manuals/GPL Debugger Operation Guide 1979-11-15 (Reduced).pdf`: the explorers already cover its target commands; its symbols were the one gap.)
 - Add support to emulate the Geneve 9640 (TMS9995 + V9938) (with or without GenMod + 2MB MEMEX card)
 - Add Bug99 debugger support
 - Review Module Library support via alternative GROM bases (MAME -gromport multi)
