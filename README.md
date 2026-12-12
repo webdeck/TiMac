@@ -287,7 +287,7 @@ A list of every menu item.  Items that need a paused emulator, a cartridge, a di
 
 **Window**
 - **TI-99/4A** (`⌘E`): the emulator window.
-- **Breakpoints** (`⇧⌘B`), **CPU Explorer** (`⇧⌘E`), **CRU Explorer** (`⌥⇧⌘C`), **GPL Explorer** (`⌥⇧⌘E`), **BASIC Explorer** (`⌥⇧⌘B`), **Disk Explorer** (`⇧⌘D`), **GROM Explorer** (`⇧⌘G`), **Memory Explorer** (`⌥⇧⌘M`), **Module Explorer** (`⇧⌘M`), **Sound Explorer** (`⌥⇧⌘S`), **Speech Explorer** (`⌥⇧⌘P`) and **VDP Explorer** (`⇧⌘V`): see **Explorers** below.
+- **Breakpoints** (`⇧⌘B`), **CPU Explorer** (`⇧⌘E`), **CRU Explorer** (`⌥⇧⌘C`), **GPL Explorer** (`⌥⇧⌘E`), **BASIC Explorer** (`⌥⇧⌘B`), **Disk Explorer** (`⇧⌘D`), **GROM Explorer** (`⌥⇧⌘G`), **Memory Explorer** (`⌥⇧⌘M`), **Module Explorer** (`⇧⌘M`), **Sound Explorer** (`⌥⇧⌘S`), **Speech Explorer** (`⌥⇧⌘P`) and **VDP Explorer** (`⇧⌘V`): see **Explorers** below.
 
 **Emulator window title bar**
 
@@ -304,6 +304,18 @@ TiMac has a number of **Explorer** windows that can be opened from the **Window*
 Note that each open Explorer window consumes processing time from your Mac, so having too many open may cause the emulator to slow down, depending on how powerful your Mac is and what other apps are open on your Mac.
 
 If the Explorer windows are slowing down the emulator, you can adjust their update frequency in the **Emulator** tab in the **Settings** window.
+
+### Hex dumps: Find, Copy and Paste, Undo
+
+The hex and ASCII dumps (Memory Explorer, GROM Explorer, the VDP Explorer's **VRAM** and **Memory** tabs, Module Explorer and the Disk Explorer's sectors) share these commands in the **Edit** menu:
+- **Find Hex…** (`⌘F`) and **Find ASCII…** (`⌥⌘F`) open a Find bar above the dump.  Hex and ASCII each remember their own text.  The hex field takes only hex digits, shown in capitals, two per byte, and matches at any byte, even in the middle of a word.  The search covers the whole space, not just the 256 bytes shown: all of CPU, GROM or video memory, the SuperAMS card in the SAMS Page view, the module bank, or the whole disk.  **Find Next** (`⌘G`, or Return in the Find field) and **Find Previous** (`⇧⌘G`) wrap around at the end ("Wrapped to the start." in the Find bar says so), and move the dump to the bytes found.  Find works while the emulator runs.  The Disk Explorer's **Track** tab can be searched too (the raw track or the field shown), but not changed.
+- **Replace** replaces the bytes found and finds the next; **Replace All** replaces every match.  The replacement must be the same length as what is found.  Replacing works only while paused.
+- Click a byte (or a word, in word views) to select it, and Shift-click to extend the selection, across rows.  **Copy Hex** (`⌘C`) copies the selection as hex (`1F 00 FC`); **Copy ASCII** (`⌥⌘C`) copies it as text, every byte as the character with that code, so even unprintable bytes survive a copy and paste.  **Paste Hex** (`⌘V`) and **Paste ASCII** (`⌥⌘V`) overwrite memory from the start of the selection (they never insert), up to the end of the space, while paused.  Bytes that can't be edited are left as they were.
+- **Undo** (`⌘Z`) and **Redo** (`⇧⌘Z`) take back typed edits, pastes and replacements, one window at a time.  Resuming the emulator clears the history, since the program may have changed those bytes since.
+
+In a text field (an address, or the Find field) these keys edit the text as usual, except that Undo first takes back the dump's last change.
+
+The lists can be searched as text, in any case, with **Find…** (`⌘F` or `⌥⌘F`), **Find Next** (`⌘G`) and **Find Previous** (`⇧⌘G`): the disassembly in the Memory, GROM and Module Explorers, the Disk Explorer's **Catalog** and **Log**, and the Sound and Speech Explorers' **Log** (the Speech Explorer's **Vocabulary** has its own Search field).  The line found is selected and scrolled to.  A disassembly search runs on through the whole space (from its start when searching back), and the back arrow returns to where it began.
 
 ### Breakpoints
 
@@ -407,7 +419,7 @@ When no BASIC program is in memory, or the CPU is paused inside a routine that b
 
 ### Disk Explorer
 
-`⇧⌘D` opens this window.  It shows the contents of the inserted floppy or hard disks.  It can show the catalog listing of the drive, the raw sectors, the raw tracks, and a log of the disk controller activity.  It opens on the catalog the first time, and after that on whichever tab you used last.  The contents of the drive can be edited when the emulator is paused, but be careful, because it is easy to corrupt data on the disk by hand-editing it.
+`⇧⌘D` opens this window.  It shows the contents of the inserted floppy or hard disks.  It can show the catalog listing of the drive, the raw sectors, the raw tracks, and a log of the disk controller activity.  It opens on the catalog the first time, and after that on whichever tab you used last.  The contents of the drive can be edited when the emulator is paused, but be careful, because it is easy to corrupt data on the disk by hand-editing it.  Edits to a sector (typing, pasting, replacing) are written to the disk at once; **Edit > Undo** writes back what was there.
 
 In the catalog listing, individual files can be exported to your computer in TIFILES format.  Exported files get the `.tfi` extension, and the Quick Look extension shows their contents when you select one in the Finder and press the space bar (a TIFILES file with no extension can't be previewed, because the Finder knows a file's type only from its extension).  The contents of directories and [Archiver](https://www.arcadeshopper.com/wp/ti-99-4a-faq-archiver/) archives can also be viewed by double-clicking on them.  The content of text files, data files, BASIC or Extended BASIC programs, E/A option 3 or option 5 files, and GIF images stored in DIS/FIX files can be viewed by double-clicking on them.  The viewer can copy the contents, save them as a text file, or save a GIF image as a `.gif` file.
 
@@ -422,7 +434,7 @@ When the emulator is paused, the catalog can also change the disk:
 
 ### GROM Explorer
 
-`⇧⌘G` opens this window.  It shows a 256-byte window of GROM memory.  The data is displayed as side-by-side hex and ASCII, or GPL code disassembly.  The starting address can be edited at any time.  With the Grommy2 fitted, a picker shows `>0000`–`>5FFF` as the console reads it, or any of the board's banks, its GRAM or its recovery GROM, with its mode and banks above.  The arrow buttons move 256 bytes back or forward, staying within the 8K GROM shown.  In disassembly, they continue from the line after the last one shown, and go back to the previous starting address.
+`⌥⇧⌘G` opens this window.  It shows a 256-byte window of GROM memory.  The data is displayed as side-by-side hex and ASCII, or GPL code disassembly.  The starting address can be edited at any time.  With the Grommy2 fitted, a picker shows `>0000`–`>5FFF` as the console reads it, or any of the board's banks, its GRAM or its recovery GROM, with its mode and banks above.  The arrow buttons move 256 bytes back or forward, staying within the 8K GROM shown.  In disassembly, they continue from the line after the last one shown, and go back to the previous starting address.
 
 ### Memory Explorer
 

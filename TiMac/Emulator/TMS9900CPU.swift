@@ -59,6 +59,8 @@ final class TMS9900CPU: @unchecked Sendable {
     // A resume that arrived while the run thread was still stopping (isRunning stays true
     // until its exit block runs on the main thread); that block resumes. Main thread only.
     private var resumeAfterStop: Bool = false
+    /// Counts resumes: the explorers' undo history ends when the program runs again.
+    private(set) var resumeCount = 0
     // Set by resume so a PC breakpoint at the resume address doesn't stop again at once
     private var skipPCBreakpoint: Bool = false
     /// Set while a Step Over runs; CPU thread under lock, cleared by the run loop's exit block
@@ -267,6 +269,7 @@ final class TMS9900CPU: @unchecked Sendable {
             stopRunning = false
             self.skipPCBreakpoint = skipPCBreakpoint
             Breakpoints.shared.clearLastHit()
+            resumeCount &+= 1
             isRunning = true
             setAudioMuted(false)
             Task { @MainActor in AppModel.shared.startRefreshing() }

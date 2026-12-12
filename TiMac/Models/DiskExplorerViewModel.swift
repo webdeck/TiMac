@@ -137,7 +137,7 @@ struct SectorRow: Identifiable, Equatable {
 
 @MainActor
 @Observable
-final class DiskExplorerViewModel: RefreshableViewModel {
+final class DiskExplorerViewModel: RefreshableViewModel, HexEditable {
     /// Lights stay on this long after an access, in emulated time
     static let activityHold: EmuTime = .msec(250)
 
@@ -181,8 +181,10 @@ final class DiskExplorerViewModel: RefreshableViewModel {
     private(set) var sectorCount = 0
     private(set) var diskDescription = ""
     private(set) var rows: [SectorRow] = []
-    private(set) var isModified = false
     private(set) var message = ""
+    @ObservationIgnored let hexEdit = HexEditState()
+    /// Bytes selected in the Sectors tab, by position on the disk (sector × 256 + offset)
+    var selection: Range<Int>? = nil
     /// The directory the catalog shows, as names from the root (empty for the root); files are
     /// imported into it
     private(set) var catalogPath: [String] = []
@@ -263,6 +265,11 @@ final class DiskExplorerViewModel: RefreshableViewModel {
         }
     }
     private(set) var rawRows: [RawTrackRow] = []
+    /// The Track tab's bytes for Find (read only)
+    @ObservationIgnored private(set) lazy var trackHex = TrackHexDump(model: self)
+    /// Find in the Catalog and Log tabs
+    @ObservationIgnored let catalogFinder = TextFinder()
+    @ObservationIgnored let logFinder = TextFinder()
 
     // MARK: Catalog tab
 
@@ -306,6 +313,7 @@ final class DiskExplorerViewModel: RefreshableViewModel {
     @ObservationIgnored private var hfdc: MyarcHFDC { return MemoryBus.shared.hfdc }
 
     func refresh() {
+        hexEdit.expireUndo()   // the history ends when the program runs
         // The controller changed to one without the selected drive
         if (!selectedDrive.isShown(for: DiskController.saved)) {
             selectedDrive = .floppy(0)
@@ -359,7 +367,7 @@ final class DiskExplorerViewModel: RefreshableViewModel {
 
         // Show the sector the controller is reading or writing. Unsaved edits are kept.
         let transfer = max(activity.lastRead, activity.lastWrite)
-        if (transfer != followedTransferTime && !isModified) {
+        if (transfer != followedTransferTime) {
             followedTransferTime = transfer
             if let logical = logicalSector(of: activity), logical != sector {
                 isRefreshing = true
@@ -372,7 +380,7 @@ final class DiskExplorerViewModel: RefreshableViewModel {
                 needsSectorReload = true
             }
         }
-        if (needsSectorReload && isQuiet && !isModified) {
+        if (needsSectorReload && isQuiet) {
             needsSectorReload = false
             loadSector()
         }
@@ -515,6 +523,7 @@ final class DiskExplorerViewModel: RefreshableViewModel {
             rows.append(RawTrackRow(id: start, bytes: Array(dump.raw[start..<end]), marks: Array(dump.rawMarks[start..<end])))
             start = end
         }
+        if (rows != rawRows) { trackHex.selection = nil }
         rawRows = rows
     }
 
@@ -559,7 +568,9 @@ final class DiskExplorerViewModel: RefreshableViewModel {
             fieldRows = []
             return
         }
-        fieldRows = Self.dumpRows(fields[id].data)
+        let rows = Self.dumpRows(fields[id].data)
+        if (rows != fieldRows) { trackHex.selection = nil }
+        fieldRows = rows
     }
 
     /// The logical sector of the drive's last read or write, from its ID field.
@@ -586,6 +597,7 @@ final class DiskExplorerViewModel: RefreshableViewModel {
 
     /// Reads the layout of the selected disk and its current sector.
     func loadDisk() {
+        resetHexEditing()
         loadedMedia = status(of: selectedDrive).mediaName
         layout = nil
         hardDiskGeometry = nil
@@ -630,10 +642,9 @@ final class DiskExplorerViewModel: RefreshableViewModel {
         }
     }
 
-    /// Reads the current sector from the disk, dropping unsaved changes.
+    /// Reads the current sector from the disk.
     func loadSector() {
         message = ""
-        isModified = false
         update(\.editingRow, to: nil)
         if (sectorDescription.title.isEmpty || loadedSector != sector) {
             update(\.selectedSectorField, to: nil)
@@ -644,17 +655,7 @@ final class DiskExplorerViewModel: RefreshableViewModel {
             setBytes([])
             return
         }
-        let hfdc = self.hfdc
-        let sector = self.sector
-        let layout = self.layout
-        let data: [UInt8]?
-        switch (selectedDrive) {
-        case .floppy(let index):
-            data = layout.flatMap { layout in TMS9900CPU.shared.synchronized { hfdc.readFloppySector(index, sector, layout: layout) } }
-        case .hardDisk(let index):
-            data = TMS9900CPU.shared.synchronized { hfdc.readHardDiskSector(index, sector) }
-        }
-        if let data = data {
+        if let data = readSectorData(sector) {
             setBytes(data)
         } else {
             setBytes([])
@@ -662,32 +663,7 @@ final class DiskExplorerViewModel: RefreshableViewModel {
         }
     }
 
-    /// Writes the edited sector back to the disk (CPU paused only).
-    func writeSector() {
-        guard !TMS9900CPU.shared.isRunning, bytes.count == 256 else {
-            return
-        }
-        let hfdc = self.hfdc
-        let sector = self.sector
-        let bytes = self.bytes
-        let layout = self.layout
-        let ok: Bool
-        switch (selectedDrive) {
-        case .floppy(let index):
-            ok = layout.map { layout in TMS9900CPU.shared.synchronized { hfdc.writeFloppySector(index, sector, layout: layout, data: bytes) } } ?? false
-        case .hardDisk(let index):
-            ok = TMS9900CPU.shared.synchronized { hfdc.writeHardDiskSector(index, sector, data: bytes) }
-        }
-        if (ok) {
-            loadSector()
-            readCatalog()
-            message = "Sector \(sector) written."
-        } else {
-            message = "Sector \(sector) can't be written (the disk may be write-protected)."
-        }
-    }
-
-    /// Applies an edited row of hex bytes (CPU paused only).
+    /// Writes an edited row of hex bytes to the disk at once (CPU paused only); Undo puts it back.
     func editRow(_ row: Int, hex: String) {
         guard !TMS9900CPU.shared.isRunning, bytes.count == 256 else {
             return
@@ -698,15 +674,30 @@ final class DiskExplorerViewModel: RefreshableViewModel {
             setBytes(bytes)
             return
         }
-        var newBytes = bytes
-        for i in 0..<16 {
-            newBytes[row * 16 + i] = values[i]
+        apply(sector * 256 + row * 16, values, actionName: "Typing", select: false)
+    }
+
+    /// A sector's bytes, or nil if it can't be read.
+    private func readSectorData(_ sector: Int) -> [UInt8]? {
+        let hfdc = self.hfdc
+        let layout = self.layout
+        switch (selectedDrive) {
+        case .floppy(let index):
+            return layout.flatMap { layout in TMS9900CPU.shared.synchronized { hfdc.readFloppySector(index, sector, layout: layout) } }
+        case .hardDisk(let index):
+            return TMS9900CPU.shared.synchronized { hfdc.readHardDiskSector(index, sector) }
         }
-        if (newBytes != bytes) {
-            isModified = true
-            message = "Not written yet."
+    }
+
+    private func writeSectorData(_ sector: Int, _ data: [UInt8]) -> Bool {
+        let hfdc = self.hfdc
+        let layout = self.layout
+        switch (selectedDrive) {
+        case .floppy(let index):
+            return layout.map { layout in TMS9900CPU.shared.synchronized { hfdc.writeFloppySector(index, sector, layout: layout, data: data) } } ?? false
+        case .hardDisk(let index):
+            return TMS9900CPU.shared.synchronized { hfdc.writeHardDiskSector(index, sector, data: data) }
         }
-        setBytes(newBytes)
     }
 
     /// The disk's catalog, as the Quick Look preview shows it. Read when the disk is loaded and
@@ -1480,4 +1471,108 @@ private struct LiveHardDiskReader: TISectorReader {
     func readSector(_ sector: Int) -> [UInt8]? {
         return TMS9900CPU.shared.synchronized { hfdc.readHardDiskSector(index, sector) }
     }
+}
+
+
+// MARK: - HexEditable: positions count bytes from the start of the disk
+
+extension DiskExplorerViewModel {
+    var hexSpaceSize: Int { sectorCount * 256 }
+
+    var hexViewStart: Int { sector * 256 }
+
+    func hexPosition(row: Int, column: Int) -> Int? {
+        let position = sector * 256 + row * 16 + column
+        return (position < hexSpaceSize) ? position : nil
+    }
+
+    /// A sector that can't be read reads as zeros.
+    func readBytes(_ range: Range<Int>) -> [UInt8] {
+        var result: [UInt8] = []
+        result.reserveCapacity(range.count)
+        var position = range.lowerBound
+        while position < range.upperBound {
+            let sector = position / 256
+            let data = readSectorData(sector) ?? []
+            let end = min(range.upperBound, (sector + 1) * 256)
+            for p in position..<end {
+                let offset = p - sector * 256
+                result.append(offset < data.count ? data[offset] : 0)
+            }
+            position = end
+        }
+        return result
+    }
+
+    /// Writes each sector touched (read, changed, written back) and reloads the one shown.
+    func writeBytes(_ position: Int, _ newBytes: [UInt8]) -> Bool {
+        var position = position
+        var remaining = newBytes[...]
+        var written: [Int] = []
+        while !remaining.isEmpty {
+            let sector = position / 256
+            guard var data = readSectorData(sector), data.count == 256 else {
+                message = "Sector \(sector) can't be read."
+                return false
+            }
+            let offset = position - sector * 256
+            let count = min(remaining.count, 256 - offset)
+            data.replaceSubrange(offset..<(offset + count), with: remaining.prefix(count))
+            guard writeSectorData(sector, data) else {
+                loadSector()
+                message = "Sector \(sector) can't be written (the disk may be write-protected)."
+                return false
+            }
+            written.append(sector)
+            remaining = remaining.dropFirst(count)
+            position += count
+        }
+        loadSector()
+        readCatalog()
+        message = (written.count == 1) ? "Sector \(written[0]) written." : "Sectors \(written.first!)–\(written.last!) written."
+        return true
+    }
+
+    func revealHex(_ position: Int) {
+        let target = position / 256
+        if (tab != .sectors || target != sector) {
+            showSector(target)
+        }
+    }
+}
+
+
+/// The Track tab's bytes, for Find and Copy: the raw track, or the selected field's data.
+/// Only read; positions count from the first byte shown.
+@MainActor
+@Observable
+final class TrackHexDump: HexEditable {
+    @ObservationIgnored let hexEdit = HexEditState()
+    var selection: Range<Int>? = nil
+    @ObservationIgnored private weak var model: DiskExplorerViewModel?
+
+    init(model: DiskExplorerViewModel) {
+        self.model = model
+    }
+
+    private var bytes: [UInt8] {
+        guard let model, let dump = model.trackDump else { return [] }
+        if (model.trackShowsRaw) { return dump.raw }
+        guard let id = model.selectedFieldID, id < dump.fields.count else { return [] }
+        return dump.fields[id].data
+    }
+
+    var isHexWritable: Bool { false }
+    var hexSpaceSize: Int { bytes.count }
+    var hexViewStart: Int { 0 }
+    func hexPosition(row: Int, column: Int) -> Int? { nil }
+
+    func readBytes(_ range: Range<Int>) -> [UInt8] {
+        let bytes = self.bytes
+        return Array(bytes[range.clamped(to: 0..<bytes.count)])
+    }
+
+    func writeBytes(_ position: Int, _ bytes: [UInt8]) -> Bool { false }
+    /// The Track tab scrolls to the selection itself
+    func revealHex(_ position: Int) {}
 }

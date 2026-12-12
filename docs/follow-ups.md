@@ -1,8 +1,5 @@
 # Possible follow-ups
 
-- Add Find in hex/ascii explorer windows (with search again forward/backward and find/replace option, which must match length of find and replace items)
-- Add copy/paste in explorer windows hex/ascii. paste overwrites instead of inserting.
-- Add undo/redo support for edits in the explorer windows hex/ascii
 - Expose the memory heatmap - make the heatmap apply over a timerange with a slider between 1 second and some upper limit that is reasonable - provide option to reset the heat map (can be done even when emulator is running)
 - Add support for Myarc Memory Expansion Card MEXP-1
 - Add support for Horizon 4000 RamDisk

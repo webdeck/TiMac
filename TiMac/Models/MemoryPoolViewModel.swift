@@ -16,6 +16,10 @@ struct MemoryRow: Identifiable, Equatable {
     let ascii: String
     /// The CPU is paused and at least one byte in the row can be edited.
     let isEditable: Bool
+    /// The bytes of the row selected (by Find, a click, or Shift-click), for drawing.
+    var selected: Range<Int>? = nil
+    /// Bytes in each hex value: 2 in word-oriented dumps.
+    var bytesPerValue = 1
 }
 
 
@@ -63,7 +67,7 @@ struct SAMSStatus: Equatable {
 
 @MainActor
 @Observable
-final class MemoryPoolViewModel: RefreshableViewModel {
+final class MemoryPoolViewModel: RefreshableViewModel, HexEditable {
     static let size = 0x100
     static let bytesPerRow = 16
 
@@ -102,6 +106,13 @@ final class MemoryPoolViewModel: RefreshableViewModel {
 
     private(set) var rows: [MemoryRow] = []
 
+    @ObservationIgnored let hexEdit = HexEditState()
+    var selection: Range<Int>? = nil {
+        didSet {
+            if (selection != oldValue) { rows = buildRows() }
+        }
+    }
+
     /// The SuperAMS mapper, or nil when this pool has no SAMS or the card is off.
     private(set) var samsStatus: SAMSStatus? = nil
 
@@ -133,6 +144,7 @@ final class MemoryPoolViewModel: RefreshableViewModel {
         didSet {
             if (!isRefreshing && source != oldValue) {
                 disassemblyHistory.removeAll()
+                resetHexEditing()
                 refresh(force: true)
             }
         }
@@ -295,6 +307,8 @@ final class MemoryPoolViewModel: RefreshableViewModel {
     }
 
     private(set) var disassembly: [DisassemblyLine] = []
+    /// Find in the disassembly: `found` is the address (or SAMS page offset) of the line found
+    @ObservationIgnored let disassemblyFinder = TextFinder()
     /// The CPU's PC, marked in the disassembly (nil in the SAMS Page and GPL views).
     private(set) var pc: UInt16? = nil
 
@@ -314,16 +328,19 @@ final class MemoryPoolViewModel: RefreshableViewModel {
         self.startAddress = startAddress & 0xfffe
         self.startAddress = min(self.startAddress, lastHexStart)
         refresh(force: true)
+        disassemblyFinder.search = { [weak self] text, forward in self?.searchDisassembly(text, forward: forward) }
     }
 
 
     func refresh() {
+        hexEdit.expireUndo()   // the history ends when the program runs
         refresh(force: false)
     }
 
     /// Shows a SAMS page from its start (from the mapper strip's block buttons).
     func showSAMSPage(_ page: Int) {
         disassemblyHistory.removeAll()
+        if (source != .samsPage) { resetHexEditing() }
         isRefreshing = true
         samsPage = UInt16(page)
         samsOffset = 0
@@ -345,6 +362,10 @@ final class MemoryPoolViewModel: RefreshableViewModel {
         let wasShowingSAMSPage = isShowingSAMSPage
         let oldPageCount = samsStatus?.pageCount
         update(\.samsStatus, to: newStatus)
+        // Positions now count in another space
+        if (wasShowingSAMSPage != isShowingSAMSPage) || (isShowingSAMSPage && oldPageCount != samsStatus?.pageCount) {
+            resetHexEditing()
+        }
         update(\.grommy2Status, to: (pool is GromMemoryPool && Grommy2.shared.isEnabled)
                ? TMS9900CPU.shared.synchronized { Grommy2.shared.statusText } : nil)
         let showsSAMSPage = isShowingSAMSPage
@@ -381,23 +402,81 @@ final class MemoryPoolViewModel: RefreshableViewModel {
     /// Decodes plain TMS9900 (no F18A GPU opcodes). In the SAMS Page view it runs on into the next
     /// page like the hex rows; instruction addresses (and jump targets) count from the page's start.
     private func buildDisassembly(showsSAMSPage: Bool) -> [DisassemblyLine] {
+        disassemble(from: showsSAMSPage ? samsOffset : startAddress, count: Self.disassemblyLines, showsSAMSPage: showsSAMSPage)
+    }
+
+    /// Finds text in the disassembly, from the line found (or the first shown) on through the
+    /// space, then round from its start: the CPU or GROM space, or the SAMS page shown. Forward
+    /// keeps the lines' alignment; backward decodes from the start of the space. Brings the line
+    /// found into view.
+    private func searchDisassembly(_ text: String, forward: Bool) -> (found: AnyHashable, wrapped: Bool)? {
+        let showsSAMSPage = isShowingSAMSPage
+        let end = showsSAMSPage ? SAMSMemory.pageSize : min(pool.capacity, 0x10000)
+        let viewStart = Int(showsSAMSPage ? samsOffset : startAddress)
+        let found = disassemblyFinder.found as? Int
+
+        /// The first (or last) matching line starting in from..<to
+        func scan(_ from: Int, _ to: Int, last: Bool) -> Int? {
+            var address = from
+            var hit: Int? = nil
+            while (address < to) {
+                for line in disassemble(from: UInt16(truncatingIfNeeded: address), count: 512, showsSAMSPage: showsSAMSPage) {
+                    guard address < to else { break }
+                    if "\(line.label) \(line.code) \(line.text)".localizedCaseInsensitiveContains(text) {
+                        hit = address
+                        if (!last) { return hit }
+                    }
+                    address += max(1, line.length)
+                }
+            }
+            return hit
+        }
+
+        var hit: Int?
+        var wrapped = false
+        if (forward) {
+            let from = found.map { $0 + max(1, disassemble(from: UInt16(truncatingIfNeeded: $0), count: 1, showsSAMSPage: showsSAMSPage).first?.length ?? 1) } ?? viewStart
+            hit = scan(min(from, end), end, last: false)
+            if (hit == nil) {
+                hit = scan(0, min(from, end), last: false)
+                wrapped = true
+            }
+        } else {
+            let before = min(found ?? viewStart, end)
+            hit = scan(0, before, last: true)
+            if (hit == nil) {
+                hit = scan(before, end, last: true)
+                wrapped = true
+            }
+        }
+        guard let hit else { return nil }
+        if (!disassembly.contains { Int($0.address) == hit }) {
+            // Back returns to where the search began
+            disassemblyHistory.append(position)
+            show(at: showsSAMSPage ? Int(samsPage) * SAMSMemory.pageSize + hit : hit)
+        }
+        return (hit, wrapped)
+    }
+
+    /// `count` lines from `start`: a CPU or GROM address, or an offset in the SAMS page shown.
+    private func disassemble(from start: UInt16, count: Int, showsSAMSPage: Bool) -> [DisassemblyLine] {
         if (disassembler == .gpl) {
             let pool = pool
             let capacity = pool.capacity
-            return GPLDisassembler.disassemble(from: startAddress, count: Self.disassemblyLines) { address in
+            return GPLDisassembler.disassemble(from: start, count: count) { address in
                 self.poolByte(pool, UInt16(Int(address) % capacity))
             }.map { DisassemblyLine(label: ">" + $0.address.hex() + ":", line: $0) }
         }
         if showsSAMSPage, let sams = sams {
             let page = Int(samsPage) * SAMSMemory.pageSize
-            return TMS9900Disassembler.disassemble(from: samsOffset, count: Self.disassemblyLines, f18a: false) { address in
+            return TMS9900Disassembler.disassemble(from: start, count: count, f18a: false) { address in
                 let a = page + Int(address)
                 return UInt16(sams.physicalByte(a)) << 8 | UInt16(sams.physicalByte(a + 1))
             }.map { DisassemblyLine(label: samsLabel(page + Int($0.address)), line: $0) }
         }
         let pool = pool
         let capacity = pool.capacity
-        return TMS9900Disassembler.disassemble(from: startAddress, count: Self.disassemblyLines, f18a: false) { address in
+        return TMS9900Disassembler.disassemble(from: start, count: count, f18a: false) { address in
             let a = Int(address) % capacity
             return UInt16(pool.getByte(UInt16(a))) << 8 | UInt16(pool.getByte(UInt16((a + 1) % capacity)))
         }.map { DisassemblyLine(label: ">" + $0.address.hex() + ":", line: $0) }
@@ -440,19 +519,7 @@ final class MemoryPoolViewModel: RefreshableViewModel {
             }
         }
 
-        let showsSAMSPage = isShowingSAMSPage
-        let physicalBase = self.physicalBase
-        TMS9900CPU.shared.synchronized {
-            for i in 0..<Self.bytesPerRow where newBytes[i] != bytes[rowOffset + i] {
-                let offset = rowOffset + i
-                if showsSAMSPage, let sams = sams {
-                    sams.setPhysicalByte(physicalBase + offset, newBytes[i])
-                } else if canEdit(offset: offset) {
-                    editor.write(address(ofOffset: offset), newBytes[i])
-                }
-            }
-        }
-        refresh(force: true)
+        apply(position + rowOffset, newBytes, actionName: "Typing", select: false)
     }
 
     private func buildRows() -> [MemoryRow] {
@@ -480,7 +547,62 @@ final class MemoryPoolViewModel: RefreshableViewModel {
             })
 
             let isEditable = isEditing && (rowOffset..<(rowOffset + Self.bytesPerRow)).contains { canEdit(offset: $0) }
-            return MemoryRow(id: row, address: address, hex: hex, ascii: ascii, isEditable: isEditable)
+            return MemoryRow(id: row, address: address, hex: hex, ascii: ascii, isEditable: isEditable,
+                             selected: selectedColumns(rowStart: position + rowOffset, count: Self.bytesPerRow),
+                             bytesPerValue: wordOriented ? 2 : 1)
         }
+    }
+
+    // MARK: HexEditable
+
+    var hexSpaceSize: Int {
+        isShowingSAMSPage ? (samsStatus?.pageCount ?? 0x100) * SAMSMemory.pageSize : min(pool.capacity, 0x10000)
+    }
+
+    var hexViewStart: Int { position }
+
+    func hexPosition(row: Int, column: Int) -> Int? {
+        let p = position + row * Self.bytesPerRow + column
+        return (p < hexSpaceSize) ? p : nil
+    }
+
+    func readBytes(_ range: Range<Int>) -> [UInt8] {
+        if isShowingSAMSPage, let sams {
+            return range.map { sams.physicalByte($0) }
+        }
+        let pool = self.pool
+        return range.map { poolByte(pool, UInt16(truncatingIfNeeded: $0)) }
+    }
+
+    /// Only bytes that change are written (a VRAM edit marks the byte for its breakpoints).
+    func writeBytes(_ position: Int, _ newBytes: [UInt8]) -> Bool {
+        let old = readBytes(position..<(position + newBytes.count))
+        let showsSAMSPage = isShowingSAMSPage
+        TMS9900CPU.shared.synchronized {
+            for (i, byte) in newBytes.enumerated() where byte != old[i] {
+                if showsSAMSPage, let sams = sams {
+                    sams.setPhysicalByte(position + i, byte)
+                } else {
+                    let address = UInt16(truncatingIfNeeded: position + i)
+                    if (editor.canEdit(address) && !showsGrommy2View(address)) {
+                        editor.write(address, byte)
+                    }
+                }
+            }
+        }
+        refresh(force: true)
+        return true
+    }
+
+    func revealHex(_ target: Int) {
+        if (showsDisassembly) {
+            showsDisassembly = false
+        }
+        guard !(position..<(position + Self.size)).contains(target) else { return }
+        var start = target & ~(Self.bytesPerRow - 1)
+        if let bank = hexPageBank, !isShowingSAMSPage {
+            start = min(start, (start & ~(bank - 1)) + bank - Self.size)
+        }
+        show(at: min(max(start, 0), hexSpaceSize - Self.size))
     }
 }

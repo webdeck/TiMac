@@ -43,12 +43,21 @@ struct MemoryPoolView: View {
 
                 MemoryPoolSAMSMapper(model: model)
 
+                MemoryFindBar(model: model)
+
                 Text("")
 
                 MemoryPoolRows(model: model, focus: rowFocus)
             }
             .padding(20.0)
         .font(.body.monospaced())
+        }
+        .focusedSceneValue(\.hexEditable, model)
+        .focusedSceneValue(\.textFinder, model.showsDisassembly ? model.disassemblyFinder : nil)
+        .onAppear {
+            rowFocus.onSelect = { [model] row, columns, extend in
+                model.selectInRow(row, columns: columns, extend: extend)
+            }
         }
     }
 }
@@ -140,7 +149,7 @@ private struct MemoryPoolRows: View {
 
     var body: some View {
         if (model.showsDisassembly) {
-            MemoryDisassemblyView(lines: model.disassembly, pc: model.pc)
+            MemoryDisassemblyView(lines: model.disassembly, pc: model.pc, finder: model.disassemblyFinder)
         } else {
             ForEach(model.rows) { row in
                 MemoryRowView(row: row, focus: focus) { text in
@@ -252,12 +261,28 @@ private struct WindowAnchorView: NSViewRepresentable {
 }
 
 
+/// The Find bar for the dump shown: bytes in hex, text in the disassembly.
+private struct MemoryFindBar: View {
+    let model: MemoryPoolViewModel
+
+    var body: some View {
+        if (model.showsDisassembly) {
+            TextFindBar(finder: model.disassemblyFinder)
+        } else {
+            HexFindBar(dump: model)
+        }
+    }
+}
+
+
 /// TMS9900 or GPL disassembly from the start address; what doesn't decode shows as DATA.
 struct MemoryDisassemblyView: View {
     let lines: [MemoryPoolViewModel.DisassemblyLine]
     let pc: UInt16?
+    let finder: TextFinder
 
     var body: some View {
+        let found = finder.found as? Int
         VStack(alignment: .leading, spacing: 2) {
             ForEach(lines) { entry in
                 HStack(spacing: 8) {
@@ -270,6 +295,7 @@ struct MemoryDisassemblyView: View {
                     Text(verbatim: entry.text)
                         .lineLimit(1)
                 }
+                .background(Int(entry.address) == found ? HexRowMetrics.selectionColor : Color.clear)
             }
         }
     }
@@ -288,10 +314,11 @@ struct MemoryExplorerWindowContent: View {
 }
 
 
-/// One line of a memory dump.
+/// One line of a memory dump. A click selects a byte (or the word holding it), Shift-click
+/// extends the selection; in editable rows the hex is a field, which reports its own clicks.
 struct MemoryRowView: View, Equatable {
     let row: MemoryRow
-    /// Moves the keyboard between this dump's rows
+    /// Moves the keyboard between this dump's rows, and reports selections
     let focus: HexRowFocus
     let commit: (String) -> Void
 
@@ -299,36 +326,73 @@ struct MemoryRowView: View, Equatable {
         return lhs.row == rhs.row
     }
 
+    private typealias Metrics = HexRowMetrics
+
     var body: some View {
         HStack {
             Text(verbatim: row.address).bold()
-            if (row.isEditable) {
-                // Editable while the CPU is paused, a value at a time; applied when the row is left
-                HexRowField(hex: row.hex, row: row.id, focus: focus, commit: commit)
-                    .frame(width: 8 * CGFloat(row.hex.count) + 9)
-                    .fixedSize()
-            } else {
-                // A hidden field keeps the editable row's height, so rows don't move on pause/resume.
-                HiddenTextFieldSizer(width: 8 * CGFloat(row.hex.count) + 9, isPlain: true)
-                    .overlay(alignment: .leading) { Text(verbatim: row.hex) }
+            Group {
+                if (row.isEditable) {
+                    // Editable while the CPU is paused, a value at a time; applied when the row is left
+                    HexRowField(hex: row.hex, row: row.id, focus: focus, commit: commit)
+                        .frame(width: 8 * CGFloat(row.hex.count) + 9)
+                        .fixedSize()
+                } else {
+                    // A hidden field keeps the editable row's height, so rows don't move on pause/resume.
+                    HiddenTextFieldSizer(width: 8 * CGFloat(row.hex.count) + 9, isPlain: true)
+                        .overlay(alignment: .leading) {
+                            Text(verbatim: row.hex)
+                                .contentShape(Rectangle())
+                                .onTapGesture { location in
+                                    let pitch = CGFloat(2 * row.bytesPerValue + 1) * Metrics.charWidth
+                                    select(column: Int(max(0, location.x) / pitch) * row.bytesPerValue)
+                                }
+                        }
+                }
             }
+            .background(alignment: .leading) { hexSelection }
             Text(" ")
-            if (row.isEditable) {
-                // A click on a character selects its byte (or the word holding it) in the hex
-                let characters = Array(row.ascii)
-                let tokenCount = row.hex.split(separator: " ").count
-                HStack(spacing: 0) {
-                    ForEach(characters.indices, id: \.self) { i in
-                        Text(verbatim: String(characters[i]))
-                            .contentShape(Rectangle())
-                            .onTapGesture {
-                                focus.focus(row: row.id, token: i * tokenCount / characters.count)
-                            }
+            Text(verbatim: row.ascii)
+                .contentShape(Rectangle())
+                .background(alignment: .leading) { asciiSelection }
+                .onTapGesture { location in
+                    let spans = Metrics.characterSpans(row.ascii)
+                    let column = spans.lastIndex { $0.x <= location.x } ?? 0
+                    if (row.isEditable && !NSEvent.modifierFlags.contains(.shift)) {
+                        // Selects its byte (or the word holding it) in the hex field
+                        focus.focus(row: row.id, token: column / row.bytesPerValue)
+                    } else {
+                        select(column: column)
                     }
                 }
-            } else {
-                Text(verbatim: row.ascii)
-            }
+        }
+    }
+
+    /// Selects the value holding a byte, or extends the selection to it with Shift.
+    private func select(column: Int) {
+        let first = min(column, 15) / row.bytesPerValue * row.bytesPerValue
+        focus.onSelect?(row.id, first..<(first + row.bytesPerValue), NSEvent.modifierFlags.contains(.shift))
+    }
+
+    @ViewBuilder private var hexSelection: some View {
+        if let selected = row.selected {
+            let pitch = CGFloat(2 * row.bytesPerValue + 1) * Metrics.charWidth
+            let first = selected.lowerBound / row.bytesPerValue
+            let last = (selected.upperBound - 1) / row.bytesPerValue
+            Metrics.selectionColor
+                .frame(width: CGFloat(last - first + 1) * pitch - Metrics.charWidth)
+                .offset(x: (row.isEditable ? Metrics.fieldInset : 0) + CGFloat(first) * pitch)
+        }
+    }
+
+    @ViewBuilder private var asciiSelection: some View {
+        let spans = Metrics.characterSpans(row.ascii)
+        if let selected = row.selected, selected.upperBound <= spans.count {
+            let start = spans[selected.lowerBound].x
+            let last = spans[selected.upperBound - 1]
+            Metrics.selectionColor
+                .frame(width: last.x + last.width - start)
+                .offset(x: start)
         }
     }
 }

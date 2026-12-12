@@ -135,6 +135,7 @@ struct TiMacApp: App {
         .windowResizability(.contentSize)
         .keyboardShortcut("e")
         .commands {
+            HexEditCommands()
             EmulatorCommands()
             DiskCommands()
             TapeCommands()
@@ -208,7 +209,7 @@ struct TiMacApp: App {
                 }
         }
         .windowResizability(.contentSize)
-        .keyboardShortcut("g", modifiers: [.command, .shift])
+        .keyboardShortcut("g", modifiers: [.command, .shift, .option])
 
         Window("Memory Explorer", id: AppWindowId.memoryExplorer.rawValue) {
             MemoryExplorerWindowContent(model: model.cpuMemoryViewModel)

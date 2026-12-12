@@ -57,6 +57,8 @@ final class SoundViewModel: RefreshableViewModel {
     private(set) var logTotal = 0
     /// nil: every channel
     var logChannel: Int? = nil
+    /// Find in the log
+    @ObservationIgnored let logFinder = TextFinder()
 
     init() {
         // Fields show real values from the first render: a focused field commits what it shows

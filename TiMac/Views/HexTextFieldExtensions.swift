@@ -312,6 +312,46 @@ struct HiddenTextFieldSizer: View {
 
 // MARK: - Hex rows: several bytes or words edited in one field
 
+/// Where the characters of a dump row are, to draw its selection and find the byte clicked.
+enum HexRowMetrics {
+    /// SwiftUI's .body.monospaced() is the 13 pt monospaced system font.
+    static let font = NSFont.monospacedSystemFont(ofSize: NSFont.systemFontSize, weight: .regular)
+    static let charWidth = ("0" as NSString).size(withAttributes: [.font: font]).width
+    /// A plain text field's text inset (measured).
+    static let fieldInset: CGFloat = 2
+    /// The ASCII column's mark for a byte that isn't printable, which isn't a monospaced glyph
+    static let unprintable: Character = "\u{2727}"
+    static let unprintableWidth = ("\u{2727}" as NSString).size(withAttributes: [.font: font]).width
+
+    /// The start and width of each character of an ASCII column.
+    static func characterSpans(_ text: String) -> [(x: CGFloat, width: CGFloat)] {
+        var x: CGFloat = 0
+        return text.map { character in
+            let width = (character == unprintable) ? unprintableWidth : charWidth
+            defer { x += width }
+            return (x, width)
+        }
+    }
+
+    static var selectionColor: Color { Color(nsColor: .selectedTextBackgroundColor) }
+
+    /// `text` with the bytes in `columns` on the selection color; `pitch` is characters per
+    /// byte (3 for "XX ", 1 for ASCII).
+    static func highlighted(_ text: String, columns: Range<Int>?, pitch: Int) -> Text {
+        guard let columns else { return Text(verbatim: text) }
+        var attributed = AttributedString(text)
+        let characters = Array(text)
+        let lower = min(columns.lowerBound * pitch, characters.count)
+        let upper = min(columns.upperBound * pitch - (pitch > 1 ? 1 : 0), characters.count)
+        if (lower < upper) {
+            let start = attributed.index(attributed.startIndex, offsetByCharacters: lower)
+            let end = attributed.index(attributed.startIndex, offsetByCharacters: upper)
+            attributed[start..<end].backgroundColor = selectionColor
+        }
+        return Text(attributed)
+    }
+}
+
 /// Moves the keyboard between the rows of one hex editor (`HexRowField`). Each editor owns one.
 @MainActor
 final class HexRowFocus {
@@ -319,6 +359,10 @@ final class HexRowFocus {
     /// are opened by `openRow`; otherwise every editable row has a field and the neighbors are those.
     private let rowCount: Int?
     var openRow: ((Int) -> Void)?
+    /// A row's bytes (columns) were selected by a click, typing, Tab, or (extending) Shift-click.
+    var onSelect: ((_ row: Int, _ columns: Range<Int>, _ extend: Bool) -> Void)?
+    /// A Shift-click is being handled: the field's own selection changes aren't reported.
+    var isExtending = false
     private var fields: [Int: () -> HexRowTextField?] = [:]
     /// A row asked for before its field exists: focused when it registers. Token -1 is the last.
     private var pending: (row: Int, token: Int)?
@@ -442,9 +486,33 @@ final class HexRowTextField: NSTextField {
     /// The click that starts editing selects all the text: select the value under it instead.
     /// Clicks once editing reach the field editor.
     override func mouseDown(with event: NSEvent) {
+        let extend = event.modifierFlags.contains(.shift)
+        focusController?.isExtending = extend
         super.mouseDown(with: event)
+        defer { focusController?.isExtending = false }
         guard let editor = currentEditor() as? HexRowFieldEditor else { return }
         editor.selectToken(at: editor.characterIndexForInsertion(at: editor.convert(event.locationInWindow, from: nil)))
+        focusController?.isExtending = false
+        if (extend) {
+            reportSelection(extend: true)
+        }
+    }
+
+    /// Taking the keyboard selects the whole row: not a selection to report (it came before a
+    /// Shift-click's mouseDown, and replaced the selection that click extends).
+    private var isBecomingFirstResponder = false
+
+    override func becomeFirstResponder() -> Bool {
+        isBecomingFirstResponder = true
+        defer { isBecomingFirstResponder = false }
+        return super.becomeFirstResponder()
+    }
+
+    /// Tells the dump which bytes the field editor has selected.
+    func reportSelection(extend: Bool) {
+        guard !isBecomingFirstResponder, let focusController, !focusController.isExtending,
+              let columns = (currentEditor() as? HexRowFieldEditor)?.selectedColumns() else { return }
+        focusController.onSelect?(row, columns, extend)
     }
 
     /// A row set through accessibility (computer-use `app_type` in the background, as the value or
@@ -594,12 +662,39 @@ private final class HexRowFieldEditor: NSTextView {
     }
 
     override func mouseDown(with event: NSEvent) {
+        if event.modifierFlags.contains(.shift), let focus = owner?.focusController {
+            // Shift-click extends the dump's selection, across rows too
+            let isOuter = !focus.isExtending
+            focus.isExtending = true
+            selectToken(at: characterIndexForInsertion(at: convert(event.locationInWindow, from: nil)))
+            if (isOuter) {
+                focus.isExtending = false
+                owner?.reportSelection(extend: true)
+            }
+            return
+        }
         super.mouseDown(with: event)
         // A click (not a drag) selects the whole value under it
         let selection = selectedRange()
         if (selection.length == 0) {
             selectToken(at: selection.location)
         }
+    }
+
+    override func setSelectedRanges(_ ranges: [NSValue], affinity: NSSelectionAffinity, stillSelecting: Bool) {
+        super.setSelectedRanges(ranges, affinity: affinity, stillSelecting: stillSelecting)
+        if (!stillSelecting) {
+            owner?.reportSelection(extend: false)
+        }
+    }
+
+    /// The bytes of the values the selection touches.
+    func selectedColumns() -> Range<Int>? {
+        let selection = selectedRange()
+        let end = max(selection.location, NSMaxRange(selection) - 1)
+        guard let first = tokenIndex(at: selection.location), let last = tokenIndex(at: end) else { return nil }
+        let bytes = max(1, digits / 2)
+        return (first * bytes)..<((max(first, last) + 1) * bytes)
     }
 
     /// Selects the value at a character position.
@@ -688,4 +783,10 @@ private final class HexRowFieldEditor: NSTextView {
     override func cancelOperation(_ sender: Any?) {
         owner?.revert()
     }
+}
+
+
+extension NSResponder {
+    /// A hex row's field editor has the keyboard (the Edit menu acts on the dump, not the text).
+    var isHexRowEditor: Bool { self is HexRowFieldEditor }
 }

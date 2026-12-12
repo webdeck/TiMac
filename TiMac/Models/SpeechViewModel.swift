@@ -51,6 +51,8 @@ final class SpeechViewModel: RefreshableViewModel {
     private(set) var logTotal = 0
     private var logChanges = -1
     var logFilter: SpeechLogFilter = .all
+    /// Find in the log (the vocabulary has its own Search field)
+    @ObservationIgnored let logFinder = TextFinder()
 
     // Vocabulary
     var vocabularyFilter = ""

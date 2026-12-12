@@ -60,6 +60,8 @@ struct SpeechView: View {
             .padding(20.0)
             .font(.body.monospaced())
         }
+        // Set here: a value set inside the TabView's pages doesn't reach the menu
+        .focusedSceneValue(\.textFinder, model.selectedTab == .log ? model.logFinder : nil)
     }
 }
 
@@ -181,7 +183,7 @@ private struct SpeechLogTab: View {
                     .fixedSize()
                     .foregroundStyle(.secondary)
             }
-            Table(model.filteredLogEntries) {
+            Table(model.filteredLogEntries, selection: model.logFinder.selection(Int.self)) {
                 TableColumn("#") { Text(verbatim: "\($0.sequence)") }.width(56)
                 TableColumn("ms") { Text(verbatim: String(format: "%.1f", $0.time)) }.width(64)
                 TableColumn("PC") { entry in
@@ -190,6 +192,9 @@ private struct SpeechLogTab: View {
                 TableColumn("Entry") { Text($0.text) }
             }
             .font(.body.monospaced())
+            .textFind(model.logFinder) { [model] in
+                model.filteredLogEntries.map { (AnyHashable($0.sequence), "\($0.pc.map { ">\($0.hex())" } ?? "") \($0.text)") }
+            }
         }
     }
 }

@@ -347,6 +347,16 @@ private struct CatalogView: View {
             .sheet(item: Binding(get: { model.viewedFile }, set: { model.viewedFile = $0 })) { file in
                 FileContentsView(model: model, file: file)
             }
+            // Find selects the file found; a click is where the next Find starts
+            .onChange(of: model.catalogFinder.found) { _, found in
+                if let id = found as? Int, id != selection { selection = id }
+            }
+            .onChange(of: selection) { _, id in
+                model.catalogFinder.found = id.map { AnyHashable($0) }
+            }
+            .textFind(model.catalogFinder) { [model] in
+                model.catalogFiles.map { (AnyHashable($0.id), "\($0.file.name) \($0.file.type) \($0.kind) \($0.chainText)") }
+            }
 
             HStack {
                 Button("View Contents") {
@@ -584,12 +594,10 @@ private struct SectorEditorView: View {
                 Button("Reload") {
                     model.loadSector()
                 }
-                Button("Write Sector") {
-                    model.writeSector()
-                }
-                .disabled(model.isRunning || !model.isModified)
             }
             .disabled(model.sectorCount == 0)
+
+            HexFindBar(dump: model)
 
             Text(verbatim: model.sectorDescription.title)
                 .font(.headline)
@@ -605,7 +613,7 @@ private struct SectorEditorView: View {
                     }
                     .font(.body.monospaced())
 
-                    Text(model.isRunning ? "Pause the CPU, then click a row to edit it." : (model.message.isEmpty ? "Click a row to edit it." : model.message))
+                    Text(model.isRunning ? "Pause the CPU, then click a row to edit it." : (model.message.isEmpty ? "Click a row to edit it. Edits are written at once (Edit > Undo puts them back)." : model.message))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                     Spacer()
@@ -615,8 +623,12 @@ private struct SectorEditorView: View {
                 SectorDetailsView(model: model)
             }
         }
+        .focusedSceneValue(\.hexEditable, model)
         .onAppear {
             rowFocus.openRow = { [model] row in model.editingRow = row }
+            rowFocus.onSelect = { [model] row, columns, extend in
+                model.selectInRow(row, columns: columns, extend: extend)
+            }
         }
     }
 }
@@ -803,6 +815,8 @@ private struct TrackView: View {
             }
             .disabled(model.trackCylinderCount == 0)
 
+            HexFindBar(dump: model.trackHex)
+
             Text(verbatim: summary)
                 .font(.caption)
                 .foregroundStyle(.secondary)
@@ -888,30 +902,47 @@ private struct TrackView: View {
                     Spacer()
                 }
             }
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 2) {
-                    if (model.trackShowsRaw) {
-                        ForEach(model.rawRows) { row in
-                            RawTrackRowView(row: row)
-                        }
-                    } else {
-                        ForEach(model.fieldRows) { row in
-                            HStack(spacing: 8) {
-                                Text(verbatim: row.offset).bold()
-                                Text(verbatim: row.hex)
-                                    .frame(width: 400, alignment: .leading)
-                                Text(verbatim: row.ascii)
+            ScrollViewReader { proxy in
+                let selection = model.trackHex.selection
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 2) {
+                        if (model.trackShowsRaw) {
+                            ForEach(model.rawRows) { row in
+                                RawTrackRowView(row: row, selected: Self.columns(selection, rowStart: row.id, count: row.bytes.count))
+                            }
+                        } else {
+                            ForEach(model.fieldRows) { row in
+                                let columns = Self.columns(selection, rowStart: row.id * 16, count: 16)
+                                HStack(spacing: 8) {
+                                    Text(verbatim: row.offset).bold()
+                                    HexRowMetrics.highlighted(row.hex, columns: columns, pitch: 3)
+                                        .frame(width: 400, alignment: .leading)
+                                    HexRowMetrics.highlighted(row.ascii, columns: columns, pitch: 1)
+                                }
                             }
                         }
                     }
+                    .font(.body.monospaced())
+                    .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .font(.body.monospaced())
-                .textSelection(.enabled)
-                .frame(maxWidth: .infinity, alignment: .leading)
+                // Field and raw rows share ids; keep them from being reused for each other
+                .id(model.trackShowsRaw)
+                .onChange(of: selection) { _, selection in
+                    if let start = selection?.lowerBound {
+                        withAnimation { proxy.scrollTo(model.trackShowsRaw ? start & ~15 : start / 16, anchor: .center) }
+                    }
+                }
             }
-            // Field and raw rows share ids; keep them from being reused for each other
-            .id(model.trackShowsRaw)
         }
+        .focusedSceneValue(\.hexEditable, model.trackHex)
+    }
+
+    /// The columns of a row's bytes that are selected.
+    static func columns(_ selection: Range<Int>?, rowStart: Int, count: Int) -> Range<Int>? {
+        guard let selection else { return nil }
+        let overlap = selection.clamped(to: rowStart..<(rowStart + count))
+        return overlap.isEmpty ? nil : (overlap.lowerBound - rowStart)..<(overlap.upperBound - rowStart)
     }
 }
 
@@ -998,17 +1029,36 @@ private struct Legend: View {
 /// One line of raw track bytes; address marks in orange.
 private struct RawTrackRowView: View {
     let row: RawTrackRow
+    /// Bytes Find selected
+    let selected: Range<Int>?
 
     var body: some View {
         HStack(spacing: 8) {
             Text(verbatim: String(format: "%04X", row.id)).bold()
-            row.bytes.enumerated().reduce(Text(verbatim: "")) { text, item in
-                let piece = Text(verbatim: String(format: "%02X ", item.element))
-                return text + (row.marks[item.offset] ? piece.foregroundStyle(Color.orange).bold() : piece)
-            }
-            .frame(width: 400, alignment: .leading)
-            Text(verbatim: String(row.bytes.map { ($0 >= 0x20 && $0 < 0x7f) ? Character(UnicodeScalar($0)) : "." }))
+            Text(hex)
+                .frame(width: 400, alignment: .leading)
+            HexRowMetrics.highlighted(String(row.bytes.map { ($0 >= 0x20 && $0 < 0x7f) ? Character(UnicodeScalar($0)) : "." }),
+                                      columns: selected, pitch: 1)
         }
+    }
+
+    /// Marks in bold orange, the selection on the selection color
+    private var hex: AttributedString {
+        var text = AttributedString()
+        for (i, byte) in row.bytes.enumerated() {
+            var piece = AttributedString(String(format: "%02X", byte))
+            if (row.marks[i]) {
+                piece.foregroundColor = .orange
+                piece.inlinePresentationIntent = .stronglyEmphasized
+            }
+            var space = AttributedString(" ")
+            if let selected, selected.contains(i) {
+                piece.backgroundColor = HexRowMetrics.selectionColor
+                if (selected.contains(i + 1)) { space.backgroundColor = HexRowMetrics.selectionColor }
+            }
+            text += piece + space
+        }
+        return text
     }
 }
 
@@ -1032,6 +1082,7 @@ private struct CommandLogView: View {
             ScrollViewReader { proxy in
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 1) {
+                        let found = model.logFinder.found as? Int
                         ForEach(model.logEntries) { entry in
                             HStack(alignment: .top, spacing: 8) {
                                 Text(verbatim: String(format: "%.6f", entry.time / 1e9))
@@ -1043,6 +1094,7 @@ private struct CommandLogView: View {
                                 Text(verbatim: entry.text)
                                     .foregroundStyle(entry.isError ? Color.red : Color.primary)
                             }
+                            .background(entry.id == found ? HexRowMetrics.selectionColor : Color.clear)
                             .id(entry.id)
                         }
                     }
@@ -1051,7 +1103,8 @@ private struct CommandLogView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .onChange(of: model.logEntries.last?.id) { _, id in
-                    if let id = id {
+                    // Not while Find shows a line
+                    if let id = id, model.logFinder.found == nil || !model.logFinder.isShown {
                         proxy.scrollTo(id, anchor: .bottom)
                     }
                 }
@@ -1060,6 +1113,9 @@ private struct CommandLogView: View {
                         proxy.scrollTo(id, anchor: .bottom)
                     }
                 }
+            }
+            .textFind(model.logFinder) { [model] in
+                model.logEntries.map { (AnyHashable($0.id), "\($0.source) \($0.text)") }
             }
             Text("Times are emulated seconds since power-on. Entries are kept whether or not this window is open.")
                 .font(.caption)
@@ -1115,12 +1171,10 @@ private struct SectorRowView: View {
         }
     }
 
-    /// SwiftUI's .body.monospaced() is the 13 pt monospaced system font.
-    static let charWidth = ("0" as NSString).size(withAttributes: [.font: NSFont.monospacedSystemFont(ofSize: NSFont.systemFontSize, weight: .regular)]).width
+    static let charWidth = HexRowMetrics.charWidth
     /// Two digits and a space: the edit field's pitch, so its text lines up with the cells.
     static let cellWidth = 3 * charWidth
-    /// A plain text field's text inset (measured).
-    static let fieldInset: CGFloat = 2
+    static let fieldInset = HexRowMetrics.fieldInset
     static let asciiWidth: CGFloat = 9
 
     private func asciiCharacter(_ offset: Int) -> Character {
@@ -1139,9 +1193,10 @@ private struct SectorRowView: View {
         let offset = row.id * 16 + column
         let field = field(offset)
         let isHighlighted = field != nil && (field?.id == model.selectedSectorField || field?.id == model.hoveredSectorField)
+        let isSelected = model.selection?.contains(model.sector * 256 + offset) ?? false
         return Text(verbatim: text)
             .frame(width: width)
-            .background(SectorFieldColors.background(field, isHighlighted: isHighlighted))
+            .background(isSelected ? HexRowMetrics.selectionColor : SectorFieldColors.background(field, isHighlighted: isHighlighted))
             .contentShape(Rectangle())
             .help(field.map { "\($0.offsetText) \($0.name)" + ($0.value.isEmpty ? "" : ": \($0.value)") } ?? "")
             .onHover { inside in
@@ -1152,7 +1207,15 @@ private struct SectorRowView: View {
                 }
             }
             .onTapGesture {
-                model.selectedSectorField = field?.id
+                let extend = NSEvent.modifierFlags.contains(.shift)
+                if (!extend) {
+                    model.selectedSectorField = field?.id
+                }
+                if (extend || !isEditable) {
+                    // Shift-click extends the selection, across rows
+                    model.selectInRow(row.id, columns: column..<(column + 1), extend: extend)
+                    return
+                }
                 if (isEditable) {
                     // Opens the row with the clicked byte (or its character) selected
                     focus.focus(row: row.id, token: column)

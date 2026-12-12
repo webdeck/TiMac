@@ -11,7 +11,7 @@ import Foundation
 
 @MainActor
 @Observable
-final class ModuleExplorerViewModel: RefreshableViewModel {
+final class ModuleExplorerViewModel: RefreshableViewModel, HexEditable {
     static let size = 0x100
     static let bytesPerRow = 16
 
@@ -35,6 +35,7 @@ final class ModuleExplorerViewModel: RefreshableViewModel {
         didSet {
             if (!isRefreshing && selectedBankID != oldValue) {
                 disassemblyHistory.removeAll()
+                resetHexEditing()
                 startAddress = UInt16(selectedBank?.address ?? 0x6000)
             }
         }
@@ -73,6 +74,12 @@ final class ModuleExplorerViewModel: RefreshableViewModel {
     }
 
     private(set) var disassembly: [MemoryPoolViewModel.DisassemblyLine] = []
+    /// Find in the disassembly: `found` is the address of the line found
+    @ObservationIgnored private(set) lazy var disassemblyFinder: TextFinder = {
+        let finder = TextFinder()
+        finder.search = { [weak self] text, forward in self?.searchDisassembly(text, forward: forward) }
+        return finder
+    }()
 
     /// Start addresses left by the forward arrow, for the back arrow. Any other change of start,
     /// bank or cartridge empties it.
@@ -134,6 +141,15 @@ final class ModuleExplorerViewModel: RefreshableViewModel {
     private(set) var rows: [MemoryRow] = []
     private(set) var isEditing = false
 
+    @ObservationIgnored let hexEdit = HexEditState()
+    var selection: Range<Int>? = nil {
+        didSet {
+            if (selection != oldValue && !isRefreshing) { refresh(force: true) }
+        }
+    }
+    /// The selection the rows were built with
+    @ObservationIgnored private var rowsSelection: Range<Int>? = nil
+
     var selectedBank: CartridgeBank? {
         return banks.first { $0.id == selectedBankID }
     }
@@ -146,6 +162,7 @@ final class ModuleExplorerViewModel: RefreshableViewModel {
 
 
     func refresh() {
+        hexEdit.expireUndo()   // the history ends when the program runs
         refresh(force: false)
     }
 
@@ -175,6 +192,7 @@ final class ModuleExplorerViewModel: RefreshableViewModel {
         let isNewModule = (module !== shownModule)
         if (isNewModule) {
             disassemblyHistory.removeAll()
+            resetHexEditing()
             shownModule = module
             update(\.moduleName, to: module.displayName)
             update(\.infoRows, to: Self.describe(module))
@@ -202,6 +220,7 @@ final class ModuleExplorerViewModel: RefreshableViewModel {
         }
         if (selectedBank == nil) {
             disassemblyHistory.removeAll()
+            resetHexEditing()
             update(\.selectedBankID, to: newBanks.first?.id)
             update(\.startAddress, to: UInt16(newBanks.first?.address ?? 0x6000))
         }
@@ -231,8 +250,9 @@ final class ModuleExplorerViewModel: RefreshableViewModel {
             return (offset >= 0 && offset < bank.size) ? image[offset] : 0
         }
         let editing = bank.isWritable && !TMS9900CPU.shared.isRunning
-        if (force || newBytes != bytes || editing != isEditing || rows.isEmpty) {
+        if (force || newBytes != bytes || editing != isEditing || rows.isEmpty || rowsSelection != selection) {
             bytes = newBytes
+            rowsSelection = selection
             update(\.isEditing, to: editing)
             update(\.rows, to: buildRows(bank: bank, start: start))
         }
@@ -241,8 +261,7 @@ final class ModuleExplorerViewModel: RefreshableViewModel {
     /// Applies an edited row of cartridge RAM while the CPU is paused. Values that aren't hex,
     /// and bytes past the end of the bank, are left as they were.
     func edit(row: Int, text: String) {
-        guard !TMS9900CPU.shared.isRunning, let module = CartridgeModel.shared.loadedModule,
-              let bank = selectedBank, bank.isWritable,
+        guard !TMS9900CPU.shared.isRunning, let bank = selectedBank, bank.isWritable,
               (row >= 0), (row < Self.size / Self.bytesPerRow) else {
             return
         }
@@ -254,15 +273,7 @@ final class ModuleExplorerViewModel: RefreshableViewModel {
             guard (token.count <= 2), let value = UInt8(token, radix: 16) else { continue }
             newBytes[index] = value
         }
-        TMS9900CPU.shared.synchronized {
-            for i in 0..<Self.bytesPerRow where newBytes[i] != bytes[rowOffset + i] {
-                let offset = start + rowOffset + i
-                if (offset >= 0 && offset < bank.size) {
-                    module.inspectWrite(bank, offset, newBytes[i])
-                }
-            }
-        }
-        refresh(force: true)
+        apply(start + rowOffset, newBytes, actionName: "Typing", select: false)
     }
 
     /// Keeps the dump inside the selected bank, on a 16-byte boundary (an instruction boundary
@@ -280,14 +291,16 @@ final class ModuleExplorerViewModel: RefreshableViewModel {
     /// Decodes from the start address up to the bank's last byte. An instruction that runs past
     /// the end reads 0 for the missing bytes.
     private func buildDisassembly(bank: CartridgeBank, image: Data) -> [MemoryPoolViewModel.DisassemblyLine] {
+        disassemble(bank: bank, image: image, from: clampedStart(startAddress), count: MemoryPoolViewModel.disassemblyLines)
+    }
+
+    private func disassemble(bank: CartridgeBank, image: Data, from start: UInt16, count: Int) -> [MemoryPoolViewModel.DisassemblyLine] {
         func byte(_ address: UInt16) -> UInt8 {
             let offset = Int(address) - bank.address
             return (offset >= 0 && offset < image.count) ? image[offset] : 0
         }
         // Also stops at a wrap past >FFFF (a bank ending there)
         func isInBank(_ address: UInt16) -> Bool { (bank.address..<(bank.address + bank.size)) ~= Int(address) }
-        let start = clampedStart(startAddress)
-        let count = MemoryPoolViewModel.disassemblyLines
         if (bank.isGROM) {
             return GPLDisassembler.disassemble(from: start, count: count, read: byte)
                 .prefix { isInBank($0.address) }
@@ -297,6 +310,62 @@ final class ModuleExplorerViewModel: RefreshableViewModel {
             UInt16(byte(address)) << 8 | UInt16(byte(address &+ 1))
         }.prefix { isInBank($0.address) }
             .map { .init(label: ">" + $0.address.hex() + ":", line: $0) }
+    }
+
+    /// Finds text in the bank's disassembly, from the line found (or the first shown) to the
+    /// bank's end, then round from its start. Backward decodes from the bank's start.
+    private func searchDisassembly(_ text: String, forward: Bool) -> (found: AnyHashable, wrapped: Bool)? {
+        guard let bank = selectedBank else { return nil }
+        let image = bankImage
+        let end = bank.address + bank.size
+        let viewStart = Int(clampedStart(startAddress))
+        let found = (disassemblyFinder.found as? Int).flatMap { (bank.address..<end) ~= $0 ? $0 : nil }
+
+        func lines(from address: Int, count: Int) -> [MemoryPoolViewModel.DisassemblyLine] {
+            disassemble(bank: bank, image: image, from: UInt16(truncatingIfNeeded: address), count: count)
+        }
+        /// The first (or last) matching line starting in from..<to
+        func scan(_ from: Int, _ to: Int, last: Bool) -> Int? {
+            var address = from
+            var hit: Int? = nil
+            while (address < to) {
+                let chunk = lines(from: address, count: 512)
+                guard !chunk.isEmpty else { break }
+                for line in chunk {
+                    guard address < to else { break }
+                    if "\(line.label) \(line.code) \(line.text)".localizedCaseInsensitiveContains(text) {
+                        hit = address
+                        if (!last) { return hit }
+                    }
+                    address += max(1, line.length)
+                }
+            }
+            return hit
+        }
+
+        var hit: Int?
+        var wrapped = false
+        if (forward) {
+            let from = found.map { $0 + max(1, lines(from: $0, count: 1).first?.length ?? 1) } ?? viewStart
+            hit = scan(min(from, end), end, last: false)
+            if (hit == nil) {
+                hit = scan(bank.address, min(from, end), last: false)
+                wrapped = true
+            }
+        } else {
+            let before = min(found ?? viewStart, end)
+            hit = scan(bank.address, before, last: true)
+            if (hit == nil) {
+                hit = scan(before, end, last: true)
+                wrapped = true
+            }
+        }
+        guard let hit else { return nil }
+        if (!disassembly.contains { Int($0.address) == hit }) {
+            disassemblyHistory.append(startAddress)
+            show(at: UInt16(hit))
+        }
+        return (hit, wrapped)
     }
 
     private func buildRows(bank: CartridgeBank, start: Int) -> [MemoryRow] {
@@ -310,7 +379,8 @@ final class ModuleExplorerViewModel: RefreshableViewModel {
                 (byte >= 32 && byte < 127) ? Character(UnicodeScalar(byte)) : "\u{2727}"
             })
             let isEditable = isEditing && (start + rowOffset < bank.size)
-            return MemoryRow(id: row, address: address, hex: hex, ascii: ascii, isEditable: isEditable)
+            return MemoryRow(id: row, address: address, hex: hex, ascii: ascii, isEditable: isEditable,
+                             selected: selectedColumns(rowStart: start + rowOffset, count: Self.bytesPerRow))
         }
     }
 
@@ -361,5 +431,54 @@ final class ModuleExplorerViewModel: RefreshableViewModel {
 
     private static func sizeText(_ size: Int) -> String {
         return (size >= 1024 && size % 1024 == 0) ? "\(size / 1024)K" : "\(size) bytes"
+    }
+}
+
+
+// MARK: - HexEditable: positions count from the start of the selected bank
+
+extension ModuleExplorerViewModel {
+    var hexSpaceSize: Int { selectedBank?.size ?? 0 }
+
+    var hexViewStart: Int {
+        selectedBank.map { Int(clampedStart(startAddress)) - $0.address } ?? 0
+    }
+
+    func hexPosition(row: Int, column: Int) -> Int? {
+        let position = hexViewStart + row * Self.bytesPerRow + column
+        return (position < hexSpaceSize) ? position : nil
+    }
+
+    func readBytes(_ range: Range<Int>) -> [UInt8] {
+        guard let module = CartridgeModel.shared.loadedModule, let bank = selectedBank else {
+            return [UInt8](repeating: 0, count: range.count)
+        }
+        return TMS9900CPU.shared.synchronized { range.map { module.inspectByte(bank, $0) } }
+    }
+
+    /// Cartridge RAM only; only bytes that change are written.
+    func writeBytes(_ position: Int, _ newBytes: [UInt8]) -> Bool {
+        guard let module = CartridgeModel.shared.loadedModule, let bank = selectedBank, bank.isWritable else { return false }
+        TMS9900CPU.shared.synchronized {
+            for (i, byte) in newBytes.enumerated() where position + i < bank.size && module.inspectByte(bank, position + i) != byte {
+                module.inspectWrite(bank, position + i, byte)
+            }
+        }
+        refresh(force: true)
+        return true
+    }
+
+    func revealHex(_ position: Int) {
+        guard let bank = selectedBank else { return }
+        if (showsDisassembly) {
+            showsDisassembly = false
+        }
+        let start = hexViewStart
+        guard !(start..<(start + Self.size)).contains(position) else { return }
+        let row = min(position & ~(Self.bytesPerRow - 1), max(0, bank.size - Self.size))
+        isRefreshing = true
+        startAddress = UInt16(truncatingIfNeeded: bank.address + row)
+        isRefreshing = false
+        refresh(force: true)
     }
 }

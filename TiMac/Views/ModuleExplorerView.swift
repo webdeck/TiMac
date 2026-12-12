@@ -173,9 +173,11 @@ private struct ModuleBankDump: View {
                 }
                 .padding(.top, 6)
 
+                ModuleFindBar(model: model)
+
                 VStack(alignment: .leading) {
                     if (model.showsDisassembly) {
-                        MemoryDisassemblyView(lines: model.disassembly, pc: nil)
+                        MemoryDisassemblyView(lines: model.disassembly, pc: nil, finder: model.disassemblyFinder)
                     } else {
                         ForEach(model.rows) { row in
                             MemoryRowView(row: row, focus: rowFocus) { text in
@@ -189,6 +191,13 @@ private struct ModuleBankDump: View {
             }
             Spacer()
         }
+        .focusedSceneValue(\.hexEditable, model)
+        .focusedSceneValue(\.textFinder, model.showsDisassembly ? model.disassemblyFinder : nil)
+        .onAppear {
+            rowFocus.onSelect = { [model] row, columns, extend in
+                model.selectInRow(row, columns: columns, extend: extend)
+            }
+        }
     }
 
     private static func describe(_ bank: CartridgeBank) -> String {
@@ -197,5 +206,19 @@ private struct ModuleBankDump: View {
         let size = (bank.size % 1024 == 0) ? "\(bank.size / 1024)K" : "\(bank.size) bytes"
         let kind = bank.isWritable ? "RAM, editable while paused" : (bank.isGROM ? "GROM, read-only" : "ROM, read-only")
         return "\(space) >\(UInt16(bank.address).hex())–>\(UInt16(truncatingIfNeeded: end).hex()), \(size), \(kind)"
+    }
+}
+
+
+/// The Find bar for the bank shown: bytes in hex, text in the disassembly.
+private struct ModuleFindBar: View {
+    let model: ModuleExplorerViewModel
+
+    var body: some View {
+        if (model.showsDisassembly) {
+            TextFindBar(finder: model.disassemblyFinder)
+        } else {
+            HexFindBar(dump: model)
+        }
     }
 }

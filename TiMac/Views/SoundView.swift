@@ -44,6 +44,8 @@ struct SoundView: View {
             .padding(20.0)
             .font(.body.monospaced())
         }
+        // Set here: a value set inside the TabView's pages doesn't reach the menu
+        .focusedSceneValue(\.textFinder, model.selectedTab == .log ? model.logFinder : nil)
     }
 }
 
@@ -225,7 +227,7 @@ private struct SoundLogTab: View {
                     .fixedSize()
                     .foregroundStyle(.secondary)
             }
-            Table(entries) {
+            Table(entries, selection: model.logFinder.selection(Int.self)) {
                 TableColumn("#") { Text(verbatim: "\($0.sequence)") }.width(56)
                 TableColumn("ms") { Text(verbatim: String(format: "%.1f", $0.time)) }.width(64)
                 TableColumn("PC") { Text(verbatim: $0.pc.map { ">\($0.hex())" } ?? "Edit") }.width(48)
@@ -233,6 +235,11 @@ private struct SoundLogTab: View {
                 TableColumn("Write") { Text(SoundRegisters.describe(register: $0.register, value: $0.value)) }
             }
             .font(.body.monospaced())
+            .textFind(model.logFinder) { [model] in
+                model.filteredLogEntries.map {
+                    (AnyHashable($0.sequence), "\($0.pc.map { ">\($0.hex())" } ?? "Edit") >\($0.byte.hex()) \(SoundRegisters.describe(register: $0.register, value: $0.value))")
+                }
+            }
         }
     }
 }
