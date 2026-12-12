@@ -948,6 +948,10 @@ class MemoryBus {
             devices.append(CRUDevice(name: "Cartridge", cruBase: CartridgeBoard.cruBase, bitCount: 0x10,
                                      bitNames: Self.names(0x10, board.cruBitName)))
         }
+        if (TMS9900CPU.shared.singleStepBoard) {
+            devices.append(CRUDevice(name: "Single-step board", cruBase: TMS9900CPU.singleStepCRUBit, bitCount: 0x10,
+                                     bitNames: ["Step one instruction (DEBUG's S command), then LOAD"]))
+        }
         return devices.sorted { $0.cruBase < $1.cruBase }
     }
 
