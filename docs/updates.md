@@ -23,7 +23,13 @@ The launch argument `-SUFeedURL <url>` replaces Info.plist's feed for that launc
 
 ## Making a release
 
+Once per Mac: store the notarization credentials in the keychain as the profile `TiMac-notary`. It asks for an app-specific password (appleid.apple.com > Sign-In and Security > App-Specific Passwords). Without it `make-dmg.sh` stops at "No Keychain password item found for profile".
+
+```sh
+xcrun notarytool store-credentials TiMac-notary --apple-id <Apple ID> --team-id <Team ID>
+```
+
 1. Bump `MARKETING_VERSION`, and bump `CURRENT_PROJECT_VERSION` too. Sparkle compares the build number, so a release without a higher one isn't offered.
-2. `tools/make-dmg.sh` with `NOTARY_PROFILE` set (the update must be notarized).
+2. `NOTARY_PROFILE=TiMac-notary tools/make-dmg.sh` (the update must be notarized).
 3. Write the release notes in `build/release/TiMac-<version>.md`.
 4. `tools/publish-update.sh build/release/TiMac-<version>.dmg` (add `--beta` for a beta). It signs the DMG, adds it to `appcast.xml` with the notes, and prints the next two commands: `gh release create v<version> …` (the feed's download URL is `releases/download/v<version>/TiMac-<version>.dmg`) and the commit and push of `appcast.xml`. Upload the DMG before you push the feed.

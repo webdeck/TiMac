@@ -913,7 +913,7 @@ struct TIPISettingsView: View {
                             .disabled(!TIPILocalServer.isAvailable)
                             .help(TIPILocalServer.isAvailable
                                   ? "Runs TIPI's services inside the app, on this Mac, instead of on a Raspberry Pi."
-                                  : "This build doesn't include the TIPI runtime (tools/build-tipi-runtime.sh), or this Mac isn't Apple silicon.")
+                                  : "This build doesn't include the TIPI runtime (tools/build-tipi-runtime.sh).")
                         Group {
                             HStack(alignment: .center) {
                                 Text("TIPI Folder:").bold()

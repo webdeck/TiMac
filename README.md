@@ -1,6 +1,6 @@
 # Introduction
 
-**TiMac** is a TI-99/4A home computer emulator for macOS, written in Swift and SwiftUI. It requires macOS 14.6 or later and a Mac with Apple Silicon.
+**TiMac** is a TI-99/4A home computer emulator for macOS, written in Swift and SwiftUI. It requires macOS 14.6 or later and runs on Macs with Apple Silicon or Intel processors.
 
 # Installation
 

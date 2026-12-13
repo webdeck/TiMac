@@ -12,17 +12,13 @@ import Foundation
 final class TIPILocalServer {
     static let shared = TIPILocalServer()
 
-    /// The bundled runtime, or nil when this build doesn't include it (or can't run it: arm64 only).
+    /// The bundled runtime (universal), or nil when this build doesn't include it.
     static let runtimeURL: URL? = {
-        #if arch(arm64)
         guard let url = Bundle.main.resourceURL?.appendingPathComponent("TIPI"),
               FileManager.default.isExecutableFile(atPath: url.appendingPathComponent("python/bin/python3").path) else {
             return nil
         }
         return url
-        #else
-        return nil
-        #endif
     }()
     static var isAvailable: Bool { runtimeURL != nil }
 
