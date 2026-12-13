@@ -13,16 +13,16 @@ import UniformTypeIdentifiers
 
 
 /// A floppy or hard disk drive (the HFDC's; the TI Disk Controller uses DSK1-3 of them), or a
-/// Horizon RAMdisk drive, by its letter.
+/// memory card's RAM disk drive, by its device name (a Horizon's DSK5, the Myarc card's RD).
 enum DiskExplorerDrive: Hashable, Identifiable {
     case floppy(Int)
     case hardDisk(Int)
-    case ramDisk(Character)
+    case ramDisk(String)
 
     static let all: [DiskExplorerDrive] = (0..<MyarcHFDC.floppyCount).map { .floppy($0) } + (0..<MyarcHFDC.hardDiskCount).map { .hardDisk($0) }
 
     var id: String {
-        if case .ramDisk = self { return "Horizon " + name }
+        if case .ramDisk = self { return "RAM " + name }
         return name
     }
 
@@ -39,8 +39,55 @@ enum DiskExplorerDrive: Hashable, Identifiable {
         switch (self) {
         case .floppy(let index): return "DSK\(index + 1)"
         case .hardDisk(let index): return "WDS\(index + 1)"
-        case .ramDisk(let letter): return "DSK\(letter)"
+        case .ramDisk(let name): return name
         }
+    }
+}
+
+
+/// A RAM disk on a memory card: a Horizon drive's sectors are its RAM from `offset`, 256 bytes
+/// each; the Myarc card places each one itself (`offset` unused).
+struct RAMDiskDrive: Equatable {
+    enum Card: String { case horizon = "Horizon RAMdisk", myarc = "Myarc RAM disk" }
+    var card: Card
+    var name: String
+    var offset: Int
+    var sectorCount: Int
+    var volumeName: String
+
+    /// A sector, read from the card (CPU lock held)
+    func readSector(_ sector: Int) -> [UInt8]? {
+        guard sector >= 0, sector < sectorCount else { return nil }
+        switch card {
+        case .horizon: return MemoryBus.shared.horizon.readSector(at: offset + sector * 256)
+        case .myarc: return MemoryBus.shared.myarcMemory.readRDSector(sector)
+        }
+    }
+
+    /// Writes a sector to the card (CPU lock held)
+    func writeSector(_ sector: Int, _ data: [UInt8]) -> Bool {
+        guard sector >= 0, sector < sectorCount else { return false }
+        switch card {
+        case .horizon: return MemoryBus.shared.horizon.writeSector(at: offset + sector * 256, data)
+        case .myarc: return MemoryBus.shared.myarcMemory.writeRDSector(sector, data)
+        }
+    }
+
+    /// The memory cards' RAM disks (CPU lock held)
+    static var all: [RAMDiskDrive] {
+        let bus = MemoryBus.shared
+        var drives = bus.horizon.drives.map {
+            RAMDiskDrive(card: .horizon, name: "DSK\($0.letter)", offset: $0.offset, sectorCount: $0.sectorCount, volumeName: $0.volumeName)
+        }
+        if let rd = bus.myarcMemory.ramDisk {
+            drives.append(RAMDiskDrive(card: .myarc, name: "RD", offset: 0, sectorCount: rd.sectorCount, volumeName: rd.volumeName))
+        }
+        return drives
+    }
+
+    /// Changes when any card's RAM disk may have changed (CPU lock held)
+    static var changeCount: Int {
+        MemoryBus.shared.horizon.changeCount &+ MemoryBus.shared.myarcMemory.changeCount
     }
 }
 
@@ -318,15 +365,14 @@ final class DiskExplorerViewModel: RefreshableViewModel, HexEditable {
     @ObservationIgnored private var trackWriteTime: EmuTime = -.infinity
     @ObservationIgnored private var hardDiskGeometry: (cylinders: Int, heads: Int, sectors: Int)? = nil
     @ObservationIgnored private var hfdc: MyarcHFDC { return MemoryBus.shared.hfdc }
-    @ObservationIgnored private var horizon: HorizonRAMDisk { return MemoryBus.shared.horizon }
-    /// The Horizon RAMdisk's drives, read on each refresh
-    private(set) var ramDrives: [HorizonRAMDisk.Drive] = []
-    /// The Horizon's change count when last seen, and whether a change waits for it to settle
+    /// The memory cards' RAM disks, read on each refresh
+    private(set) var ramDrives: [RAMDiskDrive] = []
+    /// The cards' change count when last seen, and whether a change waits for it to settle
     @ObservationIgnored private var ramChangeCount = 0
     @ObservationIgnored private var ramChangePending = false
 
-    private func ramDrive(_ letter: Character) -> HorizonRAMDisk.Drive? {
-        return ramDrives.first { $0.letter == letter }
+    private func ramDrive(_ name: String) -> RAMDiskDrive? {
+        return ramDrives.first { $0.name == name }
     }
 
     func refresh() {
@@ -370,13 +416,20 @@ final class DiskExplorerViewModel: RefreshableViewModel, HexEditable {
                                          cylinder: activity.cylinder, head: activity.head, sector: activity.sector)
         }
         update(\.statuses, to: newStatuses)
-        let horizon = self.horizon
-        let (drives, changes) = TMS9900CPU.shared.synchronized { (horizon.drives, horizon.changeCount) }
+        let (drives, changes) = TMS9900CPU.shared.synchronized { (RAMDiskDrive.all, RAMDiskDrive.changeCount) }
         update(\.ramDrives, to: drives)
-        if case .ramDisk(let letter) = selectedDrive, ramDrive(letter) == nil {
-            isRefreshing = false
-            selectedDrive = .floppy(0)
-            return
+        if case .ramDisk(let letter) = selectedDrive {
+            guard let drive = ramDrive(letter) else {
+                isRefreshing = false
+                selectedDrive = .floppy(0)
+                return
+            }
+            // Repartitioned or reformatted under the same name
+            if (drive.sectorCount != sectorCount) {
+                isRefreshing = false
+                loadDisk()
+                return
+            }
         }
 
         // A disk was inserted or ejected in the selected drive
@@ -647,7 +700,7 @@ final class DiskExplorerViewModel: RefreshableViewModel, HexEditable {
 
     func status(of drive: DiskExplorerDrive) -> DriveStatus {
         if case .ramDisk(let letter) = drive {
-            return DriveStatus(mediaName: ramDrive(letter).map { "Horizon: " + $0.volumeName })
+            return DriveStatus(mediaName: ramDrive(letter).map { $0.volumeName.isEmpty ? "(no name)" : $0.volumeName })
         }
         guard let index = DiskExplorerDrive.all.firstIndex(of: drive) else {
             return DriveStatus()
@@ -685,9 +738,10 @@ final class DiskExplorerViewModel: RefreshableViewModel, HexEditable {
             sectorCount = geometry.map { $0.cylinders * $0.heads * $0.sectors } ?? 0
             diskDescription = (sectorCount > 0) ? "\(sectorCount) sectors" : "No hard disk"
         case .ramDisk(let letter):
-            sectorCount = ramDrive(letter)?.sectorCount ?? 0
-            diskDescription = "Horizon RAMdisk, \(sectorCount) sectors"
-            ramChangeCount = TMS9900CPU.shared.synchronized { horizon.changeCount }
+            let drive = ramDrive(letter)
+            sectorCount = drive?.sectorCount ?? 0
+            diskDescription = "\(drive?.card.rawValue ?? "RAM disk"), \(sectorCount) sectors"
+            ramChangeCount = TMS9900CPU.shared.synchronized { RAMDiskDrive.changeCount }
             ramChangePending = false
         }
         if (sector >= sectorCount) {
@@ -752,8 +806,7 @@ final class DiskExplorerViewModel: RefreshableViewModel, HexEditable {
         case .hardDisk(let index):
             return TMS9900CPU.shared.synchronized { hfdc.readHardDiskSector(index, sector) }
         case .ramDisk(let letter):
-            let horizon = self.horizon
-            return ramDrive(letter).flatMap { drive in TMS9900CPU.shared.synchronized { horizon.readSector(drive, sector) } }
+            return ramDrive(letter).flatMap { drive in TMS9900CPU.shared.synchronized { drive.readSector(sector) } }
         }
     }
 
@@ -766,8 +819,7 @@ final class DiskExplorerViewModel: RefreshableViewModel, HexEditable {
         case .hardDisk(let index):
             return TMS9900CPU.shared.synchronized { hfdc.writeHardDiskSector(index, sector, data: data) }
         case .ramDisk(let letter):
-            let horizon = self.horizon
-            return ramDrive(letter).map { drive in TMS9900CPU.shared.synchronized { horizon.writeSector(drive, sector, data) } } ?? false
+            return ramDrive(letter).map { drive in TMS9900CPU.shared.synchronized { drive.writeSector(sector, data) } } ?? false
         }
     }
 
@@ -807,7 +859,7 @@ final class DiskExplorerViewModel: RefreshableViewModel, HexEditable {
                 clearCatalogRows("No disk")
                 return
             }
-            reader = HorizonDriveReader(horizon: horizon, drive: drive)
+            reader = RAMDiskReader(drive: drive)
         }
         let catalog = TIDiskCatalog.read(reader)
         update(\.canImportFiles, to: catalog != nil)
@@ -859,7 +911,10 @@ final class DiskExplorerViewModel: RefreshableViewModel, HexEditable {
         update(\.catalogPath, to: path)
         update(\.catalogFiles, to: rows)
         let directories = rows.filter { $0.isDirectory }.count
-        update(\.canCreateDirectory, to: canImportFiles && (catalogIsHardDisk ? directories < 114 : (path.isEmpty && directories < 3)))
+        // Floppy directories are the Myarc HFDC's; the RAM disks' DSRs don't read them
+        var isRAMDisk = false
+        if case .ramDisk = selectedDrive { isRAMDisk = true }
+        update(\.canCreateDirectory, to: canImportFiles && !isRAMDisk && (catalogIsHardDisk ? directories < 114 : (path.isEmpty && directories < 3)))
     }
 
     /// Opens a subdirectory row of the catalog.
@@ -1067,8 +1122,7 @@ final class DiskExplorerViewModel: RefreshableViewModel, HexEditable {
             return TMS9900CPU.shared.synchronized { hfdc.writeHardDiskSectors(index, changes) }
         case .ramDisk(let letter):
             guard let drive = ramDrive(letter) else { return false }
-            let horizon = self.horizon
-            return TMS9900CPU.shared.synchronized { changes.allSatisfy { horizon.writeSector(drive, $0.sector, $0.data) } }
+            return TMS9900CPU.shared.synchronized { changes.allSatisfy { drive.writeSector($0.sector, $0.data) } }
         }
     }
 
@@ -1330,7 +1384,7 @@ final class DiskExplorerViewModel: RefreshableViewModel, HexEditable {
             let count = TMS9900CPU.shared.synchronized { hfdc.hardDiskSectorCount(index) }
             return (count > 0) ? LiveHardDiskReader(hfdc: hfdc, index: index, sectorCount: count) : nil
         case .ramDisk(let letter):
-            return ramDrive(letter).map { HorizonDriveReader(horizon: horizon, drive: $0) }
+            return ramDrive(letter).map { RAMDiskReader(drive: $0) }
         }
     }
 
@@ -1467,7 +1521,7 @@ final class DiskExplorerViewModel: RefreshableViewModel, HexEditable {
     func exportDisk() {
         guard !NSApp.isShowingModal else { return }
         if case .ramDisk(let letter) = selectedDrive, let drive = ramDrive(letter) {
-            let reader = HorizonDriveReader(horizon: horizon, drive: drive)
+            let reader = RAMDiskReader(drive: drive)
             let bytes = (0..<reader.sectorCount).flatMap { reader.readSector($0) ?? [UInt8](repeating: 0, count: 256) }
             save(bytes, name: (drive.volumeName.isEmpty ? selectedDrive.name : drive.volumeName) + ".dsk",
                  title: "Export \(selectedDrive.name) as a Sector Dump")
@@ -1555,15 +1609,14 @@ private final class LiveFloppyReader: TISectorReader {
 }
 
 
-/// Reads a Horizon RAMdisk drive's sectors through the CPU lock, one at a time.
-private struct HorizonDriveReader: TISectorReader {
-    let horizon: HorizonRAMDisk
-    let drive: HorizonRAMDisk.Drive
+/// Reads a RAM disk's sectors through the CPU lock, one at a time.
+private struct RAMDiskReader: TISectorReader {
+    let drive: RAMDiskDrive
 
     var sectorCount: Int { return drive.sectorCount }
 
     func readSector(_ sector: Int) -> [UInt8]? {
-        return TMS9900CPU.shared.synchronized { horizon.readSector(drive, sector) }
+        return TMS9900CPU.shared.synchronized { drive.readSector(sector) }
     }
 }
 

@@ -437,7 +437,7 @@ When the emulator is paused, the catalog can also change the disk:
 
 **Show in Finder** shows the selected disk's image file in the Finder, and **Export Disk…** saves a floppy or a RAM disk drive as a `DSK` sector dump, for example to convert an `HFE` image.
 
-With the Horizon RAMdisk fitted, the drives its ROS 8 has set up (with its CFG program) are listed under **Horizon RAMdisk**, by drive name (`DSK5`, …).  Their catalog and sectors work as for a floppy, including the changes above while paused, and they are read again as the TI writes to them.  They have no tracks or log.
+RAM disks on memory cards are listed below the drives: under **Horizon RAMdisk**, the drives its ROS 8 has set up with its CFG program, by drive name (`DSK5`, …); under **Myarc RAM disk**, `RD` once `CALL PART` has made it.  Their catalog and sectors work as for a floppy, including the changes above while paused (except New Directory), and they are read again as the TI writes to them.  They have no tracks or log.
 
 ### GROM Explorer
 
@@ -586,6 +586,10 @@ TiMac also follows the behavior of MAME's `tms9901.cpp`, `samsmem.cpp`, `grompor
 | [swift-log](https://github.com/apple/swift-log), [swift-collections](https://github.com/apple/swift-collections) | Apache-2.0 | Copyright Apple Inc. and the Swift project authors |
 
 The built-in TIPI also bundles [Python](https://www.python.org/) (from python-build-standalone, PSF License) and these Python packages: Flask, Werkzeug, Jinja2, MarkupSafe, itsdangerous, click and idna (BSD-3-Clause); Flask-SocketIO, python-socketio, python-engineio, simple-websocket, wsproto, h11, anyio, blinker, watchfiles, jmespath, PyYAML and netifaces (MIT); bidict (MPL-2.0); Unidecode (GPL-2.0-or-later); and crccheck (GPL-3.0-or-later). Its `libtipi_web` uses the public-domain clibs/sha1.
+
+## Classic99
+
+Tursi's Classic99 was the inspiration for the debugger features in TiMac, including breakpoints and the memory heat map.
 
 ## AtariAge TI-99/4A Computers Forums
 

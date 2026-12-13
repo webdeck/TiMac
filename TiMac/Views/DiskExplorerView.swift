@@ -35,6 +35,14 @@ private struct DriveListView: View {
     @AppStorage(DiskController.defaultsKey) private var diskController = DiskController.saved
 
     var body: some View {
+        // Scrolls when RAM disks make the list taller than the window
+        ScrollView(.vertical) {
+            list
+        }
+        .scrollBounceBehavior(.basedOnSize)
+    }
+
+    private var list: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Drives").bold()
             ForEach(Array(DiskExplorerDrive.all.enumerated()).filter { $0.element.isShown(for: diskController) }, id: \.element) { index, drive in
@@ -45,19 +53,21 @@ private struct DriveListView: View {
                         model.selectedDrive = drive
                     }
             }
-            if (!model.ramDrives.isEmpty) {
-                Text("Horizon RAMdisk").bold().padding(.top, 4)
-                ForEach(model.ramDrives, id: \.letter) { ram in
-                    let drive = DiskExplorerDrive.ramDisk(ram.letter)
-                    DriveRowView(drive: drive, status: model.status(of: drive), isSelected: model.selectedDrive == drive)
-                        .equatable()
-                        .contentShape(Rectangle())
-                        .onTapGesture {
-                            model.selectedDrive = drive
-                        }
+            ForEach([RAMDiskDrive.Card.horizon, .myarc], id: \.self) { card in
+                let drives = model.ramDrives.filter { $0.card == card }
+                if (!drives.isEmpty) {
+                    Text(card.rawValue).bold().padding(.top, 4)
+                    ForEach(drives, id: \.name) { ram in
+                        let drive = DiskExplorerDrive.ramDisk(ram.name)
+                        DriveRowView(drive: drive, status: model.status(of: drive), isSelected: model.selectedDrive == drive)
+                            .equatable()
+                            .contentShape(Rectangle())
+                            .onTapGesture {
+                                model.selectedDrive = drive
+                            }
+                    }
                 }
             }
-            Spacer()
         }
     }
 }

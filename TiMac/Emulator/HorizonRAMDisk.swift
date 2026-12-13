@@ -382,17 +382,16 @@ final class HorizonRAMDisk: DSRMemoryPool, ExpansionRAM, PagedCardRAM {
         return result
     }
 
-    /// A drive's sector (CPU lock held).
-    func readSector(_ drive: Drive, _ sector: Int) -> [UInt8]? {
-        guard sector >= 0, sector < drive.sectorCount, drive.offset + (sector + 1) * 256 <= ramSize else { return nil }
-        let start = drive.offset + sector * 256
-        return Array(ram[start..<(start + 256)])
+    /// The 256 bytes at `offset` in the RAM, a drive's sector (CPU lock held).
+    func readSector(at offset: Int) -> [UInt8]? {
+        guard offset >= 0, offset + 256 <= ramSize else { return nil }
+        return Array(ram[offset..<(offset + 256)])
     }
 
-    /// Writes a drive's sector (CPU lock held).
-    func writeSector(_ drive: Drive, _ sector: Int, _ data: [UInt8]) -> Bool {
-        guard data.count == 256, sector >= 0, sector < drive.sectorCount, drive.offset + (sector + 1) * 256 <= ramSize else { return false }
-        for i in 0..<256 { ram[drive.offset + sector * 256 + i] = data[i] }
+    /// Writes a drive's sector at `offset` (CPU lock held).
+    func writeSector(at offset: Int, _ data: [UInt8]) -> Bool {
+        guard data.count == 256, offset >= 0, offset + 256 <= ramSize else { return false }
+        for i in 0..<256 { ram[offset + i] = data[i] }
         modified()
         return true
     }

@@ -75,6 +75,7 @@ final class MyarcMemory: DSRMemoryPool, ExpansionRAM, PagedCardRAM {
     func setExpansionByte(_ address: UInt16, _ value: UInt8) {
         guard let offset = ramOffset(address) else { return }
         ram[offset] = value
+        if (offset >= Self.bankSize) { changeCount &+= 1 }   // past bank 0: the RAM disk's banks
         if keepsRAM && !saveScheduled { modified() }
     }
 
@@ -114,7 +115,69 @@ final class MyarcMemory: DSRMemoryPool, ExpansionRAM, PagedCardRAM {
     func ramHeatOffset(_ address: UInt16) -> Int? { ramOffset(address) }
     func setPhysicalByte(_ offset: Int, _ value: UInt8) {
         ram[offset & (Self.ramSize - 1)] = value
+        changeCount &+= 1
         if keepsRAM { modified() }
+    }
+
+    // MARK: RAM disk (RD), for the Disk Explorer
+
+    /// CALL PART's header (>A55A, then the card's free K, RD K and spool K) and the RD's sectors,
+    /// placed as the DSR's routine at >452E does: unit u = sector + 1 (the header is unit 0); past
+    /// the FDIR (u > 2) it skips the OS's extra K × 4; bank = the byte at >4584 + (u >> 7) + 1
+    /// (1, 2, 3, 4, 8, >C, 5, …), offset (u & >7F) × 256. Checked with PART(32,400,80) (all in
+    /// bank 1) and PART(128,384,0) (VIB and FDIR in bank 1, sector 2 at bank 4 + >300, sector 127
+    /// at bank 8). Only for a DSR with that LDCR @>4584(R1),4 at >455C.
+    private static let unitBankTable = 0x584
+
+    /// Counts writes past bank 0, so the Disk Explorer can tell when to read RD again.
+    private(set) var changeCount = 0
+
+    private var hasRDMapping: Bool {
+        hasROM && bytes[0x55c] == 0x31 && bytes[0x55d] == 0x21 && bytes[0x55e] == 0x45 && bytes[0x55f] == 0x84
+    }
+
+    private func word(_ offset: Int) -> Int { Int(ram[offset]) << 8 | Int(ram[offset + 1]) }
+
+    /// The physical offset of RD unit `u` (CPU lock held).
+    private func unitOffset(_ u: Int) -> Int? {
+        let index = (u >> 7) + 1
+        guard u >= 0, index < 16 else { return nil }
+        let bank = Int(bytes[Self.unitBankTable + index]) & bankMask
+        return bank * Self.bankSize + (u & 0x7f) * 256
+    }
+
+    /// The physical offset of RD sector `sector`, from the header (CPU lock held).
+    private func sectorOffset(_ sector: Int, header: Int) -> Int? {
+        var u = sector + 1
+        if (u > 2) { u += max(0, word(header + 2) - word(header + 4) - word(header + 6)) * 4 }
+        return unitOffset(u)
+    }
+
+    /// The partitioned RAM disk: its VIB's sector count and name (CPU lock held).
+    var ramDisk: (sectorCount: Int, volumeName: String)? {
+        guard isEnabled, hasRDMapping, let header = unitOffset(0),
+              ram[header] == 0xa5, ram[header + 1] == 0x5a, let vib = sectorOffset(0, header: header),
+              ram[vib + 13] == 0x44, ram[vib + 14] == 0x53, ram[vib + 15] == 0x4b else { return nil }   // "DSK"
+        // No more sectors than the partition's K × 4, less the header
+        let count = min(word(vib + 10), word(header + 4) * 4 - 1)
+        guard count > 0 else { return nil }
+        let name = String((0..<10).map { Character(UnicodeScalar(ram[vib + $0])) })
+        return (count, name.trimmingCharacters(in: .whitespaces))
+    }
+
+    /// An RD sector (CPU lock held).
+    func readRDSector(_ sector: Int) -> [UInt8]? {
+        guard let header = unitOffset(0), let offset = sectorOffset(sector, header: header) else { return nil }
+        return Array(ram[offset..<(offset + 256)])
+    }
+
+    /// Writes an RD sector (CPU lock held).
+    func writeRDSector(_ sector: Int, _ data: [UInt8]) -> Bool {
+        guard data.count == 256, let header = unitOffset(0), let offset = sectorOffset(sector, header: header) else { return false }
+        for i in 0..<256 { ram[offset + i] = data[i] }
+        changeCount &+= 1
+        if keepsRAM { modified() }
+        return true
     }
 
     // MARK: RAM file (the later card on its own external power supply)
@@ -137,6 +200,7 @@ final class MyarcMemory: DSRMemoryPool, ExpansionRAM, PagedCardRAM {
     func clear() {
         fileLoaded = true
         ram.initialize(repeating: 0)
+        changeCount &+= 1
         if keepsRAM { modified() }
     }
 
@@ -179,6 +243,7 @@ final class MyarcMemory: DSRMemoryPool, ExpansionRAM, PagedCardRAM {
     func restore(_ state: SavedState) {
         bank = state.bank & 0x0f
         _ = state.ram.copyBytes(to: ram)
+        changeCount &+= 1
         if keepsRAM { fileLoaded = true; modified() }
     }
 }
