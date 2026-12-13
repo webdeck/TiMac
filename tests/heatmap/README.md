@@ -34,4 +34,14 @@ Last run: 2026-12-12, passed (8 MB SuperAMS, Extended BASIC; steps 20-23 with ea
 22. Memory cards (the `ramdisk` tool; `OLD XYZ.X` scans every DSR): DSR >1900 Myarc 512K memory, DSR >1400 CorComp 512K memory (AA00 header), DSR >1200 Horizon RAMdisk (its ROS, page >2 for >4000) each open their source. CorComp RAM and Myarc RAM (XB's program at >7FE4) open **CorComp Page** / **Myarc Page**.
 23. Reset with a banked space chosen: it stays chosen, empty until used again.
 
-Not checked: Horizon RAM pages (only its ROS's DSR or RAMBO software reaches them), CorComp memory card's ROM bank 1.
+24. Horizon RAM (`ramdisk` `set` `horizon` true, `rambo` true). In XB, a loop at >2700 that sets CRU >1200 bits 0 and 15 and keeps doing `INC @>5800`, `INC @>6000`, `MOV @>7000,R2`:
+    ```
+    CALL INIT
+    CALL LOAD(9984,2,12,18,0,29,0,29,15,2,0,88,0,2,1,96,0,5,144,5,145,192,160,112,0,16,251)
+    CALL LOAD(16376,82,65,77,66,79,32,39,0)
+    CALL LOAD(8196,63,248)
+    CALL LINK("RAMBO")
+    ```
+    (A second address in one CALL LOAD needs `""` before it.) RAMBO on: Horizon RAM >000000 (from >6000) and >000800 (>7000, page +1: A3/A4 swapped); >5800 is the ROS in RAMBO mode (DSR >1200 Horizon RAMdisk +>5800), as in MAME. Clicking >000000 opens **Horizon Page** 0000:000 with the count climbing, the strip mapping >6000->7800 to pages >0, >2, >1, >3. RAMBO off: >5800 is Horizon RAM >000000, >6000 Cartridge ROM.
+
+Not checked: the CorComp memory card's ROM bank 1.
