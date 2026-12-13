@@ -3,6 +3,19 @@
     <channel>
         <title>TiMac</title>
         <item>
+            <title>1.1</title>
+            <pubDate>Sun, 13 Dec 2026 15:45:33 -0800</pubDate>
+            <link>https://github.com/webdeck/TiMac</link>
+            <sparkle:version>2</sparkle:version>
+            <sparkle:shortVersionString>1.1</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>14.6</sparkle:minimumSystemVersion>
+            <description sparkle:format="markdown"><![CDATA[# TiMac 1.1
+
+- **Intel Macs:** TiMac is now a universal app, including the built-in TIPI, which needed Apple Silicon in 1.0.
+]]></description>
+            <enclosure url="https://github.com/webdeck/TiMac/releases/download/v1.1/TiMac-1.1.dmg" length="70373168" type="application/octet-stream" sparkle:edSignature="lk7Y59Wmz4sMnv/RiwLbQGIksMf0yRZXMOBzyriSVvmKAetwyLWYJpD/CvgCxg2wYSWOQHbtGMYp0T+ELkYYCw=="/>
+        </item>
+        <item>
             <title>1.0</title>
             <pubDate>Sun, 13 Dec 2026 13:05:48 -0800</pubDate>
             <link>https://github.com/webdeck/TiMac</link>
