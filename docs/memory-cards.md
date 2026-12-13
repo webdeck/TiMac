@@ -1,21 +1,20 @@
 # Memory cards with RAM disks
 
-Two PEB memory cards, besides the TI 32K and the SuperAMS (`SAMSMemory.swift`):
+Three PEB memory cards, besides the TI 32K and the SuperAMS (`SAMSMemory.swift`):
 
 | Card | File | Port of |
 |---|---|---|
 | Myarc MEXP-1, 128K or 512K | `TiMac/Emulator/MyarcMemory.swift` | MAME `myarcmem.cpp` (LGPL-2.1+, Michael Zapf) |
 | Horizon RAMdisk 4000B | `TiMac/Emulator/HorizonRAMDisk.swift` | MAME `horizon.cpp` (LGPL-2.1+, Michael Zapf) |
+| CorComp Memory Plus, 256K or 512K | `TiMac/Emulator/CorCompMemory.swift` | Nothing: inferred from its DSR and board (below) |
 
-Both are `DSRMemoryPool`s fitted by `MemoryBus.fitMemoryCards()`. That runs at start-up, after `moveTIPI` and `selectDiskController`, and after any change in Settings > Memory Exp or MCP `ramdisk set`; every change resets the console. `fit` refuses a CRU slot already held by an enabled card or the TIPI, and logs a warning. `SettingsModel.cruConflict` checks the TIPI, the disk controller (>1100), the SuperAMS (>1E00), the Myarc and the Horizon before saving, and says which one to move.
-
-CorComp 256K/512K: not emulated; no public map or DSR. See `docs/follow-ups.md`.
+All are `DSRMemoryPool`s fitted by `MemoryBus.fitMemoryCards()`. That runs at start-up, after `moveTIPI` and `selectDiskController`, and after any change in Settings > Memory Exp or MCP `ramdisk set`; every change resets the console. `fit` refuses a CRU slot already held by an enabled card or the TIPI, and logs a warning. `SettingsModel.cruConflict` checks the TIPI, the disk controller (>1100), the SuperAMS (>1E00), the Myarc, the CorComp and the Horizon before saving, and says which one to move.
 
 ## RAM above the console
 
-`MainMemoryPool.cardRAM` (`ExpansionRAM`) is the card answering >2000–3FFF and >A000–FFFF: the Myarc, or the Horizon's on-card 32K. It is checked after the SuperAMS. The 32K write guard is skipped while one is set.
+`MainMemoryPool.cardRAM` (`ExpansionRAM`) is the card answering >2000–3FFF and >A000–FFFF: the Myarc, the CorComp, or the Horizon's on-card 32K. It is checked after the SuperAMS. The 32K write guard is skipped while one is set.
 
-`PagedCardRAM` (SAMS, Myarc, Horizon) gives the Memory Explorer its "<name> Page" views: `cardRAMStatus` (name, mode, page size, page count, blocks and their pages) and `physicalByte`/`setPhysicalByte`. `MemoryBus.pagedCards` lists the enabled ones.
+`PagedCardRAM` (SAMS, Myarc, CorComp, Horizon) gives the Memory Explorer its "<name> Page" views: `cardRAMStatus` (name, mode, page size, page count, blocks and their pages) and `physicalByte`/`setPhysicalByte`. `MemoryBus.pagedCards` lists the enabled ones.
 
 ## Myarc MEXP-1
 
@@ -34,6 +33,28 @@ CorComp 256K/512K: not emulated; no public map or DSR. See `docs/follow-ups.md`.
 - **Myarc Extended BASIC II** (the SuperSpace II cartridge `supersp2myxbii.rpk`, disk `XBII211.DSK` in DSK1): menu entry 3 loads `128KOS` and runs Myarc BASIC V2.11 from the card's RAM; its demo starts, FCTN+4 breaks, and RD works from it. It needs the card at **>1000**: the loaded `128KOS` switches banks at CRU >1000 itself (`LDCR` at >7C76, `SBO` at >7F26/>7F42), which the DSR patch can't reach, so at >1900 it crashes after "LOADING EXTENDED BASIC II". Move the TIPI off >1000 first.
 - **Keep RAM when off** (a later card kept its RAM with the console off, powered by its own external supply): `MyarcMemory.keepsRAM` saves all 512K to `Application Support/Myarc/myarc.nvram` 5 s after a write, on removing the card and on quit, and loads it once per launch when the card is fitted. Clear RAM… erases it (MCP `ramdisk clear` with `card: myarc`). Off, the RAM lasts until quit (like the 32K); a reset keeps it either way.
 
+## CorComp Memory Plus
+
+No schematic, emulator or published map exists. The model comes from the user's two DSR dumps (16K 27128 EPROM, two 8K banks; disassembled with xdt99 `xda99`), the manual (v3.1) and a photo of the board's top: 74LS259, 74LS379, TMS4500A refresh controller, two rows of eight 41256 DRAMs (the second row socketed: 512K), PALs 16R4 and 12L6.
+
+- Chosen in the Memory Expansion picker (CorComp 256K, CorComp 512K), exclusive with the others. Settings `CorCompMemSize` (256 or 512; unset = off), `CorCompMemCRUBase` (>1000, or >1400 with jumper J1, which makes it the second card: always DSK6; `SettingsModel.freeCorCompCRU` moves it to the free one as for the Myarc), `CorCompMemVersion` ("3.1" default, or "2.42"), `CorCompMemKeepRAM`.
+- **DSR:** loose files in the ROMs folder, no zip (`BIOSStore.ROMSet.isLoose`, read by `readLooseFiles`, matched by SHA1 among 16K `.bin` files): `CorComp 256-512K v3.1 PEB firmware.bin` and `CorComp 256-512K v2.42 PEB firmware.bin`. Either is enough; the missing version is disabled in the DSR picker, and without both the CorComp choices are disabled with a caption.
+  - v3.1: devices DSKR, DSK1–6, DSK, SD, LOWER, RAMGR. `CALL RAMGR` in TI BASIC, or `CALL INIT :: CALL LOAD("RAMGR")` in Extended BASIC, runs the MANAGEMENT SYSTEM 3.1 menu.
+  - v2.42: no RAMGR; `CALL RMGR` in TI BASIC runs RAM-DISK MANAGER 2.42.
+  - Both: `DELETE "SD.n"` makes the RAM disk DSKn (default DSK5; DSKR always works). The second ROM bank holds the manager, which is copied to RAM at >A000+.
+- **CRU** (relative to the base):
+  - bit 0: DSR ROM at >4000;
+  - bit 1: the card's RAM on at >2000 and >A000. The DSR turns it off on exit only when power-up found another 32K card; otherwise page 0 stays selected as the console's 32K;
+  - bit 3: the second chip row (pages 8–15). Absent on the 256K card: reads there return >FF, which is how the DSR sizes the card (its test at >4798 in v3.1);
+  - any write to bits 0–31: latches bit / 4 as the page within the row (the 74LS379 latches the CRU address). The DSR writes 2, 6 … 30 last; v2.42's RAM test does `SBO 0` at R12 + >38, >30 … >00, so bits 0 and 1 latch too, or its test #2 reads the wrong bank;
+  - bit 33: the ROM's second 8K bank;
+  - bit 32: pulsed at power-up, purpose unknown; ignored.
+- **RAM:** 32K pages, page = second row × 8 + latch; >2000–3FFF the page's first 8K, >A000–FFFF the other 24K. The DSR keeps 128 sectors per page (0–31 at >2000). RAM disk: pages 1–15 on the 512K card (1920 sectors, 480K), 1–7 on the 256K (896 sectors, 224K), both as the manual says.
+- **First power-up:** with blank RAM the DSR formats the RAM disk and shows its MEMORY PLUS / PRESS ANY KEY screen. A plain reset doesn't.
+- **Keep RAM when off** (the card had a power pack): `Application Support/CorComp/corcomp.nvram`, saved 5 s after a write, on removing the card and on quit, loaded once per launch. Clear RAM… erases it (MCP `ramdisk clear` with `card: corcomp`).
+- Not emulated: the write-protect switch, a second card at the same time, the stand-alone unit (SAU) case where another 32K exists, and bit 32.
+- **v2.42 at >1400:** its manager finds the card by `LI R12,>1000` / `SBO 0` / `CI @>4000,>AA03` (bank 2 at >41F6 and >5BE2), so at >1400 it shows "DSK0" (it prints >2017, which only SD.n sets) and Ram Tests (7) stalls in the console's XML >1A. File access as DSK6 works. That is the ROM; v3.1 at >1400 is fine.
+
 ## Horizon RAMdisk 4000B
 
 - Settings > Memory Exp, Horizon group. Keys: `HorizonEnabled`, `HorizonCRUBase` (default >1200), `HorizonChipSize` (128 or 512 KB chips), `HorizonChipCount` (0–32 in fours, default 16), `HorizonDSR32K` (ROS 8K or 32K), `Horizon32K` (on-card 32K, only with Memory Expansion None), `HorizonRAMBO`. Only the 4000B; no 1000/2000/3000, Phoenix, Geneve mode or hide switch.
@@ -45,7 +66,7 @@ CorComp 256K/512K: not emulated; no public map or DSR. See `docs/follow-ups.md`.
 
 ## Save state
 
-`MemoryBus.SavedState.myarcMemory` (bank, RAM) and `.horizon` (latches, RAM and ROS, on-card 32K) are optional: saved when the card is on, restored when present and the card is on.
+`MemoryBus.SavedState.myarcMemory` (bank, RAM), `.corcompMemory` (RAM on, row, page, ROM bank, RAM) and `.horizon` (latches, RAM and ROS, on-card 32K) are optional: saved when the card is on, restored when present and the card is on.
 
 ## Tests
 

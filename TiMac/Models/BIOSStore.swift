@@ -23,7 +23,7 @@ final class BIOSStore {
 
     /// A MAME ROM set: one zip.
     enum ROMSet: CaseIterable {
-        case console, console4QI, console4, speech, tiFDC, corcomp, corcompRevA, myarcDDCC, hfdc, tipi, gkracker, myarcMem
+        case console, console4QI, console4, speech, tiFDC, corcomp, corcompRevA, myarcDDCC, hfdc, tipi, gkracker, myarcMem, corcompMem
 
         var zipName: String {
             switch self {
@@ -39,6 +39,7 @@ final class BIOSStore {
             case .tipi:    return "ti99_tipi.zip"
             case .gkracker: return "ti99_gkracker.zip"
             case .myarcMem: return "ti99_myarcmem.zip"
+            case .corcompMem: return "CorComp Memory Plus .bin"
             }
         }
 
@@ -56,10 +57,14 @@ final class BIOSStore {
             case .tipi:    return "TIPI"
             case .gkracker: return "GRAM Kracker loader"
             case .myarcMem: return "Myarc memory card"
+            case .corcompMem: return "CorComp memory card"
             }
         }
 
         var isRequired: Bool { self == .console }
+
+        /// Not a MAME set: loose files in the folder, any name, matched by SHA1; found when any of its ROMs is.
+        var isLoose: Bool { self == .corcompMem }
 
         var roms: [ROM] { ROM.allCases.filter { $0.set == self } }
     }
@@ -78,6 +83,7 @@ final class BIOSStore {
         case tipiDSR
         case gkrackerLoader
         case myarcMemDSR
+        case corcompMemDSR31, corcompMemDSR242
 
         var set: ROMSet {
             switch self {
@@ -93,6 +99,7 @@ final class BIOSStore {
             case .tipiDSR: return .tipi
             case .gkrackerLoader: return .gkracker
             case .myarcMemDSR: return .myarcMem
+            case .corcompMemDSR31, .corcompMemDSR242: return .corcompMem
             }
         }
 
@@ -123,6 +130,8 @@ final class BIOSStore {
             case .tipiDSR:     return "tipidsr.u2"
             case .gkrackerLoader: return "gkracker.bin"
             case .myarcMemDSR: return "myarc512k_xb2_dsr.bin"
+            case .corcompMemDSR31: return "CorComp 256-512K v3.1 PEB firmware.bin"
+            case .corcompMemDSR242: return "CorComp 256-512K v2.42 PEB firmware.bin"
             }
         }
 
@@ -151,6 +160,8 @@ final class BIOSStore {
             case .hfdcDSR:     return ["11df2ecef51de6f543e4eaf8b2529d3e65d0bd59"]
             case .gkrackerLoader: return ["a3bd5257c63e190800921b52dbe3ffa91ad91113"]
             case .myarcMemDSR: return ["4dc7fdfa46842957bcbb0cf2c37764e4bb6d877a"]
+            case .corcompMemDSR31: return ["6f42c6bdce126bef82607f9f5533573fa322a1b1"]
+            case .corcompMemDSR242: return ["19d84f8fa1c62c3da490726a46dced0593b77ed8"]
             case .tipiDSR:
                 return ["4863d07e112fc8f70582bf3167496c74239743be",     // 2024 build (not in MAME)
                         "70950e647d5a5102695580064b0bf8d2703586d3",     // MAME tipidsr_2023.u2
@@ -270,7 +281,11 @@ final class BIOSStore {
                 completeError = error.localizedDescription
             }
         }
-        for set in ROMSet.allCases {
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: url.path)) ?? []
+        for set in ROMSet.allCases where set.isLoose {
+            report.statuses[set] = readLooseFiles(set, names: names, in: url, into: &report)
+        }
+        for set in ROMSet.allCases where !set.isLoose {
             var status = SetStatus.missingZip
             if let zipData = try? Data(contentsOf: url.appendingPathComponent(set.zipName)) {
                 status = readSet(set, zipData: zipData, into: &report)
@@ -295,7 +310,6 @@ final class BIOSStore {
             report.statuses[set] = status
         }
         // Dated names (firmware-2024-12-31.bin) sort oldest first
-        let names = (try? FileManager.default.contentsOfDirectory(atPath: url.path)) ?? []
         for name in names.filter({ $0.lowercased().hasPrefix("firmware-") && $0.lowercased().hasSuffix(".bin") }).sorted().reversed() {
             if let data = try? Data(contentsOf: url.appendingPathComponent(name)),
                !StrangeCartImage.parse(data, isBuiltIn: true).isEmpty {
@@ -329,6 +343,22 @@ final class BIOSStore {
             }
         }
         guard missing.isEmpty else { return .missingROMs(missing) }
+        report.roms.merge(found) { _, new in new }
+        return .found
+    }
+
+    /// A loose set's ROMs from the folder's `.bin` files of the right size, whatever their names.
+    private static func readLooseFiles(_ set: ROMSet, names: [String], in url: URL, into report: inout FolderReport) -> SetStatus {
+        let wanted = Set(set.roms.flatMap(\.sha1s))
+        var found: [ROM: Data] = [:]
+        for name in names where name.lowercased().hasSuffix(".bin") {
+            let fileURL = url.appendingPathComponent(name)
+            guard (try? fileURL.resourceValues(forKeys: [.fileSizeKey]).fileSize) == 0x4000,
+                  let data = try? Data(contentsOf: fileURL), case let sha = sha1(data), wanted.contains(sha),
+                  let rom = set.roms.first(where: { $0.sha1s.contains(sha) }) else { continue }
+            found[rom] = data
+        }
+        guard !found.isEmpty else { return .missingZip }
         report.roms.merge(found) { _, new in new }
         return .found
     }

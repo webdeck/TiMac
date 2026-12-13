@@ -597,6 +597,7 @@ class MemoryBus {
     let myarcDDCC: MyarcDiskController
     /// The Myarc memory card (a memory expansion choice) and the Horizon RAMdisk, each at its CRU base
     let myarcMemory = MyarcMemory()
+    let corcompMemory = CorCompMemory()
     let horizon = HorizonRAMDisk()
     
     private(set) var module: Module?
@@ -686,7 +687,7 @@ class MemoryBus {
     /// the disk controller (whose slots they never take: Settings refuses conflicts). Run it inside
     /// a system reset's `prepare`: the console finds the DSRs at power-up, and software sizes memory.
     func fitMemoryCards() {
-        for card in [myarcMemory, horizon] as [DSRMemoryPool] where dsrMemory[card.cruAddress] === card {
+        for card in [myarcMemory, corcompMemory, horizon] as [DSRMemoryPool] where dsrMemory[card.cruAddress] === card {
             dsrMemory[card.cruAddress] = nil
         }
         let myarcSize = SettingsModel.getMyarcMemSize()
@@ -698,6 +699,15 @@ class MemoryBus {
         fit(myarcMemory, myarcSize != nil)
         if (myarcMemory.isEnabled) { myarcMemory.loadFileIfNeeded() }
 
+        let corcompSize = SettingsModel.getCorCompMemSize()
+        corcompMemory.cruAddress = SettingsModel.getCorCompMemCRUBase() / 2
+        corcompMemory.sizeInKB = corcompSize ?? 512
+        corcompMemory.loadDSR(preferred: SettingsModel.getCorCompMemVersion())
+        corcompMemory.resetCard()
+        corcompMemory.keepsRAM = SettingsModel.getCorCompMemKeepRAM()
+        fit(corcompMemory, corcompSize != nil)
+        if (corcompMemory.isEnabled) { corcompMemory.loadFileIfNeeded() }
+
         let config = HorizonRAMDisk.Configuration.saved
         horizon.cruAddress = config.cruBase / 2
         horizon.configure(chipSizeInKB: config.chipSizeInKB, chipCount: config.chipCount,
@@ -705,7 +715,7 @@ class MemoryBus {
         horizon.resetCard()
         fit(horizon, config.isEnabled)
 
-        mainMemory.cardRAM = myarcMemory.isEnabled ? myarcMemory : ((horizon.isEnabled && horizon.has32K) ? horizon : nil)
+        mainMemory.cardRAM = myarcMemory.isEnabled ? myarcMemory : corcompMemory.isEnabled ? corcompMemory : ((horizon.isEnabled && horizon.has32K) ? horizon : nil)
         activeDSRMemory = nil
     }
 
@@ -726,6 +736,7 @@ class MemoryBus {
         var cards: [PagedCardRAM] = []
         if (sams.isEnabled) { cards.append(sams) }
         if (myarcMemory.isEnabled) { cards.append(myarcMemory) }
+        if (corcompMemory.isEnabled) { cards.append(corcompMemory) }
         if (horizon.isEnabled) { cards.append(horizon) }
         return cards
     }
@@ -757,6 +768,7 @@ class MemoryBus {
         corcompRevA.loadDSR()
         myarcDDCC.loadDSR()
         myarcMemory.loadDSR()
+        corcompMemory.loadDSR(preferred: SettingsModel.getCorCompMemVersion())
         TMS5220Speech.shared.loadROM()
     }
     
@@ -1087,6 +1099,7 @@ class MemoryBus {
         case let card as CorCompDiskController: return card.name
         case let card as MyarcDiskController: return card.name
         case let card as MyarcMemory: return "Myarc \(card.sizeInKB)K memory"
+        case let card as CorCompMemory: return "CorComp \(card.sizeInKB)K memory"
         case is HorizonRAMDisk: return "Horizon RAMdisk"
         default: return String(describing: type(of: dsr))
         }
@@ -1454,6 +1467,7 @@ extension MemoryBus {
         var gramKracker: GRAMKracker.SavedState? = nil
         /// The Myarc memory card's bank and RAM, the Horizon's latches and RAM; nil when not fitted
         var myarcMemory: MyarcMemory.SavedState? = nil
+        var corcompMemory: CorCompMemory.SavedState? = nil
         var horizon: HorizonRAMDisk.SavedState? = nil
     }
 
@@ -1481,6 +1495,7 @@ extension MemoryBus {
                    grommy2: Grommy2.shared.isEnabled ? Grommy2.shared.savedState : nil,
                    gramKracker: GRAMKracker.shared.isEnabled ? GRAMKracker.shared.savedState : nil,
                    myarcMemory: myarcMemory.isEnabled ? myarcMemory.savedState : nil,
+                   corcompMemory: corcompMemory.isEnabled ? corcompMemory.savedState : nil,
                    horizon: horizon.isEnabled ? horizon.savedState : nil)
     }
 
@@ -1507,6 +1522,9 @@ extension MemoryBus {
         }
         if let myarc = state.myarcMemory, myarcMemory.isEnabled {
             myarcMemory.restore(myarc)
+        }
+        if let corcomp = state.corcompMemory, corcompMemory.isEnabled {
+            corcompMemory.restore(corcomp)
         }
         if let horizonState = state.horizon, horizon.isEnabled {
             horizon.restore(horizonState)

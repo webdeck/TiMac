@@ -18,6 +18,7 @@ A TI-99/4A home computer emulator for macOS, written in Swift and SwiftUI.
 | TIPI DSR | `TIPIDSR.swift`, `TIPIWebSocketConnection.swift`, `TIPILocalServer.swift` | Talks to a TIPI over WebSocket, or runs the built-in one (see `docs/tipi.md`). The client is NWWebSocket's, adapted (MIT): the package drops empty messages, and TIPI sends an empty DIS/VAR record as a zero-length binary message, so the TI hung waiting for it. The package still supplies the `WebSocketConnection` protocols |
 | SuperAMS (1, 2, 4 or 8 MB) | `SAMSMemory.swift` | Follows MAME `samsmem.cpp`; CRU >1E00, bit 0 = mapper registers at >4000, bit 1 = mapping mode. Over 1 MB, as Classic99 and js99er: see **Settings** |
 | Myarc MEXP-1 128K/512K, Horizon RAMdisk 4000B | `MyarcMemory.swift`, `HorizonRAMDisk.swift` | MAME `myarcmem.cpp`, `horizon.cpp` (LGPL-2.1+); see `docs/memory-cards.md` |
+| CorComp Memory Plus 256K/512K | `CorCompMemory.swift` | Not in MAME; inferred from its DSR (v3.1, v2.42) and board; see `docs/memory-cards.md` |
 | Memory map | `MemoryBus.swift` | Console ROM/GROM, 32K expansion, modules, and memory-mapped I/O at >8400–>9FFF |
 | TI Disk Controller | `HFDC/TIDiskController.swift`, `WDFDC.swift` | Ported from MAME `ti_fdc.cpp` and `wd_fdc.cpp` (FD1771, WD2793, WD1773, WD1770/1772); shares the HFDC's drives, see below |
 | CorComp Disk Controller, Rev A | `HFDC/CorCompDiskController.swift` | Ported from MAME `cc_fdc.cpp` (WD2793, Rev A WD1773, on-card 9901); shares the HFDC's drives |
@@ -52,7 +53,7 @@ Details per area live in `docs/`. Read the file before working in that area, and
 | Interrupts (levels, INTREQ), 9901 timer, clock mode, IDLE, system reset | `docs/interrupts.md` |
 | Sound chip and speech output, mixing, speech ports, ROM bit order, FIFO | `docs/audio.md` |
 | Settings tabs, SuperAMS sizes, `-Debug YES` flag | `docs/settings.md` |
-| Myarc and Horizon memory cards (CRU maps, DSR patch, RAMBO, NVRAM file) | `docs/memory-cards.md` |
+| Myarc, CorComp and Horizon memory cards (CRU maps, DSR patch, RAMBO, NVRAM file) | `docs/memory-cards.md` |
 | Breakpoints window, hooks, checks | `docs/breakpoints.md` |
 | GPL Explorer (the interpreter's fetch at >0078, GPL Step/Step Over, GPL PC breakpoints) | `docs/gpl-explorer.md` |
 | TI BASIC Explorer (memory layout, the line-start hook at >1990/>19BA, Step Line/Over, BASIC line and variable write breakpoints) | `docs/basic-explorer.md` |

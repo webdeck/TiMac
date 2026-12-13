@@ -1,6 +1,6 @@
-# Myarc MEXP-1 and Horizon RAMdisk 4000B
+# Myarc MEXP-1, CorComp Memory Plus and Horizon RAMdisk 4000B
 
-Needs `ti99_myarcmem.zip` in the ROMs folder. Launch with `-MCPServer YES -AutomationMenu YES`; insert `extended_basic.rpk`. Details: `docs/memory-cards.md`.
+Needs `ti99_myarcmem.zip` in the ROMs folder, and for the CorComp its two DSR `.bin` files (`docs/roms.md`). Launch with `-MCPServer YES -AutomationMenu YES`; insert `extended_basic.rpk`. Details: `docs/memory-cards.md`.
 
 ## Myarc
 
@@ -45,4 +45,20 @@ Needs `ti99_myarcmem.zip` in the ROMs folder. Launch with `-MCPServer YES -Autom
     - With "Powerup On? Y" the ROS starts the cartridge's first program at power-up. Wait for its menu, then `{WAIT 2000}{FCTN+4}` and check for BREAKPOINT before typing.
     - Settings Save RAM… writes the file (557,056 bytes for 512K + 32K ROS); Restore RAM… (File names field set) brings drive 5 back.
 
-Afterwards: `ramdisk set memory=32k horizon=false rambo=false horizon_cru=>1200 myarc_cru=>1000 myarc_keep=false chip_size=128 chip_count=16 ros_32k=false card_32k=false`, `ramdisk clear`.
+## CorComp
+
+Move the TIPI off >1000 first (Settings > TIPI, >1300) for steps 1–8. `ramdisk clear card=corcomp` before a size check, so power-up formats the disk again.
+
+1. `ramdisk set memory=corcomp256 corcomp_version=2.42 corcomp_cru=>1000`, `ramdisk clear card=corcomp`. Expected: the MEMORY PLUS … PRESS ANY KEY screen.
+2. TI BASIC `CALL RMGR`: RAM-DISK MANAGER 2.42, "ACCESS MEMORY PLUS AS DSK5." `2` then `R`: DSKR FREE 894, USED 2 (896 sectors, 224K). `ramdisk state` shows page 0.
+3. Manager `7` (Ram Tests), `Y`: "224K AVAILABLE FOR RAMDISK", three test programs (about 6 minutes), then RAMDISK TEST PASS. Before the page latch took bits 0 and 1, test #2 failed with ERROR FOUND AT >2001.
+4. `ramdisk set memory=corcomp512 corcomp_version=3.1`, clear. `CALL RAMGR`: MANAGEMENT SYSTEM 3.1, DSK5. `1` then `R`: FREE 1917, USED 3 (1920 sectors, 480K). `5` (Test Memory Plus), `Y`: 480K, all 15 banks, RAMDISK TEST PASS (about 12 minutes).
+5. `ramdisk set corcomp_keep=true`, clear. XB: write `DSK5.XBFILE`, read it as `DSKR.XBFILE`, `SAVE DSKR.PROG`. `DELETE "SD.1"`, then reading `DSK1.XBFILE` works; `DELETE "SD.5"` to go back.
+6. Pause, `save_state`, resume, `ramdisk clear card=corcomp`, pause, `load_state`, resume: reading `DSK5.XBFILE` still works.
+7. `quit`, relaunch: XB `RUN "DSKR.PROG"` prints GOT CORCOMP 512K V3.1.
+8. `cru state names=true`: the card at >1000 with "DSR ROM", "RAM on", "second row" and page names. Memory Explorer: a CorComp Page tab (CorComp: 512K, blocks >2000 and >A000).
+9. TIPI back at >1000, memory 32k, then choose CorComp 512K in Settings > Memory Exp: the CRU Address moves to >1400 (DSK6). Picking >1000 is refused with "The TIPI and the CorComp memory card would both be at CRU >1000". XB: write and read `DSK6.SECOND`.
+10. v2.42 at >1400: `CALL RMGR` says DSK0 and Ram Tests doesn't start (the manager looks for the card at >1000 only; `docs/memory-cards.md`). TI BASIC writing `DSKR.T` and reading `DSK6.T` works.
+11. Move the v3.1 file out of the ROMs folder and relaunch: CorComp DSR shows v2.42 selected and v3.1 disabled; `ramdisk state` says DSR v2.42. Move the v2.42 file out too: the CorComp choices are disabled with "The CorComp card needs its DSR (v3.1 or v2.42, a 16K .bin) in the ROMs folder.", `ramdisk state` adds "(no DSR ROM)", and the ROMs tab lists "CorComp Memory Plus .bin" as Not found. Put both back.
+
+Afterwards: `ramdisk set memory=32k horizon=false rambo=false horizon_cru=>1200 myarc_cru=>1000 myarc_keep=false corcomp_cru=>1000 corcomp_version=3.1 corcomp_keep=false chip_size=128 chip_count=16 ros_32k=false card_32k=false`, `ramdisk clear`, `ramdisk clear card=corcomp`; the TIPI back at >1000.

@@ -922,12 +922,13 @@ struct MCPTools {
         name: "ramdisk",
         description: """
             The memory expansion and the RAM disk cards (Settings > Memory Exp). action state (default): the memory \
-            expansion (none, 32k, a SuperAMS, the Myarc card with its CRU base and bank) and the Horizon 4000B \
+            expansion (none, 32k, a SuperAMS, the Myarc or CorComp card with its CRU base and page) and the Horizon 4000B \
             (fitted or not, CRU base, size, bank and page, ROS on, RAMBO). set changes any of: memory (none, 32k, \
-            sams1, sams2, sams4, sams8, myarc128, myarc512), myarc_cru (>1000 or >1900), myarc_keep (keep its RAM in a file), horizon (true/false), horizon_cru, \
+            sams1, sams2, sams4, sams8, myarc128, myarc512, corcomp256, corcomp512), myarc_cru (>1000 or >1900), myarc_keep (keep its RAM in a file), \
+            corcomp_cru (>1000 or >1400), corcomp_version (3.1 or 2.42), corcomp_keep, horizon (true/false), horizon_cru, \
             chip_size (128 or 512, K per chip), chip_count (0-32 in fours), ros_32k, card_32k, rambo; CRU bases as \
             ">1900". It refuses a CRU conflict, and resets the console without asking. clear erases the Horizon's RAM and ROS, \
-            or with card myarc the Myarc's RAM (resets the console). save writes them to path (MAME's horizon nvram format: the RAM, then \
+            or with card myarc or corcomp that card's RAM (resets the console). save writes them to path (MAME's horizon nvram format: the RAM, then \
             the ROS), restore loads such a file and resets the console; both need -AutomationMenu YES, a relative \
             path is taken from the automation folder, and .nvram is added when there's no extension.
             """,
@@ -935,10 +936,13 @@ struct MCPTools {
             "type": "object",
             "properties": [
                 "action": ["type": "string", "enum": ["state", "set", "clear", "save", "restore"]],
-                "memory": ["type": "string", "enum": ["none", "32k", "sams1", "sams2", "sams4", "sams8", "myarc128", "myarc512"]],
+                "memory": ["type": "string", "enum": ["none", "32k", "sams1", "sams2", "sams4", "sams8", "myarc128", "myarc512", "corcomp256", "corcomp512"]],
                 "myarc_cru": ["type": "string", "description": "set: the Myarc card's CRU base, >1000 or >1900"],
                 "myarc_keep": ["type": "boolean", "description": "set: keep the Myarc card's RAM in a file (the later card powered by its own external supply)"],
-                "card": ["type": "string", "enum": ["horizon", "myarc"], "description": "clear: which card's RAM (default horizon)"],
+                "corcomp_cru": ["type": "string", "description": "set: the CorComp card's CRU base, >1000 or >1400 (the second card, DSK6)"],
+                "corcomp_version": ["type": "string", "enum": ["3.1", "2.42"], "description": "set: the CorComp DSR version to load"],
+                "corcomp_keep": ["type": "boolean", "description": "set: keep the CorComp card's RAM in a file (its power pack)"],
+                "card": ["type": "string", "enum": ["horizon", "myarc", "corcomp"], "description": "clear: which card's RAM (default horizon)"],
                 "horizon": ["type": "boolean", "description": "set: fit (true) or remove (false) the Horizon"],
                 "horizon_cru": ["type": "string", "description": "set: the Horizon's CRU base, >1000->1F00"],
                 "chip_size": ["type": "integer", "description": "set: 128 or 512 (K per chip)"],
@@ -956,17 +960,21 @@ struct MCPTools {
                 var has32k = SettingsModel.getMemory32kEnabled(), sams = SettingsModel.getSAMSEnabled()
                 var samsSize = SettingsModel.getSAMSSize(), myarcSize = SettingsModel.getMyarcMemSize()
                 var myarcBase = SettingsModel.getMyarcMemCRUBase()
+                var corcompSize = SettingsModel.getCorCompMemSize(), corcompBase = SettingsModel.getCorCompMemCRUBase()
                 var config = HorizonRAMDisk.Configuration.saved
                 if let memory = arguments["memory"] as? String {
                     has32k = (memory != "none")
                     sams = memory.hasPrefix("sams")
                     myarcSize = nil
+                    corcompSize = nil
                     if sams, let size = Int(memory.dropFirst(4)), SAMSMemory.sizesInMB.contains(size) {
                         samsSize = size
                     } else if memory.hasPrefix("myarc"), let size = Int(memory.dropFirst(5)), MyarcMemory.sizesInKB.contains(size) {
                         myarcSize = size
+                    } else if memory.hasPrefix("corcomp"), let size = Int(memory.dropFirst(7)), CorCompMemory.sizesInKB.contains(size) {
+                        corcompSize = size
                     } else if (memory != "none" && memory != "32k") {
-                        reply(text("memory must be none, 32k, sams1, sams2, sams4, sams8, myarc128 or myarc512"), true)
+                        reply(text("memory must be none, 32k, sams1, sams2, sams4, sams8, myarc128, myarc512, corcomp256 or corcomp512"), true)
                         return
                     }
                 }
@@ -976,6 +984,18 @@ struct MCPTools {
                         return
                     }
                     myarcBase = base
+                }
+                if let value = arguments["corcomp_cru"] {
+                    guard let base = cruBase(value), CorCompMemory.cruChoices.contains(base) else {
+                        reply(text("corcomp_cru must be >1000 or >1400"), true)
+                        return
+                    }
+                    corcompBase = base
+                }
+                if let version = arguments["corcomp_version"] as? String,
+                   !CorCompMemory.versions.contains(where: { $0.name == version }) {
+                    reply(text("corcomp_version must be 3.1 or 2.42"), true)
+                    return
                 }
                 if let value = arguments["horizon_cru"] {
                     guard let base = cruBase(value), SettingsModel.tipiCRUChoices.contains(base) else {
@@ -1001,7 +1021,9 @@ struct MCPTools {
                     return
                 }
                 if myarcSize != nil && arguments["myarc_cru"] == nil { myarcBase = SettingsModel.freeMyarcCRU(preferred: myarcBase) }
+                if corcompSize != nil && arguments["corcomp_cru"] == nil { corcompBase = SettingsModel.freeCorCompCRU(preferred: corcompBase) }
                 if let conflict = SettingsModel.cruConflict(samsEnabled: sams, myarcCRU: myarcSize != nil ? myarcBase : nil,
+                                                            corcompCRU: corcompSize != nil ? corcompBase : nil,
                                                             horizonCRU: config.isEnabled ? config.cruBase : nil) {
                     reply(text(conflict), true)
                     return
@@ -1013,6 +1035,10 @@ struct MCPTools {
                 SettingsModel.setMyarcMemSize(myarcSize)
                 SettingsModel.setMyarcMemCRUBase(myarcBase)
                 if let keep = arguments["myarc_keep"] as? Bool { defaults.set(keep, forKey: SettingsModel.myarcMemKeepRAM) }
+                defaults.set(corcompSize ?? 0, forKey: SettingsModel.corcompMemSize)
+                defaults.set(Int(corcompBase), forKey: SettingsModel.corcompMemCRUBase)
+                if let version = arguments["corcomp_version"] as? String { defaults.set(version, forKey: SettingsModel.corcompMemVersion) }
+                if let keep = arguments["corcomp_keep"] as? Bool { defaults.set(keep, forKey: SettingsModel.corcompMemKeepRAM) }
                 config.save()
                 TMS9900CPU.shared.resetSystem {
                     SettingsModel.setMemory32kEnabled(has32k)
@@ -1022,8 +1048,14 @@ struct MCPTools {
                 }
                 reply(text("Set; the console was reset"), false)
             case "clear":
-                let myarc = arguments["card"] as? String == "myarc"
-                TMS9900CPU.shared.resetSystem { if myarc { bus.myarcMemory.clear() } else { bus.horizon.clear() } }
+                let card = arguments["card"] as? String ?? "horizon"
+                TMS9900CPU.shared.resetSystem {
+                    switch card {
+                    case "myarc": bus.myarcMemory.clear()
+                    case "corcomp": bus.corcompMemory.clear()
+                    default: bus.horizon.clear()
+                    }
+                }
                 reply(text("Cleared"), false)
             case "save", "restore":
                 let saving = arguments["action"] as? String == "save"
@@ -1061,6 +1093,11 @@ struct MCPTools {
                         let m = bus.myarcMemory
                         lines.append("Memory expansion: Myarc \(m.sizeInKB)K at CRU >\(String(format: "%04X", m.cruAddress * 2)), bank \(m.currentBank)"
                                      + (m.keepsRAM ? ", RAM kept in a file" : "") + (m.hasROM ? "" : " (no DSR ROM)"))
+                    } else if (bus.corcompMemory.isEnabled) {
+                        let m = bus.corcompMemory
+                        lines.append("Memory expansion: CorComp \(m.sizeInKB)K at CRU >\(String(format: "%04X", m.cruAddress * 2)), page "
+                                     + (m.currentPage.map { String($0) } ?? (m.ramOn ? "none (empty row)" : "none (RAM off)")) + ", ROM bank \(m.romBank + 1)"
+                                     + (m.keepsRAM ? ", RAM kept in a file" : "") + (m.version.map { ", DSR v\($0)" } ?? " (no DSR ROM)"))
                     } else {
                         lines.append("Memory expansion: " + (bus.horizon.isEnabled && bus.horizon.has32K ? "the Horizon's 32K"
                                                               : (bus.has32kExpansion ? "32k" : "none")))

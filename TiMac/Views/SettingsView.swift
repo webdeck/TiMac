@@ -548,7 +548,7 @@ struct BIOSSettingsView: View {
                         chooseFolder()
                     }
                 }
-                Text("MAME's ROM set zips. ti99_4a.zip is required; ti99_speech.zip, ti99_fdc.zip, ti99_ccdcc.zip, ti99_ccfdc.zip, ti99_ddcc1.zip, ti99_hfdc.zip, ti99_tipi.zip and ti99_gkracker.zip add the speech synthesizer, the TI Disk Controller, the two CorComp cards, the Myarc Disk Controller, the HFDC, the TIPI and the GRAM Kracker loader. They can also come from ti99_complete.zip, which holds them all. Each ROM is checked by its SHA1. Choosing a folder resets the console.")
+                Text("MAME's ROM set zips. ti99_4a.zip is required; ti99_speech.zip, ti99_fdc.zip, ti99_ccdcc.zip, ti99_ccfdc.zip, ti99_ddcc1.zip, ti99_hfdc.zip, ti99_tipi.zip, ti99_gkracker.zip and ti99_myarcmem.zip add the speech synthesizer, the TI Disk Controller, the two CorComp cards, the Myarc Disk Controller, the HFDC, the TIPI, the GRAM Kracker loader and the Myarc memory card. They can also come from ti99_complete.zip, which holds them all. The CorComp Memory Plus DSR isn't in MAME: put its 16K .bin (v3.1 or v2.42) in the folder, under any name. Each ROM is checked by its SHA1. Choosing a folder resets the console.")
                     .foregroundColor(.gray)
                     .fixedSize(horizontal: false, vertical: true)
 
@@ -1329,6 +1329,10 @@ struct MemoryExpansionSettingsView: View {
     @AppStorage(SettingsModel.myarcMemSize) var myarcMemSize = 0
     @AppStorage(SettingsModel.myarcMemCRUBase) var myarcMemCRUBase = Int(MyarcMemory.defaultCRUBase)
     @AppStorage(SettingsModel.myarcMemKeepRAM) var myarcMemKeepRAM = false
+    @AppStorage(SettingsModel.corcompMemSize) var corcompMemSize = 0
+    @AppStorage(SettingsModel.corcompMemCRUBase) var corcompMemCRUBase = Int(CorCompMemory.defaultCRUBase)
+    @AppStorage(SettingsModel.corcompMemVersion) var corcompMemVersion = CorCompMemory.versions[0].name
+    @AppStorage(SettingsModel.corcompMemKeepRAM) var corcompMemKeepRAM = false
     @AppStorage(HorizonRAMDisk.enabledKey) var horizonEnabled = false
     @AppStorage(HorizonRAMDisk.cruBaseKey) var horizonCRUBase = Int(HorizonRAMDisk.defaultCRUBase)
     @AppStorage(HorizonRAMDisk.chipSizeKey) var horizonChipSize = 128
@@ -1343,10 +1347,12 @@ struct MemoryExpansionSettingsView: View {
         case none, memory32k
         case sams(megabytes: Int)
         case myarc(kilobytes: Int)
+        case corcomp(kilobytes: Int)
 
         static let allCases: [MemoryExpansion] =
             [.none, .memory32k] + SAMSMemory.sizesInMB.map { .sams(megabytes: $0) }
             + MyarcMemory.sizesInKB.map { .myarc(kilobytes: $0) }
+            + CorCompMemory.sizesInKB.map { .corcomp(kilobytes: $0) }
 
         var id: Self { self }
 
@@ -1356,15 +1362,24 @@ struct MemoryExpansionSettingsView: View {
             case .memory32k:             return "32k"
             case .sams(let megabytes):   return "\(megabytes)MB SuperAMS"
             case .myarc(let kilobytes):  return "Myarc \(kilobytes)K"
+            case .corcomp(let kilobytes): return "CorComp \(kilobytes)K"
             }
         }
     }
 
     private static var hasMyarcROM: Bool { BIOSStore.shared.data(.myarcMemDSR) != nil }
+    /// The version `CorCompMemory.loadDSR` uses: the preferred one, or the other when it's missing.
+    private static func loadedCorCompVersion(_ preferred: String) -> String {
+        let found = CorCompMemory.versions.filter { BIOSStore.shared.data($0.rom) != nil }.map(\.name)
+        return found.contains(preferred) ? preferred : found.first ?? preferred
+    }
+
+    private static var hasCorCompROM: Bool { CorCompMemory.versions.contains { BIOSStore.shared.data($0.rom) != nil } }
 
     /// The expansion the settings describe now.
     private var currentMemoryExpansion: MemoryExpansion {
         if MyarcMemory.sizesInKB.contains(myarcMemSize) { return .myarc(kilobytes: myarcMemSize) }
+        if CorCompMemory.sizesInKB.contains(corcompMemSize) { return .corcomp(kilobytes: corcompMemSize) }
         if samsEnabled { return .sams(megabytes: SAMSMemory.sizesInMB.contains(samsSize) ? samsSize : 1) }
         return memory32kEnabled ? .memory32k : .none
     }
@@ -1376,22 +1391,29 @@ struct MemoryExpansionSettingsView: View {
                 guard expansion != currentMemoryExpansion else { return }
                 // Asked after the click is handled; the reset lets software size the new card at start-up
                 DispatchQueue.main.async {
-                    var sams = false, myarcSize: Int? = nil
+                    var sams = false, myarcSize: Int? = nil, corcompSize: Int? = nil
                     if case .sams = expansion { sams = true }
                     if case .myarc(let kilobytes) = expansion { myarcSize = kilobytes }
+                    if case .corcomp(let kilobytes) = expansion { corcompSize = kilobytes }
                     let myarcBase = SettingsModel.freeMyarcCRU(preferred: UInt16(myarcMemCRUBase))
+                    let corcompBase = SettingsModel.freeCorCompCRU(preferred: UInt16(corcompMemCRUBase))
                     if SettingsModel.reportCRUConflict(samsEnabled: sams,
-                                                       myarcCRU: myarcSize.map { _ in myarcBase }) { return }
+                                                       myarcCRU: myarcSize.map { _ in myarcBase },
+                                                       corcompCRU: corcompSize.map { _ in corcompBase }) { return }
                     let movesMyarc = myarcSize != nil && Int(myarcBase) != myarcMemCRUBase
+                    let movesCorComp = corcompSize != nil && Int(corcompBase) != corcompMemCRUBase
                     let drops32K = horizon32K && expansion != .none
                     guard SettingsModel.confirmResettingChange("Change the memory expansion to \(expansion.title)?"
                                                                + (movesMyarc ? " It goes at CRU \(base(Int(myarcBase))), as >\(String(format: "%04X", myarcMemCRUBase)) is taken." : "")
+                                                               + (movesCorComp ? " It goes at CRU \(base(Int(corcompBase))) (DSK6), as >\(String(format: "%04X", corcompMemCRUBase)) is taken." : "")
                                                                + (drops32K ? " The Horizon's 32K is turned off." : "")) else { return }
                     if movesMyarc { myarcMemCRUBase = Int(myarcBase) }
+                    if movesCorComp { corcompMemCRUBase = Int(corcompBase) }
                     memory32kEnabled = (expansion != .none)
                     if case .sams(let megabytes) = expansion { samsSize = megabytes }
                     samsEnabled = sams
                     myarcMemSize = myarcSize ?? 0
+                    corcompMemSize = corcompSize ?? 0
                     if drops32K { horizon32K = false }
                     let has32k = memory32kEnabled, size = samsSize
                     TMS9900CPU.shared.resetSystem {
@@ -1429,6 +1451,9 @@ struct MemoryExpansionSettingsView: View {
                         if case .myarc = expansion {
                             Text(expansion.title).tag(expansion)
                                 .selectionDisabled(!Self.hasMyarcROM)
+                        } else if case .corcomp = expansion {
+                            Text(expansion.title).tag(expansion)
+                                .selectionDisabled(!Self.hasCorCompROM)
                         } else {
                             Text(expansion.title).tag(expansion)
                         }
@@ -1436,7 +1461,7 @@ struct MemoryExpansionSettingsView: View {
                 }
                 .automationPickerStyle()
                 .fixedSize()
-                .help("The SuperAMS and the Myarc card replace the 32k expansion; the Myarc card's DSR adds a RAM disk")
+                .help("The SuperAMS and the Myarc and CorComp cards replace the 32k expansion; the Myarc and CorComp cards' DSRs add a RAM disk")
                 if !Self.hasMyarcROM {
                     Text("The Myarc card needs \(BIOSStore.ROMSet.myarcMem.zipName) in the ROMs folder.")
                         .font(.caption)
@@ -1454,6 +1479,37 @@ struct MemoryExpansionSettingsView: View {
                         Toggle("Keep RAM when off", isOn: resetting($myarcMemKeepRAM, { $0 ? "Keep the Myarc card's RAM in a file? Its saved RAM is loaded now." : "Stop keeping the Myarc card's RAM?" }))
                             .help("A later card kept its RAM disk with the console off, on its own external power supply. TiMac saves the RAM to a file and loads it at launch.")
                         Button("Clear RAM…") { clearMyarcRAM() }
+                    }
+                }
+                if !Self.hasCorCompROM {
+                    Text("The CorComp card needs its DSR (v3.1 or v2.42, a 16K .bin) in the ROMs folder.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                if CorCompMemory.sizesInKB.contains(corcompMemSize) {
+                    Picker("CorComp CRU Address:", selection: resetting($corcompMemCRUBase, { "Move the CorComp card to CRU \(base($0))?" },
+                                                                      conflicts: { SettingsModel.reportCRUConflict(corcompCRU: UInt16($0)) })) {
+                        ForEach(CorCompMemory.cruChoices, id: \.self) {
+                            Text(base(Int($0)) + ($0 == 0x1400 ? " (DSK6)" : "")).tag(Int($0))
+                        }
+                    }
+                    .automationPickerStyle()
+                    .fixedSize()
+                    .help("The card's jumper: >1000, or >1400 for a second card, which is always DSK6.")
+                    Picker("CorComp DSR:", selection: resetting(Binding(get: { Self.loadedCorCompVersion(corcompMemVersion) },
+                                                                        set: { corcompMemVersion = $0 }),
+                                                                { "Use the CorComp DSR v\($0)?" })) {
+                        ForEach(CorCompMemory.versions, id: \.name) { version in
+                            Text("v" + version.name).tag(version.name)
+                                .selectionDisabled(BIOSStore.shared.data(version.rom) == nil)
+                        }
+                    }
+                    .automationPickerStyle()
+                    .fixedSize()
+                    HStack {
+                        Toggle("Keep RAM when off", isOn: resetting($corcompMemKeepRAM, { $0 ? "Keep the CorComp card's RAM in a file? Its saved RAM is loaded now." : "Stop keeping the CorComp card's RAM?" }))
+                            .help("The card's power pack kept its RAM disk with the console off. TiMac saves the RAM to a file and loads it at launch.")
+                        Button("Clear RAM…") { clearCorCompRAM() }
                     }
                 }
 
@@ -1530,6 +1586,11 @@ struct MemoryExpansionSettingsView: View {
     private func clearMyarcRAM() {
         guard SettingsModel.confirmResettingChange("Erase the Myarc card's RAM?") else { return }
         TMS9900CPU.shared.resetSystem { MemoryBus.shared.myarcMemory.clear() }
+    }
+
+    private func clearCorCompRAM() {
+        guard SettingsModel.confirmResettingChange("Erase the CorComp card's RAM?") else { return }
+        TMS9900CPU.shared.resetSystem { MemoryBus.shared.corcompMemory.clear() }
     }
 
     private func clearHorizonRAM() {

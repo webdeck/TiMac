@@ -16,6 +16,10 @@ class SettingsModel {
     static let myarcMemSize = "MyarcMemSize"
     static let myarcMemCRUBase = "MyarcMemCRUBase"
     static let myarcMemKeepRAM = "MyarcMemKeepRAM"
+    static let corcompMemSize = "CorCompMemSize"
+    static let corcompMemCRUBase = "CorCompMemCRUBase"
+    static let corcompMemVersion = "CorCompMemVersion"
+    static let corcompMemKeepRAM = "CorCompMemKeepRAM"
     static let cpuTurboMode = "CPUTurboMode"
     static let speechEnabled = "SpeechEnabled"
     static let cassetteAudioEnabled = "CassetteAudioEnabled"
@@ -89,6 +93,22 @@ class SettingsModel {
     static func setMyarcMemCRUBase(_ newValue: UInt16) {
         UserDefaults.standard.set(Int(newValue), forKey: Self.myarcMemCRUBase)
     }
+
+    /// The CorComp Memory Plus's size in K, or nil when it isn't the memory expansion.
+    static func getCorCompMemSize() -> Int? {
+        let size = UserDefaults.standard.integer(forKey: Self.corcompMemSize)
+        return CorCompMemory.sizesInKB.contains(size) ? size : nil
+    }
+    static func getCorCompMemCRUBase() -> UInt16 {
+        let value = UInt16(truncatingIfNeeded: UserDefaults.standard.integer(forKey: Self.corcompMemCRUBase))
+        return CorCompMemory.cruChoices.contains(value) ? value : CorCompMemory.defaultCRUBase
+    }
+    /// The DSR version to load ("3.1" or "2.42"); the other is used when it's missing.
+    static func getCorCompMemVersion() -> String {
+        let value = UserDefaults.standard.string(forKey: Self.corcompMemVersion) ?? ""
+        return CorCompMemory.versions.contains { $0.name == value } ? value : CorCompMemory.versions[0].name
+    }
+    static func getCorCompMemKeepRAM() -> Bool { UserDefaults.standard.bool(forKey: Self.corcompMemKeepRAM) }
 
     static func setSAMSSize(_ newValue: Int) {
         MemoryBus.shared.sams.sizeInMB = newValue
@@ -261,9 +281,15 @@ class SettingsModel {
     /// The Myarc base to fit at: `preferred`, or the other choice when only that one is free (so a
     /// TIPI at >1000 doesn't block choosing the card before its address can be set).
     static func freeMyarcCRU(preferred: UInt16) -> UInt16 {
-        let free = { (base: UInt16) in cruConflict(samsEnabled: false, myarcCRU: base) == nil }
+        let free = { (base: UInt16) in cruConflict(samsEnabled: false, myarcCRU: base, corcompCRU: nil) == nil }
         return free(preferred) ? preferred : (MyarcMemory.cruChoices.first(where: free) ?? preferred)
     }
+    /// The CorComp base to fit at, as `freeMyarcCRU` does (>1400 when >1000 is taken).
+    static func freeCorCompCRU(preferred: UInt16) -> UInt16 {
+        let free = { (base: UInt16) in cruConflict(samsEnabled: false, myarcCRU: nil, corcompCRU: base) == nil }
+        return free(preferred) ? preferred : (CorCompMemory.cruChoices.first(where: free) ?? preferred)
+    }
+    static func savedCorCompCRU() -> UInt16? { getCorCompMemSize() != nil ? getCorCompMemCRUBase() : nil }
     static func savedMyarcCRU() -> UInt16? { getMyarcMemSize() != nil ? getMyarcMemCRUBase() : nil }
     /// The Horizon's base, or nil when it isn't fitted.
     static func savedHorizonCRU() -> UInt16? {
@@ -275,11 +301,12 @@ class SettingsModel {
     /// both answer it. The TIPI counts wherever it is set, enabled or not: it holds that slot.
     static func cruConflict(tipiCRU: UInt16 = getTIPICRUAddress(), diskController: DiskController = .saved,
                             samsEnabled: Bool = getSAMSEnabled(), myarcCRU: UInt16? = savedMyarcCRU(),
-                            horizonCRU: UInt16? = savedHorizonCRU()) -> String? {
+                            corcompCRU: UInt16? = savedCorCompCRU(), horizonCRU: UInt16? = savedHorizonCRU()) -> String? {
         var cards: [(name: String, base: UInt16, place: String)] = [("TIPI", tipiCRU, "Settings > TIPI")]
         if (diskController != .none) { cards.append((diskController.title, 0x1100, "Settings > Disks")) }
         if (samsEnabled) { cards.append(("SuperAMS", 0x1e00, "Settings > Memory Exp")) }
         if let base = myarcCRU { cards.append(("Myarc memory card", base, "Settings > Memory Exp")) }
+        if let base = corcompCRU { cards.append(("CorComp memory card", base, "Settings > Memory Exp")) }
         if let base = horizonCRU { cards.append(("Horizon RAMdisk", base, "Settings > Memory Exp")) }
         for (i, a) in cards.enumerated() {
             for b in cards[(i + 1)...] where b.base == a.base {
@@ -294,9 +321,9 @@ class SettingsModel {
     /// Shows `cruConflict`'s error, if any, and returns true when there is one.
     @MainActor static func reportCRUConflict(tipiCRU: UInt16 = getTIPICRUAddress(), diskController: DiskController = .saved,
                                              samsEnabled: Bool = getSAMSEnabled(), myarcCRU: UInt16? = savedMyarcCRU(),
-                                             horizonCRU: UInt16? = savedHorizonCRU()) -> Bool {
+                                             corcompCRU: UInt16? = savedCorCompCRU(), horizonCRU: UInt16? = savedHorizonCRU()) -> Bool {
         guard let conflict = cruConflict(tipiCRU: tipiCRU, diskController: diskController, samsEnabled: samsEnabled,
-                                         myarcCRU: myarcCRU, horizonCRU: horizonCRU) else { return false }
+                                         myarcCRU: myarcCRU, corcompCRU: corcompCRU, horizonCRU: horizonCRU) else { return false }
         let alert = NSAlert()
         alert.alertStyle = .critical
         alert.messageText = "CRU address conflict"
