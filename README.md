@@ -143,6 +143,8 @@ TiMac supports the following peripherals, configured in the **Settings** window 
 - [Memory Expansion](https://www.arcadeshopper.com/wp/ti-99-4a-faq-memory-expansion/):
   - TI 32k Expansion RAM
   - SuperAMS Memory Expansion (1MB, 2MB, 4MB, or 8MB)
+  - Myarc Memory Expansion MEXP-1 (128K or 512K, with its RAM disk DSR)
+  - Horizon RAMdisk 4000B, with RAMBO and its RAM kept between launches
 - [Grommy2](https://github.com/Speccery/StrangeCart-Doc/blob/main/grommy2/README.md) system GROM replacement, for [TePhOS 9t9](https://tephos.com) (see **Grommy2 and TePhOS 9t9**)
 - Miller's Graphics GRAM Kracker, with a cartridge in its slot (see **GRAM Kracker**)
 - Disk Controllers:
@@ -186,7 +188,6 @@ A cartridge in the slot wins wherever it has a GROM or ROM, as on the real GRAM 
 The **Settings** window (`⌘,`) has these tabs:
 - **Emulator**:
   - **Console**: TI-99/4, TI-99/4A or TI-99/4QI (see **Consoles**).
-  - **Memory Expansion**: None, 32k (the default), or a 1, 2, 4 or 8 MB SuperAMS.  Changing it resets the console; TiMac asks first.
   - **Grommy2**: fits the Grommy2 board, with its firmware version, wires and switches (see **Grommy2 and TePhOS 9t9**).
   - **Single-step debugger board** (off by default): acts like the single-step hardware people added to their consoles.  While it's on, the Editor/Assembler's DEBUG program's `S` command steps one instruction, even in the console ROM; `E` still runs freely.  DEBUG turns the board on for one step through CRU >13C0, and the board sends LOAD after that instruction.  It does nothing for programs that don't use that CRU bit.  See **Editor/Assembler DEBUG**.
   - **GRAM Kracker**: fits the GRAM Kracker, with its five switches, and Clear, Save and Restore GRAM (see **GRAM Kracker**).
@@ -196,6 +197,9 @@ The **Settings** window (`⌘,`) has these tabs:
   - **Appearance**: Light, Dark or Auto (follows macOS).
   - **Explorer Windows Update**: how often the **Explorer** windows refresh while the emulator runs (see **Explorers**).
 - **Video**: the video display processor and the refresh rate (see **Video Display Processors**).
+- **Memory Exp**:
+  - **Memory Expansion**: None, 32k (the default), a 1, 2, 4 or 8 MB SuperAMS, or a Myarc 128K or 512K card at CRU >1000 or >1900 (if the TIPI is at >1000, the card goes at >1900; needs `ti99_myarcmem.zip` in the ROMs folder; its DSR is adjusted for the address you pick).  **Keep RAM when off** saves the card's RAM, and so its RAM disk, to a file between launches, like the later card that had its own external power supply; Clear RAM… erases it.  From Extended BASIC, partition the card before using the `RD` device: `CALL PART(32,400,80)` on the 512K card (32K for BASIC, a 400K RAM disk, 80K print spooler; the three must add up to 480), or for example `CALL PART(32,64,32)` on the 128K card (adding up to 96).  Myarc Extended BASIC II (its 128K O.S. from a SuperSpace cartridge and the `128KOS` disk) needs the card at >1000.  Changing it resets the console; TiMac asks first.
+  - **Horizon RAMdisk 4000B**: CRU address, RAM chips (128K or 512K, 0–32 of them), ROS size (8K or 32K), an optional 32K expansion on the card (with Memory Expansion None), and RAMBO (maps Horizon pages at >6000–7FFF).  Its RAM is saved to a file and kept between launches; Clear, Save and Restore RAM buttons.
 - **Disks**: the disk controller: None, TI Disk Controller, CorComp Disk Controller, CorComp Disk Controller Rev A, Myarc Disk Controller or Myarc HFDC (see **Disks**). With a CorComp card, each drive's head step (15, 10, 6 or 3 ms; the card's DIP switches). With the Myarc Disk Controller, its chip (WD1770 or WD1772; resets the console), the Turbo switch and each drive's head step (6 ms, or 20 ms on the WD1770 and 2 ms on the WD1772).
 - **TIPI** (see **TIPI**), **FinalGROM99** (see **FinalGROM99**), **Updates** (see **Updates**).
 - **ROMs**: the folder with the ROM images, and which ROM sets were found in it (see **Installation**).
@@ -440,7 +444,7 @@ When the emulator is paused, the catalog can also change the disk:
 
 `⌥⇧⌘M` opens this window.  It shows a 256-byte window of CPU memory.  The data is displayed as side-by-side hex and ASCII, or TMS9900 code disassembly, with the same arrow buttons (in hex, 256 bytes at a time).  The starting address can be edited at any time.
 
-If the SuperAMS is enabled, a second tab shows the same view by memory page, and shows which pages are currently mapped.
+If the SuperAMS, the Myarc card or the Horizon RAMdisk is enabled, a tab per card shows the same view by memory page, and shows which pages are currently mapped.
 
 ### Module Explorer
 
@@ -529,6 +533,8 @@ TiMac builds on the work of many people and would not be possible without their 
 | `ti_fdc.cpp` | `TIDiskController.swift` | LGPL-2.1+ | Michael Zapf |
 | `cc_fdc.cpp` | `CorCompDiskController.swift` | LGPL-2.1+ | Michael Zapf |
 | `myarcfdc.cpp` | `MyarcDiskController.swift` | LGPL-2.1+ | Michael Zapf |
+| `myarcmem.cpp` | `MyarcMemory.swift` | LGPL-2.1+ | Michael Zapf |
+| `horizon.cpp` | `HorizonRAMDisk.swift` | LGPL-2.1+ | Michael Zapf |
 | `hfdc.cpp` | `MyarcHFDC.swift` | LGPL-2.1+ | Michael Zapf |
 | `ti99_dsk.cpp` | `TI99DiskFormats.swift` | LGPL-2.1+ | Michael Zapf |
 | `mfmhd.cpp`, `mfm_hd.cpp` | `MFMHardDisk.swift` | LGPL-2.1+ | Michael Zapf |

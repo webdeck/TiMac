@@ -47,17 +47,21 @@ struct MemoryEditor {
 }
 
 
-/// The SuperAMS mapper as the Memory Explorer shows it.
-struct SAMSStatus: Equatable {
-    var isMappingEnabled = false
-    var isMapperAccessEnabled = false
-    /// The card's page count: 256 per megabyte.
-    var pageCount = 256
-    /// The page shown in each of `SAMSMemory.ramBlocks`.
-    var pages: [Int] = []
+/// A card's own RAM as the Memory Explorer shows it: the SuperAMS, the Myarc card, the Horizon.
+struct CardRAMStatus: Equatable {
+    /// "SAMS", "Myarc", "Horizon": the strip's label and the source picker's
+    var name: String
+    /// Its mapping mode, for the strip
+    var mode: String
+    var pageSize: Int
+    var pageCount: Int
+    /// The CPU addresses that show a page, and the page each shows now (nil: past the RAM)
+    var blocks: [String]
+    var pages: [Int?]
 
-    /// Hex digits in a page number: 2 up to 1 MB, 3 above.
-    var pageDigits: Int { pageCount > 0x100 ? 3 : 2 }
+    /// Hex digits in a page number (at least 2: >2A) and in an offset within a page (>F00).
+    var pageDigits: Int { max(2, String(max(pageCount - 1, 0), radix: 16).count) }
+    var offsetDigits: Int { String(pageSize - 1, radix: 16).count }
 
     func pageText(_ page: Int) -> String {
         return String(format: ">%0\(pageDigits)X", page)
@@ -71,16 +75,19 @@ final class MemoryPoolViewModel: RefreshableViewModel, HexEditable {
     static let size = 0x100
     static let bytesPerRow = 16
 
-    /// What the dump shows: the CPU address space, or one SAMS page by physical address.
+    /// What the dump shows: the CPU address space, or one page of a card's RAM (by its name).
     enum Source: Hashable {
         case cpu
-        case samsPage
+        case cardPage(String)
     }
 
     /// The pool is looked up on every refresh, so the VRAM view follows the VDP fitted.
     @ObservationIgnored private let poolProvider: () -> MemoryPool
     private var pool: MemoryPool { poolProvider() }
-    @ObservationIgnored private let sams: SAMSMemory?
+    /// The fitted cards with RAM of their own (CPU pool only), looked up on every refresh
+    @ObservationIgnored private let cardsProvider: (() -> [PagedCardRAM])?
+    /// The card whose page is shown, from the last refresh
+    @ObservationIgnored private var shownCard: PagedCardRAM? = nil
     @ObservationIgnored private let editor: MemoryEditor
     /// Whether the rows were last built for editing (CPU paused).
     @ObservationIgnored private var isEditing = false
@@ -113,8 +120,16 @@ final class MemoryPoolViewModel: RefreshableViewModel, HexEditable {
         }
     }
 
-    /// The SuperAMS mapper, or nil when this pool has no SAMS or the card is off.
-    private(set) var samsStatus: SAMSStatus? = nil
+    /// The fitted cards' RAM, empty when this pool has none.
+    private(set) var cardStatuses: [CardRAMStatus] = []
+
+    /// The card whose page view is chosen, while it's fitted.
+    var cardStatus: CardRAMStatus? {
+        guard case .cardPage(let name) = source else { return nil }
+        return cardStatuses.first { $0.name == name }
+    }
+
+    private var cardPageSize: Int { cardStatus?.pageSize ?? 0x1000 }
 
     /// The Grommy2's state, or nil when this isn't the GROM pool or the board is off.
     private(set) var grommy2Status: String? = nil
@@ -150,27 +165,27 @@ final class MemoryPoolViewModel: RefreshableViewModel, HexEditable {
         }
     }
 
-    /// The SAMS page shown when `source` is `.samsPage`.
-    var samsPage: UInt16 = 0 {
+    /// The card page shown when `source` is `.cardPage`.
+    var cardPage: UInt16 = 0 {
         didSet {
             guard !isRefreshing else { return }
             isRefreshing = true
-            samsPage &= samsPageMask
+            cardPage &= cardPageMask
             isRefreshing = false
-            if (samsPage != oldValue) {
+            if (cardPage != oldValue) {
                 disassemblyHistory.removeAll()
                 refresh(force: true)
             }
         }
     }
 
-    /// First byte shown within `samsPage`, word aligned and below >1000.
-    var samsOffset: UInt16 = 0 {
+    /// First byte shown within `cardPage`, word aligned and within the page.
+    var cardOffset: UInt16 = 0 {
         didSet {
             guard !isRefreshing else { return }
-            if (samsOffset != oldValue) { disassemblyHistory.removeAll() }
+            if (cardOffset != oldValue) { disassemblyHistory.removeAll() }
             isRefreshing = true
-            samsOffset &= 0x0ffe
+            cardOffset &= UInt16(truncatingIfNeeded: cardPageSize - 1) & 0xfffe
             isRefreshing = false
             refresh(force: true)
         }
@@ -203,13 +218,13 @@ final class MemoryPoolViewModel: RefreshableViewModel, HexEditable {
         }
     }
 
-    /// Start positions left by the forward arrow, for the back arrow: a CPU address, or a SAMS
-    /// physical address in the SAMS Page view. Any other change of start empties it.
+    /// Start positions left by the forward arrow, for the back arrow: a CPU address, or a card's
+    /// physical address in the card page view. Any other change of start empties it.
     private(set) var disassemblyHistory: [Int] = []
 
     /// The arrows. In the disassembly, forward continues after the last line and back retraces
     /// forward's steps. In hex they move 256 bytes, stopping at the first and last full window
-    /// (of the pool, the SAMS card, or the GROM bank holding the start).
+    /// (of the pool, the card's RAM, or the GROM bank holding the start).
     var canPageBack: Bool {
         showsDisassembly ? !disassemblyHistory.isEmpty : position > hexBounds.lowerBound
     }
@@ -225,8 +240,8 @@ final class MemoryPoolViewModel: RefreshableViewModel, HexEditable {
         guard let last = disassembly.last else { return }
         let next = Int(last.address) + last.length
         disassemblyHistory.append(position)
-        // SAMS lines count from the page shown and may run on into the next page
-        show(at: isShowingSAMSPage ? Int(samsPage) * SAMSMemory.pageSize + next : next)
+        // Card page lines count from the page shown and may run on into the next page
+        show(at: isShowingCardPage ? Int(cardPage) * cardPageSize + next : next)
     }
 
     func pageBack() {
@@ -238,15 +253,15 @@ final class MemoryPoolViewModel: RefreshableViewModel, HexEditable {
         show(at: previous)
     }
 
-    /// The start: a CPU address, or a SAMS physical address in the SAMS Page view.
+    /// The start: a CPU address, or a card's physical address in the card page view.
     private var position: Int {
-        isShowingSAMSPage ? Int(samsPage) * SAMSMemory.pageSize + Int(samsOffset) : Int(startAddress)
+        isShowingCardPage ? physicalBase : Int(startAddress)
     }
 
     /// First and last start of a full hex window.
     private var hexBounds: ClosedRange<Int> {
-        if isShowingSAMSPage {
-            return 0...((samsStatus?.pageCount ?? 0x100) * SAMSMemory.pageSize - Self.size)
+        if let status = cardStatus {
+            return 0...max(0, status.pageCount * status.pageSize - Self.size)
         }
         if let bank = hexPageBank {
             let first = Int(startAddress) & ~(bank - 1)
@@ -263,9 +278,9 @@ final class MemoryPoolViewModel: RefreshableViewModel, HexEditable {
     /// Moves the start without the observers, which would empty the history.
     private func show(at position: Int) {
         isRefreshing = true
-        if (isShowingSAMSPage) {
-            samsPage = UInt16(truncatingIfNeeded: position / SAMSMemory.pageSize) & samsPageMask
-            samsOffset = UInt16(position % SAMSMemory.pageSize) & 0x0ffe
+        if (isShowingCardPage) {
+            cardPage = UInt16(truncatingIfNeeded: position / cardPageSize) & cardPageMask
+            cardOffset = UInt16(position % cardPageSize) & 0xfffe
         } else {
             startAddress = UInt16(truncatingIfNeeded: position) & (wordOriented ? 0xfffe : 0xffff)
         }
@@ -273,8 +288,10 @@ final class MemoryPoolViewModel: RefreshableViewModel, HexEditable {
         refresh(force: true)
     }
 
-    private var samsPageMask: UInt16 {
-        UInt16((samsStatus?.pageCount ?? SAMSMemory.maxMemorySize / SAMSMemory.pageSize) - 1)
+    /// Page numbers wrap at the card's size (counts are powers of two, but for a Horizon's).
+    private var cardPageMask: UInt16 {
+        guard let count = cardStatus?.pageCount else { return 0xffff }
+        return UInt16(truncatingIfNeeded: (1 << (Int.bitWidth - (count - 1).leadingZeroBitCount)) - 1)
     }
 
     /// A disassembled instruction and its address label, formatted like the hex rows'.
@@ -307,22 +324,22 @@ final class MemoryPoolViewModel: RefreshableViewModel, HexEditable {
     }
 
     private(set) var disassembly: [DisassemblyLine] = []
-    /// Find in the disassembly: `found` is the address (or SAMS page offset) of the line found
+    /// Find in the disassembly: `found` is the address (or card page offset) of the line found
     @ObservationIgnored let disassemblyFinder = TextFinder()
-    /// The CPU's PC, marked in the disassembly (nil in the SAMS Page and GPL views).
+    /// The CPU's PC, marked in the disassembly (nil in the card page and GPL views).
     private(set) var pc: UInt16? = nil
 
-    /// The SAMS page view is in use (it falls back to the CPU view while the card is off).
-    var isShowingSAMSPage: Bool { source == .samsPage && samsStatus != nil }
+    /// A card page view is in use (it falls back to the CPU view while the card is off).
+    var isShowingCardPage: Bool { cardStatus != nil }
 
 
-    /// - Parameter sams: The SuperAMS card, for the CPU memory pool only.
+    /// - Parameter cards: The fitted cards with RAM of their own, for the CPU memory pool only.
     init(pool: @autoclosure @escaping () -> MemoryPool, wordOriented: Bool, startAddress: UInt16 = 0,
-         sams: SAMSMemory? = nil, editor: MemoryEditor, disassembler: Disassembler? = nil, hexPageBank: Int? = nil) {
+         cards: (() -> [PagedCardRAM])? = nil, editor: MemoryEditor, disassembler: Disassembler? = nil, hexPageBank: Int? = nil) {
         self.poolProvider = pool
         self.disassembler = disassembler
         self.hexPageBank = hexPageBank
-        self.sams = sams
+        self.cardsProvider = cards
         self.editor = editor
         self.wordOriented = wordOriented
         self.startAddress = startAddress & 0xfffe
@@ -337,14 +354,14 @@ final class MemoryPoolViewModel: RefreshableViewModel, HexEditable {
         refresh(force: false)
     }
 
-    /// Shows a SAMS page from its start (from the mapper strip's block buttons).
-    func showSAMSPage(_ page: Int) {
+    /// Shows a card's page from its start (from the mapper strip's page buttons).
+    func showCardPage(_ card: String, _ page: Int) {
         disassemblyHistory.removeAll()
-        if (source != .samsPage) { resetHexEditing() }
+        if (source != .cardPage(card)) { resetHexEditing() }
         isRefreshing = true
-        samsPage = UInt16(page)
-        samsOffset = 0
-        source = .samsPage
+        source = .cardPage(card)
+        cardPage = UInt16(truncatingIfNeeded: page)
+        cardOffset = 0
         isRefreshing = false
         refresh(force: true)
     }
@@ -352,34 +369,29 @@ final class MemoryPoolViewModel: RefreshableViewModel, HexEditable {
     /// Snapshots the visible window of memory and rebuilds the rows only if the
     /// bytes changed (or `force` is set, e.g. after the start address moved).
     private func refresh(force: Bool) {
-        var newStatus: SAMSStatus? = nil
-        if let sams = sams, sams.isEnabled {
-            newStatus = SAMSStatus(isMappingEnabled: sams.isMappingEnabled,
-                                   isMapperAccessEnabled: sams.isMapperAccessEnabled,
-                                   pageCount: sams.pageCount,
-                                   pages: SAMSMemory.ramBlocks.map { sams.page(forBlock: $0) })
-        }
-        let wasShowingSAMSPage = isShowingSAMSPage
-        let oldPageCount = samsStatus?.pageCount
-        update(\.samsStatus, to: newStatus)
+        let cards = cardsProvider?() ?? []
+        let wasShowingCardPage = isShowingCardPage
+        let oldPageCount = cardStatus?.pageCount
+        update(\.cardStatuses, to: cards.map { $0.cardRAMStatus })
+        shownCard = cardStatus.flatMap { status in cards.first { $0.cardRAMStatus.name == status.name } }
         // Positions now count in another space
-        if (wasShowingSAMSPage != isShowingSAMSPage) || (isShowingSAMSPage && oldPageCount != samsStatus?.pageCount) {
+        if (wasShowingCardPage != isShowingCardPage) || (isShowingCardPage && oldPageCount != cardStatus?.pageCount) {
             resetHexEditing()
         }
         update(\.grommy2Status, to: (pool is GromMemoryPool && Grommy2.shared.isEnabled)
                ? TMS9900CPU.shared.synchronized { Grommy2.shared.statusText } : nil)
-        let showsSAMSPage = isShowingSAMSPage
+        let showsCardPage = isShowingCardPage
         let isPaused = !TMS9900CPU.shared.isRunning
         // A new card size changes the page labels' width
-        let modeChanged = (wasShowingSAMSPage != showsSAMSPage) || (isEditing != isPaused)
-            || (oldPageCount != samsStatus?.pageCount)
+        let modeChanged = (wasShowingCardPage != showsCardPage) || (isEditing != isPaused)
+            || (oldPageCount != cardStatus?.pageCount)
         isEditing = isPaused
 
         var newBytes = [UInt8](repeating: 0, count: Self.size)
-        if showsSAMSPage, let sams = sams {
+        if showsCardPage, let card = shownCard {
             let base = physicalBase
             for offset in 0..<Self.size {
-                newBytes[offset] = sams.physicalByte(base + offset)
+                newBytes[offset] = card.physicalByte(base + offset)
             }
         } else {
             let capacity = pool.capacity
@@ -390,8 +402,8 @@ final class MemoryPoolViewModel: RefreshableViewModel, HexEditable {
         }
 
         if (showsDisassembly) {
-            update(\.disassembly, to: buildDisassembly(showsSAMSPage: showsSAMSPage))
-            update(\.pc, to: (showsSAMSPage || disassembler == .gpl) ? nil : TMS9900CPU.shared.instrPC & 0xfffe)
+            update(\.disassembly, to: buildDisassembly(showsCardPage: showsCardPage))
+            update(\.pc, to: (showsCardPage || disassembler == .gpl) ? nil : TMS9900CPU.shared.instrPC & 0xfffe)
         }
 
         guard force || modeChanged || newBytes != bytes else { return }
@@ -399,20 +411,20 @@ final class MemoryPoolViewModel: RefreshableViewModel, HexEditable {
         rows = buildRows()
     }
 
-    /// Decodes plain TMS9900 (no F18A GPU opcodes). In the SAMS Page view it runs on into the next
+    /// Decodes plain TMS9900 (no F18A GPU opcodes). In a card page view it runs on into the next
     /// page like the hex rows; instruction addresses (and jump targets) count from the page's start.
-    private func buildDisassembly(showsSAMSPage: Bool) -> [DisassemblyLine] {
-        disassemble(from: showsSAMSPage ? samsOffset : startAddress, count: Self.disassemblyLines, showsSAMSPage: showsSAMSPage)
+    private func buildDisassembly(showsCardPage: Bool) -> [DisassemblyLine] {
+        disassemble(from: showsCardPage ? cardOffset : startAddress, count: Self.disassemblyLines, showsCardPage: showsCardPage)
     }
 
     /// Finds text in the disassembly, from the line found (or the first shown) on through the
-    /// space, then round from its start: the CPU or GROM space, or the SAMS page shown. Forward
+    /// space, then round from its start: the CPU or GROM space, or the card page shown. Forward
     /// keeps the lines' alignment; backward decodes from the start of the space. Brings the line
     /// found into view.
     private func searchDisassembly(_ text: String, forward: Bool) -> (found: AnyHashable, wrapped: Bool)? {
-        let showsSAMSPage = isShowingSAMSPage
-        let end = showsSAMSPage ? SAMSMemory.pageSize : min(pool.capacity, 0x10000)
-        let viewStart = Int(showsSAMSPage ? samsOffset : startAddress)
+        let showsCardPage = isShowingCardPage
+        let end = showsCardPage ? min(cardPageSize, 0x10000) : min(pool.capacity, 0x10000)
+        let viewStart = Int(showsCardPage ? cardOffset : startAddress)
         let found = disassemblyFinder.found as? Int
 
         /// The first (or last) matching line starting in from..<to
@@ -420,7 +432,7 @@ final class MemoryPoolViewModel: RefreshableViewModel, HexEditable {
             var address = from
             var hit: Int? = nil
             while (address < to) {
-                for line in disassemble(from: UInt16(truncatingIfNeeded: address), count: 512, showsSAMSPage: showsSAMSPage) {
+                for line in disassemble(from: UInt16(truncatingIfNeeded: address), count: 512, showsCardPage: showsCardPage) {
                     guard address < to else { break }
                     if "\(line.label) \(line.code) \(line.text)".localizedCaseInsensitiveContains(text) {
                         hit = address
@@ -435,7 +447,7 @@ final class MemoryPoolViewModel: RefreshableViewModel, HexEditable {
         var hit: Int?
         var wrapped = false
         if (forward) {
-            let from = found.map { $0 + max(1, disassemble(from: UInt16(truncatingIfNeeded: $0), count: 1, showsSAMSPage: showsSAMSPage).first?.length ?? 1) } ?? viewStart
+            let from = found.map { $0 + max(1, disassemble(from: UInt16(truncatingIfNeeded: $0), count: 1, showsCardPage: showsCardPage).first?.length ?? 1) } ?? viewStart
             hit = scan(min(from, end), end, last: false)
             if (hit == nil) {
                 hit = scan(0, min(from, end), last: false)
@@ -453,13 +465,13 @@ final class MemoryPoolViewModel: RefreshableViewModel, HexEditable {
         if (!disassembly.contains { Int($0.address) == hit }) {
             // Back returns to where the search began
             disassemblyHistory.append(position)
-            show(at: showsSAMSPage ? Int(samsPage) * SAMSMemory.pageSize + hit : hit)
+            show(at: showsCardPage ? Int(cardPage) * cardPageSize + hit : hit)
         }
         return (hit, wrapped)
     }
 
-    /// `count` lines from `start`: a CPU or GROM address, or an offset in the SAMS page shown.
-    private func disassemble(from start: UInt16, count: Int, showsSAMSPage: Bool) -> [DisassemblyLine] {
+    /// `count` lines from `start`: a CPU or GROM address, or an offset in the card page shown.
+    private func disassemble(from start: UInt16, count: Int, showsCardPage: Bool) -> [DisassemblyLine] {
         if (disassembler == .gpl) {
             let pool = pool
             let capacity = pool.capacity
@@ -467,12 +479,12 @@ final class MemoryPoolViewModel: RefreshableViewModel, HexEditable {
                 self.poolByte(pool, UInt16(Int(address) % capacity))
             }.map { DisassemblyLine(label: ">" + $0.address.hex() + ":", line: $0) }
         }
-        if showsSAMSPage, let sams = sams {
-            let page = Int(samsPage) * SAMSMemory.pageSize
+        if showsCardPage, let card = shownCard {
+            let page = Int(cardPage) * cardPageSize
             return TMS9900Disassembler.disassemble(from: start, count: count, f18a: false) { address in
                 let a = page + Int(address)
-                return UInt16(sams.physicalByte(a)) << 8 | UInt16(sams.physicalByte(a + 1))
-            }.map { DisassemblyLine(label: samsLabel(page + Int($0.address)), line: $0) }
+                return UInt16(card.physicalByte(a)) << 8 | UInt16(card.physicalByte(a + 1))
+            }.map { DisassemblyLine(label: cardLabel(page + Int($0.address)), line: $0) }
         }
         let pool = pool
         let capacity = pool.capacity
@@ -482,14 +494,14 @@ final class MemoryPoolViewModel: RefreshableViewModel, HexEditable {
         }.map { DisassemblyLine(label: ">" + $0.address.hex() + ":", line: $0) }
     }
 
-    /// A SAMS physical address as page and offset: >2A:F00:
-    private func samsLabel(_ physical: Int) -> String {
-        let pageCount = samsStatus?.pageCount ?? 0x100
-        let pageDigits = samsStatus?.pageDigits ?? 2
-        return String(format: ">%0\(pageDigits)X:%03X:", (physical >> 12) & (pageCount - 1), physical & 0xfff)
+    /// A card's physical address as page and offset: >2A:F00: (SAMS), >0F:7FE0: (Myarc)
+    private func cardLabel(_ physical: Int) -> String {
+        guard let status = cardStatus else { return ">" }
+        let page = (physical / status.pageSize) % max(status.pageCount, 1)
+        return String(format: ">%0\(status.pageDigits)X:%0\(status.offsetDigits)X:", page, physical % status.pageSize)
     }
 
-    private var physicalBase: Int { Int(samsPage) * SAMSMemory.pageSize + Int(samsOffset) }
+    private var physicalBase: Int { Int(cardPage) * cardPageSize + Int(cardOffset) }
 
     /// The CPU address of a byte shown, within the pool.
     private func address(ofOffset offset: Int) -> UInt16 {
@@ -497,7 +509,7 @@ final class MemoryPoolViewModel: RefreshableViewModel, HexEditable {
     }
 
     private func canEdit(offset: Int) -> Bool {
-        return isShowingSAMSPage || (editor.canEdit(address(ofOffset: offset)) && !showsGrommy2View(address(ofOffset: offset)))
+        return isShowingCardPage || (editor.canEdit(address(ofOffset: offset)) && !showsGrommy2View(address(ofOffset: offset)))
     }
 
     /// Applies an edited row while the CPU is paused: its hex values, as shown (bytes, or words
@@ -524,13 +536,13 @@ final class MemoryPoolViewModel: RefreshableViewModel, HexEditable {
 
     private func buildRows() -> [MemoryRow] {
         let rowCount = Self.size / Self.bytesPerRow
-        let showsSAMSPage = isShowingSAMSPage
+        let showsCardPage = isShowingCardPage
         let physicalBase = self.physicalBase
         return (0..<rowCount).map { row in
             let rowOffset = row * Self.bytesPerRow
             let rowAddress = UInt16(truncatingIfNeeded: Int(startAddress) + rowOffset)
-            // A SAMS row is labeled with its physical address, page and offset: >2A:F00
-            let address = showsSAMSPage ? samsLabel(physicalBase + rowOffset) : ">" + rowAddress.hex() + ":"
+            // A card page row is labeled with its physical address, page and offset: >2A:F00
+            let address = showsCardPage ? cardLabel(physicalBase + rowOffset) : ">" + rowAddress.hex() + ":"
             let slice = bytes[rowOffset..<(rowOffset + Self.bytesPerRow)]
 
             let hex: String
@@ -556,7 +568,7 @@ final class MemoryPoolViewModel: RefreshableViewModel, HexEditable {
     // MARK: HexEditable
 
     var hexSpaceSize: Int {
-        isShowingSAMSPage ? (samsStatus?.pageCount ?? 0x100) * SAMSMemory.pageSize : min(pool.capacity, 0x10000)
+        cardStatus.map { $0.pageCount * $0.pageSize } ?? min(pool.capacity, 0x10000)
     }
 
     var hexViewStart: Int { position }
@@ -567,8 +579,8 @@ final class MemoryPoolViewModel: RefreshableViewModel, HexEditable {
     }
 
     func readBytes(_ range: Range<Int>) -> [UInt8] {
-        if isShowingSAMSPage, let sams {
-            return range.map { sams.physicalByte($0) }
+        if isShowingCardPage, let card = shownCard {
+            return range.map { card.physicalByte($0) }
         }
         let pool = self.pool
         return range.map { poolByte(pool, UInt16(truncatingIfNeeded: $0)) }
@@ -577,11 +589,11 @@ final class MemoryPoolViewModel: RefreshableViewModel, HexEditable {
     /// Only bytes that change are written (a VRAM edit marks the byte for its breakpoints).
     func writeBytes(_ position: Int, _ newBytes: [UInt8]) -> Bool {
         let old = readBytes(position..<(position + newBytes.count))
-        let showsSAMSPage = isShowingSAMSPage
+        let card = isShowingCardPage ? shownCard : nil
         TMS9900CPU.shared.synchronized {
             for (i, byte) in newBytes.enumerated() where byte != old[i] {
-                if showsSAMSPage, let sams = sams {
-                    sams.setPhysicalByte(position + i, byte)
+                if let card {
+                    card.setPhysicalByte(position + i, byte)
                 } else {
                     let address = UInt16(truncatingIfNeeded: position + i)
                     if (editor.canEdit(address) && !showsGrommy2View(address)) {
@@ -600,7 +612,7 @@ final class MemoryPoolViewModel: RefreshableViewModel, HexEditable {
         }
         guard !(position..<(position + Self.size)).contains(target) else { return }
         var start = target & ~(Self.bytesPerRow - 1)
-        if let bank = hexPageBank, !isShowingSAMSPage {
+        if let bank = hexPageBank, !isShowingCardPage {
             start = min(start, (start & ~(bank - 1)) + bank - Self.size)
         }
         show(at: min(max(start, 0), hexSpaceSize - Self.size))

@@ -55,6 +55,8 @@
 		BC5A4C000000000000000A05 /* UpdaterModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC5A4C000000000000000A04 /* UpdaterModel.swift */; };
 		BC6A086830AC8D2000D20DA3 /* GameControllerJoysticks.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC6A086730AC8D2000D20DA3 /* GameControllerJoysticks.swift */; };
 		BC6A086A30AC95F800D20DA3 /* SAMSMemory.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC6A086930AC95F800D20DA3 /* SAMSMemory.swift */; };
+		3131F3E5FE74E64AB80AA3AF /* HorizonRAMDisk.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8543E2685397D0A881C20C98 /* HorizonRAMDisk.swift */; };
+		428CA3C8AFE4FCE361530281 /* MyarcMemory.swift in Sources */ = {isa = PBXBuildFile; fileRef = 82F9A89D7358EF915008547E /* MyarcMemory.swift */; };
 		BC6A086C30AC99C000D20DA3 /* ZipArchive.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC6A086B30AC99C000D20DA3 /* ZipArchive.swift */; };
 		BC6A086D30AC99C000D20DA3 /* ZipArchive.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC6A086B30AC99C000D20DA3 /* ZipArchive.swift */; };
 		BC6A086E30AC99FF00D20DA3 /* RPKModule.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC6A086D30AC99FF00D20DA3 /* RPKModule.swift */; };
@@ -199,6 +201,8 @@
 		BC5A4C000000000000000A04 /* UpdaterModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UpdaterModel.swift; sourceTree = "<group>"; };
 		BC6A086730AC8D2000D20DA3 /* GameControllerJoysticks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GameControllerJoysticks.swift; sourceTree = "<group>"; };
 		BC6A086930AC95F800D20DA3 /* SAMSMemory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SAMSMemory.swift; sourceTree = "<group>"; };
+		8543E2685397D0A881C20C98 /* HorizonRAMDisk.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HorizonRAMDisk.swift; sourceTree = "<group>"; };
+		82F9A89D7358EF915008547E /* MyarcMemory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MyarcMemory.swift; sourceTree = "<group>"; };
 		BC6A086B30AC99C000D20DA3 /* ZipArchive.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ZipArchive.swift; sourceTree = "<group>"; };
 		BC6A086D30AC99FF00D20DA3 /* RPKModule.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RPKModule.swift; sourceTree = "<group>"; };
 		BC6A086F30AC9B6900D20DA3 /* CartridgeBoards.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CartridgeBoards.swift; sourceTree = "<group>"; };
@@ -358,6 +362,8 @@
 				BC35BEFA30ABF0930070BB83 /* TMS5220Speech.swift */,
 				BC6A086730AC8D2000D20DA3 /* GameControllerJoysticks.swift */,
 				BC6A086930AC95F800D20DA3 /* SAMSMemory.swift */,
+				8543E2685397D0A881C20C98 /* HorizonRAMDisk.swift */,
+				82F9A89D7358EF915008547E /* MyarcMemory.swift */,
 				73772640658126849D0F6403 /* CRULog.swift */,
 				A7938BDC12B85B2B876BAC60 /* SoundLog.swift */,
 				4FB7E6B70E2F856037B01EA6 /* SpeechLog.swift */,
@@ -743,6 +749,8 @@
 				26146847363B878A9FF36A7E /* GPLViewModel.swift in Sources */,
 				1A6E10C8E0C09735E9D9D338 /* BasicViewModel.swift in Sources */,
 				BC6A086A30AC95F800D20DA3 /* SAMSMemory.swift in Sources */,
+				3131F3E5FE74E64AB80AA3AF /* HorizonRAMDisk.swift in Sources */,
+				428CA3C8AFE4FCE361530281 /* MyarcMemory.swift in Sources */,
 				ECF76EB40EF458E50879EE3E /* CRULog.swift in Sources */,
 				2CFE2619BA2534115C2D953B /* SoundLog.swift in Sources */,
 				8014E43814518AA6CF9951CC /* SpeechLog.swift in Sources */,

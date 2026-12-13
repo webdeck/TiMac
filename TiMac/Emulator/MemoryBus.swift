@@ -374,12 +374,31 @@ class GromMemoryPool: OverlayedModuleMemoryPool {
 }
 
 
+/// RAM a card supplies at >2000->3FFF and >A000->FFFF in place of the 32K expansion
+/// (`MainMemoryPool.cardRAM`).
+protocol ExpansionRAM: AnyObject {
+    func expansionByte(_ address: UInt16) -> UInt8
+    func setExpansionByte(_ address: UInt16, _ value: UInt8)
+}
+
+/// A card's own RAM, for the Memory Explorer's card page view.
+protocol PagedCardRAM: AnyObject {
+    var cardRAMStatus: CardRAMStatus { get }
+    func physicalByte(_ offset: Int) -> UInt8
+    func setPhysicalByte(_ offset: Int, _ value: UInt8)
+}
+
+
 class MainMemoryPool: OverlayedModuleMemoryPool {
     static let mainMemorySize: Int = 0x10000
     static let mainMemoryBankSize: Int = 0x2000
 
     // When enabled, the SuperAMS supplies the expansion RAM at >2000->3FFF and >A000->FFFF
     let sams: SAMSMemory
+    /// Otherwise a card that does (the Myarc card, the Horizon's 32K), or nil for the console's 32K
+    var cardRAM: ExpansionRAM? = nil
+    /// The Horizon, whose RAMBO mode maps RAM over the cartridge at >6000->7FFF
+    var horizon: HorizonRAMDisk? = nil
     
     init(sams: SAMSMemory) {
         self.sams = sams
@@ -410,9 +429,28 @@ class MainMemoryPool: OverlayedModuleMemoryPool {
     private func isSAMSAddress(_ address: UInt16) -> Bool {
         return sams.isEnabled && SAMSMemory.isRAMAddress(address)
     }
+
+    /// The card supplying the expansion RAM at `address`, if any.
+    @inline(__always)
+    private func cardRAM(at address: UInt16) -> ExpansionRAM? {
+        guard let card = cardRAM, SAMSMemory.isRAMAddress(address) else { return nil }
+        return card
+    }
+
+    /// A write at >6000->7FFF also reaches RAMBO pages, as MAME puts it on the bus for both.
+    @inline(__always)
+    private func ramboWrite(_ address: UInt16, _ value: UInt8) {
+        if let h = horizon, let index = h.ramboAddress(address) {
+            h.setRAMBOByte(index, value)
+        }
+    }
     
     override func getByte(_ address: UInt16) -> UInt8 {
         if (address >= 0x6000 && address < 0x8000) {
+            // RAMBO pages drive the bus after the cartridge port (MAME's datamux order)
+            if let h = horizon, let index = h.ramboAddress(address) {
+                return h.ramboByte(index)
+            }
             if let m = module, m.decodesRom {
                 return m.getRomByte(address)
             }
@@ -426,12 +464,15 @@ class MainMemoryPool: OverlayedModuleMemoryPool {
         if (isSAMSAddress(address)) {
             return sams.getByte(address)
         }
+        if let card = cardRAM(at: address) {
+            return card.expansionByte(address)
+        }
         return super.getByte(address)
     }
     
     override func getWord(_ address: UInt16) -> UInt16 {
         if (address >= 0x6000 && address < 0x8000) {
-            if GRAMKracker.shared.isEnabled, module?.decodesRom != true {
+            if GRAMKracker.shared.isEnabled && module?.decodesRom != true || horizon?.isRAMBOMapped == true {
                 let a = address & 0xfffe
                 return UInt16(getByte(a)) << 8 | UInt16(getByte(a + 1))
             }
@@ -442,11 +483,16 @@ class MainMemoryPool: OverlayedModuleMemoryPool {
         if (isSAMSAddress(address)) {
             return sams.getWord(address)
         }
+        if let card = cardRAM(at: address) {
+            let a = address & 0xfffe
+            return UInt16(card.expansionByte(a)) << 8 | UInt16(card.expansionByte(a + 1))
+        }
         return super.getWord(address)
     }
     
     override func setByte(_ address: UInt16, _ value: UInt8) {
         if ((address >= 0x6000) && (address < 0x8000)) {
+            ramboWrite(address, value)
             // Both the GRAM Kracker and the cartridge in its slot see the write
             if GRAMKracker.shared.isEnabled {
                 GRAMKracker.shared.writeRom(Int(address) - 0x6000, value)
@@ -460,6 +506,10 @@ class MainMemoryPool: OverlayedModuleMemoryPool {
         }
         if (isSAMSAddress(address)) {
             sams.setByte(address, value)
+            return
+        }
+        if let card = cardRAM(at: address) {
+            card.setExpansionByte(address, value)
             return
         }
         super.setByte(address, value)
@@ -476,6 +526,8 @@ class MainMemoryPool: OverlayedModuleMemoryPool {
             if let m = module {
                 // LSB first, as the console's 8-bit multiplexer writes it
                 let addr = address & 0xfffe
+                ramboWrite(addr + 1, UInt8(value & 0x00ff))
+                ramboWrite(addr, UInt8(value >> 8))
                 m.writeRomByte(addr + 1, UInt8(value & 0x00ff))
                 m.writeRomByte(addr, UInt8(value >> 8))
                 return
@@ -484,6 +536,18 @@ class MainMemoryPool: OverlayedModuleMemoryPool {
         if (isSAMSAddress(address)) {
             sams.setWord(address, value)
             return
+        }
+        if let card = cardRAM(at: address) {
+            let a = address & 0xfffe
+            card.setExpansionByte(a + 1, UInt8(value & 0x00ff))
+            card.setExpansionByte(a, UInt8(value >> 8))
+            return
+        }
+        if ((address >= 0x6000) && (address < 0x8000)) {
+            // No cartridge: only RAMBO pages take it
+            let a = address & 0xfffe
+            ramboWrite(a + 1, UInt8(value & 0x00ff))
+            ramboWrite(a, UInt8(value >> 8))
         }
         super.setWord(address, value)
     }
@@ -531,6 +595,9 @@ class MemoryBus {
     let corcompRevA: CorCompDiskController
     /// The Myarc Disk Controller (DDCC-1), fitted at >1100 likewise
     let myarcDDCC: MyarcDiskController
+    /// The Myarc memory card (a memory expansion choice) and the Horizon RAMdisk, each at its CRU base
+    let myarcMemory = MyarcMemory()
+    let horizon = HorizonRAMDisk()
     
     private(set) var module: Module?
     
@@ -568,8 +635,10 @@ class MemoryBus {
         self.corcomp = CorCompDiskController(hfdc: hfdc, revA: false)
         self.corcompRevA = CorCompDiskController(hfdc: hfdc, revA: true)
         self.myarcDDCC = MyarcDiskController(hfdc: hfdc)
-        
+        mainMemory.horizon = horizon
+
         loadDSRs()
+        fitMemoryCards()
     }
     
     private func loadDSRs() {
@@ -590,6 +659,7 @@ class MemoryBus {
         tipi.cruAddress = cruAddress
         dsrMemory[cruAddress] = tipi
         activeDSRMemory = nil
+        fitMemoryCards()
     }
 
     /// Fits the chosen disk controller at >1100 (both cards answer it). Run it inside a system
@@ -609,6 +679,55 @@ class MemoryBus {
             dsrMemory[MyarcHFDC.cruAddress] = diskCard(controller)
         }
         activeDSRMemory = nil
+        fitMemoryCards()
+    }
+
+    /// Fits the Myarc memory card and the Horizon RAMdisk as Settings have them, after the TIPI and
+    /// the disk controller (whose slots they never take: Settings refuses conflicts). Run it inside
+    /// a system reset's `prepare`: the console finds the DSRs at power-up, and software sizes memory.
+    func fitMemoryCards() {
+        for card in [myarcMemory, horizon] as [DSRMemoryPool] where dsrMemory[card.cruAddress] === card {
+            dsrMemory[card.cruAddress] = nil
+        }
+        let myarcSize = SettingsModel.getMyarcMemSize()
+        myarcMemory.cruAddress = SettingsModel.getMyarcMemCRUBase() / 2
+        myarcMemory.sizeInKB = myarcSize ?? 512
+        myarcMemory.loadDSR()
+        myarcMemory.resetCard()
+        myarcMemory.keepsRAM = SettingsModel.getMyarcMemKeepRAM()
+        fit(myarcMemory, myarcSize != nil)
+        if (myarcMemory.isEnabled) { myarcMemory.loadFileIfNeeded() }
+
+        let config = HorizonRAMDisk.Configuration.saved
+        horizon.cruAddress = config.cruBase / 2
+        horizon.configure(chipSizeInKB: config.chipSizeInKB, chipCount: config.chipCount,
+                          dsr32K: config.dsr32K, opt32K: config.opt32K, rambo: config.rambo)
+        horizon.resetCard()
+        fit(horizon, config.isEnabled)
+
+        mainMemory.cardRAM = myarcMemory.isEnabled ? myarcMemory : ((horizon.isEnabled && horizon.has32K) ? horizon : nil)
+        activeDSRMemory = nil
+    }
+
+    private func fit(_ card: DSRMemoryPool, _ enable: Bool) {
+        if enable, let other = dsrMemory[card.cruAddress], other.isEnabled || other is TIPIDSR {
+            MemoryBus.logger.warning("MemoryBus: CRU >\((card.cruAddress * 2).hex()) is taken; \(Self.cruDeviceName(card)) not fitted")
+            card.isEnabled = false
+            return
+        }
+        card.isEnabled = enable
+        if (enable) {
+            dsrMemory[card.cruAddress] = card
+        }
+    }
+
+    /// The fitted cards with RAM of their own, for the Memory Explorer.
+    var pagedCards: [PagedCardRAM] {
+        var cards: [PagedCardRAM] = []
+        if (sams.isEnabled) { cards.append(sams) }
+        if (myarcMemory.isEnabled) { cards.append(myarcMemory) }
+        if (horizon.isEnabled) { cards.append(horizon) }
+        return cards
     }
 
     /// The card at >1100 for a choice; the HFDC object stands in for None (it's disabled then)
@@ -637,6 +756,7 @@ class MemoryBus {
         corcomp.loadDSR()
         corcompRevA.loadDSR()
         myarcDDCC.loadDSR()
+        myarcMemory.loadDSR()
         TMS5220Speech.shared.loadROM()
     }
     
@@ -819,7 +939,7 @@ class MemoryBus {
             instruction!.cycles += 4
         }
         
-        if (!self.has32kExpansion && !sams.isEnabled && ((addr >= UInt16(0x2000) && addr < UInt16(0x4000)) || addr >= UInt16(0xa000))) {
+        if (!self.has32kExpansion && !sams.isEnabled && mainMemory.cardRAM == nil && ((addr >= UInt16(0x2000) && addr < UInt16(0x4000)) || addr >= UInt16(0xa000))) {
             if (isDebug) {
                 MemoryBus.logger.warning("MemoryBus: Ignoring write to missing 32k expansion: address=\(address.hex()), value=\(value.hex()) \(instructionToString(instruction))")
             }
@@ -966,6 +1086,8 @@ class MemoryBus {
         case is TIDiskController: return "TI Disk Controller"
         case let card as CorCompDiskController: return card.name
         case let card as MyarcDiskController: return card.name
+        case let card as MyarcMemory: return "Myarc \(card.sizeInKB)K memory"
+        case is HorizonRAMDisk: return "Horizon RAMdisk"
         default: return String(describing: type(of: dsr))
         }
     }
@@ -1252,7 +1374,11 @@ extension MemoryBus {
         case 0x0000..<0x2000, 0x8300..<0x8400:
             return true
         case 0x2000..<0x4000, 0xa000...0xffff:
-            return has32kExpansion || sams.isEnabled
+            return has32kExpansion || sams.isEnabled || mainMemory.cardRAM != nil
+        case 0x4000..<0x6000:
+            // The Horizon's ROS and page are RAM (other cards' RAM sits beside registers)
+            guard let horizon = activeDSRMemory as? HorizonRAMDisk else { return false }
+            return horizon.isWritable(address - DSRMemoryPool.dsrMemoryOffset)
         default:
             return false
         }
@@ -1260,6 +1386,11 @@ extension MemoryBus {
 
     func editCPUByte(_ address: UInt16, _ value: UInt8) {
         guard canEditCPUByte(address) else { return }
+        if (address >= 0x4000 && address < 0x6000), let dsr = activeDSRMemory {
+            dsr.setByte(address - DSRMemoryPool.dsrMemoryOffset, value)
+            Breakpoints.shared.markCPUByteEdited(address)
+            return
+        }
         // MainMemoryPool sends SuperAMS addresses to the card's mapped page
         mainMemory.setByte(address, value)
         Breakpoints.shared.markCPUByteEdited(address)
@@ -1321,6 +1452,9 @@ extension MemoryBus {
         var grommy2: Grommy2.SavedState? = nil
         /// The GRAM Kracker's page and 80K RAM; nil when it was off
         var gramKracker: GRAMKracker.SavedState? = nil
+        /// The Myarc memory card's bank and RAM, the Horizon's latches and RAM; nil when not fitted
+        var myarcMemory: MyarcMemory.SavedState? = nil
+        var horizon: HorizonRAMDisk.SavedState? = nil
     }
 
     private static func range(_ pool: MemoryPool, _ range: Range<Int>) -> Data {
@@ -1345,7 +1479,9 @@ extension MemoryBus {
                    vdpLatchedByte: vdpLatchedByte,
                    activeDSR: activeDSRMemory?.cruAddress,
                    grommy2: Grommy2.shared.isEnabled ? Grommy2.shared.savedState : nil,
-                   gramKracker: GRAMKracker.shared.isEnabled ? GRAMKracker.shared.savedState : nil)
+                   gramKracker: GRAMKracker.shared.isEnabled ? GRAMKracker.shared.savedState : nil,
+                   myarcMemory: myarcMemory.isEnabled ? myarcMemory.savedState : nil,
+                   horizon: horizon.isEnabled ? horizon.savedState : nil)
     }
 
     func restore(_ state: SavedState) {
@@ -1368,6 +1504,12 @@ extension MemoryBus {
         }
         if let gramKracker = state.gramKracker {
             GRAMKracker.shared.restore(gramKracker)
+        }
+        if let myarc = state.myarcMemory, myarcMemory.isEnabled {
+            myarcMemory.restore(myarc)
+        }
+        if let horizonState = state.horizon, horizon.isEnabled {
+            horizon.restore(horizonState)
         }
     }
 }

@@ -13,6 +13,9 @@ class SettingsModel {
     static let memory32kEnabled = "Memory32kEnabled"
     static let samsEnabled = "SAMSEnabled"
     static let samsSize = "SAMSSize"
+    static let myarcMemSize = "MyarcMemSize"
+    static let myarcMemCRUBase = "MyarcMemCRUBase"
+    static let myarcMemKeepRAM = "MyarcMemKeepRAM"
     static let cpuTurboMode = "CPUTurboMode"
     static let speechEnabled = "SpeechEnabled"
     static let cassetteAudioEnabled = "CassetteAudioEnabled"
@@ -69,6 +72,24 @@ class SettingsModel {
         let size = UserDefaults.standard.integer(forKey: Self.samsSize)
         return SAMSMemory.sizesInMB.contains(size) ? size : 1
     }
+    /// The Myarc memory card's size in K, or nil when it isn't the memory expansion.
+    static func getMyarcMemSize() -> Int? {
+        let size = UserDefaults.standard.integer(forKey: Self.myarcMemSize)
+        return MyarcMemory.sizesInKB.contains(size) ? size : nil
+    }
+    static func setMyarcMemSize(_ newValue: Int?) {
+        UserDefaults.standard.set(newValue ?? 0, forKey: Self.myarcMemSize)
+    }
+
+    static func getMyarcMemCRUBase() -> UInt16 {
+        let value = UInt16(truncatingIfNeeded: UserDefaults.standard.integer(forKey: Self.myarcMemCRUBase))
+        return MyarcMemory.cruChoices.contains(value) ? value : MyarcMemory.defaultCRUBase
+    }
+    static func getMyarcMemKeepRAM() -> Bool { UserDefaults.standard.bool(forKey: Self.myarcMemKeepRAM) }
+    static func setMyarcMemCRUBase(_ newValue: UInt16) {
+        UserDefaults.standard.set(Int(newValue), forKey: Self.myarcMemCRUBase)
+    }
+
     static func setSAMSSize(_ newValue: Int) {
         MemoryBus.shared.sams.sizeInMB = newValue
     }
@@ -231,27 +252,51 @@ class SettingsModel {
         TIPILocalServer.shared.update()
     }
 
-    /// The TIPI card's CRU base as R12 holds it. >1100 and >1E00 are the disk controller's and
-    /// the SuperAMS's, so `cruConflict` refuses them while that card is fitted.
+    /// The CRU bases a card can be set to, as R12 holds them (the TIPI, the Myarc memory card, the
+    /// Horizon). >1100 and >1E00 are the disk controller's and the SuperAMS's, so `cruConflict`
+    /// refuses them while that card is fitted.
     static let tipiCRUChoices: [UInt16] = (0x10...0x1f).map { UInt16($0) << 8 }
+
+    /// The Myarc memory card's base, or nil when it isn't fitted.
+    /// The Myarc base to fit at: `preferred`, or the other choice when only that one is free (so a
+    /// TIPI at >1000 doesn't block choosing the card before its address can be set).
+    static func freeMyarcCRU(preferred: UInt16) -> UInt16 {
+        let free = { (base: UInt16) in cruConflict(samsEnabled: false, myarcCRU: base) == nil }
+        return free(preferred) ? preferred : (MyarcMemory.cruChoices.first(where: free) ?? preferred)
+    }
+    static func savedMyarcCRU() -> UInt16? { getMyarcMemSize() != nil ? getMyarcMemCRUBase() : nil }
+    /// The Horizon's base, or nil when it isn't fitted.
+    static func savedHorizonCRU() -> UInt16? {
+        let config = HorizonRAMDisk.Configuration.saved
+        return config.isEnabled ? config.cruBase : nil
+    }
 
     /// Why the cards can't all be fitted at their CRU bases, or nil. Two cards at one base would
     /// both answer it. The TIPI counts wherever it is set, enabled or not: it holds that slot.
     static func cruConflict(tipiCRU: UInt16 = getTIPICRUAddress(), diskController: DiskController = .saved,
-                            samsEnabled: Bool = getSAMSEnabled()) -> String? {
-        if (tipiCRU == 0x1100 && diskController != .none) {
-            return "The TIPI and the \(diskController.title) would both be at CRU >1100. Move the TIPI in Settings > TIPI, or choose None in Settings > Disks."
-        }
-        if (tipiCRU == 0x1e00 && samsEnabled) {
-            return "The TIPI and the SuperAMS would both be at CRU >1E00. Move the TIPI in Settings > TIPI, or choose another memory expansion in Settings > Emulator."
+                            samsEnabled: Bool = getSAMSEnabled(), myarcCRU: UInt16? = savedMyarcCRU(),
+                            horizonCRU: UInt16? = savedHorizonCRU()) -> String? {
+        var cards: [(name: String, base: UInt16, place: String)] = [("TIPI", tipiCRU, "Settings > TIPI")]
+        if (diskController != .none) { cards.append((diskController.title, 0x1100, "Settings > Disks")) }
+        if (samsEnabled) { cards.append(("SuperAMS", 0x1e00, "Settings > Memory Exp")) }
+        if let base = myarcCRU { cards.append(("Myarc memory card", base, "Settings > Memory Exp")) }
+        if let base = horizonCRU { cards.append(("Horizon RAMdisk", base, "Settings > Memory Exp")) }
+        for (i, a) in cards.enumerated() {
+            for b in cards[(i + 1)...] where b.base == a.base {
+                let fix = (a.place == b.place) ? "Change one of them in \(a.place)."
+                                               : "Change the \(a.name) in \(a.place), or the \(b.name) in \(b.place)."
+                return "The \(a.name) and the \(b.name) would both be at CRU >\(String(format: "%04X", a.base)). \(fix)"
+            }
         }
         return nil
     }
 
     /// Shows `cruConflict`'s error, if any, and returns true when there is one.
     @MainActor static func reportCRUConflict(tipiCRU: UInt16 = getTIPICRUAddress(), diskController: DiskController = .saved,
-                                             samsEnabled: Bool = getSAMSEnabled()) -> Bool {
-        guard let conflict = cruConflict(tipiCRU: tipiCRU, diskController: diskController, samsEnabled: samsEnabled) else { return false }
+                                             samsEnabled: Bool = getSAMSEnabled(), myarcCRU: UInt16? = savedMyarcCRU(),
+                                             horizonCRU: UInt16? = savedHorizonCRU()) -> Bool {
+        guard let conflict = cruConflict(tipiCRU: tipiCRU, diskController: diskController, samsEnabled: samsEnabled,
+                                         myarcCRU: myarcCRU, horizonCRU: horizonCRU) else { return false }
         let alert = NSAlert()
         alert.alertStyle = .critical
         alert.messageText = "CRU address conflict"

@@ -1,8 +1,8 @@
 # Possible follow-ups
 
 - Expose the memory heatmap - make the heatmap apply over a timerange with a slider between 1 second and some upper limit that is reasonable - provide option to reset the heat map (can be done even when emulator is running)
-- Add support for Myarc Memory Expansion Card MEXP-1
-- Add support for Horizon 4000 RamDisk
+- Add support for CorComp 256K/512K memory cards (awaiting docs or a DSR dump; not in MAME)
+- Horizon RAMdisk: Phoenix split, Geneve mode and the hide switch (`docs/memory-cards.md`)
 - Add support for PGRAM(+) memory card
 - Add support for SNUG High-speed GPL card
 - Add support for TI Thermal Printer
@@ -14,7 +14,6 @@
 - Add support for Western Horizon Technologies SCSI host adapter
 - Add support for Nouspikel USB/Smaertmedia card
 - Add support for Hexbus system - Hexbus peripheral interface and HX5012 Hexbus floppy drive
-- Add FIAD support (Files in a directory)
 - Add support for MBX
 - Review Module Library support via alternative GROM bases (MAME -gromport multi)
 - Grommy2: run the real firmware (a Cortex-M0+ core and the STM32G0 peripherals it uses: GPIO, EXTI, NVIC, SysTick, FLASH, RCC, USART1) from `grommy2-*.bin` in the ROMs folder, in place of the Swift model (`docs/grommy2.md`). Gives commands 06/07 and exact 1.0.20 behavior

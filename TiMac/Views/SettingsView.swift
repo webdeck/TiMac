@@ -11,7 +11,7 @@ struct SettingsView: View {
     /// The tabs' names, also their tags; MCP `open_window` sets the selection through the same key
     static let tabKey = "SettingsTab"
     static var tabs: [String] {
-        ["Emulator", "Video", "Disks", "TIPI", "FinalGROM99", "StrangeCart", "GRAM Kracker", "Updates", "ROMs"] + (SettingsModel.isDebugEnabled ? ["Debugging"] : [])
+        ["Emulator", "Video", "Memory Exp", "Disks", "TIPI", "FinalGROM99", "StrangeCart", "GRAM Kracker", "Updates", "ROMs"] + (SettingsModel.isDebugEnabled ? ["Debugging"] : [])
     }
     @AppStorage(tabKey) private var tab = "Emulator"
     @AppStorage(ConsoleModel.defaultsKey) private var consoleModel = ConsoleModel.defaultModel
@@ -30,6 +30,12 @@ struct SettingsView: View {
                     Text("Video")
                 }
                 .tag("Video")
+            MemoryExpansionSettingsView()
+                .tabItem {
+                    Image("TabMemoryExp")  // a line drawing of a 16-pin DRAM chip
+                    Text("Memory Exp")
+                }
+                .tag("Memory Exp")
             DiskSettingsView()
                 .tabItem {
                     Image(systemName: "internaldrive")
@@ -82,16 +88,14 @@ struct SettingsView: View {
             }
         }
         .onAppear { if tab == "BIOS" { tab = "ROMs" } }   // the tab was called BIOS before
-        .frame(width: 600, height: Automation.isEnabled ? nil : 480)  // radio groups need more room
+        // Wide enough for every tab in the toolbar: the overflow menu shows hidden tabs disabled
+        .frame(width: SettingsModel.isDebugEnabled ? 750 : 670, height: Automation.isEnabled ? nil : 480)  // radio groups need more room
         .padding(EdgeInsets(top: 20, leading: 15, bottom: 20, trailing: 15))
     }
 }
 
 
 struct EmulatorSettingsView: View {
-    @AppStorage(SettingsModel.memory32kEnabled) var memory32kEnabled = true
-    @AppStorage(SettingsModel.samsEnabled) var samsEnabled = false
-    @AppStorage(SettingsModel.samsSize) var samsSize = 1
     @AppStorage(SettingsModel.speechEnabled) var speechEnabled = true
     @AppStorage(SettingsModel.cassetteAudioEnabled) var cassetteAudioEnabled = true
     @AppStorage(MechatronicsMouse.defaultsKey) var joystickPortMouse = false
@@ -108,26 +112,6 @@ struct EmulatorSettingsView: View {
     @AppStorage(Grommy2.failsafeSwitchKey) var grommy2FailsafeSwitch = false
     @State private var isDraggingVolume = false
     @State private var grommy2Status = ""
-
-    /// The memory expansion as one choice. The SuperAMS replaces the 32k expansion, so with
-    /// it chosen the 32k setting stays on and is simply unused.
-    private enum MemoryExpansion: Hashable, Identifiable {
-        case none, memory32k
-        case sams(megabytes: Int)
-
-        static let allCases: [MemoryExpansion] =
-            [.none, .memory32k] + SAMSMemory.sizesInMB.map { .sams(megabytes: $0) }
-
-        var id: Self { self }
-
-        var title: String {
-            switch self {
-            case .none:                  return "None"
-            case .memory32k:             return "32k"
-            case .sams(let megabytes):   return "\(megabytes)MB SuperAMS"
-            }
-        }
-    }
 
     /// A new console resets it, so it's asked first; on Cancel the picker stays put.
     /// The alert runs after the click is handled, not inside the binding's setter.
@@ -152,38 +136,6 @@ struct EmulatorSettingsView: View {
             lines.append("\(model.title) needs \(model.missingZipNames.joined(separator: " and ")) in the BIOS folder.")
         }
         return lines.joined(separator: "\n")
-    }
-
-    /// The expansion the settings describe now.
-    private var currentMemoryExpansion: MemoryExpansion {
-        samsEnabled ? .sams(megabytes: SAMSMemory.sizesInMB.contains(samsSize) ? samsSize : 1)
-            : (memory32kEnabled ? .memory32k : .none)
-    }
-
-    private var memoryExpansion: Binding<MemoryExpansion> {
-        Binding(
-            get: { currentMemoryExpansion },
-            set: { expansion in
-                guard expansion != currentMemoryExpansion else { return }
-                // Asked after the click is handled; the reset lets software size the new card at start-up
-                DispatchQueue.main.async {
-                    if case .sams = expansion, SettingsModel.reportCRUConflict(samsEnabled: true) { return }
-                    guard SettingsModel.confirmResettingChange("Change the memory expansion to \(expansion.title)?") else { return }
-                    memory32kEnabled = (expansion != .none)
-                    if case .sams(let megabytes) = expansion {
-                        samsSize = megabytes
-                        samsEnabled = true
-                    } else {
-                        samsEnabled = false
-                    }
-                    let has32k = memory32kEnabled, sams = samsEnabled, size = samsSize
-                    TMS9900CPU.shared.resetSystem {
-                        SettingsModel.setMemory32kEnabled(has32k)
-                        SettingsModel.setSAMSSize(size)
-                        SettingsModel.setSAMSEnabled(sams)
-                    }
-                }
-            })
     }
 
     /// Off, or fitted with a firmware version. Fitting or removing the board resets the console, so it's
@@ -269,14 +221,6 @@ struct EmulatorSettingsView: View {
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-
-                Picker("Memory Expansion:", selection: memoryExpansion) {
-                    ForEach(MemoryExpansion.allCases) { expansion in
-                        Text(expansion.title).tag(expansion)
-                    }
-                }
-                .automationPickerStyle()
-                .fixedSize()
 
                 grommy2Group
 
@@ -1373,4 +1317,257 @@ struct DebugSettingsView: View {
 
 #Preview {
     SettingsView()
+}
+
+
+/// The memory expansion (None, 32k, SuperAMS, Myarc card) and the Horizon RAMdisk. Every change
+/// resets the console, so software sizes the memory at start-up and finds the DSRs.
+struct MemoryExpansionSettingsView: View {
+    @AppStorage(SettingsModel.memory32kEnabled) var memory32kEnabled = true
+    @AppStorage(SettingsModel.samsEnabled) var samsEnabled = false
+    @AppStorage(SettingsModel.samsSize) var samsSize = 1
+    @AppStorage(SettingsModel.myarcMemSize) var myarcMemSize = 0
+    @AppStorage(SettingsModel.myarcMemCRUBase) var myarcMemCRUBase = Int(MyarcMemory.defaultCRUBase)
+    @AppStorage(SettingsModel.myarcMemKeepRAM) var myarcMemKeepRAM = false
+    @AppStorage(HorizonRAMDisk.enabledKey) var horizonEnabled = false
+    @AppStorage(HorizonRAMDisk.cruBaseKey) var horizonCRUBase = Int(HorizonRAMDisk.defaultCRUBase)
+    @AppStorage(HorizonRAMDisk.chipSizeKey) var horizonChipSize = 128
+    @AppStorage(HorizonRAMDisk.chipCountKey) var horizonChipCount = HorizonRAMDisk.defaultChipCount
+    @AppStorage(HorizonRAMDisk.dsr32KKey) var horizonDSR32K = false
+    @AppStorage(HorizonRAMDisk.opt32KKey) var horizon32K = false
+    @AppStorage(HorizonRAMDisk.ramboKey) var horizonRAMBO = false
+
+    /// The memory expansion as one choice. The SuperAMS and the Myarc card replace the 32k
+    /// expansion, so with them chosen the 32k setting stays on and is simply unused.
+    private enum MemoryExpansion: Hashable, Identifiable {
+        case none, memory32k
+        case sams(megabytes: Int)
+        case myarc(kilobytes: Int)
+
+        static let allCases: [MemoryExpansion] =
+            [.none, .memory32k] + SAMSMemory.sizesInMB.map { .sams(megabytes: $0) }
+            + MyarcMemory.sizesInKB.map { .myarc(kilobytes: $0) }
+
+        var id: Self { self }
+
+        var title: String {
+            switch self {
+            case .none:                  return "None"
+            case .memory32k:             return "32k"
+            case .sams(let megabytes):   return "\(megabytes)MB SuperAMS"
+            case .myarc(let kilobytes):  return "Myarc \(kilobytes)K"
+            }
+        }
+    }
+
+    private static var hasMyarcROM: Bool { BIOSStore.shared.data(.myarcMemDSR) != nil }
+
+    /// The expansion the settings describe now.
+    private var currentMemoryExpansion: MemoryExpansion {
+        if MyarcMemory.sizesInKB.contains(myarcMemSize) { return .myarc(kilobytes: myarcMemSize) }
+        if samsEnabled { return .sams(megabytes: SAMSMemory.sizesInMB.contains(samsSize) ? samsSize : 1) }
+        return memory32kEnabled ? .memory32k : .none
+    }
+
+    private var memoryExpansion: Binding<MemoryExpansion> {
+        Binding(
+            get: { currentMemoryExpansion },
+            set: { expansion in
+                guard expansion != currentMemoryExpansion else { return }
+                // Asked after the click is handled; the reset lets software size the new card at start-up
+                DispatchQueue.main.async {
+                    var sams = false, myarcSize: Int? = nil
+                    if case .sams = expansion { sams = true }
+                    if case .myarc(let kilobytes) = expansion { myarcSize = kilobytes }
+                    let myarcBase = SettingsModel.freeMyarcCRU(preferred: UInt16(myarcMemCRUBase))
+                    if SettingsModel.reportCRUConflict(samsEnabled: sams,
+                                                       myarcCRU: myarcSize.map { _ in myarcBase }) { return }
+                    let movesMyarc = myarcSize != nil && Int(myarcBase) != myarcMemCRUBase
+                    let drops32K = horizon32K && expansion != .none
+                    guard SettingsModel.confirmResettingChange("Change the memory expansion to \(expansion.title)?"
+                                                               + (movesMyarc ? " It goes at CRU \(base(Int(myarcBase))), as >\(String(format: "%04X", myarcMemCRUBase)) is taken." : "")
+                                                               + (drops32K ? " The Horizon's 32K is turned off." : "")) else { return }
+                    if movesMyarc { myarcMemCRUBase = Int(myarcBase) }
+                    memory32kEnabled = (expansion != .none)
+                    if case .sams(let megabytes) = expansion { samsSize = megabytes }
+                    samsEnabled = sams
+                    myarcMemSize = myarcSize ?? 0
+                    if drops32K { horizon32K = false }
+                    let has32k = memory32kEnabled, size = samsSize
+                    TMS9900CPU.shared.resetSystem {
+                        SettingsModel.setMemory32kEnabled(has32k)
+                        SettingsModel.setSAMSSize(size)
+                        SettingsModel.setSAMSEnabled(sams)
+                        MemoryBus.shared.fitMemoryCards()
+                    }
+                }
+            })
+    }
+
+    /// A setting that refits the cards: asked first, as it resets the console. `conflicts` reports
+    /// a CRU clash and returns true to refuse.
+    private func resetting<T: Equatable>(_ value: Binding<T>, _ question: @escaping (T) -> String,
+                                         conflicts: ((T) -> Bool)? = nil) -> Binding<T> {
+        Binding(get: { value.wrappedValue }, set: { newValue in
+            guard newValue != value.wrappedValue else { return }
+            DispatchQueue.main.async {
+                if let conflicts, conflicts(newValue) { return }
+                guard SettingsModel.confirmResettingChange(question(newValue)) else { return }
+                value.wrappedValue = newValue
+                TMS9900CPU.shared.resetSystem { MemoryBus.shared.fitMemoryCards() }
+            }
+        })
+    }
+
+    private func base(_ value: Int) -> String { String(format: ">%04X", value) }
+
+    var body: some View {
+        HStack(alignment: .top) {
+            VStack(alignment: .leading) {
+                Picker("Memory Expansion:", selection: memoryExpansion) {
+                    ForEach(MemoryExpansion.allCases) { expansion in
+                        if case .myarc = expansion {
+                            Text(expansion.title).tag(expansion)
+                                .selectionDisabled(!Self.hasMyarcROM)
+                        } else {
+                            Text(expansion.title).tag(expansion)
+                        }
+                    }
+                }
+                .automationPickerStyle()
+                .fixedSize()
+                .help("The SuperAMS and the Myarc card replace the 32k expansion; the Myarc card's DSR adds a RAM disk")
+                if !Self.hasMyarcROM {
+                    Text("The Myarc card needs \(BIOSStore.ROMSet.myarcMem.zipName) in the ROMs folder.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                if MyarcMemory.sizesInKB.contains(myarcMemSize) {
+                    Picker("Myarc CRU Address:", selection: resetting($myarcMemCRUBase, { "Move the Myarc card to CRU \(base($0))?" },
+                                                                    conflicts: { SettingsModel.reportCRUConflict(myarcCRU: UInt16($0)) })) {
+                        ForEach(MyarcMemory.cruChoices, id: \.self) { Text(base(Int($0))).tag(Int($0)) }
+                    }
+                    .automationPickerStyle()
+                    .fixedSize()
+                    .help("The original card answers >1000; a revised one has a jumper for >1000 or >1900. The DSR, written for >1000, is patched for the address chosen.")
+                    HStack {
+                        Toggle("Keep RAM when off", isOn: resetting($myarcMemKeepRAM, { $0 ? "Keep the Myarc card's RAM in a file? Its saved RAM is loaded now." : "Stop keeping the Myarc card's RAM?" }))
+                            .help("A later card kept its RAM disk with the console off, on its own external power supply. TiMac saves the RAM to a file and loads it at launch.")
+                        Button("Clear RAM…") { clearMyarcRAM() }
+                    }
+                }
+
+                Divider()
+                    .padding(.vertical, 6)
+
+                horizonGroup
+                Spacer()
+            }
+            Spacer()
+        }
+    }
+
+    @ViewBuilder private var horizonGroup: some View {
+        Picker("Horizon RAMdisk:", selection: resetting($horizonEnabled, { $0 ? "Fit the Horizon 4000B RAMdisk?" : "Remove the Horizon RAMdisk?" },
+                                                       conflicts: { $0 && SettingsModel.reportCRUConflict(horizonCRU: UInt16(horizonCRUBase)) })) {
+            Text("Off").tag(false)
+            Text("Horizon 4000B").tag(true)
+        }
+        .automationPickerStyle()
+        .fixedSize()
+        .help("Battery-backed RAM in 2K pages at >5800, with its DSR (the ROS) in RAM at >4000; install a ROS with its CFG program. The RAM is kept between launches.")
+        if horizonEnabled {
+            Picker("CRU Address:", selection: resetting($horizonCRUBase, { "Move the Horizon to CRU \(base($0))?" },
+                                                        conflicts: { SettingsModel.reportCRUConflict(horizonCRU: UInt16($0)) })) {
+                ForEach(SettingsModel.tipiCRUChoices, id: \.self) { Text(base(Int($0))).tag(Int($0)) }
+            }
+            .automationPickerStyle()
+            .fixedSize()
+            Picker("RAM chips:", selection: resetting($horizonChipSize, { "Change the Horizon's chips to \($0)Kx8?" })) {
+                ForEach(HorizonRAMDisk.chipSizesInKB, id: \.self) { Text("\($0)Kx8").tag($0) }
+            }
+            .automationPickerStyle()
+            .fixedSize()
+            Picker("Number of chips:", selection: resetting($horizonChipCount, { "Fit \($0) chips in the Horizon?" })) {
+                ForEach(HorizonRAMDisk.chipCounts, id: \.self) { count in
+                    Text("\(count) (\(Self.sizeText(HorizonRAMDisk.ramSize(chipSizeInKB: horizonChipSize, chipCount: count))))").tag(count)
+                }
+            }
+            .automationPickerStyle()
+            .fixedSize()
+            Picker("ROS:", selection: resetting($horizonDSR32K, { "Change the Horizon's ROS to \($0 ? "32K" : "8K")?" })) {
+                Text("8K").tag(false)
+                Text("32K").tag(true)
+            }
+            .automationPickerStyle()
+            .fixedSize()
+            Toggle("32K expansion on the card", isOn: resetting($horizon32K, { $0 ? "Use the Horizon's 32K expansion?" : "Turn off the Horizon's 32K expansion?" }))
+                .disabled(currentMemoryExpansion != .none && !horizon32K)
+                .help(currentMemoryExpansion == .none ? "RAM at >2000 and >A000 on the Horizon"
+                                                      : "Only with Memory Expansion None: two expansions would both answer")
+            Toggle("RAMBO", isOn: resetting($horizonRAMBO, { $0 ? "Turn on RAMBO?" : "Turn off RAMBO?" }))
+                .help("CRU bit 15 maps four pages at >6000->7FFF, over the cartridge (writes still reach the cartridge)")
+            HStack {
+                Button("Clear RAM…") { clearHorizonRAM() }
+                Button("Save RAM…") { saveHorizonRAM() }
+                    .help("Save the RAM and the ROS to a file, in MAME's horizon nvram format")
+                Button("Restore RAM…") { restoreHorizonRAM() }
+                    .help("Replace the RAM and the ROS with a saved file (MAME's horizon nvram works too, with the same chips and ROS size)")
+            }
+            // The card's page and latches change as software runs
+            TimelineView(.periodic(from: .now, by: 1)) { _ in
+                Text(TMS9900CPU.shared.synchronized { MemoryBus.shared.horizon.statusText })
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    static func sizeText(_ bytes: Int) -> String {
+        bytes >= 0x100000 && bytes % 0x100000 == 0 ? "\(bytes / 0x100000) MB" : "\(bytes / 1024)K"
+    }
+
+    private func clearMyarcRAM() {
+        guard SettingsModel.confirmResettingChange("Erase the Myarc card's RAM?") else { return }
+        TMS9900CPU.shared.resetSystem { MemoryBus.shared.myarcMemory.clear() }
+    }
+
+    private func clearHorizonRAM() {
+        guard SettingsModel.confirmResettingChange("Erase the Horizon's RAM and ROS?") else { return }
+        TMS9900CPU.shared.resetSystem { MemoryBus.shared.horizon.clear() }
+    }
+
+    private func saveHorizonRAM() {
+        guard !NSApp.isShowingModal else { return }
+        let panel = NSSavePanel()
+        panel.title = "Save Horizon RAM"
+        panel.prompt = "Save"
+        panel.nameFieldStringValue = "horizon.nvram"
+        guard let url = Automation.run(panel).first else { return }
+        do {
+            try TMS9900CPU.shared.synchronized { MemoryBus.shared.horizon.nvramData }.write(to: url, options: .atomic)
+            Automation.report("Saved Horizon RAM \(url.lastPathComponent)")
+        } catch {
+            CartridgeModel.showError("Unable to save the Horizon RAM", "\(url.lastPathComponent): \(error.localizedDescription)")
+        }
+    }
+
+    private func restoreHorizonRAM() {
+        guard !NSApp.isShowingModal else { return }
+        let panel = NSOpenPanel()
+        panel.title = "Restore Horizon RAM"
+        panel.prompt = "Restore"
+        panel.allowsMultipleSelection = false
+        panel.canChooseDirectories = false
+        guard let url = Automation.run(panel).first else { return }
+        let accessing = url.startAccessingSecurityScopedResource()
+        defer { if accessing { url.stopAccessingSecurityScopedResource() } }
+        guard let data = try? Data(contentsOf: url), data.count >= MemoryBus.shared.horizon.dsrSize else {
+            CartridgeModel.showError("Unable to restore the Horizon RAM", "\(url.lastPathComponent) is shorter than the ROS.")
+            return
+        }
+        guard SettingsModel.confirmResettingChange("Replace the Horizon's RAM and ROS with \(url.lastPathComponent)?") else { return }
+        TMS9900CPU.shared.resetSystem { MemoryBus.shared.horizon.load(data) }
+        Automation.report("Restored Horizon RAM \(url.lastPathComponent)")
+    }
 }

@@ -1,0 +1,48 @@
+# Myarc MEXP-1 and Horizon RAMdisk 4000B
+
+Needs `ti99_myarcmem.zip` in the ROMs folder. Launch with `-MCPServer YES -AutomationMenu YES`; insert `extended_basic.rpk`. Details: `docs/memory-cards.md`.
+
+## Myarc
+
+1. With the TIPI at >1000 and the Myarc base saved as >1000, choose Myarc 512K in Settings > Memory Exp (or `ramdisk set memory=myarc512` without `myarc_cru`).
+   - Expected: accepted at >1900 (the free choice); Settings shows the CRU picker on >1900. `ramdisk set memory=myarc512 myarc_cru=>1000` is refused: "The TIPI and the Myarc … would both be at CRU >1000".
+2. `ramdisk set memory=myarc512 myarc_cru=>1900`.
+   - `ramdisk state`: "Myarc 512K at CRU >1900, bank 0". `cru state` lists the card at >1900 with bit names. `myarc_cru=>1200` is refused.
+3. `pause`, `cru set` r12 >1900 value 1, `peek` >40C2, >52DC, >5CE6.
+   - Expected: each reads >1900 (the DSR patch).
+4. PC breakpoint at >5CB6, `reset`. Expected: hit once (patched power-up runs).
+5. Bank switching: `poke` >A000 = 5AA5 in bank 0; set CRU >1908 = 1 (bank 8); >A000 reads 0000; `poke` 1234; back to bank 0; >A000 reads 5AA5.
+6. Myarc 128K at >1900: `cru set` >1902 = 1 (bank 1), `poke` >A000 = 1281; >1906 = 1 too (bank 5): >A000 still reads 1281 and `ramdisk state` says bank 1. Bank 2 (>1904) reads 0000. In XB, `CALL PART(32,64,32)` (total 96) is accepted, RD file write and read back prints `GOT SMALL CARD`, `CALL RDDIR` shows USED 2, AVAILABLE 252; `CALL PART(32,64,0)` is SYNTAX ERROR.
+7. RAM disk, in Extended BASIC: `CALL PART(32,400,0)` gives SYNTAX ERROR (sum isn't 480); `CALL PART(32,400,80)` is accepted. Then write `HELLO RAMDISK` to `RD.TEST` and read it back: prints `GOT HELLO RAMDISK`. `CALL RDDIR` lists TEST, 2 sectors, D/V 80.
+8. With `cru record` from >1000 to >10FE during `CALL RDDIR` and its key press: only the console's DSR scan (PC >0Axx) touches >1000.
+9. Keep RAM: `ramdisk set myarc_keep=true`, `quit`, relaunch, XB: `CALL RDDIR` still lists TEST and reading `RD.TEST` prints `READ HELLO RAMDISK`. `ramdisk clear card=myarc`: `CALL RDDIR` gives SYNTAX ERROR (no partition).
+10. Settings > Memory Exp shows Myarc CRU Address >1000/>1900 and Keep RAM when off with Clear RAM….
+11. The "128K BYTE O.S." menu entry needs RAM at >6000, so it doesn't show with a ROM cartridge.
+12. Myarc XB II: insert `supersp2myxbii.rpk`, `XBII211.DSK` in DSK1, `CALL PART(128,384,0)` from TI XB first. Without the disk, choosing 3 shows `CAN'T FIND FILE "128KOS"`.
+    - At >1900: the menu shows "3 FOR 128K BYTE O.S.", it loads, then crashes (PC >007E). Expected: `128KOS` hardcodes CRU >1000.
+    - Move the TIPI to >1300, `ramdisk set myarc_cru=>1000`, choose 3: Myarc BASIC V2.11 runs its MYARC demo. FCTN+4, then write `MYARC XB II` to `RD.XB2` and read it back: prints `GOT MYARC XB II`. Put the TIPI back at >1000.
+13. Save state: Myarc 512K at >1900, bank 2 (>1904 = 1), `poke` >A000 = C0DE, `save_state`; write 1111 to bank 1 and 2222 to bank 2, select bank 0; `load_state`. Expected: `ramdisk state` says bank 2, >A000 = C0DE, bank 1 reads 0000.
+14. A `.tistate` saved by the previous build (no card fields) loads and runs on (XB answers `PRINT 6*7`).
+15. Missing ROM: choose a ROMs folder without `ti99_myarcmem.zip`. Settings > ROMs shows it Not found; Memory Exp greys out Myarc 128K/512K with "The Myarc card needs ti99_myarcmem.zip in the ROMs folder."; `ramdisk state` adds "(no DSR ROM)".
+
+## Horizon
+
+1. `ramdisk set memory=32k horizon=true horizon_cru=>1400 rambo=true`.
+2. With CRU >1400 on and page 1 selected (>1402 = 1): `poke` >5800 = ABCD, >4000 = AA01. Page 0: >5800 reads 0000.
+3. RAMBO: >141E = 1. >6000 reads page 0, >7000 reads ABCD (page +1: the A3/A4 swap). >141E = 0: >6000 shows the cartridge again.
+4. Wait 5 s: `Application Support/Horizon/horizon.nvram` in the app container is 2,105,344 bytes (2 MB + 8K).
+5. `quit`, relaunch: >4000 = AA01 and >5800 = ABCD (page 1) persist.
+6. `save_state x`, `ramdisk clear`, `load_state x`: >5800 reads ABCD again.
+7. Memory Explorer: segments CPU / Myarc Page / Horizon Page, mapper strips; the Horizon page link shows page >001 with ABCD at `>001:000:`.
+8. On-card 32K: `ramdisk set memory=none card_32k=false`, XB `SIZE`: 11840 BYTES FREE. `card_32k=true`: 11840 BYTES OF STACK FREE, 24488 BYTES OF PROGRAM SPACE FREE. Then `memory=32k` alone is refused ("card_32k needs memory none").
+9. RAMBO with the GRAM Kracker: `ramdisk set rambo=true` (Horizon at >1400, on-card 32K), `gramkracker fit`, switch 4 Bank 1, switch 5 Loader Off, XB in its slot. From XB, `CALL INIT`, `CALL LOAD` this at >3000 and `CALL LINK` it (DEF entry at >3FF8, >2004 = >3FF8, as `tests/9901-mask-writes/make_call_load.py`): `LWPI >3100; LIMI 0; LI R12,>1400; SBO 0; SBO 15; LI R0,>BEEF; MOV R0,@>6000; SBZ 15; MOV @>6000,R1; JMP $`.
+   - Expected: R1 = >0002 (XB's ROM once RAMBO is off); `cru set` >141E = 1, `peek` >6000 = BE EF (the Horizon got the write); `gramkracker save`, offset >10000 = BE EF (the GK's bank 1 got it too). Restore the GK's GRAM afterwards (this overwrites the first word of bank 1).
+10. Memory Explorer, Myarc Page view: screenshots paused and running are pixel-identical.
+11. Conflict: `ramdisk set horizon=true horizon_cru=>1100` with the HFDC at >1100 is refused ("The Myarc HFDC and the Horizon RAMdisk would both be at CRU >1100…"); clicking >1100 in Settings shows the same alert and keeps the old base.
+12. CRU Explorer / `cru state names=true` lists the Horizon's bits (ROS and page, page bits, chip bank bits, ROS bank, RAMBO).
+13. ROS 8.42c (`disks/ros842c_20200327.dsk`, docs: github.com/horizonramdisk/Horizon-Ramdisk-ti994a/wiki/CFG): Horizon at >1200, XB, `RUN "DSK1.LOAD"`, 1 (CONFIG). CFG detects the RAM size and the TIPI and HFDC. `L`, `DSK1.ROS842CC`: "Success! ROS loaded/CRC OK". `D`: drive 5, a name, size. In XB write and read `DSK5.TEST`, `SAVE DSK5.PROG`; `quit`, relaunch, `OLD DSK5.PROG` and `RUN` work.
+    - Sizes checked: 16×128K (CFG says 2048K, drive 5 at 1600 sectors), 16×512K (8192K, drives 5–8 at 3200 sectors; DRIVE7 sits 2.35 MB into the file), 4×128K with ROS 32K (512K, 1000 sectors).
+    - With "Powerup On? Y" the ROS starts the cartridge's first program at power-up. Wait for its menu, then `{WAIT 2000}{FCTN+4}` and check for BREAKPOINT before typing.
+    - Settings Save RAM… writes the file (557,056 bytes for 512K + 32K ROS); Restore RAM… (File names field set) brings drive 5 back.
+
+Afterwards: `ramdisk set memory=32k horizon=false rambo=false horizon_cru=>1200 myarc_cru=>1000 myarc_keep=false chip_size=128 chip_count=16 ros_32k=false card_32k=false`, `ramdisk clear`.

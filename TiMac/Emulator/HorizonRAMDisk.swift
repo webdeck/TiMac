@@ -1,0 +1,407 @@
+//
+//  HorizonRAMDisk.swift
+//  TiMac
+//
+//  The Horizon 4000B RAMdisk, ported from MAME's src/devices/bus/ti99/peb/horizon.cpp
+//  (LGPL-2.1+, copyright Michael Zapf). The hide switch, the Phoenix split and the Geneve
+//  mode aren't emulated.
+//
+
+import Foundation
+
+/// Battery-backed SRAM in 2K pages, seen at >5800->5FFF, and the ROS (its DSR, in RAM, loaded by
+/// the CFG program) at >4000->57FF, both while CRU bit 0 is on. CRU bits 1-15 select the page and
+/// chip bank through two 74LS259 latches. Options: an 8K or 32K ROS, a 32K expansion on the card,
+/// and RAMBO (bit 15 maps four pages at >6000->7FFF, over the cartridge). RAM and ROS are kept in
+/// a file in MAME's nvram layout (RAM, then ROS).
+final class HorizonRAMDisk: DSRMemoryPool, ExpansionRAM, PagedCardRAM {
+    static let defaultCRUBase: UInt16 = 0x1200
+    static let chipSizesInKB = [128, 512]
+    static let chipCounts = Array(stride(from: 0, through: 32, by: 4))
+    static let defaultChipCount = 16
+    static let pageSize = 0x800
+    static let dsrRAMSize = 0x8000
+
+    static let enabledKey = "HorizonEnabled"
+    static let cruBaseKey = "HorizonCRUBase"
+    static let chipSizeKey = "HorizonChipSize"
+    static let chipCountKey = "HorizonChipCount"
+    static let dsr32KKey = "HorizonDSR32K"
+    static let opt32KKey = "Horizon32K"
+    static let ramboKey = "HorizonRAMBO"
+
+    private(set) var chipSizeInKB = 128
+    private(set) var chipCount = defaultChipCount
+    private(set) var hasDSR32K = false
+    private(set) var has32K = false
+    private(set) var hasRAMBO = false
+
+    private var ram = UnsafeMutableBufferPointer<UInt8>.allocate(capacity: 0)
+    var ramSize: Int { ram.count }
+    private let dsrRAM: UnsafeMutableBufferPointer<UInt8>
+    private let optRAM: UnsafeMutableBufferPointer<UInt8>
+
+    /// U4 holds CRU bits 0-7, U3 bits 8-15
+    private var latch1: UInt8 = 0
+    private var latch2: UInt8 = 0
+    private var page = 0
+    private var chipBank = 0
+
+    private var fileLoaded = false
+    private var saveScheduled = false
+
+    init() {
+        dsrRAM = .allocate(capacity: Self.dsrRAMSize)
+        dsrRAM.initialize(repeating: 0)
+        optRAM = .allocate(capacity: 0x8000)
+        optRAM.initialize(repeating: 0)
+        super.init(cruAddress: Self.defaultCRUBase / 2)
+        isEnabled = false
+    }
+
+    // MARK: Configuration
+
+    /// The card as Settings have it.
+    struct Configuration: Equatable {
+        var isEnabled = false
+        var cruBase = HorizonRAMDisk.defaultCRUBase
+        var chipSizeInKB = 128
+        var chipCount = HorizonRAMDisk.defaultChipCount
+        var dsr32K = false
+        var opt32K = false
+        var rambo = false
+
+        var ramSize: Int { HorizonRAMDisk.ramSize(chipSizeInKB: chipSizeInKB, chipCount: chipCount) }
+
+        static var saved: Configuration {
+            let defaults = UserDefaults.standard
+            var c = Configuration()
+            c.isEnabled = defaults.bool(forKey: enabledKey)
+            let base = UInt16(truncatingIfNeeded: defaults.integer(forKey: cruBaseKey))
+            c.cruBase = SettingsModel.tipiCRUChoices.contains(base) ? base : HorizonRAMDisk.defaultCRUBase
+            let chipSize = defaults.integer(forKey: chipSizeKey)
+            c.chipSizeInKB = HorizonRAMDisk.chipSizesInKB.contains(chipSize) ? chipSize : 128
+            let count = defaults.object(forKey: chipCountKey) as? Int ?? HorizonRAMDisk.defaultChipCount
+            c.chipCount = HorizonRAMDisk.chipCounts.contains(count) ? count : HorizonRAMDisk.defaultChipCount
+            c.dsr32K = defaults.bool(forKey: dsr32KKey)
+            c.opt32K = defaults.bool(forKey: opt32KKey)
+            c.rambo = defaults.bool(forKey: ramboKey)
+            return c
+        }
+
+        func save() {
+            let defaults = UserDefaults.standard
+            defaults.set(isEnabled, forKey: enabledKey)
+            defaults.set(Int(cruBase), forKey: cruBaseKey)
+            defaults.set(chipSizeInKB, forKey: chipSizeKey)
+            defaults.set(chipCount, forKey: chipCountKey)
+            defaults.set(dsr32K, forKey: dsr32KKey)
+            defaults.set(opt32K, forKey: opt32KKey)
+            defaults.set(rambo, forKey: ramboKey)
+        }
+    }
+
+    /// RAM and ROS sizes as MAME's get_mem_size: chips × chip size, and 8K or 32K.
+    static func ramSize(chipSizeInKB: Int, chipCount: Int) -> Int { chipCount * chipSizeInKB * 1024 }
+    var dsrSize: Int { hasDSR32K ? 0x8000 : 0x2000 }
+
+    /// Applies the settings (inside a system reset's `prepare`). A new size keeps the RAM that fits.
+    func configure(chipSizeInKB: Int, chipCount: Int, dsr32K: Bool, opt32K: Bool, rambo: Bool) {
+        let newSize = Self.ramSize(chipSizeInKB: chipSizeInKB, chipCount: chipCount)
+        let changed = (newSize != ramSize) || (dsr32K != hasDSR32K)
+        if (newSize != ramSize) {
+            let newRAM = UnsafeMutableBufferPointer<UInt8>.allocate(capacity: newSize)
+            newRAM.initialize(repeating: 0)
+            let count = min(newSize, ramSize)
+            if (count > 0) {
+                _ = UnsafeMutableBufferPointer(rebasing: newRAM[0..<count]).initialize(from: ram[0..<count])
+            }
+            ram.deallocate()
+            ram = newRAM
+        }
+        self.chipSizeInKB = chipSizeInKB
+        self.chipCount = chipCount
+        hasDSR32K = dsr32K
+        has32K = opt32K
+        hasRAMBO = rambo
+        updatePrefix()
+        // The file is read (on enabling) with this configuration, as MAME's nvram_read does
+        if (fileLoaded && changed) { modified() }
+    }
+
+    // MARK: Decoding
+
+    private var is128Kx8: Bool { chipSizeInKB == 128 }
+    private var isRAMBOOn: Bool { hasRAMBO && (latch2 & 0x80) != 0 }
+    var isROSOn: Bool { (latch1 & 0x01) != 0 }
+
+    /// MAME's get_address_prefix. Latch 2, latch 1: ..lbbbbp ppppppp. (512K), ....lbbb bpppppp. (128K)
+    private func updatePrefix() {
+        if (is128Kx8) {
+            page = Int(latch1 >> 1) & 0x3f
+            chipBank = (Int(latch1 >> 7) & 0x01) | ((Int(latch2) << 1) & 0x1e)
+        } else {
+            page = (Int(latch1 >> 1) & 0x7f) | ((Int(latch2) << 7) & 0x80)
+            chipBank = Int(latch2 >> 1) & 0x1f
+        }
+    }
+
+    private func ramAddress(page: Int, _ offset2k: Int) -> Int? {
+        let address = offset2k | (page << 11) | (chipBank << (is128Kx8 ? 17 : 19))
+        return (address < ramSize) ? address : nil
+    }
+
+    private enum Target { case dsr(Int), ram(Int), none }
+
+    /// >4000->5FFF while the card is paged in: the ROS below >5800 (the whole 8K in RAMBO mode),
+    /// the selected page above.
+    private func target(_ offset: UInt16) -> Target {
+        let offset8k = Int(offset & 0x1fff)
+        var ba = offset8k & 0x1800
+        if (isRAMBOOn) { ba &= 0x0f00 }
+        if (ba != 0x1800) {
+            // TI mode: A14 is always set, as no Phoenix access clears it; A13 is latch 2's Q6
+            let bank = hasDSR32K ? (0x4000 | ((latch2 & 0x40) != 0 ? 0x2000 : 0)) : 0
+            return .dsr(offset8k | bank)
+        }
+        return ramAddress(page: page, offset8k & 0x07ff).map { .ram($0) } ?? .none
+    }
+
+    override func getByte(_ address: UInt16) -> UInt8 {
+        switch target(address) {
+        case .dsr(let i): return dsrRAM[i]
+        case .ram(let i): return ram[i]
+        case .none: return 0
+        }
+    }
+
+    override func setByte(_ address: UInt16, _ value: UInt8) {
+        switch target(address) {
+        case .dsr(let i): dsrRAM[i] = value
+        case .ram(let i): ram[i] = value
+        case .none: return
+        }
+        modified()
+    }
+
+    override func getWord(_ address: UInt16) -> UInt16 {
+        let a = address & 0xfffe
+        return UInt16(getByte(a)) << 8 | UInt16(getByte(a + 1))
+    }
+
+    override func setWord(_ address: UInt16, _ value: UInt16) {
+        let a = address & 0xfffe
+        setByte(a + 1, UInt8(value & 0xff))
+        setByte(a, UInt8(value >> 8))
+    }
+
+    override func isWritable(_ address: UInt16) -> Bool {
+        if case .none = target(address) { return false }
+        return true
+    }
+
+    /// RAMBO: with bit 15 on, >6000->7FFF shows four pages (the page with its low two bits
+    /// replaced by A3/A4, swapped on the board: base +0, +2, +1, +3). nil when RAMBO is off or the
+    /// page is past the RAM, so the cartridge answers.
+    func ramboAddress(_ address: UInt16) -> Int? {
+        guard isEnabled, isRAMBOOn else { return nil }
+        let a3a4 = (Int(address & 0x0800) >> 10) | (Int(address & 0x1000) >> 12)
+        return ramAddress(page: (page & 0xfc) | a3a4, Int(address & 0x07ff))
+    }
+
+    var isRAMBOMapped: Bool { isEnabled && isRAMBOOn }
+
+    func ramboByte(_ index: Int) -> UInt8 { ram[index] }
+
+    func setRAMBOByte(_ index: Int, _ value: UInt8) {
+        ram[index] = value
+        modified()
+    }
+
+    // MARK: ExpansionRAM (the optional 32K, not affected by any CRU bit)
+
+    private static let opt32KOffset: [Int] = [-1, 0x6000, -1, -1, -1, 0x4000, 0x2000, 0x0000]
+
+    func expansionByte(_ address: UInt16) -> UInt8 {
+        let base = Self.opt32KOffset[Int(address >> 13)]
+        return base < 0 ? 0 : optRAM[base | Int(address & 0x1fff)]
+    }
+
+    func setExpansionByte(_ address: UInt16, _ value: UInt8) {
+        let base = Self.opt32KOffset[Int(address >> 13)]
+        if (base >= 0) { optRAM[base | Int(address & 0x1fff)] = value }
+    }
+
+    // MARK: CRU
+
+    /// The 16 bits repeat through the card's 128 (MAME decodes 4 address bits).
+    override func writeCRUBit(_ cruAddress: UInt16, _ bit: Bool) {
+        let index = Int(cruAddress & 0x0f)
+        let mask = UInt8(1 << (index & 7))
+        if (index < 8) {
+            latch1 = bit ? (latch1 | mask) : (latch1 & ~mask)
+        } else {
+            latch2 = bit ? (latch2 | mask) : (latch2 & ~mask)
+        }
+        updatePrefix()
+    }
+
+    override func cruBitName(_ bit: Int) -> String? {
+        let index = bit & 0x0f
+        if (index == 0) { return (bit == 0) ? "ROS at >4000, page at >5800" : "ROS and page (bit 0)" }
+        if (index == 15 && hasRAMBO) { return "RAMBO: four pages at >6000" }
+        if (index == 14 && hasDSR32K) { return "ROS bank (32K ROS)" }
+        // Latch 2, latch 1 as in updatePrefix
+        if (is128Kx8) {
+            switch index {
+            case 1...6: return "page bit \(index - 1)"
+            case 7...11: return "chip bank bit \(index - 7)"
+            default: return nil
+            }
+        }
+        switch index {
+        case 1...8: return "page bit \(index - 1)"
+        case 9...13: return "chip bank bit \(index - 9)"
+        default: return nil
+        }
+    }
+
+    /// The RESET line clears both latches.
+    override func resetCard() {
+        latch1 = 0
+        latch2 = 0
+        updatePrefix()
+    }
+
+    override func enable() {
+        loadFileIfNeeded()
+    }
+
+    override func disable() {
+        if saveScheduled { saveNow() }
+    }
+
+    // MARK: PagedCardRAM
+
+    var cardRAMStatus: CardRAMStatus {
+        let size = ramSize >= 0x100000 ? "\(ramSize / 0x100000) MB" : "\(ramSize / 1024)K"
+        var mode = "\(size) · bank \(chipBank) page \(page)"
+        if isROSOn { mode += " · ROS on" }
+        if isRAMBOOn { mode += " · RAMBO" }
+        var blocks = [">5800"]
+        var pages: [Int?] = [ramAddress(page: page, 0).map { $0 / Self.pageSize }]
+        if isRAMBOOn {
+            for address: UInt16 in [0x6000, 0x6800, 0x7000, 0x7800] {
+                blocks.append(String(format: ">%04X", address))
+                pages.append(ramboAddress(address).map { $0 / Self.pageSize })
+            }
+        }
+        return CardRAMStatus(name: "Horizon", mode: mode, pageSize: Self.pageSize,
+                             pageCount: max(1, ramSize / Self.pageSize), blocks: blocks, pages: pages)
+    }
+
+    func physicalByte(_ offset: Int) -> UInt8 { offset < ramSize ? ram[offset] : 0 }
+
+    func setPhysicalByte(_ offset: Int, _ value: UInt8) {
+        guard offset < ramSize else { return }
+        ram[offset] = value
+        modified()
+    }
+
+    // MARK: NVRAM file (MAME's layout: the RAM, then the ROS)
+
+    static var fileURL: URL? {
+        guard let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first else { return nil }
+        return support.appendingPathComponent("Horizon", isDirectory: true).appendingPathComponent("horizon.nvram")
+    }
+
+    /// The RAM and ROS as one file, for Save RAM and the autosave. CPU lock held.
+    var nvramData: Data {
+        var data = Data(buffer: ram)
+        data.append(UnsafeBufferPointer(rebasing: dsrRAM[0..<dsrSize]))
+        return data
+    }
+
+    /// As MAME's nvram_read: the ROS is the file's last `dsrSize` bytes, the RAM what comes before
+    /// it (a short file leaves the rest zero). A file shorter than the ROS loads nothing.
+    @discardableResult
+    func load(_ data: Data) -> Bool {
+        fileLoaded = true
+        let ramCount = data.count - dsrSize
+        guard ramCount >= 0 else { return false }
+        ram.initialize(repeating: 0)
+        dsrRAM.initialize(repeating: 0)
+        let bytes = [UInt8](data)
+        for i in 0..<min(ramCount, ramSize) { ram[i] = bytes[i] }
+        for i in 0..<dsrSize { dsrRAM[i] = bytes[ramCount + i] }
+        modified()
+        return true
+    }
+
+    /// Erases the RAM and the ROS (Settings' Clear RAM).
+    func clear() {
+        fileLoaded = true
+        ram.initialize(repeating: 0)
+        dsrRAM.initialize(repeating: 0)
+        modified()
+    }
+
+    private func loadFileIfNeeded() {
+        guard !fileLoaded else { return }
+        fileLoaded = true
+        if let url = Self.fileURL, let data = try? Data(contentsOf: url) {
+            load(data)
+            saveScheduled = false
+        }
+    }
+
+    /// Called with the CPU lock held: saves within 5 s.
+    private func modified() {
+        guard !saveScheduled else { return }
+        saveScheduled = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 5) { self.saveNow() }
+    }
+
+    /// Writes the file now (quit, removing the card, the timer).
+    func saveNow() {
+        let data: Data? = TMS9900CPU.shared.synchronized {
+            guard saveScheduled else { return nil }
+            saveScheduled = false
+            return nvramData
+        }
+        guard let data = data, let url = Self.fileURL else { return }
+        try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        do {
+            try data.write(to: url, options: .atomic)
+        } catch {
+            print("HorizonRAMDisk: couldn't save \(url.path): \(error)")
+        }
+    }
+
+    /// One line for Settings and the MCP tool.
+    var statusText: String {
+        "CRU >\(String(format: "%04X", cruAddress * 2)), \(cardRAMStatus.mode)"
+            + (hasDSR32K ? ", 32K ROS" : ", 8K ROS") + (has32K ? ", 32K on card" : "") + (hasRAMBO ? ", RAMBO" : "")
+    }
+
+    // MARK: Saved state
+
+    struct SavedState: Codable {
+        var latch1: UInt8
+        var latch2: UInt8
+        var nvram: Data
+        var opt32K: Data
+    }
+
+    var savedState: SavedState {
+        SavedState(latch1: latch1, latch2: latch2, nvram: nvramData, opt32K: Data(buffer: optRAM))
+    }
+
+    func restore(_ state: SavedState) {
+        load(state.nvram)
+        _ = state.opt32K.copyBytes(to: optRAM)
+        latch1 = state.latch1
+        latch2 = state.latch2
+        updatePrefix()
+    }
+}

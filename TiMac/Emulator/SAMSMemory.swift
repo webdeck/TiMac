@@ -23,7 +23,7 @@ import Foundation
 // Classic99 and js99er do: page = ((odd byte << 8) | even byte) & (pages - 1). Reads return
 // the even byte in the high half and the odd byte in the low half. Software that writes the
 // page number byte-swapped as a word (>0201 for page >102) works on every size.
-class SAMSMemory {
+class SAMSMemory: PagedCardRAM {
     static let cruAddress: UInt16 = 0x0f00      // R12 = >1E00
     static let cruAddressMask: UInt16 = 0x0f80  // The card's CRU space is >1E00->1EFE
     static let pageSize: Int = 0x1000
@@ -154,6 +154,15 @@ class SAMSMemory {
     /// Writes a byte at a physical RAM offset: a Memory Explorer edit while paused.
     func setPhysicalByte(_ offset: Int, _ value: UInt8) {
         ram[offset & (memorySize - 1)] = value
+    }
+
+    /// The mapper as the Memory Explorer shows it.
+    var cardRAMStatus: CardRAMStatus {
+        CardRAMStatus(name: "SAMS",
+                      mode: (isMappingEnabled ? "Mapping" : "Transparent") + (isMapperAccessEnabled ? " · registers at >4000" : ""),
+                      pageSize: Self.pageSize, pageCount: pageCount,
+                      blocks: Self.ramBlocks.map { String(format: ">%X000", $0) },
+                      pages: Self.ramBlocks.map { page(forBlock: $0) })
     }
 
     private func registerIndex(_ address: UInt16) -> Int {

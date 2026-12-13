@@ -28,6 +28,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationWillTerminate(_ notification: Notification) {
         TIPILocalServer.shared.stop()
         GRAMKracker.shared.saveNow()
+        MemoryBus.shared.horizon.saveNow()
+        MemoryBus.shared.myarcMemory.saveNow()
         // Close the audio device and join its thread: exiting while
         // it enqueues buffers can trip an AudioToolbox dispatch_sync assertion
         SDL_Quit()

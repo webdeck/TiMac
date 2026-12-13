@@ -19,7 +19,7 @@
 - **Keep layout cheap.**
   - Hex values use `HexField`, which shows read-only `Text` while the CPU runs and an editable `TextField` only when paused. Live-updating `TextField`s were the largest main-thread cost.
   - **Memory edits.** While paused, the Memory, GROM and VRAM views show each editable row's hex in a `HexRowField` (Return or leaving the row applies it; values that aren't hex, or bytes that can't be edited, stay as they were). The Module Explorer's bank dump uses the same rows. A `MemoryEditor` per view says what's editable and writes straight into the memory, without the bus's side effects:
-    - CPU: console ROM, scratchpad >8300->83FF, and the 32K expansion or SuperAMS RAM (`MemoryBus.canEditCPUByte`). Not DSR or cartridge space, the scratchpad mirrors, or the I/O ports. The SAMS Page view edits any physical byte.
+    - CPU: console ROM, scratchpad >8300->83FF, and the 32K expansion, SuperAMS, Myarc or Horizon on-card RAM, plus the Horizon's ROS and page window at >4000 while it is the active DSR (`MemoryBus.canEditCPUByte`). Not other DSR or cartridge space, the scratchpad mirrors, or the I/O ports. Each card page view ("SAMS Page", "Myarc Page", "Horizon Page": `MemoryPoolCardMappers`, `CardRAMStatus`, `PagedCardRAM`) edits any physical byte of its card.
     - GROM: the console GROMs >0000->5FFF. Not cartridge GROMs.
     - ROM and GROM edits patch the in-memory copy until the BIOS is next loaded.
     - VRAM: `VDP.current.pokeVRAM`. The screen isn't redrawn: a pico9918-core scanline also runs its GPU and changes status, so the edit shows on the next Step or Resume.

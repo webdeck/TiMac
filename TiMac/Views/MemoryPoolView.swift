@@ -41,7 +41,7 @@ struct MemoryPoolView: View {
             VStack(alignment: .leading) {
                 MemoryPoolHeader(model: model, title: title)
 
-                MemoryPoolSAMSMapper(model: model)
+                MemoryPoolCardMappers(model: model)
 
                 MemoryFindBar(model: model)
 
@@ -69,10 +69,12 @@ private struct MemoryPoolHeader: View {
     let title: String
 
     var body: some View {
-        if (model.samsStatus != nil) {
+        if (!model.cardStatuses.isEmpty) {
             Picker("", selection: $model.source) {
                 Text("CPU").tag(MemoryPoolViewModel.Source.cpu)
-                Text("SAMS Page").tag(MemoryPoolViewModel.Source.samsPage)
+                ForEach(model.cardStatuses, id: \.name) { status in
+                    Text("\(status.name) Page").tag(MemoryPoolViewModel.Source.cardPage(status.name))
+                }
             }
             .pickerStyle(.segmented)
             .labelsHidden()
@@ -94,13 +96,13 @@ private struct MemoryPoolHeader: View {
         }
 
         HStack {
-            if (model.isShowingSAMSPage) {
+            if (model.isShowingCardPage) {
                 Text("Page:").bold()
-                TextField("", value: $model.samsPage, formatter: HexFormatters.word)
+                TextField("", value: $model.cardPage, formatter: HexFormatters.word)
                     .hexWordSize()
                     .fixedSize()
                 Text("Offset:").bold()
-                TextField("", value: $model.samsOffset, formatter: HexFormatters.word)
+                TextField("", value: $model.cardOffset, formatter: HexFormatters.word)
                     .hexWordSize()
                     .fixedSize()
             } else {
@@ -126,13 +128,13 @@ private struct MemoryPoolHeader: View {
 }
 
 
-private struct MemoryPoolSAMSMapper: View {
+private struct MemoryPoolCardMappers: View {
     let model: MemoryPoolViewModel
 
     var body: some View {
-        if let status = model.samsStatus {
-            SAMSMapperView(status: status) { page in
-                model.showSAMSPage(page)
+        ForEach(model.cardStatuses, id: \.name) { status in
+            CardMapperView(status: status) { page in
+                model.showCardPage(status.name, page)
             }
             .equatable()
         }
@@ -162,40 +164,42 @@ private struct MemoryPoolRows: View {
 }
 
 
-/// The SuperAMS mapper: its mode, and the page in each RAM block. Clicking a page shows it in
-/// the SAMS Page view.
-private struct SAMSMapperView: View, Equatable {
-    let status: SAMSStatus
+/// A card's mapping: its mode, and the page each CPU block shows. Clicking a page shows it in
+/// the card's page view.
+private struct CardMapperView: View, Equatable {
+    let status: CardRAMStatus
     let showPage: (Int) -> Void
 
-    nonisolated static func == (lhs: SAMSMapperView, rhs: SAMSMapperView) -> Bool {
+    nonisolated static func == (lhs: CardMapperView, rhs: CardMapperView) -> Bool {
         return lhs.status == rhs.status
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack {
-                Text("SAMS:").bold()
-                Text(status.isMappingEnabled ? "Mapping" : "Transparent")
-                if (status.isMapperAccessEnabled) {
-                    Text("· registers at >4000")
-                }
+                Text("\(status.name):").bold()
+                Text(status.mode)
             }
             Grid(alignment: .leading, horizontalSpacing: 6, verticalSpacing: 2) {
                 GridRow {
                     Text("Block").bold()
-                    ForEach(Array(SAMSMemory.ramBlocks.enumerated()), id: \.offset) { _, block in
-                        Text(verbatim: String(format: ">%X000", block))
+                    ForEach(Array(status.blocks.enumerated()), id: \.offset) { _, block in
+                        Text(verbatim: block)
                     }
                 }
                 GridRow {
                     Text("Page").bold()
                     ForEach(Array(status.pages.enumerated()), id: \.offset) { _, page in
-                        Button(status.pageText(page)) {
-                            showPage(page)
+                        if let page {
+                            Button(status.pageText(page)) {
+                                showPage(page)
+                            }
+                            .buttonStyle(.link)
+                            .help("Show \(status.name) page \(status.pageText(page))")
+                        } else {
+                            Text("—")
+                                .help("Past the card's RAM")
                         }
-                        .buttonStyle(.link)
-                        .help("Show SAMS page \(status.pageText(page))")
                     }
                 }
             }

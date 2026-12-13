@@ -167,7 +167,7 @@ struct MCPTools {
     /// Replies with a content block (`text(_:)`, or an image) and whether it's an error
     let run: (_ arguments: [String: Any], _ reply: @escaping ([String: Any], Bool) -> Void) -> Void
 
-    static let all: [MCPTools] = [typeText, readScreen, state, peek, poke, open, saveState, loadState, openWindow, closeWindow, cru, sound, speech, grommy2, gramKracker, strangeCart, removeCartridge, reset, pause, resume, step, loadInterrupt, screenshot, quit, waitForText, breakpoints, joystick]
+    static let all: [MCPTools] = [typeText, readScreen, state, peek, poke, open, saveState, loadState, openWindow, closeWindow, cru, sound, speech, grommy2, gramKracker, ramDisk, strangeCart, removeCartridge, reset, pause, resume, step, loadInterrupt, screenshot, quit, waitForText, breakpoints, joystick]
 
     static func text(_ text: String) -> [String: Any] { ["type": "text", "text": text] }
 
@@ -508,7 +508,7 @@ struct MCPTools {
             Opens (or brings forward) an app window, as the Window menu does: main (the emulator), \
             cpuExplorer, cruExplorer, gplExplorer, basicExplorer, vdpExplorer, memoryExplorer, gromExplorer, diskExplorer, moduleExplorer, soundExplorer, speechExplorer, \
             breakpoints, about, settings; timingStats and slowOpcodeStats only with -Debug YES (else they close again). \
-            tab picks a tab: Settings' (Emulator, Video, Disks, TIPI, FinalGROM99, StrangeCart, GRAM Kracker, Updates, ROMs; Debugging with -Debug YES), the VDP Explorer's (Registers, Enhanced, Palette, Status, GPU, Tables, Sprites, \
+            tab picks a tab: Settings' (Emulator, Video, Memory Exp, Disks, TIPI, FinalGROM99, StrangeCart, GRAM Kracker, Updates, ROMs; Debugging with -Debug YES), the VDP Explorer's (Registers, Enhanced, Palette, Status, GPU, Tables, Sprites, \
             VRAM, Memory, Config; F18A tabs only while unlocked, Config only on a PICO9918), the Disk \
             Explorer's (Catalog, Sectors, Track, Log), the CRU Explorer's (9901, Bits, Log) or the \
             Sound Explorer's (soundExplorer: Scope, Log) or the Speech Explorer's (speechExplorer: Scope, Log, Vocabulary).
@@ -907,6 +907,170 @@ struct MCPTools {
                 reply(text(status), false)
             default:
                 reply(text("action must be state, fit, set, clear, save or restore"), true)
+            }
+        })
+
+    /// A CRU base given as >1200, 0x1200 or the number 4608.
+    private static func cruBase(_ value: Any?) -> UInt16? {
+        if let n = value as? Int { return UInt16(truncatingIfNeeded: n) }
+        guard var text = value as? String else { return nil }
+        if text.hasPrefix(">") { text.removeFirst() } else if text.lowercased().hasPrefix("0x") { text.removeFirst(2) }
+        return UInt16(text, radix: 16)
+    }
+
+    static let ramDisk = MCPTools(
+        name: "ramdisk",
+        description: """
+            The memory expansion and the RAM disk cards (Settings > Memory Exp). action state (default): the memory \
+            expansion (none, 32k, a SuperAMS, the Myarc card with its CRU base and bank) and the Horizon 4000B \
+            (fitted or not, CRU base, size, bank and page, ROS on, RAMBO). set changes any of: memory (none, 32k, \
+            sams1, sams2, sams4, sams8, myarc128, myarc512), myarc_cru (>1000 or >1900), myarc_keep (keep its RAM in a file), horizon (true/false), horizon_cru, \
+            chip_size (128 or 512, K per chip), chip_count (0-32 in fours), ros_32k, card_32k, rambo; CRU bases as \
+            ">1900". It refuses a CRU conflict, and resets the console without asking. clear erases the Horizon's RAM and ROS, \
+            or with card myarc the Myarc's RAM (resets the console). save writes them to path (MAME's horizon nvram format: the RAM, then \
+            the ROS), restore loads such a file and resets the console; both need -AutomationMenu YES, a relative \
+            path is taken from the automation folder, and .nvram is added when there's no extension.
+            """,
+        inputSchema: [
+            "type": "object",
+            "properties": [
+                "action": ["type": "string", "enum": ["state", "set", "clear", "save", "restore"]],
+                "memory": ["type": "string", "enum": ["none", "32k", "sams1", "sams2", "sams4", "sams8", "myarc128", "myarc512"]],
+                "myarc_cru": ["type": "string", "description": "set: the Myarc card's CRU base, >1000 or >1900"],
+                "myarc_keep": ["type": "boolean", "description": "set: keep the Myarc card's RAM in a file (the later card powered by its own external supply)"],
+                "card": ["type": "string", "enum": ["horizon", "myarc"], "description": "clear: which card's RAM (default horizon)"],
+                "horizon": ["type": "boolean", "description": "set: fit (true) or remove (false) the Horizon"],
+                "horizon_cru": ["type": "string", "description": "set: the Horizon's CRU base, >1000->1F00"],
+                "chip_size": ["type": "integer", "description": "set: 128 or 512 (K per chip)"],
+                "chip_count": ["type": "integer", "description": "set: 0-32 chips, in fours"],
+                "ros_32k": ["type": "boolean", "description": "set: a 32K ROS instead of 8K"],
+                "card_32k": ["type": "boolean", "description": "set: the Horizon's own 32K expansion (only with memory none)"],
+                "rambo": ["type": "boolean", "description": "set: RAMBO mode (CRU bit 15 maps four pages at >6000)"],
+                "path": ["type": "string", "description": "save, restore: file path, absolute or relative to the automation folder"],
+            ],
+        ],
+        run: { arguments, reply in
+            let bus = MemoryBus.shared
+            switch arguments["action"] as? String ?? "state" {
+            case "set":
+                var has32k = SettingsModel.getMemory32kEnabled(), sams = SettingsModel.getSAMSEnabled()
+                var samsSize = SettingsModel.getSAMSSize(), myarcSize = SettingsModel.getMyarcMemSize()
+                var myarcBase = SettingsModel.getMyarcMemCRUBase()
+                var config = HorizonRAMDisk.Configuration.saved
+                if let memory = arguments["memory"] as? String {
+                    has32k = (memory != "none")
+                    sams = memory.hasPrefix("sams")
+                    myarcSize = nil
+                    if sams, let size = Int(memory.dropFirst(4)), SAMSMemory.sizesInMB.contains(size) {
+                        samsSize = size
+                    } else if memory.hasPrefix("myarc"), let size = Int(memory.dropFirst(5)), MyarcMemory.sizesInKB.contains(size) {
+                        myarcSize = size
+                    } else if (memory != "none" && memory != "32k") {
+                        reply(text("memory must be none, 32k, sams1, sams2, sams4, sams8, myarc128 or myarc512"), true)
+                        return
+                    }
+                }
+                if let value = arguments["myarc_cru"] {
+                    guard let base = cruBase(value), MyarcMemory.cruChoices.contains(base) else {
+                        reply(text("myarc_cru must be >1000 or >1900"), true)
+                        return
+                    }
+                    myarcBase = base
+                }
+                if let value = arguments["horizon_cru"] {
+                    guard let base = cruBase(value), SettingsModel.tipiCRUChoices.contains(base) else {
+                        reply(text("horizon_cru must be >1000->1F00"), true)
+                        return
+                    }
+                    config.cruBase = base
+                }
+                if let enable = arguments["horizon"] as? Bool { config.isEnabled = enable }
+                if let size = arguments["chip_size"] as? Int {
+                    guard HorizonRAMDisk.chipSizesInKB.contains(size) else { reply(text("chip_size must be 128 or 512"), true); return }
+                    config.chipSizeInKB = size
+                }
+                if let count = arguments["chip_count"] as? Int {
+                    guard HorizonRAMDisk.chipCounts.contains(count) else { reply(text("chip_count must be 0-32, in fours"), true); return }
+                    config.chipCount = count
+                }
+                if let value = arguments["ros_32k"] as? Bool { config.dsr32K = value }
+                if let value = arguments["card_32k"] as? Bool { config.opt32K = value }
+                if let value = arguments["rambo"] as? Bool { config.rambo = value }
+                if (config.opt32K && has32k) {
+                    reply(text("card_32k needs memory none: two 32K expansions would both answer"), true)
+                    return
+                }
+                if myarcSize != nil && arguments["myarc_cru"] == nil { myarcBase = SettingsModel.freeMyarcCRU(preferred: myarcBase) }
+                if let conflict = SettingsModel.cruConflict(samsEnabled: sams, myarcCRU: myarcSize != nil ? myarcBase : nil,
+                                                            horizonCRU: config.isEnabled ? config.cruBase : nil) {
+                    reply(text(conflict), true)
+                    return
+                }
+                let defaults = UserDefaults.standard
+                defaults.set(has32k, forKey: SettingsModel.memory32kEnabled)
+                defaults.set(sams, forKey: SettingsModel.samsEnabled)
+                defaults.set(samsSize, forKey: SettingsModel.samsSize)
+                SettingsModel.setMyarcMemSize(myarcSize)
+                SettingsModel.setMyarcMemCRUBase(myarcBase)
+                if let keep = arguments["myarc_keep"] as? Bool { defaults.set(keep, forKey: SettingsModel.myarcMemKeepRAM) }
+                config.save()
+                TMS9900CPU.shared.resetSystem {
+                    SettingsModel.setMemory32kEnabled(has32k)
+                    SettingsModel.setSAMSSize(samsSize)
+                    SettingsModel.setSAMSEnabled(sams)
+                    bus.fitMemoryCards()
+                }
+                reply(text("Set; the console was reset"), false)
+            case "clear":
+                let myarc = arguments["card"] as? String == "myarc"
+                TMS9900CPU.shared.resetSystem { if myarc { bus.myarcMemory.clear() } else { bus.horizon.clear() } }
+                reply(text("Cleared"), false)
+            case "save", "restore":
+                let saving = arguments["action"] as? String == "save"
+                MainActor.assumeIsolated {
+                    guard Automation.isEnabled else {
+                        reply(text("Launch with -AutomationMenu YES as well: it provides the folder the sandbox can use"), true)
+                        return
+                    }
+                    guard let url = stateURL(arguments, defaultExtension: "nvram") else {
+                        reply(text("\(saving ? "save" : "restore") needs path"), true)
+                        return
+                    }
+                    do {
+                        if saving {
+                            try TMS9900CPU.shared.synchronized { bus.horizon.nvramData }.write(to: url, options: .atomic)
+                        } else {
+                            let data = try Data(contentsOf: url)
+                            guard data.count >= bus.horizon.dsrSize else {
+                                reply(text("\(url.path) is shorter than the ROS (\(bus.horizon.dsrSize) bytes)"), true)
+                                return
+                            }
+                            TMS9900CPU.shared.resetSystem { bus.horizon.load(data) }
+                        }
+                        reply(text("\(saving ? "Saved" : "Restored") \(url.path)"), false)
+                    } catch {
+                        reply(text("Unable to \(saving ? "save" : "restore") \(url.path): \(error.localizedDescription)"), true)
+                    }
+                }
+            case "state":
+                let status: String = TMS9900CPU.shared.synchronized {
+                    var lines: [String] = []
+                    if (bus.sams.isEnabled) {
+                        lines.append("Memory expansion: \(bus.sams.sizeInMB) MB SuperAMS")
+                    } else if (bus.myarcMemory.isEnabled) {
+                        let m = bus.myarcMemory
+                        lines.append("Memory expansion: Myarc \(m.sizeInKB)K at CRU >\(String(format: "%04X", m.cruAddress * 2)), bank \(m.currentBank)"
+                                     + (m.keepsRAM ? ", RAM kept in a file" : "") + (m.hasROM ? "" : " (no DSR ROM)"))
+                    } else {
+                        lines.append("Memory expansion: " + (bus.horizon.isEnabled && bus.horizon.has32K ? "the Horizon's 32K"
+                                                              : (bus.has32kExpansion ? "32k" : "none")))
+                    }
+                    lines.append(bus.horizon.isEnabled ? "Horizon 4000B: \(bus.horizon.statusText)" : "Horizon: not fitted")
+                    return lines.joined(separator: "\n")
+                }
+                reply(text(status), false)
+            default:
+                reply(text("action must be state, set, clear, save or restore"), true)
             }
         })
 

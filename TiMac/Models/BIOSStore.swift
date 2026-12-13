@@ -23,7 +23,7 @@ final class BIOSStore {
 
     /// A MAME ROM set: one zip.
     enum ROMSet: CaseIterable {
-        case console, console4QI, console4, speech, tiFDC, corcomp, corcompRevA, myarcDDCC, hfdc, tipi, gkracker
+        case console, console4QI, console4, speech, tiFDC, corcomp, corcompRevA, myarcDDCC, hfdc, tipi, gkracker, myarcMem
 
         var zipName: String {
             switch self {
@@ -38,6 +38,7 @@ final class BIOSStore {
             case .hfdc:    return "ti99_hfdc.zip"
             case .tipi:    return "ti99_tipi.zip"
             case .gkracker: return "ti99_gkracker.zip"
+            case .myarcMem: return "ti99_myarcmem.zip"
             }
         }
 
@@ -54,6 +55,7 @@ final class BIOSStore {
             case .hfdc:    return "Myarc HFDC"
             case .tipi:    return "TIPI"
             case .gkracker: return "GRAM Kracker loader"
+            case .myarcMem: return "Myarc memory card"
             }
         }
 
@@ -75,6 +77,7 @@ final class BIOSStore {
         case hfdcDSR
         case tipiDSR
         case gkrackerLoader
+        case myarcMemDSR
 
         var set: ROMSet {
             switch self {
@@ -89,6 +92,7 @@ final class BIOSStore {
             case .hfdcDSR: return .hfdc
             case .tipiDSR: return .tipi
             case .gkrackerLoader: return .gkracker
+            case .myarcMemDSR: return .myarcMem
             }
         }
 
@@ -118,6 +122,7 @@ final class BIOSStore {
             case .hfdcDSR:     return "hfdc_dsr.u34"
             case .tipiDSR:     return "tipidsr.u2"
             case .gkrackerLoader: return "gkracker.bin"
+            case .myarcMemDSR: return "myarc512k_xb2_dsr.bin"
             }
         }
 
@@ -145,6 +150,7 @@ final class BIOSStore {
             case .myarcDDCCDSR: return ["17af3130d3631b1bc1aa4d7e32a1b1feb66bbfb6"]
             case .hfdcDSR:     return ["11df2ecef51de6f543e4eaf8b2529d3e65d0bd59"]
             case .gkrackerLoader: return ["a3bd5257c63e190800921b52dbe3ffa91ad91113"]
+            case .myarcMemDSR: return ["4dc7fdfa46842957bcbb0cf2c37764e4bb6d877a"]
             case .tipiDSR:
                 return ["4863d07e112fc8f70582bf3167496c74239743be",     // 2024 build (not in MAME)
                         "70950e647d5a5102695580064b0bf8d2703586d3",     // MAME tipidsr_2023.u2
