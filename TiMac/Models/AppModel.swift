@@ -23,6 +23,7 @@ enum AppWindowId: String, CaseIterable {
     case moduleExplorer = "moduleExplorer"
     case soundExplorer = "soundExplorer"
     case speechExplorer = "speechExplorer"
+    case heatMap = "heatMap"
     case breakpoints = "breakpoints"
     case about = "about"
     case bugReport = "bugReport"
@@ -91,10 +92,12 @@ final class AppModel: NSObject {
     private(set) lazy var vdpDebugMemoryViewModel =
         register(MemoryPoolViewModel(pool: VDP.current.debugMemory ?? VDP.current.vram, wordOriented: false, editor: .vdpDebug), for: .vdpExplorer)
     private(set) lazy var cpuMemoryViewModel =
-        register(MemoryPoolViewModel(pool: MemoryBus.shared.mainMemory, wordOriented: true, startAddress: 0x8300, cards: { MemoryBus.shared.pagedCards }, editor: .cpu, disassembler: .tms9900), for: .memoryExplorer)
+        register(MemoryPoolViewModel(pool: MemoryBus.shared.mainMemory, wordOriented: true, startAddress: 0x8300, cards: { MemoryBus.shared.pagedCards + MemoryBus.shared.dsrViews }, editor: .cpu, disassembler: .tms9900), for: .memoryExplorer)
     private(set) lazy var gromMemoryViewModel =
         register(MemoryPoolViewModel(pool: MemoryBus.shared.gromMemory, wordOriented: false, editor: .grom, disassembler: .gpl,
                                      hexPageBank: GromMemoryPool.gromMemoryBankSize), for: .gromExplorer)
+    private(set) lazy var heatMapViewModel =
+        register(HeatMapViewModel(), for: .heatMap)
     private(set) lazy var timingStatsViewModel =
         register(TimingStatsViewModel(emulatorViewModel: emulatorViewModel), for: .timingStats)
     private(set) lazy var slowOpcodeStatsViewModel =

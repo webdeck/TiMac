@@ -104,6 +104,13 @@ final class CorCompMemory: DSRMemoryPool, ExpansionRAM, PagedCardRAM {
         if keepsRAM && !saveScheduled { modified() }
     }
 
+    override var dsrImageSize: Int { Self.romSize }
+    override func dsrImageByte(_ offset: Int) -> UInt8 { rom[offset & (Self.romSize - 1)] }
+
+    override func heatOffset(_ address: UInt16) -> Int? {
+        return romBank * DSRMemoryPool.dsrMemorySize + Int(address & 0x1fff)
+    }
+
     override func writeCRUBit(_ cruAddress: UInt16, _ bit: Bool) {
         let index = Int(cruAddress)
         if index < 32 { pageLatch = index >> 2 }
@@ -144,6 +151,7 @@ final class CorCompMemory: DSRMemoryPool, ExpansionRAM, PagedCardRAM {
     }
 
     func physicalByte(_ offset: Int) -> UInt8 { ram[offset & (Self.ramSize - 1)] }
+    func ramHeatOffset(_ address: UInt16) -> Int? { ramOffset(address) }
     func setPhysicalByte(_ offset: Int, _ value: UInt8) {
         ram[offset & (Self.ramSize - 1)] = value
         if keepsRAM { modified() }

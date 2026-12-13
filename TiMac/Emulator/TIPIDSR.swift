@@ -326,6 +326,12 @@ class TIPIDSR : DSRMemoryPool, WebSocketConnectionDelegate {
 
     // MARK: Memory Operations
     
+    /// The Pi's ports at >5FF8->5FFF aren't memory.
+    override func heatOffset(_ address: UInt16) -> Int? {
+        let addr = address & 0x1fff
+        return (addr & Self.portAddressMask) == Self.portAddressMask ? nil : Int(addr)
+    }
+
     override func getByte(_ address: UInt16) -> UInt8 {
         let addr = address & 0x1fff
         if ((addr & Self.portAddressMask) == Self.portAddressMask) {

@@ -263,6 +263,14 @@ final class TIDiskController: DSRMemoryPool {
 
     // MARK: Memory
 
+    override func dsrImageByte(_ offset: Int) -> UInt8 { dsrROM[offset & (Self.romSize - 1)] }
+
+    /// The FD1771's ports at >5FF0->5FFF aren't memory.
+    override func heatOffset(_ address: UInt16) -> Int? {
+        let addr = address & 0x1fff
+        return (addr & 0x1ff0) == 0x1ff0 ? nil : Int(addr)
+    }
+
     /// One byte of the card's memory space (MAME's readz). `address` is relative to >4000.
     private func readByte(_ address: UInt16, sideEffects: Bool) -> UInt8 {
         let addr = address & 0x1fff

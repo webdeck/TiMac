@@ -167,7 +167,7 @@ struct MCPTools {
     /// Replies with a content block (`text(_:)`, or an image) and whether it's an error
     let run: (_ arguments: [String: Any], _ reply: @escaping ([String: Any], Bool) -> Void) -> Void
 
-    static let all: [MCPTools] = [typeText, readScreen, state, peek, poke, open, saveState, loadState, openWindow, closeWindow, cru, sound, speech, grommy2, gramKracker, ramDisk, strangeCart, removeCartridge, reset, pause, resume, step, loadInterrupt, screenshot, quit, waitForText, breakpoints, joystick]
+    static let all: [MCPTools] = [typeText, readScreen, state, peek, poke, open, saveState, loadState, openWindow, closeWindow, cru, sound, heatMap, speech, grommy2, gramKracker, ramDisk, strangeCart, removeCartridge, reset, pause, resume, step, loadInterrupt, screenshot, quit, waitForText, breakpoints, joystick]
 
     static func text(_ text: String) -> [String: Any] { ["type": "text", "text": text] }
 
@@ -506,18 +506,19 @@ struct MCPTools {
         name: "open_window",
         description: """
             Opens (or brings forward) an app window, as the Window menu does: main (the emulator), \
-            cpuExplorer, cruExplorer, gplExplorer, basicExplorer, vdpExplorer, memoryExplorer, gromExplorer, diskExplorer, moduleExplorer, soundExplorer, speechExplorer, \
+            cpuExplorer, cruExplorer, gplExplorer, basicExplorer, vdpExplorer, memoryExplorer, gromExplorer, diskExplorer, moduleExplorer, soundExplorer, speechExplorer, heatMap, \
             breakpoints, about, settings; timingStats and slowOpcodeStats only with -Debug YES (else they close again). \
             tab picks a tab: Settings' (Emulator, Video, Memory Exp, Disks, TIPI, FinalGROM99, StrangeCart, GRAM Kracker, Updates, ROMs; Debugging with -Debug YES), the VDP Explorer's (Registers, Enhanced, Palette, Status, GPU, Tables, Sprites, \
             VRAM, Memory, Config; F18A tabs only while unlocked, Config only on a PICO9918), the Disk \
             Explorer's (Catalog, Sectors, Track, Log), the CRU Explorer's (9901, Bits, Log) or the \
-            Sound Explorer's (soundExplorer: Scope, Log) or the Speech Explorer's (speechExplorer: Scope, Log, Vocabulary).
+            Sound Explorer's (soundExplorer: Scope, Log), the Speech Explorer's (speechExplorer: Scope, Log, Vocabulary) \
+            or the Heat Map's (heatMap: CPU, VRAM, GROM, Banked).
             """,
         inputSchema: [
             "type": "object",
             "properties": [
                 "window": ["type": "string", "enum": windowNames],
-                "tab": ["type": "string", "description": "Tab name (settings, vdpExplorer, diskExplorer, cruExplorer, soundExplorer, speechExplorer only)"],
+                "tab": ["type": "string", "description": "Tab name (settings, vdpExplorer, diskExplorer, cruExplorer, soundExplorer, speechExplorer, heatMap only)"],
             ],
             "required": ["window"],
         ],
@@ -568,8 +569,13 @@ struct MCPTools {
                             return "tab must be one of \(SpeechTab.allCases.map(\.rawValue).joined(separator: ", "))"
                         }
                         app.speechViewModel.selectedTab = match
+                    case .heatMap:
+                        guard let match = find(HeatTab.allCases) else {
+                            return "tab must be one of \(HeatTab.allCases.map(\.rawValue).joined(separator: ", "))"
+                        }
+                        app.heatMapViewModel.selectedTab = match
                     default:
-                        return "Only settings, vdpExplorer, diskExplorer, cruExplorer, soundExplorer and speechExplorer have tabs"
+                        return "Only settings, vdpExplorer, diskExplorer, cruExplorer, soundExplorer, speechExplorer and heatMap have tabs"
                     }
                 }
                 open(id)
@@ -777,6 +783,83 @@ struct MCPTools {
         }
         return (lines + ["Latched register \(latch) (\(SoundRegisters.registerNames[latch]))"]).joined(separator: "\n")
     }
+
+    static let heatMap = MCPTools(
+        name: "heatmap",
+        description: """
+            The memory heat map (the Heat Map window): CPU reads, writes and instruction fetches per byte, \
+            in emulated seconds. Spaces: CPU, VRAM, GROM, and banked ones once touched (SAMS RAM, Myarc RAM, \
+            CorComp RAM, Horizon RAM, Cartridge ROM, GROM bases, DSR >xxxx <card>). Ports (>8400->9FFF), the \
+            SAMS mapper and card registers aren't counted. Records while the window is open or after record. \
+            action state (default): recording, range, elapsed seconds, spaces. record, stop, reset (all spaces). \
+            set: range (1-60 seconds, or 0 for since reset). top: the limit (default 20) hottest bytes of space \
+            (default CPU) for layers (any of read, write, execute; default all), with counts, last PC.
+            """,
+        inputSchema: [
+            "type": "object",
+            "properties": [
+                "action": ["type": "string", "enum": ["state", "record", "stop", "reset", "set", "top"]],
+                "range": ["type": "integer", "description": "set: seconds 1-60, or 0 for since reset"],
+                "space": ["type": "string", "description": "top: a space name (default CPU)"],
+                "layers": ["type": "array", "items": ["type": "string", "enum": ["read", "write", "execute"]]],
+                "limit": ["type": "integer", "description": "top: bytes to return (default 20)"],
+            ],
+        ],
+        run: { arguments, reply in
+            let map = HeatMap.shared
+            func spaces() -> [HeatSpace] { [map.cpu, map.vram, map.grom] + map.bankedSpaces }
+            func rangeText() -> String { map.rangeSeconds == 0 ? "since reset" : "\(map.rangeSeconds) s" }
+            switch arguments["action"] as? String ?? "state" {
+            case "record":
+                map.isRecordRequested = true
+                reply(text("Recording"), false)
+            case "stop":
+                map.isRecordRequested = false
+                reply(text(map.isRecording ? "Still recording: the Heat Map window is open" : "Stopped"), false)
+            case "reset":
+                map.reset()
+                MainActor.assumeIsolated { AppModel.shared.refreshAllModels(force: true) }
+                reply(text("Reset"), false)
+            case "set":
+                guard let range = arguments["range"] as? Int, (0...60).contains(range) else {
+                    reply(text("set needs range 1-60, or 0 for since reset"), true)
+                    return
+                }
+                MainActor.assumeIsolated {
+                    let model = AppModel.shared.heatMapViewModel
+                    if (range > 0) { model.rangeSeconds = Double(range) }
+                    model.isSinceReset = (range == 0)
+                }
+                reply(text("Range \(rangeText())"), false)
+            case "top":
+                let name = arguments["space"] as? String ?? "CPU"
+                guard let space = spaces().first(where: { $0.name.caseInsensitiveCompare(name) == .orderedSame }) else {
+                    reply(text("space must be one of \(spaces().map(\.name).joined(separator: ", "))"), true)
+                    return
+                }
+                let names = arguments["layers"] as? [String] ?? ["read", "write", "execute"]
+                let layers = names.compactMap { ["read": HeatLayer.read, "write": .write, "execute": .execute][$0] }
+                guard !layers.isEmpty, layers.count == names.count else {
+                    reply(text("layers must be read, write or execute"), true)
+                    return
+                }
+                let limit = max(1, arguments["limit"] as? Int ?? 20)
+                let width = space.size > 0x10000 ? 6 : 4
+                let lines = map.top(space, layers: layers, limit: limit).map { entry -> String in
+                    let d = map.detail(space, entry.offset)
+                    let counts = HeatLayer.allCases.map { "\(["R", "W", "X"][$0.rawValue]) \(d.windowCounts[$0.rawValue])" }
+                    return ">\(String(format: "%0\(width)X", entry.offset)) \(entry.count): \(counts.joined(separator: " "))" +
+                        (d.lastPC.map { String(format: " PC >%04X", $0) } ?? "")
+                }
+                reply(text((["\(space.name), \(rangeText()), \(names.joined(separator: "+"))"] + (lines.isEmpty ? ["(none)"] : lines)).joined(separator: "\n")), false)
+            case "state":
+                let status = map.isRecording ? "recording" : "not recording"
+                let list = spaces().map { "\($0.name) (\($0.size) bytes)" }.joined(separator: ", ")
+                reply(text("\(status), range \(rangeText()), \(String(format: "%.1f", map.elapsedSeconds)) s since reset\nSpaces: \(list)"), false)
+            default:
+                reply(text("action must be state, record, stop, reset, set or top"), true)
+            }
+        })
 
     static let grommy2 = MCPTools(
         name: "grommy2",

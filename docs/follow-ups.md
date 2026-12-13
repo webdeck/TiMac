@@ -1,6 +1,5 @@
 # Possible follow-ups
 
-- Expose the memory heatmap - make the heatmap apply over a timerange with a slider between 1 second and some upper limit that is reasonable - provide option to reset the heat map (can be done even when emulator is running)
 - Add support for PGRAM(+) memory card
 - Add support for SNUG High-speed GPL card
 - Add support for TI Thermal Printer

@@ -9,87 +9,6 @@ import Foundation
 import Logging
 
 
-// MARK: Heat Map Tracking
-
-class HeatmapEntry {
-    var readCount: Int = 0
-    var writeCount: Int = 0
-    var annotation: String? = nil
-    
-    func addRead(annotation: String? = nil) {
-        readCount += 1
-        addAnnotation(annotation)
-    }
-    
-    func addWrite(annotation: String? = nil) {
-        writeCount += 1
-        addAnnotation(annotation)
-    }
-    
-    func addAnnotation(_ annotation: String?) {
-        if let a = annotation {
-            self.annotation = a
-        }
-    }
-}
-
-class Heatmap {
-    private(set) var capacity: Int
-    private var map: [HeatmapEntry?]
-    
-    init(capacity: Int) {
-        self.capacity = capacity
-        map = Array(repeating: nil, count: capacity)
-    }
-    
-    func getEntry(_ address: UInt16) -> HeatmapEntry {
-        let i = Int(address)
-        if let entry = map[i] {
-            return entry
-        }
-        
-        let entry = HeatmapEntry()
-        map[i] = entry
-        return entry
-    }
-    
-    func getEntryIfExists(_ address: UInt16) -> HeatmapEntry? {
-        return map[Int(address)]
-    }
-    
-    func addRead(address: UInt16, annotation: String?) {
-        getEntry(address).addRead(annotation: annotation)
-    }
-    
-    func addWrite(address: UInt16, annotation: String?) {
-        getEntry(address).addWrite(annotation: annotation)
-    }
-
-    // TODO: clean up the withBanking hack...
-    func logAnnotations(to: Logger, withBanking: Bool = false) {
-        for i in 0..<capacity {
-            if let entry = map[i] {
-                if let annotation = entry.annotation {
-                    var address = ""
-                    if (withBanking) {
-                        let bank = i / Module.bankSize
-                        let addr = UInt16((i % Module.bankSize) + 0x6000).hex()
-                        address = "\(addr)@bank\(bank)"
-                    } else {
-                        address = UInt16(i).hex()
-                    }
-
-                    let readCount = String(entry.readCount).leftPad(toLength: 10)
-                    let writeCount = String(entry.writeCount).leftPad(toLength: 10)
-
-                    to.info(">\(address) \(readCount) \(writeCount) \(annotation)")
-                }
-            }
-        }
-    }
-}
-
-
 // MARK: MemoryPool
 
 class MemoryPool {
@@ -98,7 +17,6 @@ class MemoryPool {
     private(set) var readOnly: Bool
     
     private var buffer: UnsafeMutablePointer<UInt8>
-    private(set) var heatmap: Heatmap
 
     init(capacity: Int, readOnly: Bool, initialValue: UInt8 = UInt8(0x00)) {
         self.capacity = capacity
@@ -106,7 +24,6 @@ class MemoryPool {
         buffer = UnsafeMutablePointer<UInt8>.allocate(capacity: capacity)
         bytes = UnsafeMutableBufferPointer<UInt8>(start: buffer, count: capacity)
         bytes.initialize(repeating: initialValue)
-        heatmap = Heatmap(capacity: capacity)
     }
     
     func reset(toValue: UInt8 = UInt8(0x00)) {
@@ -200,10 +117,6 @@ class MemoryPool {
         }
     }
     
-    func getHeatmapEntry(_ address: UInt16) -> HeatmapEntry {
-        return heatmap.getEntry(address)
-    }
-    
     func debugBytesToString(address: UInt16, count: UInt16) -> String {
         var s = ">\(address.hex()):"
         for addr in address..<(address + count) {
@@ -259,6 +172,25 @@ class DSRMemoryPool : MemoryPool {
     func isWritable(_ address: UInt16) -> Bool {
         return false
     }
+
+    /// Where an access at `address` (>0000->1FFF in the card's space) lands in the card's
+    /// memory, for the heat map: nil for a register or nothing. The address itself by default.
+    func heatOffset(_ address: UInt16) -> Int? {
+        return Int(address & 0x1fff)
+    }
+
+    /// "DSR >1100 MyarcHFDC": the heat map's space and the Memory Explorer's DSR view.
+    var dsrViewName: String {
+        return String(format: "DSR >%04X ", Int(cruAddress) * 2) + MemoryBus.cruDeviceName(self)
+    }
+
+    /// The card's memory numbered as `heatOffset` numbers it (ROM banks, then any RAM), for the
+    /// Memory Explorer's DSR view: its size, its page (a ROM bank) and its bytes, without side effects.
+    var dsrImageSize: Int { Self.dsrMemorySize }
+    var dsrImagePageSize: Int { Self.dsrMemorySize }
+    func dsrImageByte(_ offset: Int) -> UInt8 { bytes[offset & (Self.dsrMemorySize - 1)] }
+    /// Writes the card's RAM in the image; ROM is left alone.
+    func setDSRImageByte(_ offset: Int, _ value: UInt8) {}
 
     /// A read for the debugger and the Memory Explorer, without side effects on card registers.
     func peekWord(_ address: UInt16) -> UInt16 {
@@ -360,17 +292,6 @@ class GromMemoryPool: OverlayedModuleMemoryPool {
         }
         return super.getWord(address)
     }
-    
-    override func getHeatmapEntry(_ address: UInt16) -> HeatmapEntry {
-        if (address >= 0x6000) {
-            if let m = module {
-                if let entry = m.getGromHeatmapEntry(address) {
-                    return entry
-                }
-            }
-        }
-        return super.getHeatmapEntry(address)
-    }
 }
 
 
@@ -386,6 +307,37 @@ protocol PagedCardRAM: AnyObject {
     var cardRAMStatus: CardRAMStatus { get }
     func physicalByte(_ offset: Int) -> UInt8
     func setPhysicalByte(_ offset: Int, _ value: UInt8)
+    /// The physical offset a CPU access at `address` reaches now, or nil when it isn't this
+    /// RAM, for the heat map.
+    func ramHeatOffset(_ address: UInt16) -> Int?
+}
+
+
+/// A card's DSR (its ROM banks and RAM, as `heatOffset` numbers them) as pages for the Memory
+/// Explorer. Made on each refresh; the card is the state.
+final class DSRImageView: PagedCardRAM {
+    let dsr: DSRMemoryPool
+
+    init(_ dsr: DSRMemoryPool) { self.dsr = dsr }
+
+    var cardRAMStatus: CardRAMStatus {
+        let pageSize = dsr.dsrImagePageSize
+        let isMapped = MemoryBus.shared.activeDSRMemory === dsr
+        let page = isMapped ? dsr.heatOffset(0).map { $0 / pageSize } : nil
+        return CardRAMStatus(name: dsr.dsrViewName, mode: isMapped ? "on at >4000" : "off",
+                             pageSize: pageSize, pageCount: (dsr.dsrImageSize + pageSize - 1) / pageSize,
+                             blocks: [">4000"], pages: [page], isDSR: true)
+    }
+
+    func physicalByte(_ offset: Int) -> UInt8 {
+        offset < dsr.dsrImageSize ? dsr.dsrImageByte(offset) : 0xff
+    }
+
+    func setPhysicalByte(_ offset: Int, _ value: UInt8) {
+        if (offset < dsr.dsrImageSize) { dsr.setDSRImageByte(offset, value) }
+    }
+
+    func ramHeatOffset(_ address: UInt16) -> Int? { nil }
 }
 
 
@@ -551,25 +503,6 @@ class MainMemoryPool: OverlayedModuleMemoryPool {
         }
         super.setWord(address, value)
     }
-    
-    override func getHeatmapEntry(_ address: UInt16) -> HeatmapEntry {
-        if ((address >= 0x6000) && (address < 0x8000)) {
-            if let m = module {
-                if let entry = m.getRomHeatmapEntry(address) {
-                    return entry
-                }
-            }
-        }
-        return super.getHeatmapEntry(address)
-    }
-    
-    // TODO: fix ugliness
-    func logAnnotations(to: Logger) {
-        heatmap.logAnnotations(to: to)
-        if let m = module {
-            m.logRomAnnotations(to: to)
-        }
-    }
 }
 
 
@@ -611,6 +544,8 @@ class MemoryBus {
     /// The CPU is fetching an instruction, or reading an operand whose value it discards (a
     /// MOV's destination): not a data read for breakpoints
     var isFetching = false
+    /// The CPU is fetching an instruction word (opcode or operand): the heat map's Execute layer
+    var isInstructionFetch = false
     /// The first byte of a two-byte VDP address or register write, for register breakpoints.
     /// Kept here, not in the VDP, so it works the same for every VDP.
     private var vdpLatchedByte: UInt8? = nil
@@ -741,6 +676,11 @@ class MemoryBus {
         return cards
     }
 
+    /// The fitted cards' DSRs as pages, by CRU base, for the Memory Explorer (with `pagedCards`).
+    var dsrViews: [PagedCardRAM] {
+        dsrMemory.values.filter { $0.isEnabled }.sorted { $0.cruAddress < $1.cruAddress }.map { DSRImageView($0) }
+    }
+
     /// The card at >1100 for a choice; the HFDC object stands in for None (it's disabled then)
     private func diskCard(_ controller: DiskController) -> DSRMemoryPool {
         switch (controller) {
@@ -775,6 +715,9 @@ class MemoryBus {
     /// Clocks the cards that run in emulated time; called by the CPU after each instruction.
     @inline(__always)
     func advancePeripherals(cycles: Int) {
+        if (HeatMap.shared.isRecording) {
+            HeatMap.shared.advance(cycles: cycles)
+        }
         CassettePort.shared.advance(cycles: cycles)
         if (hfdc.isEnabled) {
             hfdc.advance(cycles: cycles)
@@ -823,6 +766,9 @@ class MemoryBus {
         if (isBreakpointDataRead(instruction, ignoreSideEffects)) {
             Breakpoints.shared.memoryRead(address, isByte: true, value: UInt16(byte), word: word)
         }
+        if (HeatMap.shared.isRecording && instruction != nil && !isFetching && !ignoreSideEffects) {
+            recordHeat(address, isByte: true, .read)
+        }
         return byte
     }
 
@@ -830,6 +776,13 @@ class MemoryBus {
         let word = readWordUnchecked(address, instruction: instruction, ignoreSideEffects: ignoreSideEffects)
         if (isBreakpointDataRead(instruction, ignoreSideEffects)) {
             Breakpoints.shared.memoryRead(address, isByte: false, value: word, word: word)
+        }
+        if (HeatMap.shared.isRecording && !ignoreSideEffects) {
+            if (isInstructionFetch) {
+                recordHeat(address, isByte: false, .execute)
+            } else if (instruction != nil && !isFetching) {
+                recordHeat(address, isByte: false, .read)
+            }
         }
         return word
     }
@@ -921,6 +874,9 @@ class MemoryBus {
             // Mapped I/O has no read-before-write: the other byte of `word` is 0
             Breakpoints.shared.memoryWrite(address, isByte: true, value: UInt16(value), word: word)
         }
+        if (HeatMap.shared.isRecording && instruction != nil) {
+            recordHeat(address, isByte: true, .write)
+        }
         writeWord(address, word, instruction: instruction, isByte: true)
     }
     
@@ -928,6 +884,9 @@ class MemoryBus {
         var addr = UInt16(address & UInt16(0xfffe))
         if (!isByte && Breakpoints.shared.isArmed && instruction != nil) {
             Breakpoints.shared.memoryWrite(address, isByte: false, value: value, word: value)
+        }
+        if (!isByte && HeatMap.shared.isRecording && instruction != nil) {
+            recordHeat(address, isByte: false, .write)
         }
         
         if (addr >= UInt16(0x8000) && addr < UInt16(0x8400)) {
@@ -1091,7 +1050,7 @@ class MemoryBus {
         (0..<count).map { name($0) ?? "" }
     }
 
-    private static func cruDeviceName(_ dsr: DSRMemoryPool) -> String {
+    static func cruDeviceName(_ dsr: DSRMemoryPool) -> String {
         switch dsr {
         case is TIPIDSR: return "TIPI"
         case is MyarcHFDC: return "Myarc HFDC"
@@ -1141,6 +1100,9 @@ class MemoryBus {
             return UInt8(0x00)
         case 0x8800: // VDP Read
             vdpLatchedByte = nil
+            if (HeatMap.shared.isRecording && (address & 0x0002) == 0) {
+                recordVRAMHeat((vdp.address &- 1) & 0x3fff, .read)  // the byte prefetched behind the address register
+            }
             if (Breakpoints.shared.isArmed && (address & 0x0002) == 0) {
                 // The data port returns the byte prefetched behind the address register
                 let vramAddress = (vdp.address &- 1) & 0x3fff
@@ -1212,6 +1174,9 @@ class MemoryBus {
             if (Breakpoints.shared.isArmed) {
                 Breakpoints.shared.gromRead(gromCurrentByteAddress, result)
             }
+            if (HeatMap.shared.isRecording) {
+                recordGROMHeat(gromCurrentByteAddress, base: Int((address >> 2) & 0x000f), .read)
+            }
             // Pre-fetch next byte - GROM address is always one byte ahead of what's been read
             gromCurrentByte = gromMemory.getByte(gromAddress)
             gromCurrentByteAddress = gromAddress
@@ -1246,6 +1211,9 @@ class MemoryBus {
                 vdpLatchedByte = nil
                 if (Breakpoints.shared.isArmed) {
                     Breakpoints.shared.vramWrite(vdp.address & 0x3fff, value)
+                }
+                if (HeatMap.shared.isRecording) {
+                    recordVRAMHeat(vdp.address & 0x3fff, .write)
                 }
             } else if let first = vdpLatchedByte {
                 vdpLatchedByte = nil
@@ -1347,6 +1315,9 @@ class MemoryBus {
             }
             if (Breakpoints.shared.isArmed) {
                 Breakpoints.shared.gromWrite(writeAddress, value)
+            }
+            if (HeatMap.shared.isRecording) {
+                recordGROMHeat(writeAddress, base: Int((address >> 2) & 0x000f), .write)
             }
             if GRAMKracker.shared.isEnabled {
                 GRAMKracker.shared.writeGrom(writeAddress, value)

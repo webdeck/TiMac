@@ -292,7 +292,7 @@ A list of every menu item.  Items that need a paused emulator, a cartridge, a di
 
 **Window**
 - **TI-99/4A** (`⌘E`): the emulator window.
-- **Breakpoints** (`⇧⌘B`), **CPU Explorer** (`⇧⌘E`), **CRU Explorer** (`⌥⇧⌘C`), **GPL Explorer** (`⌥⇧⌘E`), **BASIC Explorer** (`⌥⇧⌘B`), **Disk Explorer** (`⇧⌘D`), **GROM Explorer** (`⌥⇧⌘G`), **Memory Explorer** (`⌥⇧⌘M`), **Module Explorer** (`⇧⌘M`), **Sound Explorer** (`⌥⇧⌘S`), **Speech Explorer** (`⌥⇧⌘P`) and **VDP Explorer** (`⇧⌘V`): see **Explorers** below.
+- **Breakpoints** (`⇧⌘B`), **CPU Explorer** (`⇧⌘E`), **CRU Explorer** (`⌥⇧⌘C`), **GPL Explorer** (`⌥⇧⌘E`), **BASIC Explorer** (`⌥⇧⌘B`), **Disk Explorer** (`⇧⌘D`), **GROM Explorer** (`⌥⇧⌘G`), **Heat Map** (`⇧⌘H`), **Memory Explorer** (`⌥⇧⌘M`), **Module Explorer** (`⇧⌘M`), **Sound Explorer** (`⌥⇧⌘S`), **Speech Explorer** (`⌥⇧⌘P`) and **VDP Explorer** (`⇧⌘V`): see **Explorers** below.
 
 **Emulator window title bar**
 
@@ -445,7 +445,7 @@ When the emulator is paused, the catalog can also change the disk:
 
 `⌥⇧⌘M` opens this window.  It shows a 256-byte window of CPU memory.  The data is displayed as side-by-side hex and ASCII, or TMS9900 code disassembly, with the same arrow buttons (in hex, 256 bytes at a time).  The starting address can be edited at any time.
 
-If the SuperAMS, the Myarc card, the CorComp card or the Horizon RAMdisk is enabled, a tab per card shows the same view by memory page, and shows which pages are currently mapped.
+If the SuperAMS, the Myarc card, the CorComp card or the Horizon RAMdisk is enabled, a **Source** per card shows the same view by memory page, and shows which pages are currently mapped.  Each card with a DSR at >4000 (TIPI, disk controllers, memory cards) is a source too, by CRU base (**DSR >1100 Myarc HFDC**): its ROM banks as pages, then any RAM on the card, whether or not the card is turned on.  The card's RAM can be edited while paused; its ROM can't.  With up to two cards the sources are tabs; with more, a menu.
 
 ### Module Explorer
 
@@ -458,6 +458,14 @@ If the SuperAMS, the Myarc card, the CorComp card or the Horizon RAMdisk is enab
 - **M** and **S** mute or solo a channel in what you hear.  The chip, the scope's channel traces and saved states are unchanged, and they reset when TiMac quits.
 - **Scope**: Each channel's output over about 9 ms, starting from a rising edge so a steady tone stands still, and the mix of the channels you hear.  It freezes while paused.
 - **Log**: Click **Record** to log each byte written to the chip (`>8400`): the time since Record, the PC (**Edit** for a change made in this window), the byte, and what it set, for example `Tone 1 period >1AB (262.0 Hz, C4 +2¢)`.  **Channel** shows one channel only.  The log keeps the last 10,000 writes.
+
+### Heat Map
+
+**Window** > **Heat Map** (`⇧⌘H`) shows which bytes the CPU reads (green), writes (red) and executes (blue), recorded while the window is open.  Time is the emulator's: paused, nothing ages.
+- **CPU**, **VRAM**, **GROM** and **Banked** tabs.  **Banked** has a picker for each banked memory used so far: SuperAMS, Myarc, CorComp and Horizon RAM by physical page, cartridge ROM banks, GROM bases, and each card's DSR space.  Ports (>8400–>9FFF) and card registers aren't memory, so they never show.  VRAM counts the CPU's accesses through the VDP ports, not the VDP's own drawing.
+- **Read**, **Write** and **Execute** turn each kind on or off.  **Count** shows how often a byte was used in the range (**Log scale** keeps one busy loop from hiding the rest); **Recency** shows how recently, fading out over the range.
+- **Range** is 1–60 seconds, or **Since reset**.  **Reset** clears everything, running or paused.
+- The map on the left is the whole space (for big banked spaces like SuperAMS, only the 4K blocks used so far).  Drag over rows to show them in detail on the right (up to 16K), or click to center on a point.  In the detail, each cell is a byte: hover for its counts, when it was last used and the PC that used it; click to open it in the Memory, VDP, GROM or Module Explorer (cartridge ROM), or the Memory Explorer's card or DSR source for banked spaces.
 
 ### Speech Explorer
 

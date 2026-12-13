@@ -111,6 +111,7 @@ final class MyarcMemory: DSRMemoryPool, ExpansionRAM, PagedCardRAM {
     }
 
     func physicalByte(_ offset: Int) -> UInt8 { ram[offset & (Self.ramSize - 1)] }
+    func ramHeatOffset(_ address: UInt16) -> Int? { ramOffset(address) }
     func setPhysicalByte(_ offset: Int, _ value: UInt8) {
         ram[offset & (Self.ramSize - 1)] = value
         if keepsRAM { modified() }

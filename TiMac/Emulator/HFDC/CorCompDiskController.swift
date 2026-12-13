@@ -381,6 +381,24 @@ final class CorCompDiskController: DSRMemoryPool {
         return write ? .none : .rom
     }
 
+    override var dsrImageSize: Int { Self.romSize + Self.ramSize }
+    override func dsrImageByte(_ offset: Int) -> UInt8 {
+        offset < Self.romSize ? dsrROM[offset] : ram[(offset - Self.romSize) & (Self.ramSize - 1)] & 0xf0
+    }
+    override func setDSRImageByte(_ offset: Int, _ value: UInt8) {
+        if (offset >= Self.romSize) { ram[(offset - Self.romSize) & (Self.ramSize - 1)] = value }
+    }
+
+    /// ROM (both banks) and the card's RAM; the WD2793's ports aren't memory.
+    override func heatOffset(_ address: UInt16) -> Int? {
+        let addr = address & 0x1fff
+        switch (target(addr, write: false)) {
+        case .rom: return (bankSelected ? 0x2000 : 0) | Int(addr)
+        case .ram: return 0x4000 | Int(addr & 0x7f)
+        case .wdc, .none: return nil
+        }
+    }
+
     private func readByte(_ address: UInt16, sideEffects: Bool) -> UInt8 {
         let addr = address & 0x1fff
         if (sideEffects && cardSelected && ((addr | 0x4000) & 0xff80) == 0x5f80 && (addr & 1) == 0) {

@@ -58,6 +58,8 @@ struct CardRAMStatus: Equatable {
     /// The CPU addresses that show a page, and the page each shows now (nil: past the RAM)
     var blocks: [String]
     var pages: [Int?]
+    /// A card's DSR (ROM banks and RAM), not RAM pages
+    var isDSR = false
 
     /// Hex digits in a page number (at least 2: >2A) and in an offset within a page (>F00).
     var pageDigits: Int { max(2, String(max(pageCount - 1, 0), radix: 16).count) }

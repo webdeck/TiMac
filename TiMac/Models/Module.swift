@@ -297,28 +297,6 @@ class Module {
     func saveRAM() {
         board?.saveRAM()
     }
-    
-    
-    func getRomHeatmapEntry(_ address: UInt16) -> HeatmapEntry? {
-        return getHeatmapEntry(address, pool: rom)
-    }
-    
-    func getGromHeatmapEntry(_ address: UInt16) -> HeatmapEntry? {
-        return getHeatmapEntry(address, pool: grom)
-    }
-    
-    private func getHeatmapEntry(_ address: UInt16, pool: ModuleMemoryPool?) -> HeatmapEntry? {
-        if let p = pool {
-            return p.pool.getHeatmapEntry(address - 0x6000)
-        }
-        return nil
-    }
-    
-    func logRomAnnotations(to: Logger) {
-        if let pool = rom {
-            pool.pool.heatmap.logAnnotations(to: to, withBanking: true)
-        }
-    }
 }
 
 

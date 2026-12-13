@@ -283,6 +283,26 @@ final class HorizonRAMDisk: DSRMemoryPool, ExpansionRAM, PagedCardRAM {
 
     // MARK: PagedCardRAM
 
+    /// The RAM disk page at >5800 (or the whole window's RAM in RAMBO mode), or RAMBO at >6000.
+    func ramHeatOffset(_ address: UInt16) -> Int? {
+        if (address >= 0x6000 && address < 0x8000) {
+            return ramboAddress(address)
+        }
+        guard address >= 0x4000 && address < 0x6000, case .ram(let i) = target(address - 0x4000) else { return nil }
+        return i
+    }
+
+    override var dsrImageSize: Int { dsrRAM.count }
+    override var dsrImagePageSize: Int { min(dsrRAM.count, DSRMemoryPool.dsrMemorySize) }
+    override func dsrImageByte(_ offset: Int) -> UInt8 { dsrRAM[offset % dsrRAM.count] }
+    override func setDSRImageByte(_ offset: Int, _ value: UInt8) { dsrRAM[offset % dsrRAM.count] = value }
+
+    /// The DSR RAM (the ROS); the RAM disk pages are the card's own space.
+    override func heatOffset(_ address: UInt16) -> Int? {
+        if case .dsr(let i) = target(address) { return i }
+        return nil
+    }
+
     var cardRAMStatus: CardRAMStatus {
         let size = ramSize >= 0x100000 ? "\(ramSize / 0x100000) MB" : "\(ramSize / 1024)K"
         var mode = "\(size) · bank \(chipBank) page \(page)"

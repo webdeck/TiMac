@@ -25,13 +25,7 @@ final class TMS9900CPU: @unchecked Sendable {
     var currentInstruction: TMS9900Instruction?
     var previousInstruction: TMS9900Instruction?
     
-    var debugInstructions: Bool = SettingsModel.getDebugInstructions() {
-        didSet {
-            if (oldValue && !debugInstructions) {
-                memory.mainMemory.logAnnotations(to: TMS9900CPU.logger)
-            }
-        }
-    }
+    var debugInstructions: Bool = SettingsModel.getDebugInstructions()
     
     var memory: MemoryBus
     var cru: TMS9901CRU
@@ -513,13 +507,7 @@ final class TMS9900CPU: @unchecked Sendable {
             let instruction = TMS9900Instruction(cpu: self)
             previousInstruction = currentInstruction
             currentInstruction = instruction
-            if (isRunning || isStepping) {
-                // TODO: clean up ugliness
-                if (debugInstructions) {
-                    memory.mainMemory.getHeatmapEntry(instrPC).addRead(annotation: instruction.description)
-                }
-            }
-            else {
+            if (!isRunning && !isStepping) {
                 setPC(instrPC)
             }
             return instruction
@@ -682,7 +670,9 @@ final class TMS9900CPU: @unchecked Sendable {
     // Returns word at PC and increments PC by 2
     internal func fetchAtPC(instruction: TMS9900Instruction? = nil) -> UInt16 {
         memory.isFetching = true
+        memory.isInstructionFetch = true
         let value = readWord(pc, instruction: instruction)
+        memory.isInstructionFetch = false
         memory.isFetching = false
         pc = pc.addingReportingOverflow(2).partialValue
         return value

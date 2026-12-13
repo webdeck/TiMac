@@ -205,6 +205,24 @@ final class MyarcDiskController: DSRMemoryPool {
 
     // MARK: Memory
 
+    override var dsrImageSize: Int { 0x2000 + Self.ramSize }
+    override var dsrImagePageSize: Int { 0x1000 }
+    override func dsrImageByte(_ offset: Int) -> UInt8 {
+        offset < 0x2000 ? dsrROM[offset] : ram[(offset - 0x2000) & (Self.ramSize - 1)]
+    }
+    override func setDSRImageByte(_ offset: Int, _ value: UInt8) {
+        if (offset >= 0x2000) { ram[(offset - 0x2000) & (Self.ramSize - 1)] = value }
+    }
+
+    /// ROM (both banks) at 0, the card's RAM at >2000; the FDC's ports aren't memory.
+    override func heatOffset(_ address: UInt16) -> Int? {
+        let addr = Int(address & 0x1fff)
+        if ((addr & 0x1f01) == 0x1f01) { return nil }
+        if ((addr & 0x1800) == 0x1000) { return 0x2000 | (addr & 0x7ff) }
+        if (addr < 0x1000) { return (bankSelected ? 0x1000 : 0) | addr }
+        return nil
+    }
+
     private func readByte(_ address: UInt16, sideEffects: Bool) -> UInt8 {
         guard cardSelected else {
             return 0

@@ -253,6 +253,15 @@ struct TiMacApp: App {
         .windowResizability(.contentSize)
         .keyboardShortcut("p", modifiers: [.command, .option, .shift])
 
+        Window("Heat Map", id: AppWindowId.heatMap.rawValue) {
+            HeatMapView()
+                .frame(minWidth: 1000, minHeight: 560)
+                .onAppear {
+                    handleWindowOnAppear(.heatMap)
+                }
+        }
+        .keyboardShortcut("h", modifiers: [.command, .shift])
+
         Window("VDP Explorer", id: AppWindowId.vdpExplorer.rawValue) {
             VDPView()
                 .fixedWindowContentSize(width: 980, height: 760)

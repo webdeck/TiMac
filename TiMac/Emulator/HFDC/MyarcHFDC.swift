@@ -366,6 +366,32 @@ final class MyarcHFDC: DSRMemoryPool, HDC9234Host {
 
     // MARK: Memory
 
+    override var dsrImageSize: Int { 0x10000 + Self.ramSize }
+    override var dsrImagePageSize: Int { 0x1000 }
+    override func dsrImageByte(_ offset: Int) -> UInt8 {
+        if (offset >= 0x10000) { return bufferRAM[(offset - 0x10000) & (Self.ramSize - 1)] }
+        return offset < Self.romSize ? dsrROM[offset] : 0xff
+    }
+    override func setDSRImageByte(_ offset: Int, _ value: UInt8) {
+        if (offset >= 0x10000) { bufferRAM[(offset - 0x10000) & (Self.ramSize - 1)] = value }
+    }
+
+    /// ROM pages from 0, the buffer RAM from >10000; the tape, HDC and clock ports aren't memory.
+    override func heatOffset(_ address: UInt16) -> Int? {
+        let addr = address & 0x1fff
+        if ((addr & 0x1ff0) == Self.tapeAddr || (addr & 0x1ff3) == Self.hdcReadAddr || (addr & 0x1fe1) == Self.clockAddr) {
+            return nil
+        }
+        if ((addr & 0x1000) == Self.ramAddr) {
+            let bank = Int((addr & 0x0c00) >> 10)
+            return 0x10000 + (((ramPage[bank] << 10) | Int(addr & 0x03ff)) & (Self.ramSize - 1))
+        }
+        if ((addr & 0x0fc0) != 0x0fc0) {
+            return (romPage << 12) | Int(addr & 0x0fff)
+        }
+        return nil
+    }
+
     /// One byte of the card's memory space (MAME's readz). `address` is relative to >4000.
     private func readByte(_ address: UInt16, sideEffects: Bool) -> UInt8 {
         let addr = address & 0x1fff

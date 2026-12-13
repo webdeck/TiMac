@@ -184,6 +184,10 @@ class SAMSMemory: PagedCardRAM {
         return (page * Self.pageSize) | Int(address & UInt16(0x0fff))
     }
 
+    func ramHeatOffset(_ address: UInt16) -> Int? {
+        return Self.isRAMAddress(address) ? ramOffset(address) : nil
+    }
+
     func getByte(_ address: UInt16) -> UInt8 {
         return ram[ramOffset(address)]
     }

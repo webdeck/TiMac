@@ -68,17 +68,26 @@ private struct MemoryPoolHeader: View {
     @Bindable var model: MemoryPoolViewModel
     let title: String
 
-    var body: some View {
-        if (!model.cardStatuses.isEmpty) {
-            Picker("", selection: $model.source) {
-                Text("CPU").tag(MemoryPoolViewModel.Source.cpu)
-                ForEach(model.cardStatuses, id: \.name) { status in
-                    Text("\(status.name) Page").tag(MemoryPoolViewModel.Source.cardPage(status.name))
-                }
+    private var sourcePicker: some View {
+        Picker("Source:", selection: $model.source) {
+            Text("CPU").tag(MemoryPoolViewModel.Source.cpu)
+            ForEach(model.cardStatuses, id: \.name) { status in
+                Text(status.isDSR ? status.name : "\(status.name) Page").tag(MemoryPoolViewModel.Source.cardPage(status.name))
             }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .fixedSize()
+        }
+    }
+
+    var body: some View {
+        if (model.cardStatuses.count > 2) {
+            // Each card's DSR is a source too: too many for segments
+            sourcePicker
+                .pickerStyle(.menu)
+                .fixedSize()
+        } else if (!model.cardStatuses.isEmpty) {
+            sourcePicker
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .fixedSize()
         }
 
         if let status = model.grommy2Status {
@@ -132,7 +141,8 @@ private struct MemoryPoolCardMappers: View {
     let model: MemoryPoolViewModel
 
     var body: some View {
-        ForEach(model.cardStatuses, id: \.name) { status in
+        // A DSR's strip only while it's shown: every card has one
+        ForEach(model.cardStatuses.filter { !$0.isDSR || model.source == .cardPage($0.name) }, id: \.name) { status in
             CardMapperView(status: status) { page in
                 model.showCardPage(status.name, page)
             }
