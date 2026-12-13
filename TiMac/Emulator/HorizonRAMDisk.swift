@@ -328,6 +328,75 @@ final class HorizonRAMDisk: DSRMemoryPool, ExpansionRAM, PagedCardRAM {
         modified()
     }
 
+    // MARK: ROS drives, for the Disk Explorer
+
+    /// A RAM drive the ROS made: `letter` from its DSR name (DSK5 → "5"), its sectors from `offset`.
+    struct Drive: Equatable {
+        var letter: Character
+        var offset: Int
+        var sectorCount: Int
+        var volumeName: String
+    }
+
+    /// Counts RAM and ROS writes, so the Disk Explorer can tell when to read a drive again.
+    private(set) var changeCount = 0
+
+    /// The ROS 8's drives (CPU lock held). Its CFG packs them back to back from page 1 (page 0 is
+    /// the ROS's own), in the order of the DSR list's DSKx entries, each its VIB's sector count
+    /// rounded up to a 2K page. Checked against ROS 8.42c; other ROSes may differ.
+    var drives: [Drive] {
+        guard isEnabled else { return [] }
+        let size = dsrSize
+        func byte(_ i: Int) -> UInt8 { i < size ? dsrRAM[i] : 0 }
+        func word(_ i: Int) -> Int { Int(byte(i)) << 8 | Int(byte(i + 1)) }
+        // The CPU sees the ROS at >4000 from these offsets (see `target`)
+        let bases = hasDSR32K ? [0x4000, 0x6000] : [0]
+        var letters: [Character] = []
+        for base in bases where byte(base) == 0xaa {
+            var link = word(base + 8)
+            var seen = 0
+            while (link >= 0x4000 && link < 0x6000 && seen < 64) {
+                let entry = base + (link - 0x4000)
+                let name = (0..<Int(byte(entry + 4))).map { Character(UnicodeScalar(byte(entry + 5 + $0))) }
+                if (name.count == 4 && String(name.prefix(3)) == "DSK" && name[3] != " ") {
+                    letters.append(name[3])
+                }
+                link = word(entry)
+                seen += 1
+            }
+            if (!letters.isEmpty) { break }
+        }
+        var result: [Drive] = []
+        var offset = Self.pageSize
+        for letter in letters {
+            guard offset + 256 <= ramSize,
+                  ram[offset + 13] == 0x44, ram[offset + 14] == 0x53, ram[offset + 15] == 0x4b else { break }   // "DSK"
+            let count = Int(ram[offset + 10]) << 8 | Int(ram[offset + 11])
+            let pages = (count * 256 + Self.pageSize - 1) / Self.pageSize
+            guard count > 0, offset + pages * Self.pageSize <= ramSize else { break }
+            let name = String((0..<10).map { Character(UnicodeScalar(ram[offset + $0])) })
+            result.append(Drive(letter: letter, offset: offset, sectorCount: count,
+                                volumeName: name.trimmingCharacters(in: .whitespaces)))
+            offset += pages * Self.pageSize
+        }
+        return result
+    }
+
+    /// A drive's sector (CPU lock held).
+    func readSector(_ drive: Drive, _ sector: Int) -> [UInt8]? {
+        guard sector >= 0, sector < drive.sectorCount, drive.offset + (sector + 1) * 256 <= ramSize else { return nil }
+        let start = drive.offset + sector * 256
+        return Array(ram[start..<(start + 256)])
+    }
+
+    /// Writes a drive's sector (CPU lock held).
+    func writeSector(_ drive: Drive, _ sector: Int, _ data: [UInt8]) -> Bool {
+        guard data.count == 256, sector >= 0, sector < drive.sectorCount, drive.offset + (sector + 1) * 256 <= ramSize else { return false }
+        for i in 0..<256 { ram[drive.offset + sector * 256 + i] = data[i] }
+        modified()
+        return true
+    }
+
     // MARK: NVRAM file (MAME's layout: the RAM, then the ROS)
 
     static var fileURL: URL? {
@@ -377,6 +446,7 @@ final class HorizonRAMDisk: DSRMemoryPool, ExpansionRAM, PagedCardRAM {
 
     /// Called with the CPU lock held: saves within 5 s.
     private func modified() {
+        changeCount &+= 1
         guard !saveScheduled else { return }
         saveScheduled = true
         DispatchQueue.main.asyncAfter(deadline: .now() + 5) { self.saveNow() }

@@ -435,7 +435,9 @@ When the emulator is paused, the catalog can also change the disk:
 - **Rename…** and **Delete…** (also in each file's right-click menu; `Delete` deletes the selected file) rename or delete a file or directory.  TiMac asks before deleting.
 - **Protect** and **Unprotect** (in a file's right-click menu) set or clear the file's protect flag, shown as `P` in the catalog.
 
-**Show in Finder** shows the selected disk's image file in the Finder, and **Export Disk…** saves a floppy as a `DSK` sector dump, for example to convert an `HFE` image.
+**Show in Finder** shows the selected disk's image file in the Finder, and **Export Disk…** saves a floppy or a RAM disk drive as a `DSK` sector dump, for example to convert an `HFE` image.
+
+With the Horizon RAMdisk fitted, the drives its ROS 8 has set up (with its CFG program) are listed under **Horizon RAMdisk**, by drive name (`DSK5`, …).  Their catalog and sectors work as for a floppy, including the changes above while paused, and they are read again as the TI writes to them.  They have no tracks or log.
 
 ### GROM Explorer
 

@@ -45,6 +45,10 @@ Needs `ti99_myarcmem.zip` in the ROMs folder, and for the CorComp its two DSR `.
     - With "Powerup On? Y" the ROS starts the cartridge's first program at power-up. Wait for its menu, then `{WAIT 2000}{FCTN+4}` and check for BREAKPOINT before typing.
     - Settings Save RAM… writes the file (557,056 bytes for 512K + 32K ROS); Restore RAM… (File names field set) brings drive 5 back.
 
+14. Disk Explorer (after 13, ROS 8.42c with drives formatted in CFG): the drives show under **Horizon RAMdisk** by name and volume. XB `SAVE DSK5.HELLO` and a DIS/VAR 80 file written from XB appear in the Catalog while running. Pause, rename the DIS/VAR file in the Catalog, resume: XB `OPEN` and `INPUT` it under the new name. Track says "A RAM disk has no tracks."
+    - 16×512K (`ramdisk set chip_size=512 chip_count=16`): CFG drives 5, 6, 8 at 3200 sectors and E at 1003 (made 1008). XB `SAVE DSK8.FAR8`, `SAVE DSKE.FARE`; both show in the Catalog. Use a letter no other card has: with the TIPI at >1000, DSK9 goes to the TIPI.
+    - With "Powerup On? Y" (or the ROS disk in DSK1, whose LOAD is the ROS menu), break out with `{FCTN+4}` to reach XB.
+
 ## CorComp
 
 Move the TIPI off >1000 first (Settings > TIPI, >1300) for steps 1–8. `ramdisk clear card=corcomp` before a size check, so power-up formats the disk again.

@@ -45,6 +45,18 @@ private struct DriveListView: View {
                         model.selectedDrive = drive
                     }
             }
+            if (!model.ramDrives.isEmpty) {
+                Text("Horizon RAMdisk").bold().padding(.top, 4)
+                ForEach(model.ramDrives, id: \.letter) { ram in
+                    let drive = DiskExplorerDrive.ramDisk(ram.letter)
+                    DriveRowView(drive: drive, status: model.status(of: drive), isSelected: model.selectedDrive == drive)
+                        .equatable()
+                        .contentShape(Rectangle())
+                        .onTapGesture {
+                            model.selectedDrive = drive
+                        }
+                }
+            }
             Spacer()
         }
     }
@@ -78,7 +90,9 @@ private struct DriveRowView: View, Equatable {
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                     .truncationMode(.middle)
-                if (status.mediaName != nil) {
+                if case .ramDisk = drive {
+                    // No head to show
+                } else if (status.mediaName != nil) {
                     Text(verbatim: position)
                         .font(.caption.monospaced())
                         .foregroundStyle(.secondary)
@@ -140,13 +154,13 @@ private struct DiskTabsView: View {
                 Button("Show in Finder") {
                     model.revealDisk()
                 }
-                .disabled(model.status(of: model.selectedDrive).mediaName == nil)
+                .disabled(model.selectedImageURL == nil)
                 .help("Show the disk image file in the Finder")
                 Button("Export Disk…") {
                     model.exportDisk()
                 }
                 .disabled(!model.canExportDisk)
-                .help("Save the floppy as a V9T9 sector dump")
+                .help("Save the floppy or RAM disk as a V9T9 sector dump")
             }
 
             switch (model.tab) {
