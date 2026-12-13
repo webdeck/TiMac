@@ -1,0 +1,27 @@
+<?xml version="1.0" standalone="yes"?>
+<rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" version="2.0">
+    <channel>
+        <title>TiMac</title>
+        <item>
+            <title>1.0</title>
+            <pubDate>Sun, 13 Dec 2026 13:05:48 -0800</pubDate>
+            <link>https://github.com/webdeck/TiMac</link>
+            <sparkle:version>1</sparkle:version>
+            <sparkle:shortVersionString>1.0</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>14.6</sparkle:minimumSystemVersion>
+            <description sparkle:format="markdown"><![CDATA[# TiMac 1.0
+
+The first public release of TiMac, a TI-99/4A emulator for macOS (14.6 or later, Apple Silicon).
+
+- **Consoles:** TI-99/4, TI-99/4A and TI-99/4QI; TMS9918/TMS9918A, F18A, PICO9918 and PICO9918 PRO video.
+- **Cartridges:** MAME `.rpk` images, FinalGROM 99, StrangeCart, GRAM Kracker, Grommy2.
+- **Storage:** TI, CorComp, Myarc and HFDC disk controllers, cassette tapes, TIPI (remote or built in), SuperAMS and other memory cards.
+- **Sound and speech:** TMS9919 sound chip and the Speech Synthesizer.
+- **Debugging:** CPU, GPL, BASIC, Disk, Memory, VDP, Sound and Speech explorers, breakpoints, heat map, saved states.
+
+ROMs are not included: on first launch, choose a folder holding MAME's `ti99_complete.zip`. See the [README](https://github.com/webdeck/TiMac#readme) for details.
+]]></description>
+            <enclosure url="https://github.com/webdeck/TiMac/releases/download/v1.0/TiMac-1.0.dmg" length="56939081" type="application/octet-stream" sparkle:edSignature="JntntYlk2t9MkMCqqe9RPZjwI/kfomr97L9KfT6qB+iRduzw5vSfMsW99wvDHmWawdagXMt51K4pCy7nF2zYCA=="/>
+        </item>
+    </channel>
+</rss>
