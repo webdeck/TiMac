@@ -126,6 +126,7 @@ enum TIDiskWriter {
         }
 
         var sectorCount: Int { return disk.sectorCount }
+        var floppyBitmapSector: Int { return disk.floppyBitmapSector }
 
         func readSector(_ sector: Int) -> [UInt8]? {
             if let data = written[sector] ?? cache[sector] {
@@ -230,13 +231,23 @@ enum TIDiskWriter {
             throw TIDiskWriteError(message: "The disk has no TI file system.")
         }
         let total = min(u16(vib, 0x0a), disk.sectorCount)
-        let auSize = max(1, (total + 1599) / 1600)
-        let totalAUs = (total + auSize - 1) / auSize
+        // The bitmap in the VIB (an AU per bit), or in its own sector (a sector per bit)
+        let bitmapSector = disk.floppyBitmapSector
+        var bitmap = bitmapSector == 0 ? [] : try disk.read(bitmapSector)
+        let auSize = bitmapSector == 0 ? max(1, (total + 1599) / 1600) : 1
+        let totalAUs = min((total + auSize - 1) / auSize, bitmapSector == 0 ? 1600 : 2048)
         func isUsed(_ au: Int) -> Bool {
+            if (bitmapSector != 0) {
+                return (bitmap[au / 8] >> UInt8(au % 8)) & 1 != 0
+            }
             return (vib[0x38 + au / 8] >> UInt8(au % 8)) & 1 != 0
         }
         func setUsed(_ au: Int, _ used: Bool) {
             let mask = UInt8(1) << UInt8(au % 8)
+            if (bitmapSector != 0) {
+                bitmap[au / 8] = used ? (bitmap[au / 8] | mask) : (bitmap[au / 8] & ~mask)
+                return
+            }
             vib[0x38 + au / 8] = used ? (vib[0x38 + au / 8] | mask) : (vib[0x38 + au / 8] & ~mask)
         }
 
@@ -316,6 +327,9 @@ enum TIDiskWriter {
         disk.write(fdrSector, fdr)
         disk.write(fdirSector, fdir)
         disk.write(0, vib)
+        if (bitmapSector != 0) {
+            disk.write(bitmapSector, bitmap)
+        }
     }
 
     // MARK: Hard disk
@@ -703,20 +717,21 @@ extension TIDiskWriter {
                     throw TIDiskWriteError(message: "The disk has no TI file system.")
                 }
                 totalSectors = min(u16(vib, 0x0a), disk.sectorCount)
-                auSize = max(1, (totalSectors + 1599) / 1600)
-                totalAUs = (totalSectors + auSize - 1) / auSize
+                auSize = disk.floppyBitmapSector == 0 ? max(1, (totalSectors + 1599) / 1600) : 1
+                totalAUs = min((totalSectors + auSize - 1) / auSize, disk.floppyBitmapSector == 0 ? 1600 : 2048)
             }
         }
 
         // MARK: Allocation
 
-        /// The bit for an AU: in the VIB from >38, least significant first (floppy), or in sectors
-        /// 1-31, most significant first (hard disk)
+        /// The bit for an AU: in the VIB from >38 or the floppy's bitmap sector, least significant
+        /// first (floppy), or in sectors 1-31, most significant first (hard disk)
         private func bit(_ au: Int) -> (sector: Int, byte: Int, mask: UInt8) {
             if (isHardDisk) {
                 return (1 + au / 2048, (au % 2048) / 8, UInt8(0x80) >> UInt8(au % 8))
             }
-            return (0, 0x38 + au / 8, UInt8(1) << UInt8(au % 8))
+            let sector = disk.floppyBitmapSector
+            return (sector, (sector == 0 ? 0x38 : 0) + au / 8, UInt8(1) << UInt8(au % 8))
         }
 
         func isUsed(_ au: Int) -> Bool {

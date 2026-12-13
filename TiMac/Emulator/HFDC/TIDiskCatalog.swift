@@ -14,6 +14,13 @@ import Foundation
 protocol TISectorReader {
     var sectorCount: Int { get }
     func readSector(_ sector: Int) -> [UInt8]?
+    /// The sector with a floppy's allocation bitmap: 0, the VIB's from >38 (an AU per bit); other
+    /// sectors from byte 0, a sector per bit (the CorComp RAM disk's in sector 2)
+    var floppyBitmapSector: Int { get }
+}
+
+extension TISectorReader {
+    var floppyBitmapSector: Int { return 0 }
 }
 
 
@@ -397,10 +404,15 @@ struct TIDiskCatalog {
 
     private static func readFloppy(_ disk: TISectorReader, _ vib: [UInt8]) -> TIDiskCatalog? {
         let total = u16(vib, 10)
+        let bitmapSector = disk.floppyBitmapSector
+        guard let bitmap = bitmapSector == 0 ? vib : disk.readSector(bitmapSector) else {
+            return nil
+        }
+        let bitmapStart = bitmapSector == 0 ? 0x38 : 0
         var used = 0
         var usedBits: [Bool] = []
-        for sector in 0..<min(total, 1600) {
-            let isUsed = (vib[0x38 + sector / 8] >> UInt8(sector % 8)) & 1 != 0
+        for sector in 0..<min(total, (256 - bitmapStart) * 8) {
+            let isUsed = (bitmap[bitmapStart + sector / 8] >> UInt8(sector % 8)) & 1 != 0
             usedBits.append(isUsed)
             if (isUsed) {
                 used += 1
@@ -441,6 +453,9 @@ struct TIDiskCatalog {
         var catalog = TIDiskCatalog(volumeName: name(vib, 0), isHardDisk: false, totalSectors: total, usedSectors: used,
                                     geometry: geometry, root: root)
         catalog.map = TIDiskMap(root: root, isHardDisk: false, auSize: 1, totalUnits: total, used: usedBits)
+        if (bitmapSector != 0) {
+            catalog.map.roles[bitmapSector] = .allocationMap(firstAU: 0, lastAU: min(total, 2048) - 1)
+        }
         return catalog
     }
 

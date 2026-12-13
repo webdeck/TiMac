@@ -101,6 +101,7 @@ final class CorCompMemory: DSRMemoryPool, ExpansionRAM, PagedCardRAM {
     func setExpansionByte(_ address: UInt16, _ value: UInt8) {
         guard let offset = ramOffset(address) else { return }
         ram[offset] = value
+        if (offset >= Self.pageSize) { changeCount &+= 1 }   // past page 0: the RAM disk's pages
         if keepsRAM && !saveScheduled { modified() }
     }
 
@@ -154,7 +155,40 @@ final class CorCompMemory: DSRMemoryPool, ExpansionRAM, PagedCardRAM {
     func ramHeatOffset(_ address: UInt16) -> Int? { ramOffset(address) }
     func setPhysicalByte(_ offset: Int, _ value: UInt8) {
         ram[offset & (Self.ramSize - 1)] = value
+        changeCount &+= 1
         if keepsRAM { modified() }
+    }
+
+    // MARK: RAM disk (DSKR)
+
+    private(set) var changeCount = 0
+
+    /// The DSR's RAM disk: 128 sectors a page from page 1 (sectors 0-31 at >2000, 32-127 at >A000), so
+    /// linear from >8000. Nil until its VIB says "DSK".
+    var ramDisk: (sectorCount: Int, volumeName: String)? {
+        let vib = Self.pageSize
+        guard isEnabled, ram[vib + 13] == 0x44, ram[vib + 14] == 0x53, ram[vib + 15] == 0x4b else { return nil }   // "DSK"
+        let count = min(Int(ram[vib + 10]) << 8 | Int(ram[vib + 11]), (sizeInKB / 32 - 1) * 128)
+        guard count > 0 else { return nil }
+        let name = String((0..<10).map { Character(UnicodeScalar(ram[vib + $0])) })
+        return (count, name.trimmingCharacters(in: .whitespaces))
+    }
+
+    /// A RAM disk sector (CPU lock held).
+    func readRDSector(_ sector: Int) -> [UInt8]? {
+        let offset = Self.pageSize + sector * 256
+        guard sector >= 0, offset + 256 <= sizeInKB * 1024 else { return nil }
+        return Array(ram[offset..<(offset + 256)])
+    }
+
+    /// Writes a RAM disk sector (CPU lock held).
+    func writeRDSector(_ sector: Int, _ data: [UInt8]) -> Bool {
+        let offset = Self.pageSize + sector * 256
+        guard data.count == 256, sector >= 0, offset + 256 <= sizeInKB * 1024 else { return false }
+        for i in 0..<256 { ram[offset + i] = data[i] }
+        changeCount &+= 1
+        if keepsRAM { modified() }
+        return true
     }
 
     // MARK: RAM file (the card's power pack)
@@ -177,6 +211,7 @@ final class CorCompMemory: DSRMemoryPool, ExpansionRAM, PagedCardRAM {
     func clear() {
         fileLoaded = true
         ram.initialize(repeating: 0)
+        changeCount &+= 1
         if keepsRAM { modified() }
     }
 
@@ -228,6 +263,7 @@ final class CorCompMemory: DSRMemoryPool, ExpansionRAM, PagedCardRAM {
         romBank = state.romBank & 1
         showROMBank()
         _ = state.ram.copyBytes(to: ram)
+        changeCount &+= 1
         if keepsRAM { fileLoaded = true; modified() }
     }
 }

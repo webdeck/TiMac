@@ -48,7 +48,7 @@ enum DiskExplorerDrive: Hashable, Identifiable {
 /// A RAM disk on a memory card: a Horizon drive's sectors are its RAM from `offset`, 256 bytes
 /// each; the Myarc card places each one itself (`offset` unused).
 struct RAMDiskDrive: Equatable {
-    enum Card: String { case horizon = "Horizon RAMdisk", myarc = "Myarc RAM disk" }
+    enum Card: String { case horizon = "Horizon RAMdisk", myarc = "Myarc RAM disk", corcomp = "CorComp Memory Plus" }
     var card: Card
     var name: String
     var offset: Int
@@ -61,6 +61,7 @@ struct RAMDiskDrive: Equatable {
         switch card {
         case .horizon: return MemoryBus.shared.horizon.readSector(at: offset + sector * 256)
         case .myarc: return MemoryBus.shared.myarcMemory.readRDSector(sector)
+        case .corcomp: return MemoryBus.shared.corcompMemory.readRDSector(sector)
         }
     }
 
@@ -70,6 +71,7 @@ struct RAMDiskDrive: Equatable {
         switch card {
         case .horizon: return MemoryBus.shared.horizon.writeSector(at: offset + sector * 256, data)
         case .myarc: return MemoryBus.shared.myarcMemory.writeRDSector(sector, data)
+        case .corcomp: return MemoryBus.shared.corcompMemory.writeRDSector(sector, data)
         }
     }
 
@@ -82,12 +84,15 @@ struct RAMDiskDrive: Equatable {
         if let rd = bus.myarcMemory.ramDisk {
             drives.append(RAMDiskDrive(card: .myarc, name: "RD", offset: 0, sectorCount: rd.sectorCount, volumeName: rd.volumeName))
         }
+        if let rd = bus.corcompMemory.ramDisk {
+            drives.append(RAMDiskDrive(card: .corcomp, name: "DSKR", offset: 0, sectorCount: rd.sectorCount, volumeName: rd.volumeName))
+        }
         return drives
     }
 
     /// Changes when any card's RAM disk may have changed (CPU lock held)
     static var changeCount: Int {
-        MemoryBus.shared.horizon.changeCount &+ MemoryBus.shared.myarcMemory.changeCount
+        MemoryBus.shared.horizon.changeCount &+ MemoryBus.shared.myarcMemory.changeCount &+ MemoryBus.shared.corcompMemory.changeCount
     }
 }
 
@@ -1614,6 +1619,9 @@ private struct RAMDiskReader: TISectorReader {
     let drive: RAMDiskDrive
 
     var sectorCount: Int { return drive.sectorCount }
+    /// Past the VIB's 1600 sectors (the 512K card's 1920), the CorComp DSR keeps its bitmap in
+    /// sector 2, a bit per sector; the 256K card's 896 use the VIB's
+    var floppyBitmapSector: Int { return drive.card == .corcomp && drive.sectorCount > 1600 ? 2 : 0 }
 
     func readSector(_ sector: Int) -> [UInt8]? {
         return TMS9900CPU.shared.synchronized { drive.readSector(sector) }

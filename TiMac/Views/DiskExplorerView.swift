@@ -53,7 +53,7 @@ private struct DriveListView: View {
                         model.selectedDrive = drive
                     }
             }
-            ForEach([RAMDiskDrive.Card.horizon, .myarc], id: \.self) { card in
+            ForEach([RAMDiskDrive.Card.horizon, .myarc, .corcomp], id: \.self) { card in
                 let drives = model.ramDrives.filter { $0.card == card }
                 if (!drives.isEmpty) {
                     Text(card.rawValue).bold().padding(.top, 4)
