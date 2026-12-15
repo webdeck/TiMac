@@ -48,7 +48,7 @@ struct HexEditCommands: Commands {
             .keyboardShortcut("z", modifiers: [.command, .shift])
         }
         CommandGroup(replacing: .pasteboard) {
-            Button("Cut") { NSApp.sendAction(Selector(("cut:")), to: nil, from: nil) }
+            Button("Cut") { NSApp.sendAction(#selector(NSText.cut(_:)), to: nil, from: nil) }
                 .keyboardShortcut("x")
             Button(dump == nil ? "Copy" : "Copy Hex") {
                 route("copy:", ending: false) { $0.copy(ascii: false) }
@@ -68,8 +68,8 @@ struct HexEditCommands: Commands {
             }
             .keyboardShortcut("v", modifiers: [.command, .option])
             .disabled(dump == nil)
-            Button("Delete") { NSApp.sendAction(Selector(("delete:")), to: nil, from: nil) }
-            Button("Select All") { NSApp.sendAction(Selector(("selectAll:")), to: nil, from: nil) }
+            Button("Delete") { NSApp.sendAction(#selector(NSText.delete(_:)), to: nil, from: nil) }
+            Button("Select All") { NSApp.sendAction(#selector(NSStandardKeyBindingResponding.selectAll(_:)), to: nil, from: nil) }
                 .keyboardShortcut("a")
         }
         CommandGroup(replacing: .textEditing) {
