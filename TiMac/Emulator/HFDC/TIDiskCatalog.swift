@@ -94,6 +94,11 @@ struct TIDiskFile: Hashable {
     var dataSectors: [Int] = []
     /// HFDC hard disks: further FDRs that continue the data chain, in order
     var continuationFDRs: [Int] = []
+    /// A p-System volume's file: its directory entry (it has no FDR)
+    var pSystem: PSystemFile? = nil
+
+    /// How many data sectors the descriptor says there are
+    var expectedDataSectors: Int { pSystem != nil ? sectors : sectors - 1 }
 }
 
 struct TIDiskDirectory: Hashable {
@@ -122,6 +127,8 @@ enum TISectorRole: Hashable {
     case data(file: Int, index: Int)
     /// Marked free in the allocation map
     case free
+    /// Part of a p-System volume outside its files, and what it is
+    case pSystem(String)
 }
 
 
@@ -176,6 +183,28 @@ struct TIDiskMap {
 
     init() {}
 
+    /// A p-System volume: its first blocks, then files in whole blocks.
+    init(pSystemFiles: [TIDiskFile], directoryEnd: Int, total: Int, hasTIVolume: Bool) {
+        totalUnits = total
+        used = (0..<total).map { $0 < directoryEnd }
+        for sector in 0..<directoryEnd {
+            roles[sector] = .pSystem(sector < 4 ? "p-System boot blocks" : "p-System directory")
+        }
+        if (hasTIVolume) {
+            roles[0] = .vib
+            roles[1] = .pSystem("TI file descriptor index, for the one file that covers the p-System volume")
+            roles[2] = .pSystem("TI file descriptor record of PASCAL, which covers the p-System volume")
+        }
+        files = pSystemFiles
+        filePaths = pSystemFiles.map { _ in "" }
+        for (number, file) in pSystemFiles.enumerated() {
+            for (i, sector) in file.dataSectors.enumerated() where sector < total {
+                roles[sector] = .data(file: number, index: i)
+                used[sector] = true
+            }
+        }
+    }
+
     init(root: TIDiskDirectory, isHardDisk: Bool, auSize: Int, totalUnits: Int, used: [Bool]) {
         self.isHardDisk = isHardDisk
         self.auSize = auSize
@@ -226,6 +255,8 @@ struct TIDiskCatalog {
     let root: TIDiskDirectory
     /// Each sector's role
     var map = TIDiskMap()
+    /// A UCSD p-System volume, which is read-only here
+    var isPSystem = false
 
     var freeSectors: Int { return max(0, totalSectors - usedSectors) }
 
@@ -391,8 +422,11 @@ struct TIDiskCatalog {
         return fdr.count == 256 && fdr[0x1c] == 0x46 && fdr[0x1d] == 0x49
     }
 
-    /// Reads the catalog of a floppy (a VIB with "DSK") or an HFDC hard disk.
+    /// Reads the catalog of a floppy (a VIB with "DSK"), a p-System volume or an HFDC hard disk.
     static func read(_ disk: TISectorReader) -> TIDiskCatalog? {
+        if let volume = PSystemVolume.read(disk) {
+            return volume
+        }
         guard let vib = disk.readSector(0) else {
             return nil
         }
@@ -546,6 +580,16 @@ struct TIDiskCatalog {
         lines.append("Volume: \(volumeName)   Free: \(freeSectors)   Used: \(usedSectors)")
         lines.append(geometry)
         lines.append("")
+        if (isPSystem) {
+            lines.append("Name             Blocks  Type        Date")
+            lines.append("---------------  ------  ----------  ---------")
+            for file in root.files {
+                guard let info = file.pSystem else { continue }
+                lines.append(file.name.padding(toLength: 15, withPad: " ", startingAt: 0) + "  " + String(info.blocks).leftPadded(6)
+                             + "  " + file.type.padding(toLength: 10, withPad: " ", startingAt: 0) + "  " + info.date)
+            }
+            return lines.joined(separator: "\n")
+        }
         func list(_ directory: TIDiskDirectory, path: String) {
             if (!path.isEmpty) {
                 lines.append("")

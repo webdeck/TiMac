@@ -10,7 +10,7 @@ import CryptoKit
 
 
 /// The system ROMs, from MAME's ROM set zips (`ti99_4a.zip`, `ti99_4qi.zip`, `ti99_4.zip`,
-/// `ti99_speech.zip`, `ti99_fdc.zip`, `ti99_hfdc.zip`, `ti99_tipi.zip`, `ti99_gkracker.zip`) in a folder the user chooses. The app doesn't bundle them.
+/// `ti99_speech.zip`, `ti99_fdc.zip`, `ti99_hfdc.zip`, `ti99_tipi.zip`, `ti99_gkracker.zip`, `ti99_pcode.zip`) in a folder the user chooses. The app doesn't bundle them.
 ///
 /// Each ROM is identified by the SHA1 of its contents, as MAME does, so a file is found whatever
 /// its name in the zip. The TI-99/4A console ROMs are required (the 4QI and 99/4 sets only add
@@ -23,7 +23,7 @@ final class BIOSStore {
 
     /// A MAME ROM set: one zip.
     enum ROMSet: CaseIterable {
-        case console, console4QI, console4, speech, tiFDC, corcomp, corcompRevA, myarcDDCC, hfdc, tipi, gkracker, myarcMem, corcompMem
+        case console, console4QI, console4, speech, tiFDC, corcomp, corcompRevA, myarcDDCC, hfdc, tipi, gkracker, myarcMem, corcompMem, pcode
 
         var zipName: String {
             switch self {
@@ -40,6 +40,7 @@ final class BIOSStore {
             case .gkracker: return "ti99_gkracker.zip"
             case .myarcMem: return "ti99_myarcmem.zip"
             case .corcompMem: return "CorComp Memory Plus .bin"
+            case .pcode:   return "ti99_pcode.zip"
             }
         }
 
@@ -58,6 +59,7 @@ final class BIOSStore {
             case .gkracker: return "GRAM Kracker loader"
             case .myarcMem: return "Myarc memory card"
             case .corcompMem: return "CorComp memory card"
+            case .pcode:   return "P-Code card"
             }
         }
 
@@ -84,6 +86,8 @@ final class BIOSStore {
         case gkrackerLoader
         case myarcMemDSR
         case corcompMemDSR31, corcompMemDSR242
+        case pcodeROM0, pcodeROM1
+        case pcodeGROM0, pcodeGROM1, pcodeGROM2, pcodeGROM3, pcodeGROM4, pcodeGROM5, pcodeGROM6, pcodeGROM7
 
         var set: ROMSet {
             switch self {
@@ -100,6 +104,8 @@ final class BIOSStore {
             case .gkrackerLoader: return .gkracker
             case .myarcMemDSR: return .myarcMem
             case .corcompMemDSR31, .corcompMemDSR242: return .corcompMem
+            case .pcodeROM0, .pcodeROM1: return .pcode
+            case .pcodeGROM0, .pcodeGROM1, .pcodeGROM2, .pcodeGROM3, .pcodeGROM4, .pcodeGROM5, .pcodeGROM6, .pcodeGROM7: return .pcode
             }
         }
 
@@ -132,6 +138,16 @@ final class BIOSStore {
             case .myarcMemDSR: return "myarc512k_xb2_dsr.bin"
             case .corcompMemDSR31: return "CorComp 256-512K v3.1 PEB firmware.bin"
             case .corcompMemDSR242: return "CorComp 256-512K v2.42 PEB firmware.bin"
+            case .pcodeROM0: return "pcode_rom0.u1"
+            case .pcodeROM1: return "pcode_rom1.u18"
+            case .pcodeGROM0: return "pcode_grom0.u11"
+            case .pcodeGROM1: return "pcode_grom1.u13"
+            case .pcodeGROM2: return "pcode_grom2.u14"
+            case .pcodeGROM3: return "pcode_grom3.u16"
+            case .pcodeGROM4: return "pcode_grom4.u19"
+            case .pcodeGROM5: return "pcode_grom5.u20"
+            case .pcodeGROM6: return "pcode_grom6.u21"
+            case .pcodeGROM7: return "pcode_grom7.u22"
             }
         }
 
@@ -162,6 +178,16 @@ final class BIOSStore {
             case .myarcMemDSR: return ["4dc7fdfa46842957bcbb0cf2c37764e4bb6d877a"]
             case .corcompMemDSR31: return ["6f42c6bdce126bef82607f9f5533573fa322a1b1"]
             case .corcompMemDSR242: return ["19d84f8fa1c62c3da490726a46dced0593b77ed8"]
+            case .pcodeROM0: return ["a60e0468bb15ff72f97cf6e80979ca8c11ed0426"]
+            case .pcodeROM1: return ["24e2608179921aef312cdee6f455e3f46deb30d0"]
+            case .pcodeGROM0: return ["66911fba7599c64981180f8a673581f4b05941ff"]
+            case .pcodeGROM1: return ["3d830c8bdac102275ec0702eff1ebf4b67484f52"]
+            case .pcodeGROM2: return ["c147bd5d8d624caa690284bfc253c6699e3518d4"]
+            case .pcodeGROM3: return ["f7a0ba8050f00ccc1ee328c66df5cc4269748ced"]
+            case .pcodeGROM4: return ["1f223f3febcb93e648cefe49c83bfeac802be9d6"]
+            case .pcodeGROM5: return ["f5b56c7de1cb1e7345a0716d35f00a3a9722febe"]
+            case .pcodeGROM6: return ["56172c56afa3868f2098328f81881022230d949d"]
+            case .pcodeGROM7: return ["2ea33d875f9c8e7c00df023a0d8d4461d50f0a87"]
             case .tipiDSR:
                 return ["4863d07e112fc8f70582bf3167496c74239743be",     // 2024 build (not in MAME)
                         "70950e647d5a5102695580064b0bf8d2703586d3",     // MAME tipidsr_2023.u2
@@ -479,7 +505,7 @@ final class BIOSStore {
     static func runFolderPanel() -> URL? {
         let panel = NSOpenPanel()
         panel.title = "Choose the TI-99/4A ROM Folder"
-        panel.message = "Choose the folder with MAME's TI-99/4A ROM sets: ti99_4a.zip, and optionally ti99_4qi.zip, ti99_4.zip, ti99_speech.zip, ti99_fdc.zip, ti99_hfdc.zip, ti99_tipi.zip and ti99_gkracker.zip, or ti99_complete.zip."
+        panel.message = "Choose the folder with MAME's TI-99/4A ROM sets: ti99_4a.zip, and optionally ti99_4qi.zip, ti99_4.zip, ti99_speech.zip, ti99_fdc.zip, ti99_hfdc.zip, ti99_tipi.zip, ti99_gkracker.zip and ti99_pcode.zip, or ti99_complete.zip."
         panel.prompt = "Choose"
         panel.canChooseDirectories = true
         panel.canChooseFiles = false

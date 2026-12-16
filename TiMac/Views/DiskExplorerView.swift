@@ -300,7 +300,7 @@ private struct CatalogView: View {
                 TableColumn("Data sectors") { row in
                     Text(verbatim: row.chainText.isEmpty ? "-" : row.chainText)
                         .monospaced()
-                        .foregroundStyle((row.isDirectory || row.file.dataSectors.count == row.file.sectors - 1) ? Color.primary : Color.orange)
+                        .foregroundStyle((row.isDirectory || row.file.dataSectors.count == row.file.expectedDataSectors) ? Color.primary : Color.orange)
                         .help(row.chainText)
                 }
             }
@@ -314,11 +314,12 @@ private struct CatalogView: View {
                         Button("View Contents") { model.viewContents(row) }
                             .disabled(row.file.dataSectors.isEmpty)
                         Divider()
-                        Button("Show Descriptor Record") { model.showSector(row.file.fdrSector) }
+                        Button(model.catalogIsPSystem ? "Show Directory Sector" : "Show Descriptor Record") { model.showSector(row.file.fdrSector) }
                         Button("Show First Data Sector") { model.showSector(row.file.dataSectors.first ?? row.file.fdrSector) }
                             .disabled(row.file.dataSectors.isEmpty)
                         Divider()
                         Button("Export as TIFILES…") { model.exportFile(row) }
+                            .disabled(model.catalogIsPSystem)
                         if (row.kind.hasPrefix("Archive")) {
                             Button("Extract Archive into New Directory…") { model.extractArchive(row) }
                                 .disabled(!model.canCreateDirectory || model.isRunning)
@@ -326,13 +327,13 @@ private struct CatalogView: View {
                     }
                     Divider()
                     Button("Rename…") { model.renameCatalogRow(row) }
-                        .disabled(model.isRunning)
+                        .disabled(model.isRunning || model.catalogIsPSystem)
                     if (!row.isDirectory) {
                         Button(row.file.isProtected ? "Unprotect" : "Protect") { model.toggleCatalogRowProtection(row) }
-                            .disabled(model.isRunning)
+                            .disabled(model.isRunning || model.catalogIsPSystem)
                     }
                     Button("Delete…") { model.deleteCatalogRow(row) }
-                        .disabled(model.isRunning)
+                        .disabled(model.isRunning || model.catalogIsPSystem)
                 }
             } primaryAction: { ids in
                 if let id = ids.first, id < model.catalogFiles.count {
@@ -353,7 +354,7 @@ private struct CatalogView: View {
                 return true
             }
             .onDeleteCommand {
-                if let row = selectedRow, !model.isRunning { model.deleteCatalogRow(row) }
+                if let row = selectedRow, !model.isRunning, !model.catalogIsPSystem { model.deleteCatalogRow(row) }
             }
             .onChange(of: model.catalogPath) {
                 selection = nil
@@ -387,7 +388,7 @@ private struct CatalogView: View {
                     if let row = selectedRow { model.viewContents(row) }
                 }
                 .disabled(selectedRow?.isDirectory ?? true || selectedRow?.file.dataSectors.isEmpty ?? true)
-                Button(selectedRow?.isDirectory == true ? "Show Directory Record" : "Show Descriptor Record") {
+                Button(selectedRow?.isDirectory == true ? "Show Directory Record" : (model.catalogIsPSystem ? "Show Directory Sector" : "Show Descriptor Record")) {
                     if let row = selectedRow { model.showSector(row.file.fdrSector) }
                 }
                 Button("Show First Data Sector") {
@@ -398,17 +399,17 @@ private struct CatalogView: View {
                 Button("Rename…") {
                     if let row = selectedRow { model.renameCatalogRow(row) }
                 }
-                .disabled(model.isRunning)
+                .disabled(model.isRunning || model.catalogIsPSystem)
                 .help(model.isRunning ? "Pause the CPU to change files" : "Rename the selected file or directory")
                 Button("Delete…") {
                     if let row = selectedRow { model.deleteCatalogRow(row) }
                 }
-                .disabled(model.isRunning)
+                .disabled(model.isRunning || model.catalogIsPSystem)
                 .help(model.isRunning ? "Pause the CPU to change files" : "Delete the selected file, or directory with everything in it")
                 Button("Export as TIFILES…") {
                     if let row = selectedRow { model.exportFile(row) }
                 }
-                .disabled(selectedRow?.isDirectory ?? true)
+                .disabled(selectedRow?.isDirectory ?? true || model.catalogIsPSystem)
                 Button("Extract Archive…") {
                     if let row = selectedRow { model.extractArchive(row) }
                 }
@@ -417,7 +418,8 @@ private struct CatalogView: View {
             }
             .disabled(selectedRow == nil)
             Text((model.catalogHasDirectories ? "Double-click a directory to open it, or a file to view its contents." : "Double-click a file to view its contents.")
-                 + " Orange data sectors don't cover the file's size."
+                 + (model.catalogIsPSystem ? " p-System volumes are read-only here."
+                    : " Orange data sectors don't cover the file's size.")
                  + (model.catalogMessage.isEmpty ? "" : "  " + model.catalogMessage))
                 .font(.caption)
                 .foregroundStyle(.secondary)

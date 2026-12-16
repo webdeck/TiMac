@@ -287,6 +287,11 @@ final class HeatMap {
         }
     }
 
+    /// A byte of a space the CPU and console GROM maps don't have (the P-Code card's GROMs).
+    func recordBanked(_ name: String, size: Int, offset: Int, _ layer: HeatLayer, pc: UInt16) {
+        lock.withLock { bankedSpace(name, size: size).record(offset, layer, tick: tick, pc: pc) }
+    }
+
     private func bankedSpace(_ name: String, size: Int) -> HeatSpace {
         if let s = banked[name] { return s }
         let s = HeatSpace(name: name, size: size)

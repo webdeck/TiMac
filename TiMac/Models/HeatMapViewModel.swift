@@ -271,6 +271,7 @@ final class HeatMapViewModel: RefreshableViewModel {
         default:
             if let card = card(for: space) {
                 let size = card.cardRAMStatus.pageSize
+                if (card.cardRAMStatus.pageCount == 1) { return String(format: ">%04X", offset) }
                 return String(format: "page >%X +>%04X", offset / size, offset % size)
             }
             return String(format: spaceSize > 0x10000 ? ">%05X" : ">%04X", offset)

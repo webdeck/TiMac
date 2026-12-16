@@ -34,6 +34,9 @@ enum TIFileDecoder {
     /// Decodes a file from the bytes of its data sectors, in file order. `sibling` finds the
     /// other files of an Editor/Assembler option 5 chain.
     static func decode(_ file: TIDiskFile, data: [UInt8], sibling: Sibling? = nil) -> TIFileContents {
+        if let pSystem = file.pSystem {
+            return PSystemVolume.decode(pSystem, data: data)
+        }
         let fdr = file.fdr
         guard fdr.count == 256 else {
             return TIFileContents(description: "No descriptor record", lines: [])
@@ -118,6 +121,7 @@ enum TIFileDecoder {
     /// the bytes of the first n data sectors (all of them for `Int.max`). BASIC programs are read
     /// whole, since only their keywords tell Extended BASIC from TI BASIC.
     static func identify(_ file: TIDiskFile, read: (Int) -> [UInt8]) -> String {
+        if let pSystem = file.pSystem { return PSystemVolume.summary(pSystem) }
         let fdr = file.fdr
         guard fdr.count == 256, !file.dataSectors.isEmpty else {
             return ""

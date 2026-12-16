@@ -18,5 +18,6 @@ In-app tests, run by hand or with the computer-use tools against a built TiMac (
 | `ea-debug-single-step/` | E/A DEBUG: XOP 1 breakpoints, LOAD break-in, the single-step debugger board (`docs/interrupts.md`) |
 | `heatmap/` | Heat Map window and MCP `heatmap`: recording only while open, layers, spaces, range, reset, click to explorer (`docs/heatmap.md`) |
 | `step-over/` | CPU Explorer Step Over: BL return tracking, BLWP/XOP, interrupts, breakpoints (`docs/breakpoints.md`) |
+| `pcode-card/` | P-Code card: boot, Filer, Pascal, every controller, saved state, p-Code Explorer, p-System catalogs, CRU conflicts (`docs/pcode-card.md`) |
 
 The built-in TIPI's scripts stay in `tools/` (`test-tipi-web.sh`, `test-tipi-xb.sh`; see `docs/tipi.md`).

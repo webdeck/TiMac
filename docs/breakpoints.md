@@ -33,6 +33,8 @@ Every hook is `if Breakpoints.shared.isArmed { ... }`, one Bool load when nothin
 |---|---|
 | PC | the run loop in `TMS9900CPU.resume()` |
 | GPL PC | `checkPC`, when the PC is >0078 (the interpreter's fetch): tests `MemoryBus.gromCurrentByteAddress`. No value or bank. See `docs/gpl-explorer.md` |
+| p-Code PC | `checkPC`, when the CPU is at the p-System interpreter's fetch (`isAtPCodeFetch`): tests R8. `bank` is the memory the code is in (`PCodeLocation.Memory`: 0 CPU RAM, 1 VDP RAM, 2 P-Code GROM, 3 console GROM; a picker in the Bank column, cleared when the type changes). No value. See `docs/pcode-card.md` |
+| P-Code GROM read | `PCodeCard.readGROM` data reads, the byte the read returns. The card's GROMs have their own ports, so GROM/GRAM read never sees them. No write kind: they are ROM |
 | BASIC line, BASIC variable write | `checkPC`, when the PC is a line start (`BasicDialect.atHook`: the console ROM's, or XB's in its cartridge ROM); a variable write is noted by `vramWrite` (or `memoryWrite`, for XB's values in the 32K) and tested at the line done return, or the next line start. See `docs/basic-explorer.md` |
 | Interrupt mask change | the run loop compares `st.getInterruptMask()` before and after each instruction, and again after it takes a reset, LOAD or interrupt (`checkInterruptMask`); `executeIdleStep` does the same. Covers LIMI, RTWP and interrupt entry with no hook in each |
 | ROM/RAM read | `MemoryBus.readByte`/`readWord`, before the scratchpad remap |

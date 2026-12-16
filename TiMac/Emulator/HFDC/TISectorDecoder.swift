@@ -100,6 +100,9 @@ enum TISectorDecoder {
             let info = map.files[file]
             title = "Data sector \(index + 1) of \(info.dataSectors.count) of \(map.fullName(file)) (\(info.type))"
             fileData(&builder, file: info, index: index)
+        case .pSystem(let name)?:
+            title = name
+            builder.add(0, 256, "Contents", allZero(bytes) ? "zeros" : "", .unused, raw: true)
         case .free?:
             title = "Free: not allocated in the allocation map"
             builder.add(0, 256, "Unallocated", allZero(bytes) ? "zeros" : "leftover bytes", .unused)
@@ -448,6 +451,9 @@ enum TISectorDecoder {
     // MARK: File data
 
     private static func fileData(_ b: inout Builder, file: TIDiskFile, index: Int) {
+        if let pSystem = file.pSystem {
+            b.add(0, 256, "\(pSystem.typeName), block \(index / 2 + 1) of \(pSystem.blocks)", "", .record, raw: true)
+        }
         let fdr = file.fdr
         guard fdr.count == 256 else { return }
         let flags = fdr[0x0c]

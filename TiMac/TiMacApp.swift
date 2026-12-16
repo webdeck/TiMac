@@ -184,6 +184,16 @@ struct TiMacApp: App {
         .windowResizability(.contentSize)
         .keyboardShortcut("e", modifiers: [.command, .option, .shift])
 
+        Window("p-Code Explorer", id: AppWindowId.pcodeExplorer.rawValue) {
+            PCodeView()
+                .fixedWindowContentSize(width: 760, height: 500)
+                .onAppear {
+                    handleWindowOnAppear(.pcodeExplorer)
+                }
+        }
+        .windowResizability(.contentSize)
+        .keyboardShortcut("p", modifiers: [.command, .shift])
+
         Window("BASIC Explorer", id: AppWindowId.basicExplorer.rawValue) {
             BasicView()
                 .frame(minWidth: 940, minHeight: 560)

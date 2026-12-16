@@ -19,6 +19,7 @@ A TI-99/4A home computer emulator for macOS, written in Swift and SwiftUI.
 | SuperAMS (1, 2, 4 or 8 MB) | `SAMSMemory.swift` | Follows MAME `samsmem.cpp`; CRU >1E00, bit 0 = mapper registers at >4000, bit 1 = mapping mode. Over 1 MB, as Classic99 and js99er: see **Settings** |
 | Myarc MEXP-1 128K/512K, Horizon RAMdisk 4000B | `MyarcMemory.swift`, `HorizonRAMDisk.swift` | MAME `myarcmem.cpp`, `horizon.cpp` (LGPL-2.1+); see `docs/memory-cards.md` |
 | CorComp Memory Plus 256K/512K | `CorCompMemory.swift` | Not in MAME; inferred from its DSR (v3.1, v2.42) and board; see `docs/memory-cards.md` |
+| P-Code card (UCSD p-System) | `PCodeCard.swift` | MAME `pcode.cpp` (LGPL-2.1+); see `docs/pcode-card.md` |
 | Memory map | `MemoryBus.swift` | Console ROM/GROM, 32K expansion, modules, and memory-mapped I/O at >8400–>9FFF |
 | TI Disk Controller | `HFDC/TIDiskController.swift`, `WDFDC.swift` | Ported from MAME `ti_fdc.cpp` and `wd_fdc.cpp` (FD1771, WD2793, WD1773, WD1770/1772); shares the HFDC's drives, see below |
 | CorComp Disk Controller, Rev A | `HFDC/CorCompDiskController.swift` | Ported from MAME `cc_fdc.cpp` (WD2793, Rev A WD1773, on-card 9901); shares the HFDC's drives |
@@ -57,10 +58,11 @@ Details per area live in `docs/`. Read the file before working in that area, and
 | Breakpoints window, hooks, checks | `docs/breakpoints.md` |
 | Heat Map (recording hooks, spaces, time range, minimap/detail) | `docs/heatmap.md` |
 | GPL Explorer (the interpreter's fetch at >0078, GPL Step/Step Over, GPL PC breakpoints) | `docs/gpl-explorer.md` |
+| P-Code card, p-System disks, p-code disassembler, p-Code Explorer | `docs/pcode-card.md` |
 | TI BASIC Explorer (memory layout, the line-start hook at >1990/>19BA, Step Line/Over, BASIC line and variable write breakpoints) | `docs/basic-explorer.md` |
 | Saved states (`.tistate`, what's exact, media, PICO9918 limits) | `docs/save-state.md` |
 | Automation launch flag (background-clickable pickers, Automation menu) | `docs/automation.md` |
-| MCP server launch flag (`type`, `read_screen`, `state`, `peek`/`poke`, `open`, `open_window`/`close_window`, `remove_cartridge`, `save_state`/`load_state`, `pause`/`step`, `load_interrupt`, `screenshot`, `quit`, `wait_for_text`, `breakpoints`, `joystick`, `cru`, `sound`, `heatmap`, `speech`, `grommy2`, `gramkracker`, `strangecart`, `ramdisk` tools) | `docs/mcp.md` |
+| MCP server launch flag (`type`, `read_screen`, `state`, `peek`/`poke`, `open`, `open_window`/`close_window`, `remove_cartridge`, `save_state`/`load_state`, `pause`/`step`, `load_interrupt`, `screenshot`, `quit`, `wait_for_text`, `breakpoints`, `joystick`, `cru`, `sound`, `heatmap`, `speech`, `grommy2`, `gramkracker`, `pcode`, `strangecart`, `ramdisk` tools) | `docs/mcp.md` |
 | Licenses of ported code, packages and bundled tools; what a release needs | `docs/licensing.md` |
 | Check for Updates (Sparkle), the appcast, making a release | `docs/updates.md` |
 | Help > Report a Bug (the zip, `LogRing` stdout/stderr capture, prefilled GitHub issue) | `docs/bug-reports.md` |
@@ -120,6 +122,7 @@ Details per area live in `docs/`. Read the file before working in that area, and
 | Read speech status and frames, log speech commands, say a ROM word | `speech` (`state`, `record`/`log`, `words`, `speak`) | the Speech Explorer |
 | Read Grommy2 mode and banks, log its commands, power cycle it | `grommy2` (`state`, `record`/`log`, `power_cycle`) | Settings > Emulator |
 | Fit the GRAM Kracker, flip its switches, save or restore its GRAM | `gramkracker` (`state`, `fit`, `set`, `clear`, `save`, `restore`) | Settings > GRAM Kracker |
+| Switch the P-Code card, read its state, step p-code | `pcode` (`state`, `step`, `step_over`, `set`) | Settings > Emulator, the p-Code Explorer |
 | Insert the StrangeCart, list or select its images | `strangecart` (`state`, `insert`, `select`) | Cartridges > Insert StrangeCart, Settings > StrangeCart |
 | Hold joystick directions | `joystick` | the Automation menu's Hold/Release |
 | Quit the app | `quit` (the app ignores `kill`'s SIGTERM) | `kill -9` |

@@ -532,6 +532,8 @@ class MemoryBus {
     let myarcMemory = MyarcMemory()
     let corcompMemory = CorCompMemory()
     let horizon = HorizonRAMDisk()
+    /// The P-Code card, at >1F00 when on
+    let pcodeCard = PCodeCard()
     
     private(set) var module: Module?
     
@@ -622,7 +624,7 @@ class MemoryBus {
     /// the disk controller (whose slots they never take: Settings refuses conflicts). Run it inside
     /// a system reset's `prepare`: the console finds the DSRs at power-up, and software sizes memory.
     func fitMemoryCards() {
-        for card in [myarcMemory, corcompMemory, horizon] as [DSRMemoryPool] where dsrMemory[card.cruAddress] === card {
+        for card in [myarcMemory, corcompMemory, horizon, pcodeCard] as [DSRMemoryPool] where dsrMemory[card.cruAddress] === card {
             dsrMemory[card.cruAddress] = nil
         }
         let myarcSize = SettingsModel.getMyarcMemSize()
@@ -649,6 +651,10 @@ class MemoryBus {
                           dsr32K: config.dsr32K, opt32K: config.opt32K, rambo: config.rambo)
         horizon.resetCard()
         fit(horizon, config.isEnabled)
+
+        pcodeCard.loadROMs()
+        pcodeCard.resetCard()
+        fit(pcodeCard, SettingsModel.getPCodeCardEnabled())
 
         mainMemory.cardRAM = myarcMemory.isEnabled ? myarcMemory : corcompMemory.isEnabled ? corcompMemory : ((horizon.isEnabled && horizon.has32K) ? horizon : nil)
         activeDSRMemory = nil
@@ -679,6 +685,7 @@ class MemoryBus {
     /// The fitted cards' DSRs as pages, by CRU base, for the Memory Explorer (with `pagedCards`).
     var dsrViews: [PagedCardRAM] {
         dsrMemory.values.filter { $0.isEnabled }.sorted { $0.cruAddress < $1.cruAddress }.map { DSRImageView($0) }
+            + (pcodeCard.isEnabled ? [PCodeGROMView(pcodeCard)] : [])
     }
 
     /// The card at >1100 for a choice; the HFDC object stands in for None (it's disabled then)
@@ -709,6 +716,7 @@ class MemoryBus {
         myarcDDCC.loadDSR()
         myarcMemory.loadDSR()
         corcompMemory.loadDSR(preferred: SettingsModel.getCorCompMemVersion())
+        fitMemoryCards()   // the P-Code card is fitted only with its ROMs
         TMS5220Speech.shared.loadROM()
     }
     
@@ -1060,6 +1068,7 @@ class MemoryBus {
         case let card as MyarcMemory: return "Myarc \(card.sizeInKB)K memory"
         case let card as CorCompMemory: return "CorComp \(card.sizeInKB)K memory"
         case is HorizonRAMDisk: return "Horizon RAMdisk"
+        case is PCodeCard: return "P-Code card"
         default: return String(describing: type(of: dsr))
         }
     }
@@ -1440,6 +1449,8 @@ extension MemoryBus {
         var myarcMemory: MyarcMemory.SavedState? = nil
         var corcompMemory: CorCompMemory.SavedState? = nil
         var horizon: HorizonRAMDisk.SavedState? = nil
+        /// The P-Code card's ROM bank and GROM address; nil when it was off
+        var pcodeCard: PCodeCard.SavedState? = nil
     }
 
     private static func range(_ pool: MemoryPool, _ range: Range<Int>) -> Data {
@@ -1467,7 +1478,8 @@ extension MemoryBus {
                    gramKracker: GRAMKracker.shared.isEnabled ? GRAMKracker.shared.savedState : nil,
                    myarcMemory: myarcMemory.isEnabled ? myarcMemory.savedState : nil,
                    corcompMemory: corcompMemory.isEnabled ? corcompMemory.savedState : nil,
-                   horizon: horizon.isEnabled ? horizon.savedState : nil)
+                   horizon: horizon.isEnabled ? horizon.savedState : nil,
+                   pcodeCard: pcodeCard.isEnabled ? pcodeCard.savedState : nil)
     }
 
     func restore(_ state: SavedState) {
@@ -1499,6 +1511,9 @@ extension MemoryBus {
         }
         if let horizonState = state.horizon, horizon.isEnabled {
             horizon.restore(horizonState)
+        }
+        if let pcode = state.pcodeCard, pcodeCard.isEnabled {
+            pcodeCard.restore(pcode)
         }
     }
 }

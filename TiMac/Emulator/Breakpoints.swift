@@ -30,6 +30,8 @@ enum BreakpointKind: Int, Codable, CaseIterable, Identifiable {
     case speechCommand
     case basicLine
     case basicVariable
+    case pcodePC
+    case pcodeGROMRead
 
     var id: Int { rawValue }
 
@@ -53,11 +55,14 @@ enum BreakpointKind: Int, Codable, CaseIterable, Identifiable {
         case .speechCommand:    return "Speech command"
         case .basicLine:        return "BASIC line"
         case .basicVariable:    return "BASIC variable write"
+        case .pcodePC:          return "p-Code PC at"
+        case .pcodeGROMRead:    return "P-Code GROM read"
         }
     }
 
-    /// PC and memory breakpoints can be limited to a cartridge ROM bank (>6000->7FFF) or a SAMS page.
-    var hasBank: Bool { self == .pc || self == .memoryRead || self == .memoryWrite || self == .memoryReadWord || self == .memoryWriteWord }
+    /// PC and memory breakpoints can be limited to a cartridge ROM bank (>6000->7FFF) or a SAMS page,
+    /// and a p-code PC to the memory its code is in (`PCodeLocation.Memory`).
+    var hasBank: Bool { self == .pc || self == .pcodePC || self == .memoryRead || self == .memoryWrite || self == .memoryReadWord || self == .memoryWriteWord }
 
     /// The address is a register number, shown in decimal after "#"
     var isRegisterNumber: Bool { self == .vdpRegisterWrite || self == .soundRegisterWrite || self == .speechCommand }
@@ -66,7 +71,7 @@ enum BreakpointKind: Int, Codable, CaseIterable, Identifiable {
     var isBasic: Bool { self == .basicLine || self == .basicVariable }
 
     var hasAddress: Bool { self != .interruptMask && self != .basicVariable }
-    var hasValue: Bool { self != .pc && self != .gplPC && !isBasic }
+    var hasValue: Bool { self != .pc && self != .gplPC && self != .pcodePC && !isBasic }
     var hasRange: Bool { self != .interruptMask && !isBasic }
     /// Addresses round down to even: instructions, words, and CRU R12 values (bit number x 2).
     var isEven: Bool { self == .pc || self == .memoryReadWord || self == .memoryWriteWord || self == .cruRead || self == .cruWrite }
@@ -122,7 +127,7 @@ struct Breakpoint: Codable, Identifiable, Equatable {
     /// The largest value (and mask) the breakpoint takes.
     var valueMax: UInt16 {
         switch kind {
-        case .pc, .gplPC, .basicLine, .basicVariable: return 0
+        case .pc, .gplPC, .pcodePC, .basicLine, .basicVariable: return 0
         case .interruptMask:                 return 0xf
         case .memoryReadWord, .memoryWriteWord: return 0xffff
         case .soundRegisterWrite:            return 0x3ff
@@ -423,6 +428,11 @@ final class Breakpoints: @unchecked Sendable {
             let gplPC = MemoryBus.shared.gromCurrentByteAddress
             for bp in byKind[BreakpointKind.gplPC.rawValue] where bp.contains(gplPC) {
                 hit(.breakpoint(bp.id), "GPL PC reached >\(gplPC.hex())", byInstruction: false)
+            }
+        }
+        if (!byKind[BreakpointKind.pcodePC.rawValue].isEmpty && TMS9900CPU.shared.isAtPCodeFetch), let location = TMS9900CPU.shared.currentPCode {
+            for bp in byKind[BreakpointKind.pcodePC.rawValue] where bp.contains(location.address) && (bp.bank ?? location.memory.rawValue) == location.memory.rawValue {
+                hit(.breakpoint(bp.id), "p-Code PC reached >\(location.address.hex()) in \(location.memory.name)", byInstruction: false)
             }
         }
         if let dialect = BasicDialect.atHook(pc, { MemoryBus.shared.readByte($0, ignoreSideEffects: true) }) {
@@ -764,6 +774,11 @@ final class Breakpoints: @unchecked Sendable {
 
 
     // MARK: GROM
+
+    /// A data read from the P-Code card's own GROMs.
+    func pcodeGROMRead(_ address: UInt16, _ value: UInt8) {
+        match(.pcodeGROMRead, address, UInt16(value), "Read >\(value.hex()) from P-Code GROM >\(address.hex())")
+    }
 
     /// A GROM data read of the byte at `address`.
     func gromRead(_ address: UInt16, _ value: UInt8) {

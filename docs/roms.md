@@ -16,3 +16,4 @@
   - `ti99_myarcmem.zip`: `myarc512k_xb2_dsr.bin`, the Myarc MEXP-1's 8K DSR, patched in memory for the chosen CRU base (`docs/memory-cards.md`). Without it the Myarc choices are disabled.
   - Loose, not in a zip: `CorComp 256-512K v3.1 PEB firmware.bin` and `CorComp 256-512K v2.42 PEB firmware.bin`, the CorComp memory card's 16K DSRs (not in MAME). `ROMSet.corcompMem.isLoose`: `readLooseFiles` hashes every 16K `.bin` in the folder, so any file name works; one version is enough (`docs/memory-cards.md`).
   - `ti99_gkracker.zip`: `gkracker.bin`, the GRAM Kracker's 8K loader (`docs/gramkracker.md`). Without it the loader switch is disabled.
+  - `ti99_pcode.zip`: `pcode_rom0.u1`, `pcode_rom1.u18` and `pcode_grom0.u11` to `pcode_grom7.u22`, the P-Code card (`docs/pcode-card.md`). Without all ten its switch is disabled.

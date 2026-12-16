@@ -105,6 +105,7 @@ struct EmulatorSettingsView: View {
     @AppStorage(SettingsModel.appearance) var appearance = SettingsModel.Appearance.auto
     @AppStorage(ConsoleModel.defaultsKey) var consoleModel = ConsoleModel.defaultModel
     @AppStorage(AppModel.explorerUpdatesPerSecondKey) var explorerUpdatesPerSecond = 20
+    @AppStorage(PCodeCard.enabledKey) private var pcodeCardEnabled = false
     @AppStorage(Grommy2.enabledKey) var grommy2Enabled = false
     @AppStorage(Grommy2.versionKey) var grommy2Version = Grommy2.Version.v0_7_91.rawValue
     @AppStorage(Grommy2.addressWiresKey) var grommy2AddressWires = false
@@ -223,6 +224,16 @@ struct EmulatorSettingsView: View {
                 }
 
                 grommy2Group
+
+                Toggle("P-Code card", isOn: Binding(get: { pcodeCardEnabled && PCodeCard.hasROMs },
+                                                    set: { SettingsModel.switchPCodeCard($0) }))
+                    .disabled(!PCodeCard.hasROMs)
+                    .help("The UCSD p-System, at CRU >1F00")
+                Text(PCodeCard.hasROMs ? "Starts the UCSD p-System at power-up. It needs 32K memory expansion and a disk controller. With a TIPI below >1100, it finds no disks: move the TIPI to >1200 or above, or turn it off."
+                                       : "The P-Code card needs \(BIOSStore.ROMSet.pcode.zipName) in the ROMs folder.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
 
                 Toggle("Single-step debugger board", isOn: $singleStepBoard)
                     .onChange(of: singleStepBoard) { oldValue, newValue in
@@ -548,7 +559,7 @@ struct BIOSSettingsView: View {
                         chooseFolder()
                     }
                 }
-                Text("MAME's ROM set zips. ti99_4a.zip is required; ti99_speech.zip, ti99_fdc.zip, ti99_ccdcc.zip, ti99_ccfdc.zip, ti99_ddcc1.zip, ti99_hfdc.zip, ti99_tipi.zip, ti99_gkracker.zip and ti99_myarcmem.zip add the speech synthesizer, the TI Disk Controller, the two CorComp cards, the Myarc Disk Controller, the HFDC, the TIPI, the GRAM Kracker loader and the Myarc memory card. They can also come from ti99_complete.zip, which holds them all. The CorComp Memory Plus DSR isn't in MAME: put its 16K .bin (v3.1 or v2.42) in the folder, under any name. Each ROM is checked by its SHA1. Choosing a folder resets the console.")
+                Text("MAME's ROM set zips. ti99_4a.zip is required; ti99_speech.zip, ti99_fdc.zip, ti99_ccdcc.zip, ti99_ccfdc.zip, ti99_ddcc1.zip, ti99_hfdc.zip, ti99_tipi.zip, ti99_gkracker.zip, ti99_myarcmem.zip and ti99_pcode.zip add the speech synthesizer, the TI Disk Controller, the two CorComp cards, the Myarc Disk Controller, the HFDC, the TIPI, the GRAM Kracker loader, the Myarc memory card and the P-Code card. They can also come from ti99_complete.zip, which holds them all. The CorComp Memory Plus DSR isn't in MAME: put its 16K .bin (v3.1 or v2.42) in the folder, under any name. Each ROM is checked by its SHA1. Choosing a folder resets the console.")
                     .foregroundColor(.gray)
                     .fixedSize(horizontal: false, vertical: true)
 

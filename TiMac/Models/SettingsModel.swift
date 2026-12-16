@@ -301,13 +301,15 @@ class SettingsModel {
     /// both answer it. The TIPI counts wherever it is set, enabled or not: it holds that slot.
     static func cruConflict(tipiCRU: UInt16 = getTIPICRUAddress(), diskController: DiskController = .saved,
                             samsEnabled: Bool = getSAMSEnabled(), myarcCRU: UInt16? = savedMyarcCRU(),
-                            corcompCRU: UInt16? = savedCorCompCRU(), horizonCRU: UInt16? = savedHorizonCRU()) -> String? {
+                            corcompCRU: UInt16? = savedCorCompCRU(), horizonCRU: UInt16? = savedHorizonCRU(),
+                            pcodeCard: Bool = getPCodeCardEnabled()) -> String? {
         var cards: [(name: String, base: UInt16, place: String)] = [("TIPI", tipiCRU, "Settings > TIPI")]
         if (diskController != .none) { cards.append((diskController.title, 0x1100, "Settings > Disks")) }
         if (samsEnabled) { cards.append(("SuperAMS", 0x1e00, "Settings > Memory Exp")) }
         if let base = myarcCRU { cards.append(("Myarc memory card", base, "Settings > Memory Exp")) }
         if let base = corcompCRU { cards.append(("CorComp memory card", base, "Settings > Memory Exp")) }
         if let base = horizonCRU { cards.append(("Horizon RAMdisk", base, "Settings > Memory Exp")) }
+        if (pcodeCard) { cards.append(("P-Code card", PCodeCard.cruBase, "Settings > Emulator")) }
         for (i, a) in cards.enumerated() {
             for b in cards[(i + 1)...] where b.base == a.base {
                 let fix = (a.place == b.place) ? "Change one of them in \(a.place)."
@@ -321,15 +323,40 @@ class SettingsModel {
     /// Shows `cruConflict`'s error, if any, and returns true when there is one.
     @MainActor static func reportCRUConflict(tipiCRU: UInt16 = getTIPICRUAddress(), diskController: DiskController = .saved,
                                              samsEnabled: Bool = getSAMSEnabled(), myarcCRU: UInt16? = savedMyarcCRU(),
-                                             corcompCRU: UInt16? = savedCorCompCRU(), horizonCRU: UInt16? = savedHorizonCRU()) -> Bool {
+                                             corcompCRU: UInt16? = savedCorCompCRU(), horizonCRU: UInt16? = savedHorizonCRU(),
+                            pcodeCard: Bool = getPCodeCardEnabled()) -> Bool {
         guard let conflict = cruConflict(tipiCRU: tipiCRU, diskController: diskController, samsEnabled: samsEnabled,
-                                         myarcCRU: myarcCRU, corcompCRU: corcompCRU, horizonCRU: horizonCRU) else { return false }
+                                         myarcCRU: myarcCRU, corcompCRU: corcompCRU, horizonCRU: horizonCRU,
+                                         pcodeCard: pcodeCard) else { return false }
         let alert = NSAlert()
         alert.alertStyle = .critical
         alert.messageText = "CRU address conflict"
         alert.informativeText = conflict
         Automation.show(alert)
         return true
+    }
+
+    /// On only with its ROMs: without them the card would answer with an empty DSR space.
+    static func getPCodeCardEnabled() -> Bool {
+        UserDefaults.standard.bool(forKey: PCodeCard.enabledKey) && PCodeCard.hasROMs
+    }
+
+    /// Turns the P-Code card on or off, which resets the console (its power-up routine starts the
+    /// p-System). Run it inside the CPU's usual main-thread context, after any confirmation.
+    static func setPCodeCardEnabled(_ newValue: Bool) {
+        UserDefaults.standard.set(newValue, forKey: PCodeCard.enabledKey)
+        TMS9900CPU.shared.resetSystem { MemoryBus.shared.fitMemoryCards() }
+    }
+
+    /// The switch in Settings: refuses a CRU conflict, then asks.
+    @MainActor static func switchPCodeCard(_ newValue: Bool) {
+        // After the click, not in the control's setter: the alert is modal
+        DispatchQueue.main.async {
+            if newValue && reportCRUConflict(pcodeCard: true) { return }
+            guard confirmResettingChange(newValue ? "Turn on the P-Code card? It starts the p-System."
+                                                  : "Turn off the P-Code card?") else { return }
+            setPCodeCardEnabled(newValue)
+        }
     }
 
     static func getTIPICRUAddress() -> UInt16 {

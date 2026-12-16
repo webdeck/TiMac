@@ -212,7 +212,16 @@ struct BreakpointsView: View {
             .alignment(.trailing)
 
             TableColumn("Bank", value: \.bankKey) { row in
-                if (row.breakpoint.kind.hasBank) {
+                if (row.breakpoint.kind == .pcodePC) {
+                    Picker("", selection: binding(row.id).bank) {
+                        Text("Any").tag(Int?.none)
+                        ForEach(PCodeLocation.Memory.allCases, id: \.self) { memory in
+                            Text(memory.name).tag(Int?.some(memory.rawValue))
+                        }
+                    }
+                    .labelsHidden()
+                    .help("The memory the p-code is in")
+                } else if (row.breakpoint.kind.hasBank) {
                     TextField("", value: binding(row.id).bank, format: .number)
                         .modifier(EmptyPrompt(text: "Any", isEmpty: row.breakpoint.bank == nil))
                         .multilineTextAlignment(.trailing)
@@ -220,7 +229,7 @@ struct BreakpointsView: View {
                     Text("")
                 }
             }
-            .width(70)
+            .width(125)
             .alignment(.trailing)
 
             TableColumn("Hits", value: \.hits) { row in
@@ -306,7 +315,8 @@ struct BreakpointsView: View {
                     bp.value = nil
                     bp.mask = nil
                 }
-                if (!kind.hasBank) {
+                // A p-code PC's bank is a kind of memory, not a number
+                if (!kind.hasBank || (kind == .pcodePC) != (model.breakpoints[index].kind == .pcodePC)) {
                     bp.bank = nil
                 }
                 model.breakpoints[index] = bp

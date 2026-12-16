@@ -66,6 +66,12 @@ final class TMS9900CPU: @unchecked Sendable {
     /// Set while a GPL Step or Step Over runs; cleared by the run loop's exit block
     private var gplStep: GPLStep?
     private var hasGPLStepStopped = false
+    /// The last two p-code instructions the p-System's interpreter fetched, latest first. CPU thread under lock.
+    private(set) var pcode: PCodeLocation?
+    private(set) var previousPCode: PCodeLocation?
+    /// Set while a p-Code Step or Step Over runs; cleared by the run loop's exit block
+    private var pcodeStep: PCodeStep?
+    private var hasPCodeStepStopped = false
     /// Set while a BASIC Step Line or Step Over runs; cleared by the run loop's exit block
     private var basicStep: BasicStep?
     private var hasBasicStepStopped = false
@@ -127,6 +133,65 @@ final class TMS9900CPU: @unchecked Sendable {
             returnTracker = tracker
         }
         resume(skipPCBreakpoint: false)
+    }
+
+    // MARK: p-code
+
+    /// The p-System's interpreter is about to fetch an instruction. Under the lock.
+    var isAtPCodeFetch: Bool { pc == PME.fetchPC && isPCodeInterpreter }
+    private var isPCodeInterpreter: Bool { wp == PME.workspace && memory.pcodeCard.isEnabled }
+
+    /// Where R8 and R13 say the next p-code instruction is, at the fetch
+    private var fetchedPCode: PCodeLocation {
+        PCodeLocation(port: memory.readWord(PME.workspace + 26, ignoreSideEffects: true),
+                      address: memory.readWord(PME.workspace + 16, ignoreSideEffects: true))
+    }
+
+    /// The p-code instruction about to be fetched, else the one in progress. Under the lock.
+    var currentPCode: PCodeLocation? { isAtPCodeFetch ? fetchedPCode : pcode }
+
+    /// Runs until the interpreter is about to fetch the next p-code instruction.
+    func stepPCode() {
+        guard !isRunning else { return }
+        lock.withLock { pcodeStep = PCodeStep(call: nil, activationRecord: 0, hasLeftFetch: !isAtPCodeFetch) }
+        resume()
+    }
+
+    /// Paused where Step Over applies: at the fetch of a p-code call. Under the lock.
+    var isPCodeCallAtFetch: Bool {
+        guard isAtPCodeFetch else { return false }
+        let location = fetchedPCode
+        return PCodeDisassembler.isCall(location.reader()(Int(location.address)))
+    }
+
+    /// Like `stepPCode`, but a call runs until it returns.
+    func stepOverPCode() {
+        guard !isRunning else { return }
+        guard lock.withLock({ isPCodeCallAtFetch }) else {
+            stepPCode()
+            return
+        }
+        lock.withLock { pcodeStep = PCodeStep(call: fetchedPCode, activationRecord: pcodeActivationRecord, hasLeftFetch: false) }
+        resume()
+    }
+
+    private var pcodeActivationRecord: UInt16 { memory.readWord(PME.workspace + 18, ignoreSideEffects: true) }
+
+    /// Before the instruction at `pc` runs, under the lock. True when the p-code step is done.
+    private func isPCodeStepDone() -> Bool {
+        guard let step = pcodeStep else { return false }
+        guard isAtPCodeFetch else {
+            if (!step.hasLeftFetch) { pcodeStep?.hasLeftFetch = true }
+            return false
+        }
+        guard step.hasLeftFetch else { return false }
+        guard let call = step.call else { return true }
+        // The code can move in memory during the call, so it's the caller's activation record that
+        // tells. Records grow down: a higher one means an EXIT past the caller. The call itself comes
+        // again when its segment had to be read from disk first.
+        // shortcut: a switch to a task whose stack is higher also stops here; compare the task's
+        // stack bounds if p-System tasks need stepping
+        return pcodeActivationRecord >= step.activationRecord && fetchedPCode != call
     }
 
     // MARK: GPL
@@ -288,6 +353,10 @@ final class TMS9900CPU: @unchecked Sendable {
                             self.hasGPLStepStopped = true
                             break
                         }
+                        if (self.pcodeStep != nil && self.lock.withLock({ self.isPCodeStepDone() })) {
+                            self.hasPCodeStepStopped = true
+                            break
+                        }
                         if (self.basicStep != nil && self.lock.withLock({ self.isBasicStepDone() })) {
                             self.hasBasicStepStopped = true
                             break
@@ -322,7 +391,7 @@ final class TMS9900CPU: @unchecked Sendable {
                             // Show the instruction about to run, with the one that hit as the previous
                             isBreakpointHit = true
                             _ = self.decodeInstruction()
-                        } else if (self.returnTracker?.hasReturned == true || self.hasGPLStepStopped || self.hasBasicStepStopped) {
+                        } else if (self.returnTracker?.hasReturned == true || self.hasGPLStepStopped || self.hasPCodeStepStopped || self.hasBasicStepStopped) {
                             // Step Over: show the return point as current, the returning instruction as previous
                             _ = self.decodeInstruction()
                         }
@@ -330,6 +399,8 @@ final class TMS9900CPU: @unchecked Sendable {
                         self.returnTracker = nil
                         self.gplStep = nil
                         self.hasGPLStepStopped = false
+                        self.pcodeStep = nil
+                        self.hasPCodeStepStopped = false
                         self.basicStep = nil
                         self.hasBasicStepStopped = false
                         self.runPendingActions()
@@ -445,6 +516,8 @@ final class TMS9900CPU: @unchecked Sendable {
         singleStepArmed = false
         gplPC = nil
         previousGPLPC = nil
+        pcode = nil
+        previousPCode = nil
         Breakpoints.shared.resetHitCounts()
         let systemReset = systemResetPending
         if (systemResetPending) {
@@ -526,6 +599,10 @@ final class TMS9900CPU: @unchecked Sendable {
             if (instruction.address == GPL.fetchPC) {
                 previousGPLPC = gplPC
                 gplPC = memory.gromCurrentByteAddress
+            }
+            if (instruction.address == PME.fetchPC && isPCodeInterpreter) {
+                previousPCode = pcode
+                pcode = fetchedPCode
             }
             if (debugInstructions) {
                 lastInstructions[lastInstructionIndex] = "\(instruction.address.hex()): \(instruction.description)"
@@ -935,6 +1012,14 @@ private struct BasicStep {
     /// Step Over: the value stack top to get back to
     let valueStackTop: UInt16?
     var hasLeftLineStart: Bool
+}
+
+private struct PCodeStep {
+    /// Step Over a call: run until the activation record (R9) is back at `activationRecord`
+    let call: PCodeLocation?
+    let activationRecord: UInt16
+    /// The CPU has left `PME.fetchPC`, so the next time it gets there is the next p-code instruction
+    var hasLeftFetch: Bool
 }
 
 private struct GPLStep {

@@ -167,7 +167,7 @@ struct MCPTools {
     /// Replies with a content block (`text(_:)`, or an image) and whether it's an error
     let run: (_ arguments: [String: Any], _ reply: @escaping ([String: Any], Bool) -> Void) -> Void
 
-    static let all: [MCPTools] = [typeText, readScreen, state, peek, poke, open, saveState, loadState, openWindow, closeWindow, cru, sound, heatMap, speech, grommy2, gramKracker, ramDisk, strangeCart, removeCartridge, reset, pause, resume, step, loadInterrupt, screenshot, quit, waitForText, breakpoints, joystick]
+    static let all: [MCPTools] = [typeText, readScreen, state, peek, poke, open, saveState, loadState, openWindow, closeWindow, cru, sound, heatMap, speech, grommy2, gramKracker, pcode, ramDisk, strangeCart, removeCartridge, reset, pause, resume, step, loadInterrupt, screenshot, quit, waitForText, breakpoints, joystick]
 
     static func text(_ text: String) -> [String: Any] { ["type": "text", "text": text] }
 
@@ -506,7 +506,7 @@ struct MCPTools {
         name: "open_window",
         description: """
             Opens (or brings forward) an app window, as the Window menu does: main (the emulator), \
-            cpuExplorer, cruExplorer, gplExplorer, basicExplorer, vdpExplorer, memoryExplorer, gromExplorer, diskExplorer, moduleExplorer, soundExplorer, speechExplorer, heatMap, \
+            cpuExplorer, cruExplorer, gplExplorer, pcodeExplorer, basicExplorer, vdpExplorer, memoryExplorer, gromExplorer, diskExplorer, moduleExplorer, soundExplorer, speechExplorer, heatMap, \
             breakpoints, about, settings; timingStats and slowOpcodeStats only with -Debug YES (else they close again). \
             tab picks a tab: Settings' (Emulator, Video, Memory Exp, Disks, TIPI, FinalGROM99, StrangeCart, GRAM Kracker, Updates, ROMs; Debugging with -Debug YES), the VDP Explorer's (Registers, Enhanced, Palette, Status, GPU, Tables, Sprites, \
             VRAM, Memory, Config; F18A tabs only while unlocked, Config only on a PICO9918), the Disk \
@@ -1000,6 +1000,78 @@ struct MCPTools {
         if text.hasPrefix(">") { text.removeFirst() } else if text.lowercased().hasPrefix("0x") { text.removeFirst(2) }
         return UInt16(text, radix: 16)
     }
+
+    private static func pcodeStateText() -> String {
+        let status = TMS9900CPU.shared.synchronized { MemoryBus.shared.pcodeCard.statusText }
+        return "P-Code card: " + status + (PCodeCard.hasROMs ? "" : "; ti99_pcode.zip not found") + MainActor.assumeIsolated {
+            let model = AppModel.shared.pcodeViewModel
+            model.refresh()
+            guard let line = model.currentInstruction else { return "" }
+            return "\n\(model.memoryName): \(model.procedure)\n\(line.address)  \(line.bytes)  \(line.text)\(model.isAtFetch ? "  (at fetch)" : "")"
+                + "\nR8 >\(model.registers[8].hex())  R9 >\(model.registers[9].hex())  SP (R10) >\(model.registers[10].hex())  stack "
+                + model.stack.prefix(8).map { ">" + $0.hex() }.joined(separator: " ")
+        }
+    }
+
+    static let pcode = MCPTools(
+        name: "pcode",
+        description: """
+            The TI P-Code card (Settings > Emulator), the UCSD p-System at CRU >1F00. action state (default): whether \
+            it's on, selected, its ROM bank, its own GROM address, and the p-code instruction in progress with its segment, \
+            procedure, stack pointer and top of stack. step (paused) runs to the next p-code instruction; step_over, at the fetch of a call, runs until it returns, else it is a step. set with enabled true or false switches it and \
+            resets the console without asking; on, the p-System starts in place of the TI title screen. It needs \
+            ti99_pcode.zip in the ROMs folder, 32K and a disk controller.
+            """,
+        inputSchema: [
+            "type": "object",
+            "properties": [
+                "action": ["type": "string", "enum": ["state", "step", "step_over", "set"]],
+                "enabled": ["type": "boolean", "description": "set: on (true) or off (false)"],
+            ],
+        ],
+        run: { arguments, reply in
+            switch arguments["action"] as? String ?? "state" {
+            case "set":
+                guard let enable = arguments["enabled"] as? Bool else {
+                    reply(text("set needs enabled"), true)
+                    return
+                }
+                guard !enable || PCodeCard.hasROMs else {
+                    reply(text("ti99_pcode.zip isn't in the ROMs folder"), true)
+                    return
+                }
+                if enable, let conflict = SettingsModel.cruConflict(pcodeCard: true) {
+                    reply(text(conflict), true)
+                    return
+                }
+                SettingsModel.setPCodeCardEnabled(enable)
+                reply(text(enable ? "On" : "Off"), false)
+            case "step", "step_over":
+                guard !TMS9900CPU.shared.isRunning, MemoryBus.shared.pcodeCard.isEnabled else {
+                    reply(text("The card must be on and the CPU paused"), true)
+                    return
+                }
+                let isOver = arguments["action"] as? String == "step_over"
+                MainActor.assumeIsolated {
+                    let model = AppModel.shared.pcodeViewModel
+                    if (isOver) { model.stepOver() } else { model.step() }
+                }
+                let deadline = Date().addingTimeInterval(5)
+                func finish() {
+                    if TMS9900CPU.shared.isRunning, Date() < deadline {
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.01) { finish() }
+                        return
+                    }
+                    // Still running: no fetch came (a read from disk, or a prompt that doesn't poll)
+                    reply(text((TMS9900CPU.shared.isRunning ? "Still running, no fetch in 5 s\n" : "") + pcodeStateText()), false)
+                }
+                finish()
+            case "state":
+                reply(text(pcodeStateText()), false)
+            default:
+                reply(text("action must be state or set"), true)
+            }
+        })
 
     static let ramDisk = MCPTools(
         name: "ramdisk",
@@ -1501,7 +1573,8 @@ struct MCPTools {
             decimal; stops as the line is about to run), 17 BASIC variable write ("variable": X, A$, \
             A for any element of array A, or B(1,2); stops at the start of the line after the write; \
             "condition": any (default, even the same value), eq, ne, lt, le, gt, ge with "number" (or "text" \
-            for eq/ne on a string), or range with "low", "high", "lowInclusive", "highInclusive"). checks: \
+            for eq/ne on a string), or range with "low", "high", "lowInclusive", "highInclusive"), 18 p-code PC (address of a p-code instruction; bank = the memory it is in: 0 CPU RAM, 1 VDP \
+            RAM, 2 P-Code GROM, 3 console GROM, none = any), 19 P-Code GROM read. checks: \
             numbers, as listed with their labels in the reply.
             """,
         inputSchema: [

@@ -21,6 +21,7 @@
 | Banked | `SAMS RAM`, `Myarc RAM`, `CorComp RAM`, `Horizon RAM` | Physical offset in the card's RAM (`PagedCardRAM.ramHeatOffset`); Horizon includes the >5800 window pages and RAMBO at >6000 |
 | Banked | `Cartridge ROM` | `Module.currentRomBank` × 8K + (address − >6000) |
 | Banked | `GROM bases` | base × >10000 + GROM address (base from the port address, bits 2–5) |
+| Banked | `P-Code GROM` | GROM address in the P-Code card (reads only; recorded in `PCodeCard.readGROM`) |
 | Banked | `DSR >xxxx <card>` (`dsrViewName`, the CRU Explorer's card name) | `DSRMemoryPool.heatOffset`: the window offset, plus the ROM bank where a card has one (CorComp FDC, Myarc DDCC, HFDC ROM pages, CorComp memory card), card RAM above the ROM |
 
 A banked space appears once touched. Spaces grow to the highest 4K chunk touched.

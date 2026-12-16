@@ -5,6 +5,7 @@
 The window reopens on the last tab shown (`@AppStorage` `SettingsTab`, tagged by the tab names; MCP `open_window` sets it).
 
 `SettingsModel` and `SettingsView` cover, tab by tab:
+- **P-Code card** (Emulator tab, `PCodeCardEnabled`, default off): asks, then resets the console. Disabled without its ROMs. See `docs/pcode-card.md`.
 - Emulator, in groups split by dividers: Console, the Grommy2 (see `docs/grommy2.md`) and Single-step debugger board; Volume, Enable Speech Synthesizer and Play Cassette Audio; Joystick Port and Alpha Lock Blocks Joystick Up; Appearance and Explorer Windows Update (CPU turbo mode is Emulator > Turbo Mode, saved as `CPUTurboMode`):
   - Explorer Windows Update: 20 (default), 10 or 5 times a second, or once a second (`AppModel.explorerUpdatesPerSecond`, saved as `ExplorerUpdatesPerSecond`), for slower Macs: each explorer refresh runs on the main thread, which also draws the emulator window. Worded in times a second, not Hz, for users who don't know the unit. Takes effect at once;
   - master volume, with a 1397 Hz preview beep (the TI startup beep) mixed into the sound chip output;

@@ -12,8 +12,10 @@
 		1A6E10C8E0C09735E9D9D338 /* BasicViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 072CDDFE28B13C26E83E05C2 /* BasicViewModel.swift */; };
 		1DA5E3B7A6A047FD35EC8A1F /* HeatMapViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1BE207220186B74EA1D34DC0 /* HeatMapViewModel.swift */; };
 		26146847363B878A9FF36A7E /* GPLViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 380C077965D6B1E68C0123C4 /* GPLViewModel.swift */; };
+		AD3E70C026A16A53F5AC5E7F /* PCodeViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 479DB6E08D37377DB96EF6EE /* PCodeViewModel.swift */; };
 		2CFE2619BA2534115C2D953B /* SoundLog.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7938BDC12B85B2B876BAC60 /* SoundLog.swift */; };
 		3131F3E5FE74E64AB80AA3AF /* HorizonRAMDisk.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8543E2685397D0A881C20C98 /* HorizonRAMDisk.swift */; };
+		436CE6A38FE7509E570776F5 /* PCodeCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 549A05840E5BA9AD06B6B0AB /* PCodeCard.swift */; };
 		3BE1854EFBF7A4F4C059DCC9 /* HexEditCommands.swift in Sources */ = {isa = PBXBuildFile; fileRef = B6AD7FF6CC57D28945CF81E5 /* HexEditCommands.swift */; };
 		3DC5885C10759CEE8BDF381A /* BasicView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 86013051FB6F389B179B371B /* BasicView.swift */; };
 		428CA3C8AFE4FCE361530281 /* MyarcMemory.swift in Sources */ = {isa = PBXBuildFile; fileRef = 82F9A89D7358EF915008547E /* MyarcMemory.swift */; };
@@ -25,6 +27,7 @@
 		7CD06ED092D6351A9353C4F6 /* HeatMapView.swift in Sources */ = {isa = PBXBuildFile; fileRef = FF5891ADA9CD00C4D7F3383A /* HeatMapView.swift */; };
 		8014E43814518AA6CF9951CC /* SpeechLog.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4FB7E6B70E2F856037B01EA6 /* SpeechLog.swift */; };
 		8C1E0B1DA0C0A55A8451CA5A /* GPLView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 31518826E8096926F29F97FA /* GPLView.swift */; };
+		6FA33B72F44C8BD17D13C136 /* PCodeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0EB9A29C53D31410424DC5F /* PCodeView.swift */; };
 		994AE1939F9189484B264DCD /* CorCompMemory.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF770B0EF1744DCB12C3C404 /* CorCompMemory.swift */; };
 		9B34C8F0CC69F1C1E6B3A265 /* SpeechViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 876C686E30586854E4136747 /* SpeechViewModel.swift */; };
 		A41B329F456137B00C4A8277 /* HeatMap.swift in Sources */ = {isa = PBXBuildFile; fileRef = 53AB9E11BBA35DE3C348D95F /* HeatMap.swift */; };
@@ -76,6 +79,7 @@
 		BC893F6C30BCB2CB00793192 /* AutomationCommands.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC893F6B30BCB2CB00793192 /* AutomationCommands.swift */; };
 		BC893F6E30BCD59200793192 /* UberGROMBoard.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC893F6D30BCD59200793192 /* UberGROMBoard.swift */; };
 		BC8943502B816EC300C533F0 /* CartridgeModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC89434F2B816EC300C533F0 /* CartridgeModel.swift */; };
+		5E1D0C9A7B3F4E26A8D10F42 /* TMS9900Disassembler.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC93DB1530BB72CC005CC9EF /* TMS9900Disassembler.swift */; };
 		BC93DB1630BB72CC005CC9EF /* TMS9900Disassembler.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC93DB1530BB72CC005CC9EF /* TMS9900Disassembler.swift */; };
 		BC93DB1830BB72CC005CC9EF /* GPLDisassembler.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC93DB1730BB72CC005CC9EF /* GPLDisassembler.swift */; };
 		BC93DB1830BB7364005CC9EF /* VDPTileRenderer.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC93DB1730BB7364005CC9EF /* VDPTileRenderer.swift */; };
@@ -166,7 +170,9 @@
 		1BE207220186B74EA1D34DC0 /* HeatMapViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HeatMapViewModel.swift; sourceTree = "<group>"; };
 		2AAAF66BE717B7635C1266B6 /* Grommy2.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Grommy2.swift; sourceTree = "<group>"; };
 		31518826E8096926F29F97FA /* GPLView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GPLView.swift; sourceTree = "<group>"; };
+		C0EB9A29C53D31410424DC5F /* PCodeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PCodeView.swift; sourceTree = "<group>"; };
 		380C077965D6B1E68C0123C4 /* GPLViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GPLViewModel.swift; sourceTree = "<group>"; };
+		479DB6E08D37377DB96EF6EE /* PCodeViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PCodeViewModel.swift; sourceTree = "<group>"; };
 		3F3B8A9C4032CC57EB5C799E /* SoundViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SoundViewModel.swift; sourceTree = "<group>"; };
 		4FB7E6B70E2F856037B01EA6 /* SpeechLog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpeechLog.swift; sourceTree = "<group>"; };
 		53AB9E11BBA35DE3C348D95F /* HeatMap.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HeatMap.swift; sourceTree = "<group>"; };
@@ -175,6 +181,7 @@
 		73772640658126849D0F6403 /* CRULog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CRULog.swift; sourceTree = "<group>"; };
 		82F9A89D7358EF915008547E /* MyarcMemory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MyarcMemory.swift; sourceTree = "<group>"; };
 		8543E2685397D0A881C20C98 /* HorizonRAMDisk.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HorizonRAMDisk.swift; sourceTree = "<group>"; };
+		549A05840E5BA9AD06B6B0AB /* PCodeCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PCodeCard.swift; sourceTree = "<group>"; };
 		86013051FB6F389B179B371B /* BasicView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BasicView.swift; sourceTree = "<group>"; };
 		876C686E30586854E4136747 /* SpeechViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpeechViewModel.swift; sourceTree = "<group>"; };
 		95F3095AA97103A0A672CD03 /* SoundView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SoundView.swift; sourceTree = "<group>"; };
@@ -371,6 +378,7 @@
 				BC6A086730AC8D2000D20DA3 /* GameControllerJoysticks.swift */,
 				BC6A086930AC95F800D20DA3 /* SAMSMemory.swift */,
 				8543E2685397D0A881C20C98 /* HorizonRAMDisk.swift */,
+				549A05840E5BA9AD06B6B0AB /* PCodeCard.swift */,
 				82F9A89D7358EF915008547E /* MyarcMemory.swift */,
 				CF770B0EF1744DCB12C3C404 /* CorCompMemory.swift */,
 				73772640658126849D0F6403 /* CRULog.swift */,
@@ -464,6 +472,7 @@
 				FFFE951CDE32BAE038CFB525 /* SpeechView.swift */,
 				FF5891ADA9CD00C4D7F3383A /* HeatMapView.swift */,
 				31518826E8096926F29F97FA /* GPLView.swift */,
+				C0EB9A29C53D31410424DC5F /* PCodeView.swift */,
 				86013051FB6F389B179B371B /* BasicView.swift */,
 				BCB0A0E42B79E24700C1AA7E /* VDPView.swift */,
 				BCEABDA92B72DC810008214F /* TimingStatsView.swift */,
@@ -503,6 +512,7 @@
 				876C686E30586854E4136747 /* SpeechViewModel.swift */,
 				1BE207220186B74EA1D34DC0 /* HeatMapViewModel.swift */,
 				380C077965D6B1E68C0123C4 /* GPLViewModel.swift */,
+				479DB6E08D37377DB96EF6EE /* PCodeViewModel.swift */,
 				072CDDFE28B13C26E83E05C2 /* BasicViewModel.swift */,
 				BCB0A0E22B797F5600C1AA7E /* VDPViewModel.swift */,
 				BCC44B1E2B703E90009665E0 /* MemoryPoolViewModel.swift */,
@@ -698,6 +708,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				5E1D0C9A7B3F4E26A8D10F42 /* TMS9900Disassembler.swift in Sources */,
 				BC6A086D30AC99C000D20DA3 /* ZipArchive.swift in Sources */,
 				BC6A087130AC99C000D20DA3 /* RPKCatalog.swift in Sources */,
 			);
@@ -760,9 +771,11 @@
 				9B34C8F0CC69F1C1E6B3A265 /* SpeechViewModel.swift in Sources */,
 				1DA5E3B7A6A047FD35EC8A1F /* HeatMapViewModel.swift in Sources */,
 				26146847363B878A9FF36A7E /* GPLViewModel.swift in Sources */,
+				AD3E70C026A16A53F5AC5E7F /* PCodeViewModel.swift in Sources */,
 				1A6E10C8E0C09735E9D9D338 /* BasicViewModel.swift in Sources */,
 				BC6A086A30AC95F800D20DA3 /* SAMSMemory.swift in Sources */,
 				3131F3E5FE74E64AB80AA3AF /* HorizonRAMDisk.swift in Sources */,
+				436CE6A38FE7509E570776F5 /* PCodeCard.swift in Sources */,
 				428CA3C8AFE4FCE361530281 /* MyarcMemory.swift in Sources */,
 				994AE1939F9189484B264DCD /* CorCompMemory.swift in Sources */,
 				ECF76EB40EF458E50879EE3E /* CRULog.swift in Sources */,
@@ -804,6 +817,7 @@
 				0BD27F5CC64B2E0C3159BD35 /* SpeechView.swift in Sources */,
 				7CD06ED092D6351A9353C4F6 /* HeatMapView.swift in Sources */,
 				8C1E0B1DA0C0A55A8451CA5A /* GPLView.swift in Sources */,
+				6FA33B72F44C8BD17D13C136 /* PCodeView.swift in Sources */,
 				3DC5885C10759CEE8BDF381A /* BasicView.swift in Sources */,
 				BCC44B212B705F96009665E0 /* TMS9918AVDP.swift in Sources */,
 				BC6A088F30AD1A0300D20DA3 /* DiskCommands.swift in Sources */,

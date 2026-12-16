@@ -106,10 +106,12 @@ private struct MemoryPoolHeader: View {
 
         HStack {
             if (model.isShowingCardPage) {
-                Text("Page:").bold()
-                TextField("", value: $model.cardPage, formatter: HexFormatters.word)
-                    .hexWordSize()
-                    .fixedSize()
+                if (model.cardStatus?.pageCount != 1) {
+                    Text("Page:").bold()
+                    TextField("", value: $model.cardPage, formatter: HexFormatters.word)
+                        .hexWordSize()
+                        .fixedSize()
+                }
                 Text("Offset:").bold()
                 TextField("", value: $model.cardOffset, formatter: HexFormatters.word)
                     .hexWordSize()
@@ -190,25 +192,27 @@ private struct CardMapperView: View, Equatable {
                 Text("\(status.name):").bold()
                 Text(status.mode)
             }
-            Grid(alignment: .leading, horizontalSpacing: 6, verticalSpacing: 2) {
-                GridRow {
-                    Text("Block").bold()
-                    ForEach(Array(status.blocks.enumerated()), id: \.offset) { _, block in
-                        Text(verbatim: block)
+            if (!status.blocks.isEmpty) {
+                Grid(alignment: .leading, horizontalSpacing: 6, verticalSpacing: 2) {
+                    GridRow {
+                        Text("Block").bold()
+                        ForEach(Array(status.blocks.enumerated()), id: \.offset) { _, block in
+                            Text(verbatim: block)
+                        }
                     }
-                }
-                GridRow {
-                    Text("Page").bold()
-                    ForEach(Array(status.pages.enumerated()), id: \.offset) { _, page in
-                        if let page {
-                            Button(status.pageText(page)) {
-                                showPage(page)
+                    GridRow {
+                        Text("Page").bold()
+                        ForEach(Array(status.pages.enumerated()), id: \.offset) { _, page in
+                            if let page {
+                                Button(status.pageText(page)) {
+                                    showPage(page)
+                                }
+                                .buttonStyle(.link)
+                                .help("Show \(status.name) page \(status.pageText(page))")
+                            } else {
+                                Text("—")
+                                    .help("Past the card's RAM")
                             }
-                            .buttonStyle(.link)
-                            .help("Show \(status.name) page \(status.pageText(page))")
-                        } else {
-                            Text("—")
-                                .help("Past the card's RAM")
                         }
                     }
                 }

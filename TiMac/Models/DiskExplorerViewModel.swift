@@ -251,6 +251,8 @@ final class DiskExplorerViewModel: RefreshableViewModel, HexEditable {
     private var allCatalogRows: [CatalogFileRow] = []
     /// Whether the selected disk has a file system to import into
     private(set) var canImportFiles = false
+    /// A UCSD p-System volume: its files can be viewed, not changed or exported as TIFILES
+    private(set) var catalogIsPSystem = false
     /// Whether a directory can be made in the shown one: any hard disk directory; on a floppy, the
     /// root while it has fewer than three (Myarc HFDC)
     private(set) var canCreateDirectory = false
@@ -867,7 +869,9 @@ final class DiskExplorerViewModel: RefreshableViewModel, HexEditable {
             reader = RAMDiskReader(drive: drive)
         }
         let catalog = TIDiskCatalog.read(reader)
-        update(\.canImportFiles, to: catalog != nil)
+        // p-System volumes are read-only here
+        update(\.canImportFiles, to: catalog != nil && catalog?.isPSystem != true)
+        update(\.catalogIsPSystem, to: catalog?.isPSystem ?? false)
         update(\.catalog, to: catalog?.listing() ?? "No TI-99 file system found")
         update(\.catalogIsHardDisk, to: catalog?.isHardDisk ?? false)
         update(\.catalogHasDirectories, to: (catalog?.isHardDisk ?? false) || !(catalog?.root.subdirectories.isEmpty ?? true))
@@ -930,6 +934,7 @@ final class DiskExplorerViewModel: RefreshableViewModel, HexEditable {
 
     private func clearCatalogRows(_ header: String) {
         update(\.canImportFiles, to: false)
+        update(\.catalogIsPSystem, to: false)
         update(\.canCreateDirectory, to: false)
         update(\.catalogHeader, to: header)
         allCatalogRows = []
@@ -1001,7 +1006,7 @@ final class DiskExplorerViewModel: RefreshableViewModel, HexEditable {
                 problems.append("\(fileName): \(parsed.problem ?? "it isn't a TIFILES file.")")
                 continue
             }
-            guard let reader = sectorReader(), let catalog = TIDiskCatalog.read(reader) else {
+            guard let reader = sectorReader(), let catalog = TIDiskCatalog.read(reader), !catalog.isPSystem else {
                 problems.append("\(fileName): \(selectedDrive.name) has no TI file system.")
                 break
             }
@@ -1144,7 +1149,7 @@ final class DiskExplorerViewModel: RefreshableViewModel, HexEditable {
             Automation.show(alert)
             return nil
         }
-        guard let reader = sectorReader(), let catalog = TIDiskCatalog.read(reader) else {
+        guard let reader = sectorReader(), let catalog = TIDiskCatalog.read(reader), !catalog.isPSystem else {
             Self.showProblem("\(selectedDrive.name) has no TI file system.", nil)
             return nil
         }
@@ -1433,8 +1438,8 @@ final class DiskExplorerViewModel: RefreshableViewModel, HexEditable {
             return (other.file, Self.readData(other.file, reader).data)
         }
         var notes: [String] = []
-        if (row.file.dataSectors.count != row.file.sectors - 1) {
-            notes.append("the data chain has \(row.file.dataSectors.count) of \(row.file.sectors - 1) sectors")
+        if (row.file.dataSectors.count != row.file.expectedDataSectors) {
+            notes.append("the data chain has \(row.file.dataSectors.count) of \(row.file.expectedDataSectors) sectors")
         }
         if (unreadable > 0) {
             notes.append("\(unreadable) sector\(unreadable == 1 ? "" : "s") couldn't be read (shown as zeros)")

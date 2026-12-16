@@ -60,6 +60,8 @@ struct CardRAMStatus: Equatable {
     var pages: [Int?]
     /// A card's DSR (ROM banks and RAM), not RAM pages
     var isDSR = false
+    /// Disassembled as p-code, from any byte (the P-Code card's GROMs)
+    var isPCode = false
 
     /// Hex digits in a page number (at least 2: >2A) and in an offset within a page (>F00).
     var pageDigits: Int { max(2, String(max(pageCount - 1, 0), radix: 16).count) }
@@ -181,13 +183,16 @@ final class MemoryPoolViewModel: RefreshableViewModel, HexEditable {
         }
     }
 
+    /// P-code instructions start at any byte; hex rows and TMS9900 code at even ones.
+    private var cardOffsetAlignment: UInt16 { showsDisassembly && cardStatus?.isPCode == true ? 0xffff : 0xfffe }
+
     /// First byte shown within `cardPage`, word aligned and within the page.
     var cardOffset: UInt16 = 0 {
         didSet {
             guard !isRefreshing else { return }
             if (cardOffset != oldValue) { disassemblyHistory.removeAll() }
             isRefreshing = true
-            cardOffset &= UInt16(truncatingIfNeeded: cardPageSize - 1) & 0xfffe
+            cardOffset &= UInt16(truncatingIfNeeded: cardPageSize - 1) & cardOffsetAlignment
             isRefreshing = false
             refresh(force: true)
         }
@@ -210,11 +215,12 @@ final class MemoryPoolViewModel: RefreshableViewModel, HexEditable {
         didSet {
             if (showsDisassembly != oldValue) {
                 disassemblyHistory.removeAll()
+                isRefreshing = true
                 if (!showsDisassembly && startAddress > lastHexStart) {
-                    isRefreshing = true
                     startAddress = lastHexStart
-                    isRefreshing = false
                 }
+                cardOffset &= cardOffsetAlignment
+                isRefreshing = false
                 refresh(force: true)
             }
         }
@@ -282,7 +288,7 @@ final class MemoryPoolViewModel: RefreshableViewModel, HexEditable {
         isRefreshing = true
         if (isShowingCardPage) {
             cardPage = UInt16(truncatingIfNeeded: position / cardPageSize) & cardPageMask
-            cardOffset = UInt16(position % cardPageSize) & 0xfffe
+            cardOffset = UInt16(position % cardPageSize) & cardOffsetAlignment
         } else {
             startAddress = UInt16(truncatingIfNeeded: position) & (wordOriented ? 0xfffe : 0xffff)
         }
@@ -320,6 +326,14 @@ final class MemoryPoolViewModel: RefreshableViewModel, HexEditable {
             self.label = label
             address = line.address
             code = line.bytes.prefix(7).map { $0.hex() }.joined() + (line.bytes.count > 7 ? "…" : "")
+            text = line.text
+            length = line.bytes.count
+        }
+
+        init(label: String, line: PCodeDisassembler.Line) {
+            self.label = label
+            address = UInt16(truncatingIfNeeded: line.address)
+            code = line.bytes.map { $0.hex() }.joined()
             text = line.text
             length = line.bytes.count
         }
@@ -482,6 +496,10 @@ final class MemoryPoolViewModel: RefreshableViewModel, HexEditable {
             }.map { DisassemblyLine(label: ">" + $0.address.hex() + ":", line: $0) }
         }
         if showsCardPage, let card = shownCard {
+            if (cardStatus?.isPCode == true) {
+                return PCodeDisassembler.disassemble(from: Int(start), count: count) { card.physicalByte($0) }
+                    .map { DisassemblyLine(label: String(format: ">%04X:", $0.address), line: $0) }
+            }
             let page = Int(cardPage) * cardPageSize
             return TMS9900Disassembler.disassemble(from: start, count: count, f18a: false) { address in
                 let a = page + Int(address)

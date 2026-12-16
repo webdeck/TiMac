@@ -13,6 +13,7 @@ enum AppWindowId: String, CaseIterable {
     case cpuExplorer = "cpuExplorer"
     case cruExplorer = "cruExplorer"
     case gplExplorer = "gplExplorer"
+    case pcodeExplorer = "pcodeExplorer"
     case basicExplorer = "basicExplorer"
     case vdpExplorer = "vdpExplorer"
     case memoryExplorer = "memoryExplorer"
@@ -82,6 +83,8 @@ final class AppModel: NSObject {
         register(SoundViewModel(), for: .soundExplorer)
     private(set) lazy var gplViewModel =
         register(GPLViewModel(), for: .gplExplorer)
+    private(set) lazy var pcodeViewModel =
+        register(PCodeViewModel(), for: .pcodeExplorer)
     private(set) lazy var basicViewModel =
         register(BasicViewModel(), for: .basicExplorer)
     private(set) lazy var vdpViewModel =

@@ -148,6 +148,7 @@ TiMac supports the following peripherals, configured in the **Settings** window 
   - Horizon RAMdisk 4000B, with RAMBO and its RAM kept between launches
 - [Grommy2](https://github.com/Speccery/StrangeCart-Doc/blob/main/grommy2/README.md) system GROM replacement, for [TePhOS 9t9](https://tephos.com) (see **Grommy2 and TePhOS 9t9**)
 - Miller's Graphics GRAM Kracker, with a cartridge in its slot (see **GRAM Kracker**)
+- TI P-Code card, which runs the UCSD p-System (see **P-Code Card**)
 - Disk Controllers:
   - [TI Single Density Floppy Disk Controller](https://www.ninerpedia.org/wiki/Floppy_Disk_and_Hard_Disk_Controller_Cards#Single-Density_Floppy_Disk_Controller_Card)
   - CorComp Disk Controller (WD2793) and CorComp Disk Controller Rev A (WD1773), double density, DSK1–DSK4
@@ -171,6 +172,17 @@ To install TePhOS, download its release from tephos.com (it is not included with
 
 The **GROM Explorer** can show any Grommy2 bank, and the board's mode and banks are kept in saved states.
 
+### P-Code Card
+
+The P-Code card starts the UCSD p-System in place of the TI title screen, with its own editor, filer and Pascal compiler on disk.  Turn it on in the **Emulator** tab of **Settings**.  TiMac asks first, then resets the console.  It needs:
+- `ti99_pcode.zip` in your ROMs folder
+- the 32K memory expansion and any of the disk controllers
+- the TIPI off, or at CRU address `>1200` or above.  Below the disk controller, it keeps the p-System from finding any disk.
+
+Insert your p-System disks before turning the card on, because the p-System looks for them as it starts.  That takes about half a minute, unless **Turbo Mode** is on.  **H(alt** returns to the TI title screen.
+
+The Disk Explorer and Quick Look list the files on p-System disks, which are read-only there.
+
 ### GRAM Kracker
 
 The GRAM Kracker by Miller's Graphics plugs into the cartridge port and has its own slot for a cartridge.  It holds 64K of GRAM that can stand in for every GROM (the console's GROMs 0–2 and a cartridge's GROMs 3–7), two 8K RAM banks at `>6000`, and a loader that copies cartridges and the console's GROMs to and from disk.
@@ -192,6 +204,7 @@ The **Settings** window (`⌘,`) has these tabs:
   - **Grommy2**: fits the Grommy2 board, with its firmware version, wires and switches (see **Grommy2 and TePhOS 9t9**).
   - **Single-step debugger board** (off by default): acts like the single-step hardware people added to their consoles.  While it's on, the Editor/Assembler's DEBUG program's `S` command steps one instruction, even in the console ROM; `E` still runs freely.  DEBUG turns the board on for one step through CRU >13C0, and the board sends LOAD after that instruction.  It does nothing for programs that don't use that CRU bit.  See **Editor/Assembler DEBUG**.
   - **GRAM Kracker**: fits the GRAM Kracker, with its five switches, and Clear, Save and Restore GRAM (see **GRAM Kracker**).
+  - **P-Code card**: fits the P-Code card (see **P-Code Card**).
   - **Volume**, with a test beep.
   - **Enable Speech Synthesizer** and **Play Cassette Audio** (both on by default).
   - **Joystick Port** and **Alpha Lock Blocks Joystick Up** (see **Joysticks and Mouse**).
@@ -292,7 +305,7 @@ A list of every menu item.  Items that need a paused emulator, a cartridge, a di
 
 **Window**
 - **TI-99/4A** (`⌘E`): the emulator window.
-- **Breakpoints** (`⇧⌘B`), **CPU Explorer** (`⇧⌘E`), **CRU Explorer** (`⌥⇧⌘C`), **GPL Explorer** (`⌥⇧⌘E`), **BASIC Explorer** (`⌥⇧⌘B`), **Disk Explorer** (`⇧⌘D`), **GROM Explorer** (`⌥⇧⌘G`), **Heat Map** (`⇧⌘H`), **Memory Explorer** (`⌥⇧⌘M`), **Module Explorer** (`⇧⌘M`), **Sound Explorer** (`⌥⇧⌘S`), **Speech Explorer** (`⌥⇧⌘P`) and **VDP Explorer** (`⇧⌘V`): see **Explorers** below.
+- **Breakpoints** (`⇧⌘B`), **CPU Explorer** (`⇧⌘E`), **CRU Explorer** (`⌥⇧⌘C`), **GPL Explorer** (`⌥⇧⌘E`), **p-Code Explorer** (`⇧⌘P`), **BASIC Explorer** (`⌥⇧⌘B`), **Disk Explorer** (`⇧⌘D`), **GROM Explorer** (`⌥⇧⌘G`), **Heat Map** (`⇧⌘H`), **Memory Explorer** (`⌥⇧⌘M`), **Module Explorer** (`⇧⌘M`), **Sound Explorer** (`⌥⇧⌘S`), **Speech Explorer** (`⌥⇧⌘P`) and **VDP Explorer** (`⇧⌘V`): see **Explorers** below.
 
 **Emulator window title bar**
 
@@ -350,6 +363,8 @@ The types of breakpoints are:
 - **RAM write word**: When a memory write matches the provided address range and optional value/mask.
 - **Interrupt mask change**: When the interrupt mask changes (and optionally matches the provided value/mask).
 - **GPL PC at**: When the GPL interpreter is about to fetch a GPL instruction in the provided GROM address range.  Value, mask and bank do not apply.
+- **p-Code PC at**: When the p-System's interpreter is about to fetch a p-code instruction in the provided address range.  **Bank** limits it to the memory the code is in (CPU RAM, VDP RAM, P-Code GROM or console GROM).  The p-System can load a program somewhere else the next time, so set these once it is loaded.
+- **P-Code GROM read**: When a byte is read from the P-Code card's own GROMs.  **GROM/GRAM read** covers only the console's GROM ports.
 - **Sound register write**: When a write to the sound chip changes a register in the provided register range (`#0`–`#7`: tone 1–3 periods at 0, 2 and 4, attenuations at 1, 3, 5 and 7, the noise control at 6) and its new value matches the optional value/mask.  A tone period's value is all 10 bits, so it matches once both of its bytes are written.
 - **Speech command**: When a command written to the speech synthesizer is in the provided range (`#1` Read Byte, `#3` Read and Branch, `#4` Load Address, `#5` Speak, `#6` Speak External, `#7` Reset) and its value matches the optional value/mask.  The value is the speech ROM address for Speak, the byte read for Read Byte, and the low 4 bits of the command for the others (the address nibble for Load Address).
 - **BASIC line**: When a running TI BASIC or Extended BASIC program is about to run the line number in **Address** (decimal).  End, value, mask and bank do not apply.
@@ -406,6 +421,16 @@ The Editor/Assembler disk's DEBUG program (the "99/4 DEBUGGER") runs in TiMac.  
 - **Step** button: Enabled when paused.  Runs until the interpreter fetches the next GPL instruction.
 - **Step Over** button: Enabled when paused at a GPL `CALL`.  Runs the subroutine and pauses after it returns.
 
+### p-Code Explorer
+
+`⇧⌘P` opens this window.  It shows the p-System's interpreter while the P-Code card is on.
+- **The top line**: which memory the code is in, with its segment, procedure and offset in the segment.
+- **The instructions**: the previous one, the current one in bold, and those that follow it.
+- **Step**: when paused, runs until the interpreter fetches the next p-code instruction.
+- **Step Over**: when paused at the fetch of a p-code call (the **At Fetch** light is on), runs the procedure and pauses when it returns.  For any other instruction, use **Step**.
+- **The interpreter's workspace**: R8 is the p-code PC, R9 the current activation record and R10 the stack pointer.
+- **Stack**: the 16 words from the top down.
+
 ### BASIC Explorer
 
 `⌥⇧⌘B` opens this window.  It shows the TI BASIC or Extended BASIC program in memory and, while it runs, its state.  It picks whichever BASIC is in use, and says which at the top right (and whether Extended BASIC keeps the program in the 32K expansion).  TI BASIC works on the TI-99/4A, TI-99/4QI and TI-99/4 consoles; Extended BASIC means TI's Extended BASIC 1.1 cartridge, with or without the 32K expansion.
@@ -428,6 +453,8 @@ When no BASIC program is in memory, or the CPU is paused inside a routine that b
 
 In the catalog listing, individual files can be exported to your computer in TIFILES format.  Exported files get the `.tfi` extension, and the Quick Look extension shows their contents when you select one in the Finder and press the space bar (a TIFILES file with no extension can't be previewed, because the Finder knows a file's type only from its extension).  The contents of directories and [Archiver](https://www.arcadeshopper.com/wp/ti-99-4a-faq-archiver/) archives can also be viewed by double-clicking on them.  The content of text files, data files, BASIC or Extended BASIC programs, E/A option 3 or option 5 files, and GIF images stored in DIS/FIX files can be viewed by double-clicking on them.  The viewer can copy the contents, save them as a text file, or save a GIF image as a `.gif` file.
 
+On a UCSD p-System disk, the catalog lists the p-System's own files with their blocks and dates.  **View Contents** shows text files as text, and code files as p-code by segment and procedure.  These disks are read-only here.
+
 When the emulator is paused, the catalog can also change the disk:
 - **Import TIFILES…** adds TIFILES files to the disk.  You can also drag them from the Finder onto the catalog.  If a file with that name already exists, TiMac asks whether to replace it, import it under a new name, or skip it.
 - **New Directory…** creates a directory (on a hard disk, or on a floppy with the Myarc HFDC).
@@ -447,7 +474,7 @@ RAM disks on memory cards are listed below the drives: under **Horizon RAMdisk**
 
 `⌥⇧⌘M` opens this window.  It shows a 256-byte window of CPU memory.  The data is displayed as side-by-side hex and ASCII, or TMS9900 code disassembly, with the same arrow buttons (in hex, 256 bytes at a time).  The starting address can be edited at any time.
 
-If the SuperAMS, the Myarc card, the CorComp card or the Horizon RAMdisk is enabled, a **Source** per card shows the same view by memory page, and shows which pages are currently mapped.  Each card with a DSR at >4000 (TIPI, disk controllers, memory cards) is a source too, by CRU base (**DSR >1100 Myarc HFDC**): its ROM banks as pages, then any RAM on the card, whether or not the card is turned on.  The card's RAM can be edited while paused; its ROM can't.  With up to two cards the sources are tabs; with more, a menu.
+If the SuperAMS, the Myarc card, the CorComp card or the Horizon RAMdisk is enabled, a **Source** per card shows the same view by memory page, and shows which pages are currently mapped.  Each card with a DSR at >4000 (TIPI, disk controllers, memory cards) is a source too, by CRU base (**DSR >1100 Myarc HFDC**): its ROM banks as pages, then any RAM on the card, whether or not the card is turned on.  The card's RAM can be edited while paused; its ROM can't.  With up to two cards the sources are tabs; with more, a menu.  With the P-Code card on, **P-Code GROM** shows the card's GROMs, and its **Disassembly** is p-code.
 
 ### Module Explorer
 
@@ -464,7 +491,7 @@ If the SuperAMS, the Myarc card, the CorComp card or the Horizon RAMdisk is enab
 ### Heat Map
 
 **Window** > **Heat Map** (`⇧⌘H`) shows which bytes the CPU reads (green), writes (red) and executes (blue), recorded while the window is open.  Time is the emulator's: paused, nothing ages.
-- **CPU**, **VRAM**, **GROM** and **Banked** tabs.  **Banked** has a picker for each banked memory used so far: SuperAMS, Myarc, CorComp and Horizon RAM by physical page, cartridge ROM banks, GROM bases, and each card's DSR space.  Ports (>8400–>9FFF) and card registers aren't memory, so they never show.  VRAM counts the CPU's accesses through the VDP ports, not the VDP's own drawing.
+- **CPU**, **VRAM**, **GROM** and **Banked** tabs.  **Banked** has a picker for each banked memory used so far: SuperAMS, Myarc, CorComp and Horizon RAM by physical page, cartridge ROM banks, GROM bases, the P-Code card's GROMs, and each card's DSR space.  Ports (>8400–>9FFF) and card registers aren't memory, so they never show.  VRAM counts the CPU's accesses through the VDP ports, not the VDP's own drawing.
 - **Read**, **Write** and **Execute** turn each kind on or off.  **Count** shows how often a byte was used in the range (**Log scale** keeps one busy loop from hiding the rest); **Recency** shows how recently, fading out over the range.
 - **Range** is 1–60 seconds, or **Since reset**.  **Reset** clears everything, running or paused.
 - The map on the left is the whole space (for big banked spaces like SuperAMS, only the 4K blocks used so far).  Drag over rows to show them in detail on the right (up to 16K), or click to center on a point.  In the detail, each cell is a byte: hover for its counts, when it was last used and the PC that used it; click to open it in the Memory, VDP, GROM or Module Explorer (cartridge ROM), or the Memory Explorer's card or DSR source for banked spaces.
@@ -546,6 +573,7 @@ TiMac builds on the work of many people and would not be possible without their 
 | `myarcfdc.cpp` | `MyarcDiskController.swift` | LGPL-2.1+ | Michael Zapf |
 | `myarcmem.cpp` | `MyarcMemory.swift` | LGPL-2.1+ | Michael Zapf |
 | `horizon.cpp` | `HorizonRAMDisk.swift` | LGPL-2.1+ | Michael Zapf |
+| `pcode.cpp` | `PCodeCard.swift` | LGPL-2.1+ | Michael Zapf |
 | `hfdc.cpp` | `MyarcHFDC.swift` | LGPL-2.1+ | Michael Zapf |
 | `ti99_dsk.cpp` | `TI99DiskFormats.swift` | LGPL-2.1+ | Michael Zapf |
 | `mfmhd.cpp`, `mfm_hd.cpp` | `MFMHardDisk.swift` | LGPL-2.1+ | Michael Zapf |
@@ -566,6 +594,7 @@ TiMac also follows the behavior of MAME's `tms9901.cpp`, `samsmem.cpp`, `grompor
 - **TePhOS 9t9** by OPA Phoenix Technologies ([tephos.com](https://tephos.com)), the operating system TiMac's Grommy2 support was built to run. It isn't bundled: its license allows use in emulators but not distribution with one.
 - **TIPI** by jedimatt42 ([github.com/jedimatt42/tipi](https://github.com/jedimatt42/tipi)). The built-in TIPI bundles its Pi software (GPL-3.0; its TI-99/4A software is under the Unlicense), which credits the Dreamcodex fonts.
 - **xdt99** by Ralph Benzinger ([github.com/endlos99/xdt99](https://github.com/endlos99/xdt99)), GPL-3.0, bundled with the built-in TIPI (tag 3.6.5).
+- **sundog** by Wladimir J. van der Laan ([github.com/laanwj/sundog](https://github.com/laanwj/sundog)), MIT: used to check the p-code disassembler against TI's manual.
 - **TIImageTool** by Michael Zapf ([github.com/mizapf/tiimagetool](https://github.com/mizapf/tiimagetool)). `TIArchive.swift` reads Archiver archives the way TIImageTool does.
 
 ## Libraries
