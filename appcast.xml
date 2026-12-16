@@ -3,6 +3,23 @@
     <channel>
         <title>TiMac</title>
         <item>
+            <title>1.2</title>
+            <pubDate>Tue, 15 Dec 2026 16:52:55 -0800</pubDate>
+            <link>https://github.com/webdeck/TiMac</link>
+            <sparkle:version>3</sparkle:version>
+            <sparkle:shortVersionString>1.2</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>14.6</sparkle:minimumSystemVersion>
+            <description sparkle:format="markdown"><![CDATA[# TiMac 1.2
+
+- **P-Code card:** TiMac now runs the UCSD p-System, with its editor, filer and Pascal compiler. Turn it on in **Settings > Emulator**. It needs `ti99_pcode.zip` (part of MAME's `ti99_complete.zip`), the 32K memory expansion, a disk controller and p-System disks. Turn the TIPI off or move it to CRU address `>1200` or above, or the p-System won't find your disks.
+- **p-System disks:** the Disk Explorer and Quick Look list their files, read-only. The Disk Explorer also shows text files as text, and code files as p-code.
+- **p-Code Explorer** (`⇧⌘P`): follow the p-System's interpreter, with Step and Step Over.
+- **Breakpoints:** new types for the p-code PC and for reads from the P-Code card's GROMs.
+- **Memory Explorer and Heat Map:** both can show the P-Code card's GROMs.
+]]></description>
+            <enclosure url="https://github.com/webdeck/TiMac/releases/download/v1.2/TiMac-1.2.dmg" length="68910206" type="application/octet-stream" sparkle:edSignature="ZZYLi+34pw0WSGp+FEVh44akkIJcH9U5RCnN4WjM2Xfqmq6jzzXl+Q5T62C3ctQY4Eu4U51GcKYIxJ4AeBieAw=="/>
+        </item>
+        <item>
             <title>1.1</title>
             <pubDate>Sun, 13 Dec 2026 15:45:33 -0800</pubDate>
             <link>https://github.com/webdeck/TiMac</link>
