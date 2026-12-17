@@ -59,6 +59,18 @@ final class SP1000 {
     /// The next microphone sample, -1 to 1, for the given rate
     var microphone: ((Double) -> Double)?
 
+    // The MBX Explorer's scope: the last samples put out or heard, kept only while it's on
+    static let scopeSize = 4096
+    var isScopeOn = false
+    private var scope = [Int8](repeating: 0, count: SP1000.scopeSize)
+    private var scopeNext = 0
+    var scopeSamples: [Int8] { Array(scope[scopeNext...] + scope[..<scopeNext]) }
+
+    private func addToScope(_ sample: Int) {
+        scope[scopeNext] = Int8(clamping: sample)
+        scopeNext = (scopeNext + 1) % Self.scopeSize
+    }
+
     var isSynthesizing: Bool { (s.control & Control.synthesis) != 0 }
 
     /// IRQ*, active while an enabled timer's flag is set
@@ -173,6 +185,7 @@ final class SP1000 {
             s.sampleClocks -= sampleClockCount
             if (isSynthesizing) {
                 synthesize()
+                if (isScopeOn) { addToScope(s.output) }
             }
             else {
                 analyze()
@@ -296,6 +309,7 @@ final class SP1000 {
         let gain = Double(1 << s.gainStep) / 8
         let input = min(max((microphone?(rate) ?? 0) * gain, -1), 1)
         let sample = (input * 127).rounded() / 127
+        if (isScopeOn) { addToScope(Int(sample * 127)) }
         s.peak = max(s.peak, abs(sample))
         s.energyLevel += (abs(sample) / gain - s.energyLevel) / 64
 
@@ -316,7 +330,7 @@ final class SP1000 {
     }
 
     /// Logarithmic, 0 to 63 (the Lis'ner 1000 manual: it never exceeds >3F)
-    private var energyCode: Int {
+    var energyCode: Int {
         s.energyLevel > 0 ? min(max(Int((log2(s.energyLevel) + 10) * 6), 0), 63) : 0
     }
 

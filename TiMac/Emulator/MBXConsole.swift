@@ -45,7 +45,21 @@ final class MBXConsole {
     private(set) lazy var cpu = M6809CPU(bus: self)
     let speech = SP1000()
     private var waitCycles = 0
+    /// Cycles still to run. A step or a breakpoint stops the board inside the TI instruction's
+    /// share and leaves the rest here for later, so the TI is at most one instruction ahead.
     private var budget = 0
+
+    // Debugging
+    private enum Step {
+        case into
+        /// Until the call returns here, with the stack back where it was
+        case over(returnAddress: UInt16, stack: UInt16)
+    }
+    private var step: Step?
+    /// Set when a breakpoint stopped at the PC, so going on doesn't stop there again at once
+    private var skipPCBreakpoint = false
+    /// The instruction that ran last, or is running; nil after a reset
+    private(set) var instructionPC: UInt16?
 
     /// Reads the keypad and joysticks; called when the 6809 scans them
     var input: () -> Input = { Input() }
@@ -64,6 +78,8 @@ final class MBXConsole {
         ram = [UInt8](repeating: 0, count: 0x1000)
         speech.reset()
         budget = 0
+        instructionPC = nil
+        skipPCBreakpoint = false
         cpu.irq = false
         cpu.firq = false
         cpu.reset()
@@ -72,14 +88,74 @@ final class MBXConsole {
     /// Runs the board for `cycles` of its 1.5 MHz clock.
     func advance(cycles: Int) {
         budget += cycles
+        if (run()) {
+            TMS9900CPU.shared.stopAfterMBXStep()
+        }
+    }
+
+    /// Uses up the budget. Stops early at a breakpoint, or when a step is done (true).
+    private func run() -> Bool {
         while (budget > 0) {
+            let isIdle = cpu.r.isWaiting || cpu.r.isSyncing
+            if (Breakpoints.shared.isArmed && !isIdle) {
+                if (Breakpoints.shared.isStopping) {
+                    return false
+                }
+                if (!skipPCBreakpoint && Breakpoints.shared.checkMBXPC(cpu.r)) {
+                    skipPCBreakpoint = true
+                    return false
+                }
+                skipPCBreakpoint = false
+            }
+            if (!isIdle) {
+                if (MBXLinkLog.shared.isRecording) {
+                    MBXLinkLog.shared.trace(cpu.r, board: self)
+                }
+                instructionPC = cpu.r.pc
+            }
             waitCycles = 0
             cpu.irq = state.attention
             cpu.firq = speech.isInterrupting
             let used = cpu.step()
             elapse(used)
             budget -= used + waitCycles
+            if (step != nil && !(isIdle && (cpu.r.isWaiting || cpu.r.isSyncing)) && isStepDone()) {
+                step = nil
+                skipPCBreakpoint = true
+                return true
+            }
         }
+        return false
+    }
+
+    private func isStepDone() -> Bool {
+        if case .over(let returnAddress, let stack) = step {
+            return cpu.r.pc == returnAddress && cpu.r.s >= stack
+        }
+        return true
+    }
+
+    // MARK: Stepping (CPU paused, under its lock)
+
+    var isCallAtPC: Bool { M6809Disassembler.isCall(at: cpu.r.pc, read: peek) }
+
+    /// Runs one 6809 instruction (or interrupt entry), or a whole call. False when the board needs
+    /// the TI to run on before it can finish.
+    func startStep(over: Bool) -> Bool {
+        if (over && isCallAtPC) {
+            let length = M6809Disassembler.line(at: cpu.r.pc, read: peek).bytes.count
+            step = .over(returnAddress: cpu.r.pc &+ UInt16(length), stack: cpu.r.s)
+        }
+        else {
+            step = .into
+        }
+        skipPCBreakpoint = true
+        return run()
+    }
+
+    /// The CPU stopped for another reason
+    func cancelStep() {
+        step = nil
     }
 
     private func elapse(_ cycles: Int) {
@@ -98,7 +174,7 @@ final class MBXConsole {
     // MARK: TI side
 
     /// CA2 low connects the port to the TI instead of the keypad
-    private var isPortOpen: Bool { (state.controlA & 0x38) == 0x30 }
+    var isPortOpen: Bool { (state.controlA & 0x38) == 0x30 }
 
     /// Both select lines low, as while the console is off
     static let consoleOff = 3
@@ -224,6 +300,30 @@ final class MBXConsole {
         return (page == 1 || page == 2 || page == 7) ? read(address) : 0
     }
 
+    static func isRAM(_ address: UInt16) -> Bool { (0x3800...0x47ff).contains(address) }
+
+    /// An edit: RAM only
+    func poke(_ address: UInt16, _ value: UInt8) {
+        guard Self.isRAM(address) else {
+            return
+        }
+        write(address, value)
+    }
+
+    /// An edit of the registers
+    func setRegisters(_ change: (inout M6809CPU.State) -> Void) {
+        let pc = cpu.r.pc
+        change(&cpu.r)
+        if (cpu.r.pc != pc) {
+            cpu.r.isWaiting = false
+            cpu.r.isSyncing = false
+            skipPCBreakpoint = false
+        }
+    }
+
+    /// The ADC's inputs now
+    var analogInputs: [UInt8] { input().analog }
+
     /// The self-test's result at >3879: 0 when it passed
     var selfTestErrors: UInt8 { peek(0x3879) }
 
@@ -244,5 +344,8 @@ final class MBXConsole {
         speech.restore(saved.speech)
         ram = [UInt8](saved.ram)
         budget = 0
+        step = nil
+        instructionPC = nil
+        skipPCBreakpoint = false
     }
 }

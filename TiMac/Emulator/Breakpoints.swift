@@ -32,6 +32,10 @@ enum BreakpointKind: Int, Codable, CaseIterable, Identifiable {
     case basicVariable
     case pcodePC
     case pcodeGROMRead
+    case mbxPC
+    case mbxRead
+    case mbxWrite
+    case mbxCommand
 
     var id: Int { rawValue }
 
@@ -57,6 +61,10 @@ enum BreakpointKind: Int, Codable, CaseIterable, Identifiable {
         case .basicVariable:    return "BASIC variable write"
         case .pcodePC:          return "p-Code PC at"
         case .pcodeGROMRead:    return "P-Code GROM read"
+        case .mbxPC:            return "MBX PC at"
+        case .mbxRead:          return "MBX read"
+        case .mbxWrite:         return "MBX write"
+        case .mbxCommand:       return "MBX command"
         }
     }
 
@@ -65,13 +73,15 @@ enum BreakpointKind: Int, Codable, CaseIterable, Identifiable {
     var hasBank: Bool { self == .pc || self == .pcodePC || self == .memoryRead || self == .memoryWrite || self == .memoryReadWord || self == .memoryWriteWord }
 
     /// The address is a register number, shown in decimal after "#"
-    var isRegisterNumber: Bool { self == .vdpRegisterWrite || self == .soundRegisterWrite || self == .speechCommand }
+    var isRegisterNumber: Bool { self == .vdpRegisterWrite || self == .soundRegisterWrite || self == .speechCommand || self == .mbxCommand }
+
+    var isMBX: Bool { self == .mbxPC || self == .mbxRead || self == .mbxWrite || self == .mbxCommand }
 
     /// A TI BASIC line number or variable, not an address
     var isBasic: Bool { self == .basicLine || self == .basicVariable }
 
     var hasAddress: Bool { self != .interruptMask && self != .basicVariable }
-    var hasValue: Bool { self != .pc && self != .gplPC && self != .pcodePC && !isBasic }
+    var hasValue: Bool { self != .pc && self != .gplPC && self != .pcodePC && self != .mbxPC && self != .mbxCommand && !isBasic }
     var hasRange: Bool { self != .interruptMask && !isBasic }
     /// Addresses round down to even: instructions, words, and CRU R12 values (bit number x 2).
     var isEven: Bool { self == .pc || self == .memoryReadWord || self == .memoryWriteWord || self == .cruRead || self == .cruWrite }
@@ -84,6 +94,7 @@ enum BreakpointKind: Int, Codable, CaseIterable, Identifiable {
         case .vdpRegisterWrite:     return 0x3f
         case .soundRegisterWrite:   return 0x07
         case .speechCommand:        return 0x07
+        case .mbxCommand:           return UInt16(MBXLinkLog.commandNames.count - 1)
         case .interruptMask:        return 0
         case .basicLine:            return 32767
         case .basicVariable:        return 0
@@ -127,7 +138,7 @@ struct Breakpoint: Codable, Identifiable, Equatable {
     /// The largest value (and mask) the breakpoint takes.
     var valueMax: UInt16 {
         switch kind {
-        case .pc, .gplPC, .pcodePC, .basicLine, .basicVariable: return 0
+        case .pc, .gplPC, .pcodePC, .mbxPC, .mbxCommand, .basicLine, .basicVariable: return 0
         case .interruptMask:                 return 0xf
         case .memoryReadWord, .memoryWriteWord: return 0xffff
         case .soundRegisterWrite:            return 0x3ff
@@ -353,6 +364,9 @@ final class Breakpoints: @unchecked Sendable {
         }
         isArmed = !checks.isEmpty || breakpoints.contains { $0.isEnabled }
     }
+
+    /// A hit is stopping the CPU.
+    var isStopping: Bool { isHitPending }
 
     /// True once after a hit stopped the CPU.
     func takePendingHit() -> Bool {
@@ -742,6 +756,38 @@ final class Breakpoints: @unchecked Sendable {
               SpeechLog.commandText(byte: UInt8(code << 4 | (value & 0x0f)), code: code, value: value,
                                     readByte: code == 1 ? UInt8(truncatingIfNeeded: value) : nil))
     }
+
+    // MARK: MBX (its own 6809, so the text names the 6809's instruction)
+
+    /// Before the 6809 instruction at the PC runs. True when it stops the CPU.
+    func checkMBXPC(_ r: M6809CPU.State) -> Bool {
+        for bp in byKind[BreakpointKind.mbxPC.rawValue] where bp.contains(r.pc) {
+            hit(.breakpoint(bp.id), "MBX PC reached >\(r.pc.hex())", byInstruction: false)
+        }
+        if (!byKind[BreakpointKind.mbxCommand.rawValue].isEmpty), let command = MBXLinkLog.command(at: r) {
+            for bp in byKind[BreakpointKind.mbxCommand.rawValue] where bp.contains(UInt16(command)) {
+                hit(.breakpoint(bp.id), "MBX received command \(command) (\(MBXLinkLog.commandNames[command]))", byInstruction: false)
+            }
+        }
+        return isHitPending
+    }
+
+    func mbxRead(_ address: UInt16, _ value: UInt8) {
+        matchMBX(.mbxRead, address, value, "read >\(value.hex()) from >\(address.hex())")
+    }
+
+    func mbxWrite(_ address: UInt16, _ value: UInt8) {
+        matchMBX(.mbxWrite, address, value, "wrote >\(value.hex()) to >\(address.hex())")
+    }
+
+    private func matchMBX(_ kind: BreakpointKind, _ address: UInt16, _ value: UInt8, _ what: @autoclosure () -> String) {
+        for bp in byKind[kind.rawValue] where bp.contains(address) && bp.matches(UInt16(value)) {
+            guard let board = MBX.shared.board, let pc = board.instructionPC else { return }
+            let line = M6809Disassembler.line(at: pc, read: board.peek)
+            hit(.breakpoint(bp.id), "MBX \(what()) by >\(line.address.hex()) \(line.text)", byInstruction: false)
+        }
+    }
+
 
     /// TMS9918A bits that must be 0, by register (R3 and R7 use every bit).
     private static let reservedVDPBits: [UInt8] = [0xfc, 0x04, 0xf0, 0x00, 0xf8, 0x80, 0xf8, 0x00]

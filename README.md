@@ -325,7 +325,7 @@ A list of every menu item.  Items that need a paused emulator, a cartridge, a di
 
 **Window**
 - **TI-99/4A** (`⌘E`): the emulator window.
-- **Breakpoints** (`⇧⌘B`), **CPU Explorer** (`⇧⌘E`), **CRU Explorer** (`⌥⇧⌘C`), **GPL Explorer** (`⌥⇧⌘E`), **p-Code Explorer** (`⇧⌘P`), **BASIC Explorer** (`⌥⇧⌘B`), **Disk Explorer** (`⇧⌘D`), **GROM Explorer** (`⌥⇧⌘G`), **Heat Map** (`⇧⌘H`), **MBX Keypad** (`⌥⌘K`), **Memory Explorer** (`⌥⇧⌘M`), **Module Explorer** (`⇧⌘M`), **Sound Explorer** (`⌥⇧⌘S`), **Speech Explorer** (`⌥⇧⌘P`) and **VDP Explorer** (`⇧⌘V`): see **Explorers** below.
+- **BASIC Explorer** (`⌥⇧⌘B`), **Breakpoints** (`⇧⌘B`), **CPU Explorer** (`⇧⌘E`), **CRU Explorer** (`⌥⇧⌘C`), **Disk Explorer** (`⇧⌘D`), **GPL Explorer** (`⌥⇧⌘E`), **GROM Explorer** (`⌥⇧⌘G`), **Heat Map** (`⇧⌘H`), **MBX Explorer** (`⌥⇧⌘K`), **MBX Keypad** (`⌥⌘K`), **Memory Explorer** (`⌥⇧⌘M`), **Module Explorer** (`⇧⌘M`), **p-Code Explorer** (`⇧⌘P`), **Sound Explorer** (`⌥⇧⌘S`), **Speech Explorer** (`⌥⇧⌘P`) and **VDP Explorer** (`⇧⌘V`): see **Explorers** below.
 
 **Emulator window title bar**
 
@@ -353,7 +353,7 @@ The hex and ASCII dumps (Memory Explorer, GROM Explorer, the VDP Explorer's **VR
 
 In a text field (an address, or the Find field) these keys edit the text as usual, except that Undo first takes back the dump's last change.
 
-The lists can be searched as text, in any case, with **Find…** (`⌘F` or `⌥⌘F`), **Find Next** (`⌘G`) and **Find Previous** (`⇧⌘G`): the disassembly in the Memory, GROM and Module Explorers, the Disk Explorer's **Catalog** and **Log**, and the Sound and Speech Explorers' **Log** (the Speech Explorer's **Vocabulary** has its own Search field).  The line found is selected and scrolled to.  A disassembly search runs on through the whole space (from its start when searching back), and the back arrow returns to where it began.
+The lists can be searched as text, in any case, with **Find…** (`⌘F` or `⌥⌘F`), **Find Next** (`⌘G`) and **Find Previous** (`⇧⌘G`): the disassembly in the Memory, GROM and Module Explorers and the MBX Explorer's **Memory** tab, the Disk Explorer's **Catalog** and **Log**, and the Sound, Speech and MBX Explorers' **Log** (the Speech Explorer's **Vocabulary** has its own Search field).  The line found is selected and scrolled to.  A disassembly search runs on through the whole space (from its start when searching back), and the back arrow returns to where it began.
 
 ### Breakpoints
 
@@ -387,6 +387,9 @@ The types of breakpoints are:
 - **P-Code GROM read**: When a byte is read from the P-Code card's own GROMs.  **GROM/GRAM read** covers only the console's GROM ports.
 - **Sound register write**: When a write to the sound chip changes a register in the provided register range (`#0`–`#7`: tone 1–3 periods at 0, 2 and 4, attenuations at 1, 3, 5 and 7, the noise control at 6) and its new value matches the optional value/mask.  A tone period's value is all 10 bits, so it matches once both of its bytes are written.
 - **Speech command**: When a command written to the speech synthesizer is in the provided range (`#1` Read Byte, `#3` Read and Branch, `#4` Load Address, `#5` Speak, `#6` Speak External, `#7` Reset) and its value matches the optional value/mask.  The value is the speech ROM address for Speak, the byte read for Read Byte, and the low 4 bits of the command for the others (the address nibble for Load Address).
+- **MBX PC at**: When the MBX's 6809 is about to run an instruction in the provided address range.  Value and mask do not apply.
+- **MBX read** and **MBX write**: When the MBX's 6809 reads or writes a byte that matches the provided address range and optional value/mask.  Fetching instructions does not count as a read.
+- **MBX command**: When the TI sends the MBX a command in the provided range (`#1`–`#28`; `docs/mbx.md` lists them).  Value and mask do not apply.
 - **BASIC line**: When a running TI BASIC or Extended BASIC program is about to run the line number in **Address** (decimal).  End, value, mask and bank do not apply.
 - **BASIC variable write**: When a running TI BASIC or Extended BASIC program writes a variable: `X`, `A$`, a whole array `A`, or one element `A(3)`.  The condition is any write (even of the same value), `=`, `<>`, `<`, `<=`, `>` or `>=` a number (`=` and `<>` a text for strings), or a range `low < x < high` where each `<` can be `<=`.  Click the condition to edit it.  The emulator pauses right after the line that wrote the variable, even if it is the last line the program runs.
 
@@ -450,6 +453,16 @@ The Editor/Assembler disk's DEBUG program (the "99/4 DEBUGGER") runs in TiMac.  
 - **Step Over**: when paused at the fetch of a p-code call (the **At Fetch** light is on), runs the procedure and pauses when it returns.  For any other instruction, use **Step**.
 - **The interpreter's workspace**: R8 is the p-code PC, R9 the current activation record and R10 the stack pointer.
 - **Stack**: the 16 words from the top down.
+
+### MBX Explorer
+
+**Window** > **MBX Explorer** (`⌥⇧⌘K`) shows the inside of the Milton Bradley MBX, a computer of its own with a 6809 CPU.  If the MBX isn't plugged in, the window says what to turn on.
+- **The top line**: **Pause**/**Play**, **Step** (one 6809 instruction) and **Step Over** (runs a subroutine until it returns), the 6809's PC, whether the joystick port is connected to the TI, the joystick the TI selects, the speech chip's mode and the self-test's result.  The TI runs along with each step.
+- **CPU**: the registers, flags and interrupt lines, the disassembled instructions and the stack.  While paused, you can edit the registers.
+- **Speech**: the SP1000 speech chip's control bits, sample rate, timers and parameters, and a scope of its output, or of the microphone while it listens.
+- **I/O**: the PIA that carries the link to the TI and the keypad, the joystick inputs, and the keys held.
+- **Memory**: the RAM (`>3800`–`>47FF`) and ROM (`>E000`–`>FFFF`), as hex or disassembled.  While paused, you can edit the RAM.
+- **Log**: click **Record** to list the commands the TI sends and the MBX's answers, decoded, with their raw bits.  **Ignore Idle Reports** leaves out keypad reports with no key held and joystick reports with nothing pressed or moved, so they don't fill the log.  Turn off **Joystick Reports** to hide the other joystick positions too.
 
 ### BASIC Explorer
 

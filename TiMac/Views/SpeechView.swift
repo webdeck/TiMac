@@ -43,6 +43,7 @@ struct SpeechView: View {
                                 .tag(tab)
                             }
                         }
+                        .tabsBelowTitle()
                     }
                 } else {
                     VStack(alignment: .leading, spacing: 8) {

@@ -72,6 +72,7 @@ final class TMS9900CPU: @unchecked Sendable {
     /// Set while a p-Code Step or Step Over runs; cleared by the run loop's exit block
     private var pcodeStep: PCodeStep?
     private var hasPCodeStepStopped = false
+    private var hasMBXStepStopped = false
     /// Set while a BASIC Step Line or Step Over runs; cleared by the run loop's exit block
     private var basicStep: BasicStep?
     private var hasBasicStepStopped = false
@@ -104,6 +105,23 @@ final class TMS9900CPU: @unchecked Sendable {
     /// A breakpoint hit: stops after the current instruction. CPU thread, lock held.
     func stopAtBreakpoint() {
         stopRunning = true
+    }
+
+    /// The MBX's 6809 finished a step, during the current instruction. CPU thread under lock.
+    func stopAfterMBXStep() {
+        hasMBXStepStopped = true
+        stopRunning = true
+    }
+
+    /// Runs one instruction of the MBX's 6809, or a whole call. The TI runs on until the MBX gets there.
+    func stepMBX(over: Bool = false) {
+        guard !isRunning, let board = MBX.shared.board else { return }
+        // Left from the last stop, the 6809 may have time to run without the TI
+        if (lock.withLock({ board.startStep(over: over) })) {
+            refreshUI()
+        } else {
+            resume()
+        }
     }
 
     /// The next instruction is BL, BLWP or XOP, so Step Over applies. Reads without side effects.
@@ -391,7 +409,7 @@ final class TMS9900CPU: @unchecked Sendable {
                             // Show the instruction about to run, with the one that hit as the previous
                             isBreakpointHit = true
                             _ = self.decodeInstruction()
-                        } else if (self.returnTracker?.hasReturned == true || self.hasGPLStepStopped || self.hasPCodeStepStopped || self.hasBasicStepStopped) {
+                        } else if (self.returnTracker?.hasReturned == true || self.hasGPLStepStopped || self.hasPCodeStepStopped || self.hasBasicStepStopped || self.hasMBXStepStopped) {
                             // Step Over: show the return point as current, the returning instruction as previous
                             _ = self.decodeInstruction()
                         }
@@ -401,6 +419,8 @@ final class TMS9900CPU: @unchecked Sendable {
                         self.hasGPLStepStopped = false
                         self.pcodeStep = nil
                         self.hasPCodeStepStopped = false
+                        self.hasMBXStepStopped = false
+                        MBX.shared.board?.cancelStep()
                         self.basicStep = nil
                         self.hasBasicStepStopped = false
                         self.runPendingActions()

@@ -52,6 +52,7 @@ struct BasicView: View {
                                     .tag(5)
                             }
                         }
+                        .tabsBelowTitle()
                         .onChange(of: model.isExtended) { _, isExtended in
                             if (!isExtended && tab > 3) {
                                 tab = 0

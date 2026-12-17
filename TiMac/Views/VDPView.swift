@@ -33,7 +33,8 @@ struct VDPView: View {
                             .tag(tab)
                     }
                 }
-                // The toolbar tab bar keeps its width when tabs are added (on unlock), squeezing
+                .tabsBelowTitle()
+                // The tab bar keeps its width when tabs are added (on unlock), squeezing
                 // the labels; a new identity per tab set makes it measure again
                 .id(model.tabs)
             }

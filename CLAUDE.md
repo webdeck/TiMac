@@ -60,7 +60,7 @@ Details per area live in `docs/`. Read the file before working in that area, and
 | Heat Map (recording hooks, spaces, time range, minimap/detail) | `docs/heatmap.md` |
 | GPL Explorer (the interpreter's fetch at >0078, GPL Step/Step Over, GPL PC breakpoints) | `docs/gpl-explorer.md` |
 | P-Code card, p-System disks, p-code disassembler, p-Code Explorer | `docs/pcode-card.md` |
-| Milton Bradley MBX (link, keypad rate, SP1000, microphone, MBX cartridges) | `docs/mbx.md` |
+| Milton Bradley MBX (link protocol, keypad rate, SP1000, microphone, MBX cartridges, MBX Explorer) | `docs/mbx.md` |
 | TI BASIC Explorer (memory layout, the line-start hook at >1990/>19BA, Step Line/Over, BASIC line and variable write breakpoints) | `docs/basic-explorer.md` |
 | Saved states (`.tistate`, what's exact, media, PICO9918 limits) | `docs/save-state.md` |
 | Automation launch flag (background-clickable pickers, Automation menu) | `docs/automation.md` |
@@ -126,6 +126,7 @@ Details per area live in `docs/`. Read the file before working in that area, and
 | Fit the GRAM Kracker, flip its switches, save or restore its GRAM | `gramkracker` (`state`, `fit`, `set`, `clear`, `save`, `restore`) | Settings > GRAM Kracker |
 | Switch the P-Code card, read its state, step p-code | `pcode` (`state`, `step`, `step_over`, `set`) | Settings > Emulator, the p-Code Explorer |
 | Plug in the MBX, press its keys, speak to it, read its RAM | `mbx` (`state`, `set`, `press`, `stick`, `say`, `peek`, `power_cycle`) | Settings > Emulator, the MBX Keypad window |
+| Step the MBX's 6809, disassemble it, edit its RAM and registers, log the TI link | `mbx` (`registers`, `disassemble`, `step`, `step_over`, `poke`, `set_register`, `record`/`log`) | the MBX Explorer |
 | Insert the StrangeCart, list or select its images | `strangecart` (`state`, `insert`, `select`) | Cartridges > Insert StrangeCart, Settings > StrangeCart |
 | Hold joystick directions | `joystick` | the Automation menu's Hold/Release |
 | Quit the app | `quit` (the app ignores `kill`'s SIGTERM) | `kill -9` |

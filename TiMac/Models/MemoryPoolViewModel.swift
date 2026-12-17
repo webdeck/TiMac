@@ -44,6 +44,8 @@ struct MemoryEditor {
                                   write: { MemoryBus.shared.editCPUByte($0, $1) })
     static let grom = MemoryEditor(canEdit: { MemoryBus.shared.canEditGROMByte($0) },
                                    write: { MemoryBus.shared.editGROMByte($0, $1) })
+    static let mbx = MemoryEditor(canEdit: { MBXConsole.isRAM($0) },
+                                  write: { MBX.shared.board?.poke($0, $1) })
 }
 
 
@@ -198,10 +200,11 @@ final class MemoryPoolViewModel: RefreshableViewModel, HexEditable {
         }
     }
 
-    /// What a view's disassembly decodes: TMS9900 for CPU memory, GPL for GROM.
+    /// What a view's disassembly decodes: TMS9900 for CPU memory, GPL for GROM, 6809 for the MBX.
     enum Disassembler {
         case tms9900
         case gpl
+        case m6809
     }
 
     @ObservationIgnored let disassembler: Disassembler?
@@ -321,6 +324,14 @@ final class MemoryPoolViewModel: RefreshableViewModel, HexEditable {
             length = line.words.count * 2
         }
 
+        init(label: String, line: M6809Disassembler.Line) {
+            self.label = label
+            address = line.address
+            code = line.bytes.map { $0.hex() }.joined()
+            text = line.text
+            length = line.bytes.count
+        }
+
         /// Bytes run together like an assembler listing; a long MOVE or FMT text is cut short.
         init(label: String, line: GPLDisassembler.Line) {
             self.label = label
@@ -419,7 +430,11 @@ final class MemoryPoolViewModel: RefreshableViewModel, HexEditable {
 
         if (showsDisassembly) {
             update(\.disassembly, to: buildDisassembly(showsCardPage: showsCardPage))
-            update(\.pc, to: (showsCardPage || disassembler == .gpl) ? nil : TMS9900CPU.shared.instrPC & 0xfffe)
+            if (disassembler == .m6809) {
+                update(\.pc, to: TMS9900CPU.shared.synchronized { MBX.shared.board?.cpu.r.pc })
+            } else {
+                update(\.pc, to: (showsCardPage || disassembler == .gpl) ? nil : TMS9900CPU.shared.instrPC & 0xfffe)
+            }
         }
 
         guard force || modeChanged || newBytes != bytes else { return }
@@ -494,6 +509,11 @@ final class MemoryPoolViewModel: RefreshableViewModel, HexEditable {
             return GPLDisassembler.disassemble(from: start, count: count) { address in
                 self.poolByte(pool, UInt16(Int(address) % capacity))
             }.map { DisassemblyLine(label: ">" + $0.address.hex() + ":", line: $0) }
+        }
+        if (disassembler == .m6809) {
+            let pool = pool
+            return M6809Disassembler.disassemble(from: start, count: count) { pool.getByte($0) }
+                .map { DisassemblyLine(label: ">" + $0.address.hex() + ":", line: $0) }
         }
         if showsCardPage, let card = shownCard {
             if (cardStatus?.isPCode == true) {

@@ -506,19 +506,19 @@ struct MCPTools {
         name: "open_window",
         description: """
             Opens (or brings forward) an app window, as the Window menu does: main (the emulator), \
-            cpuExplorer, cruExplorer, gplExplorer, pcodeExplorer, basicExplorer, vdpExplorer, memoryExplorer, gromExplorer, diskExplorer, moduleExplorer, soundExplorer, speechExplorer, heatMap, \
+            cpuExplorer, cruExplorer, gplExplorer, pcodeExplorer, mbxExplorer, basicExplorer, vdpExplorer, memoryExplorer, gromExplorer, diskExplorer, moduleExplorer, soundExplorer, speechExplorer, heatMap, \
             breakpoints, mbxKeypad, about, settings; timingStats and slowOpcodeStats only with -Debug YES (else they close again). \
             tab picks a tab: Settings' (Emulator, Video, Memory Exp, Disks, TIPI, FinalGROM99, StrangeCart, GRAM Kracker, Updates, ROMs; Debugging with -Debug YES), the VDP Explorer's (Registers, Enhanced, Palette, Status, GPU, Tables, Sprites, \
             VRAM, Memory, Config; F18A tabs only while unlocked, Config only on a PICO9918), the Disk \
             Explorer's (Catalog, Sectors, Track, Log), the CRU Explorer's (9901, Bits, Log) or the \
-            Sound Explorer's (soundExplorer: Scope, Log), the Speech Explorer's (speechExplorer: Scope, Log, Vocabulary) \
+            Sound Explorer's (soundExplorer: Scope, Log), the Speech Explorer's (speechExplorer: Scope, Log, Vocabulary), the MBX Explorer's (mbxExplorer: CPU, Speech, I/O, Memory, Log) \
             or the Heat Map's (heatMap: CPU, VRAM, GROM, Banked).
             """,
         inputSchema: [
             "type": "object",
             "properties": [
                 "window": ["type": "string", "enum": windowNames],
-                "tab": ["type": "string", "description": "Tab name (settings, vdpExplorer, diskExplorer, cruExplorer, soundExplorer, speechExplorer, heatMap only)"],
+                "tab": ["type": "string", "description": "Tab name (settings, vdpExplorer, diskExplorer, cruExplorer, soundExplorer, speechExplorer, mbxExplorer, heatMap only)"],
             ],
             "required": ["window"],
         ],
@@ -569,13 +569,18 @@ struct MCPTools {
                             return "tab must be one of \(SpeechTab.allCases.map(\.rawValue).joined(separator: ", "))"
                         }
                         app.speechViewModel.selectedTab = match
+                    case .mbxExplorer:
+                        guard let match = find(MBXTab.allCases) else {
+                            return "tab must be one of \(MBXTab.allCases.map(\.rawValue).joined(separator: ", "))"
+                        }
+                        app.mbxViewModel.selectedTab = match
                     case .heatMap:
                         guard let match = find(HeatTab.allCases) else {
                             return "tab must be one of \(HeatTab.allCases.map(\.rawValue).joined(separator: ", "))"
                         }
                         app.heatMapViewModel.selectedTab = match
                     default:
-                        return "Only settings, vdpExplorer, diskExplorer, cruExplorer, soundExplorer, speechExplorer and heatMap have tabs"
+                        return "Only settings, vdpExplorer, diskExplorer, cruExplorer, soundExplorer, speechExplorer, mbxExplorer and heatMap have tabs"
                     }
                 }
                 open(id)
@@ -1672,6 +1677,52 @@ struct MCPTools {
         }
     }
 
+    static func mbxRegistersText() -> String {
+        TMS9900CPU.shared.synchronized {
+            guard let board = MBX.shared.board else { return "MBX: not plugged in" }
+            let r = board.cpu.r
+            return "A >\(r.a.hex()) B >\(r.b.hex()) DP >\(r.dp.hex()) CC >\(r.cc.hex()) X >\(r.x.hex()) Y >\(r.y.hex()) U >\(r.u.hex()) S >\(r.s.hex()) PC >\(r.pc.hex())"
+                + (r.isWaiting || r.isSyncing ? " (waiting for an interrupt)" : "")
+                + "\nNext: >" + M6809InstructionDisplay(M6809Disassembler.line(at: r.pc, read: board.peek)).text
+        }
+    }
+
+    /// Steps one at a time: a step may have to run the TI, which stops a little later.
+    private static func mbxStep(over: Bool, count: Int, trace: [UInt16], _ reply: @escaping ([String: Any], Bool) -> Void) {
+        TMS9900CPU.shared.stepMBX(over: over)
+        func wait(_ tries: Int) {
+            guard TMS9900CPU.shared.isRunning else {
+                let trace = trace + [TMS9900CPU.shared.synchronized { MBX.shared.board?.cpu.r.pc ?? 0 }]
+                if (count > 1) {
+                    mbxStep(over: over, count: count - 1, trace: trace, reply)
+                } else {
+                    reply(text("PCs: " + trace.map { ">" + $0.hex() }.joined(separator: " ") + "\n" + mbxRegistersText()), false)
+                }
+                return
+            }
+            guard tries > 0 else {
+                reply(text("Still running: the MBX hasn't got there in 5 seconds. Pause to stop"), true)
+                return
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.005) { wait(tries - 1) }
+        }
+        wait(1000)
+    }
+
+    @MainActor
+    private static func setMBXRegister(_ name: String, _ value: Int) -> Bool {
+        let bytes: [String: WritableKeyPath<M6809CPU.State, UInt8>] = ["A": \.a, "B": \.b, "DP": \.dp, "CC": \.cc]
+        let words: [String: WritableKeyPath<M6809CPU.State, UInt16>] = ["X": \.x, "Y": \.y, "U": \.u, "S": \.s, "PC": \.pc]
+        if let path = bytes[name], let value = UInt8(exactly: value) {
+            AppModel.shared.mbxViewModel.set(path, to: value)
+        } else if let path = words[name], let value = UInt16(exactly: value) {
+            AppModel.shared.mbxViewModel.set(path, to: value)
+        } else {
+            return false
+        }
+        return true
+    }
+
     static let mbx = MCPTools(
         name: "mbx",
         description: """
@@ -1680,21 +1731,32 @@ struct MCPTools {
             clicks a keypad key, or holds it for seconds (it stays down until the game's next keypad report, up to about a second): key is a top row name (\(MBX.topRow.joined(separator: ", "))) or its code, row * 8 + \
             column from the top left (0-63). stick sets joystick number's knob (0 to 1) and buttons (held: trigger, 1, 2, 3); \
             the joystick tool moves the stick itself. say speaks text into its microphone. power_cycle turns it off and on. \
-            peek reads its 6809's RAM (>3800->47FF) or ROM (>E000->FFFF): address (hex) and length (default 64).
+            peek reads its 6809's RAM (>3800->47FF) or ROM (>E000->FFFF): address (hex) and length (default 64). \
+            registers shows the 6809's registers and next instruction; disassemble lists count instructions (default 16) from \
+            address (default the PC). While paused: step and step_over run count 6809 instructions (the TI runs along), poke \
+            writes bytes (hex) to RAM at address, and set_register sets register (A, B, DP, CC, X, Y, U, S, PC) to value (hex). \
+            record (enabled) starts or stops the log of commands from the TI and answers to it; log returns the last count \
+            entries (default 50; joystick reports only with joysticks true).
             """,
         inputSchema: [
             "type": "object",
             "properties": [
-                "action": ["type": "string", "enum": ["state", "set", "press", "stick", "say", "power_cycle", "peek"]],
-                "enabled": ["type": "boolean", "description": "set: in (true) or out (false)"],
+                "action": ["type": "string", "enum": ["state", "set", "press", "stick", "say", "power_cycle", "peek", "registers", "disassemble", "step", "step_over", "poke", "set_register", "record", "log"]],
+                "enabled": ["type": "boolean", "description": "set: in (true) or out (false); record: start (true, default) or stop"],
+                "microphone": ["type": "boolean", "description": "set: use the Mac's microphone as the headset. Turn it off before say: live sound pushes out the spoken words"],
                 "key": ["type": "string", "description": "press: a key's name or code"],
                 "number": ["type": "integer", "description": "stick: 1 (left, default) or 2 (right)"],
                 "seconds": ["type": "number", "description": "press: 0.05 to 5 (default 0.1)"],
                 "knob": ["type": "number", "description": "stick: 0 to 1"],
                 "held": ["type": "array", "items": ["type": "string"], "description": "stick: trigger, 1, 2, 3; the rest are released"],
                 "text": ["type": "string", "description": "say: the words"],
-                "address": ["type": "string", "description": "peek: hex address"],
+                "address": ["type": "string", "description": "peek, poke, disassemble: hex address"],
                 "length": ["type": "integer", "description": "peek: bytes, up to 4096"],
+                "count": ["type": "integer", "description": "disassemble: instructions; step: 1 (default) to 1000; log: entries"],
+                "bytes": ["type": "string", "description": "poke: hex bytes"],
+                "register": ["type": "string", "enum": ["A", "B", "DP", "CC", "X", "Y", "U", "S", "PC"]],
+                "value": ["type": "string", "description": "set_register: hex"],
+                "joysticks": ["type": "boolean", "description": "log: include joystick reports"],
             ],
         ],
         run: { arguments, reply in
@@ -1704,12 +1766,23 @@ struct MCPTools {
                 return
             }
             if (action == "set") {
-                guard let enable = arguments["enabled"] as? Bool, !enable || MBX.hasROM else {
-                    reply(text("set needs enabled, and the MBX's ROM in the ROMs folder"), true)
+                let enable = arguments["enabled"] as? Bool
+                let microphone = arguments["microphone"] as? Bool
+                guard (enable != nil || microphone != nil) && (enable != true || MBX.hasROM) else {
+                    reply(text("set needs enabled (and the MBX's ROM in the ROMs folder) or microphone"), true)
                     return
                 }
-                JoystickPortDevice.select(enable ? .mbx : .joysticks)
-                reply(text(enable ? "Plugged in" : "Removed"), false)
+                var done: [String] = []
+                if let microphone {
+                    UserDefaults.standard.set(microphone, forKey: MBX.microphoneKey)
+                    MBXMicrophone.shared.settingChanged()
+                    done.append("Microphone \(microphone ? "on" : "off")")
+                }
+                if let enable {
+                    JoystickPortDevice.select(enable ? .mbx : .joysticks)
+                    done.append(enable ? "Plugged in" : "Removed")
+                }
+                reply(text(done.joined(separator: ", ")), false)
                 return
             }
             guard MBX.shared.isAttached else {
@@ -1767,8 +1840,60 @@ struct MCPTools {
             case "power_cycle":
                 MBX.shared.powerCycle()
                 reply(text("Power cycled"), false)
+            case "registers":
+                reply(text(mbxRegistersText()), false)
+            case "disassemble":
+                let count = min(max(arguments["count"] as? Int ?? 16, 1), 1000)
+                let lines = TMS9900CPU.shared.synchronized {
+                    MBX.shared.board.map { board in
+                        M6809Disassembler.disassemble(from: hexArgument(arguments["address"]).map { UInt16(truncatingIfNeeded: $0) } ?? board.cpu.r.pc,
+                                                      count: count, read: board.peek)
+                    } ?? []
+                }
+                reply(text(lines.map { ">" + M6809InstructionDisplay($0).text }.joined(separator: "\n")), false)
+            case "step", "step_over":
+                guard !TMS9900CPU.shared.isRunning else {
+                    reply(text("Pause first"), true)
+                    return
+                }
+                mbxStep(over: action == "step_over", count: min(max(arguments["count"] as? Int ?? 1, 1), 1000), trace: [], reply)
+            case "poke":
+                let digits = (arguments["bytes"] as? String ?? "").filter(\.isHexDigit)
+                guard let address = hexArgument(arguments["address"]), !digits.isEmpty, digits.count.isMultiple(of: 2) else {
+                    reply(text("poke needs address and bytes (hex)"), true)
+                    return
+                }
+                let bytes = stride(from: 0, to: digits.count, by: 2).compactMap { UInt8(digits.dropFirst($0).prefix(2), radix: 16) }
+                guard !TMS9900CPU.shared.isRunning, MBXConsole.isRAM(UInt16(truncatingIfNeeded: address)),
+                      address + bytes.count <= 0x4800 else {
+                    reply(text("Only RAM (>3800->47FF) can be written, while paused"), true)
+                    return
+                }
+                TMS9900CPU.shared.synchronized {
+                    for (i, byte) in bytes.enumerated() { MBX.shared.board?.poke(UInt16(address + i), byte) }
+                }
+                MainActor.assumeIsolated { AppModel.shared.refreshAllModels(force: true) }
+                reply(text("Wrote \(bytes.count) bytes"), false)
+            case "set_register":
+                guard !TMS9900CPU.shared.isRunning, let value = hexArgument(arguments["value"]),
+                      let name = arguments["register"] as? String,
+                      MainActor.assumeIsolated({ setMBXRegister(name.uppercased(), value) }) else {
+                    reply(text("set_register needs register and value (hex, 2 digits for A, B, DP and CC), while paused"), true)
+                    return
+                }
+                reply(text(mbxRegistersText()), false)
+            case "record":
+                let isOn = arguments["enabled"] as? Bool ?? true
+                if (isOn) { MBXLinkLog.shared.start() } else { MBXLinkLog.shared.stop() }
+                reply(text(isOn ? "Recording" : "Stopped"), false)
+            case "log":
+                let (entries, total) = MBXLinkLog.shared.snapshot()
+                let shown = entries.filter { !$0.isJoystick || arguments["joysticks"] as? Bool == true }
+                    .suffix(min(max(arguments["count"] as? Int ?? 50, 1), MBXLinkLog.capacity))
+                let lines = shown.map { String(format: "%d  %.1f ms  ", $0.sequence, $0.time) + "\($0.direction.rawValue)  \($0.text)  [\($0.raw)]" }
+                reply(text("\(MBXLinkLog.shared.isRecording ? "Recording" : "Stopped"), \(total) entries since Clear\n" + lines.joined(separator: "\n")), false)
             default:
-                reply(text("action must be state, set, press, stick, say, power_cycle or peek"), true)
+                reply(text("Unknown action \(action)"), true)
             }
         })
 

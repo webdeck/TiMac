@@ -146,6 +146,16 @@ struct TiMacApp: App {
             AutomationCommands()
         }
 
+        // The Window menu lists these in this order: keep them alphabetical
+        Window("BASIC Explorer", id: AppWindowId.basicExplorer.rawValue) {
+            BasicView()
+                .frame(minWidth: 940, minHeight: 560)
+                .onAppear {
+                    handleWindowOnAppear(.basicExplorer)
+                }
+        }
+        .keyboardShortcut("b", modifiers: [.command, .option, .shift])
+
         Window("Breakpoints", id: AppWindowId.breakpoints.rawValue) {
             BreakpointsView()
                 .frame(minWidth: 830, minHeight: 560)
@@ -175,35 +185,6 @@ struct TiMacApp: App {
         .windowResizability(.contentSize)
         .keyboardShortcut("c", modifiers: [.command, .option, .shift])
 
-        Window("GPL Explorer", id: AppWindowId.gplExplorer.rawValue) {
-            GPLView()
-                .fixedWindowContentSize(width: 640, height: 540)
-                .onAppear {
-                    handleWindowOnAppear(.gplExplorer)
-                }
-        }
-        .windowResizability(.contentSize)
-        .keyboardShortcut("e", modifiers: [.command, .option, .shift])
-
-        Window("p-Code Explorer", id: AppWindowId.pcodeExplorer.rawValue) {
-            PCodeView()
-                .fixedWindowContentSize(width: 760, height: 500)
-                .onAppear {
-                    handleWindowOnAppear(.pcodeExplorer)
-                }
-        }
-        .windowResizability(.contentSize)
-        .keyboardShortcut("p", modifiers: [.command, .shift])
-
-        Window("BASIC Explorer", id: AppWindowId.basicExplorer.rawValue) {
-            BasicView()
-                .frame(minWidth: 940, minHeight: 560)
-                .onAppear {
-                    handleWindowOnAppear(.basicExplorer)
-                }
-        }
-        .keyboardShortcut("b", modifiers: [.command, .option, .shift])
-
         Window("Disk Explorer", id: AppWindowId.diskExplorer.rawValue) {
             DiskExplorerView()
                 .fixedWindowContentSize(width: 1300, height: 700)
@@ -213,6 +194,16 @@ struct TiMacApp: App {
         }
         .windowResizability(.contentSize)
         .keyboardShortcut("d", modifiers: [.command, .shift])
+
+        Window("GPL Explorer", id: AppWindowId.gplExplorer.rawValue) {
+            GPLView()
+                .fixedWindowContentSize(width: 640, height: 540)
+                .onAppear {
+                    handleWindowOnAppear(.gplExplorer)
+                }
+        }
+        .windowResizability(.contentSize)
+        .keyboardShortcut("e", modifiers: [.command, .option, .shift])
 
         Window("GROM Explorer", id: AppWindowId.gromExplorer.rawValue) {
             MemoryPoolView(model: model.gromMemoryViewModel, id: .gromExplorer, title: "GROM")
@@ -224,6 +215,34 @@ struct TiMacApp: App {
         }
         .windowResizability(.contentSize)
         .keyboardShortcut("g", modifiers: [.command, .shift, .option])
+
+        Window("Heat Map", id: AppWindowId.heatMap.rawValue) {
+            HeatMapView()
+                .frame(minWidth: 1000, minHeight: 560)
+                .onAppear {
+                    handleWindowOnAppear(.heatMap)
+                }
+        }
+        .keyboardShortcut("h", modifiers: [.command, .shift])
+
+        Window("MBX Explorer", id: AppWindowId.mbxExplorer.rawValue) {
+            MBXView()
+                .fixedWindowContentSize(width: 900, height: 680)
+                .onAppear {
+                    handleWindowOnAppear(.mbxExplorer)
+                }
+        }
+        .windowResizability(.contentSize)
+        .keyboardShortcut("k", modifiers: [.command, .option, .shift])
+
+        Window("MBX Keypad", id: AppWindowId.mbxKeypad.rawValue) {
+            MBXKeypadView()
+                .onAppear {
+                    handleWindowOnAppear(.mbxKeypad)
+                }
+        }
+        .windowResizability(.contentSize)
+        .keyboardShortcut("k", modifiers: [.command, .option])
 
         Window("Memory Explorer", id: AppWindowId.memoryExplorer.rawValue) {
             MemoryExplorerWindowContent(model: model.cpuMemoryViewModel)
@@ -243,6 +262,16 @@ struct TiMacApp: App {
         }
         .windowResizability(.contentSize)
         .keyboardShortcut("m", modifiers: [.command, .shift])
+
+        Window("p-Code Explorer", id: AppWindowId.pcodeExplorer.rawValue) {
+            PCodeView()
+                .fixedWindowContentSize(width: 760, height: 500)
+                .onAppear {
+                    handleWindowOnAppear(.pcodeExplorer)
+                }
+        }
+        .windowResizability(.contentSize)
+        .keyboardShortcut("p", modifiers: [.command, .shift])
 
         Window("Sound Explorer", id: AppWindowId.soundExplorer.rawValue) {
             SoundView()
@@ -264,18 +293,9 @@ struct TiMacApp: App {
         .windowResizability(.contentSize)
         .keyboardShortcut("p", modifiers: [.command, .option, .shift])
 
-        Window("Heat Map", id: AppWindowId.heatMap.rawValue) {
-            HeatMapView()
-                .frame(minWidth: 1000, minHeight: 560)
-                .onAppear {
-                    handleWindowOnAppear(.heatMap)
-                }
-        }
-        .keyboardShortcut("h", modifiers: [.command, .shift])
-
         Window("VDP Explorer", id: AppWindowId.vdpExplorer.rawValue) {
             VDPView()
-                .fixedWindowContentSize(width: 980, height: 760)
+                .fixedWindowContentSize(width: 980, height: 800)
                 .onAppear {
                     handleWindowOnAppear(.vdpExplorer)
                 }
@@ -313,15 +333,6 @@ struct TiMacApp: App {
         }
         .windowResizability(.contentSize)
         .commandsRemoved()   // listed with Timing Stats
-
-        Window("MBX Keypad", id: AppWindowId.mbxKeypad.rawValue) {
-            MBXKeypadView()
-                .onAppear {
-                    handleWindowOnAppear(.mbxKeypad)
-                }
-        }
-        .windowResizability(.contentSize)
-        .keyboardShortcut("k", modifiers: [.command, .option])
 
         Window("About TiMac", id: AppWindowId.about.rawValue) {
             AboutView()
@@ -379,3 +390,15 @@ struct TiMacApp: App {
     }
 }
 
+
+extension View {
+    /// Keeps an explorer's tabs inside its window. A TabView that fills the window otherwise moves
+    /// its tabs to the title bar, where they replace the title.
+    @ViewBuilder func tabsBelowTitle() -> some View {
+        if #available(macOS 15.0, *) {
+            tabViewStyle(.grouped)
+        } else {
+            self
+        }
+    }
+}

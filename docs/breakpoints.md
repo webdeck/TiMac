@@ -82,6 +82,16 @@ Every hook is `if Breakpoints.shared.isArmed { ... }`, one Bool load when nothin
 - **Hit text**, for example "Speak at VSM >351A (HELLO) by >025C MOVB R2,*R3+": the word comes from the speech ROM's index.
 - **Tested**: XB with kind 15, #5, value >351A: `CALL SAY("YES")` didn't stop, `CALL SAY("HELLO")` did.
 
+## MBX breakpoints
+
+Kinds 20 (MBX PC), 21 (MBX read), 22 (MBX write) and 23 (MBX command). Addresses are the 6809's; a command's Address is its number (`MBXLinkLog.commandNames`, `docs/mbx.md`). A hit opens the MBX Explorer, not the CPU Explorer.
+
+- **PC** stops before the instruction. **Read** and **write** stop after the one that made the access, and take a Value and Mask. Opcode and operand fetches, peeks and explorer edits don't count.
+- **Command** stops at the firmware's dispatch, after the command's code has arrived and before its fields have.
+- The 6809 stops in the middle of a TI instruction's time, so the TI is up to one instruction ahead. The rest of that time runs on resume.
+- **Hit text**, for example "MBX wrote >FF to >3FFE by >E014 STA   ,X+".
+- **Tested**: a power cycle with a write breakpoint at >3FFE stopped in the RAM self-test; #17 (Start Speech Data) stopped in Championship Baseball.
+
 ## BASIC breakpoints
 
 Kinds 16 (BASIC line) and 17 (BASIC variable write), detailed in `docs/basic-explorer.md`. Kind 16's Address is the decimal line number (1–32767). Kind 17 has no address; its own optional fields are `variable` (`X`, `A$`, `A`, `A(3)`), `condition` (`BasicCondition`), `number` or `text`, and `low`/`high` with `lowInclusive`/`highInclusive`. The Breakpoints window shows the variable in the Address column and the condition as a link in the Value column that opens `BasicConditionEditor`. A write is noted when it happens and tested when its line is done, so the hit names the line that wrote it and the CPU stops right after it.

@@ -6,7 +6,7 @@ Checks the Milton Bradley MBX (`docs/mbx.md`): the link to the TI, keypad, joyst
 
 1. Put `mbx_MM52664MBX-N_ROM.bin` in the ROMs folder.
 2. Launch with `-MCPServer YES -AutomationMenu YES` and open the cartridge folder. Use full MBX cartridges (16K ROM, `mbx` board with RAM).
-3. `mbx` `{"action": "set", "enabled": true}`.
+3. `mbx` `{"action": "set", "enabled": true, "microphone": false}`. With the microphone on, `say` loses most of each word. Turn it back on afterwards if it was on.
 
 ## Steps and expected results
 
@@ -26,3 +26,5 @@ Checks the Milton Bradley MBX (`docs/mbx.md`): the link to the TI, keypad, joyst
 14. `mousetest.rpk`, then Settings > Emulator > Joystick Port: Mechatronics Mouse. The MBX is unplugged, a click on the screen captures the pointer, and moving the mouse changes the X and Y totals (half a count per point, right and down positive); the left button turns the lower two values from >001F to >001E, the right to >000F. Escape releases the pointer.
 
 Tested 2026-12-16: all steps; in step 5, 20 of 21 trained words matched. The Mac's microphone was checked by hand in Baseball. The game controller's right thumbstick was checked by hand in Superfly. Step 14's exact motion and buttons were fed in through a temporary hook.
+
+Rerun 2026-12-16 with the MBX Explorer added: steps 1 and 3 to 5, with the microphone off. 36 of 36 words were accepted the first time and 18 of 18 recognized.

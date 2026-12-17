@@ -27,6 +27,7 @@ struct CRUView: View {
                         .tag(tab)
                 }
             }
+            .tabsBelowTitle()
             .padding(20.0)
             .font(.body.monospaced())
         }

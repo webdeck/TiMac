@@ -13,6 +13,9 @@ Sources (git-ignored, in `manuals/mbx`): the ROM dump, board photos, the SP1000 
 | `M6809CPU.swift` | 6809 |
 | `SP1000.swift` | General Instrument SP1000: synthesizer, analyzer, timers |
 | `MBXKeypadView.swift` | The keypad window (⌥⌘K) |
+| `M6809Disassembler.swift` | Reads bytes through a closure, so peeks don't disturb the board |
+| `MBXLinkLog.swift` | The decoded TI link (10,000 entries) |
+| `MBXViewModel.swift`, `MBXView.swift` | The explorer window (⌥⇧⌘K) |
 
 The ROM is `mbx_MM52664MBX-N_ROM.bin`, loose in the ROMs folder. Without it the picker doesn't list the MBX. Its bytes add up to 0, as its self-test requires.
 
@@ -30,6 +33,25 @@ The ROM is `mbx_MM52664MBX-N_ROM.bin`, loose in the ROMs folder. Without it the 
 - **Console reset** (Reset Console, or opening a cartridge) drives both select lines low (`MBX.consoleReset`), as switching the console off does, until the TI next selects a column. If that cuts off a byte, the firmware sees it (>E32B) and starts over at >E079 without clearing its words. Without it, opening Superfly during Baseball could leave each side waiting for the other: a blank screen that another cartridge didn't cure.
 - **Keypad rate.** The firmware reports the keypad only once in the number of polls the game sets (>384D: 32 in Honey Hunt, 64 in Championship Baseball, at 60 polls a second), and a key released before that is lost. `MBX.pressKey` reads >384D and holds a click that long.
 
+### Link protocol
+
+Commands and their codes match Barry Boone's library, checked against the firmware's Huffman tree at >E16F.
+
+- **TI to MBX:** a variable-length code, then the command's bit fields: 1 Set Up Keypad, 2 Set Up Joysticks, 3 Set Game, 4 Set Talker, 5 Allocate Templates, 6 Clear Templates, 7 Define Word Group, 8 Listen, 9 Stop Listening, 10 Train, 11 Match, 12 Clear Word, 13 Start Speech Decode, 14 Speak From MBX Memory, 15 Stop Speech, 16 Speech Data, 17 Start Speech Data, 18 Read Memory, 19 Write Memory, 20 Call Routine, 21 Identify, 22 Initialize, 23 (unnamed), 24 (unnamed), 25 Set Cluster Count, 26 Match (Variant), 27 Report Match, 28 Toggle Microphone. 0 ends the list and isn't logged.
+- **MBX to TI:** a byte with the answer's number in bits 0–3 and a flag in bit 4, then data: keypad 1 byte (2 if >3833 isn't 0), joysticks the count at >3873, game 1, talker 1 and match 2 (none with the flag), memory the count from Read Memory, match details 5, the rest none.
+
+`MBXLinkLog` doesn't decode the lines. It watches the 6809 pass places in the firmware (`MBXLinkLog.Firmware`), so bit boundaries and direction are never guessed, but it only works with this one known ROM.
+
+**Idle reports** (Ignore Idle Reports, on by default) are dropped before they reach the buffer. A joystick report carries one or more ADC channels in rotation without naming them, and >00 is no buttons on one but fully left on another. So the log notes the channel where the firmware queues the byte (>E52D, at the address in >3809) and looks it up by that address when the byte is sent. Idle: sticks at >7E–>82, buttons 0, a knob unchanged since its last report.
+
+## MBX Explorer
+
+- **Stepping.** One TI instruction can cover several of the 6809's, so `MBXConsole.run` can stop partway and keep the rest of its `budget` for the resume. `TMS9900CPU.stepMBX` uses up that budget before it moves the TI, which is at most one instruction ahead.
+- **Step Over** (JSR, BSR, LBSR, SWI) runs until the PC is the return address with S back where it was.
+- **Edits** go to RAM and registers only, while paused. Addresses up to >47FF are the stack, so test pokes belong elsewhere (>3FFF is free).
+- **Scope:** the SP1000 keeps its last 4,096 samples only while the window is open.
+- **Breakpoints:** see `docs/breakpoints.md`.
+
 ## SP1000
 
 Registers, timers and sample rate follow the data sheet (3.579545 MHz / ((28 + n) × 10) for synthesis, × 8 for recognition). The rest, marked **Inferred** in `SP1000.swift` unless measured:
@@ -39,7 +61,7 @@ Registers, timers and sample rate follow the data sheet (3.579545 MHz / ((28 + n
 
 ## Microphone
 
-Off by default, so macOS doesn't ask for permission until it's turned on (keypad window, `MBXMicrophone`). The MCP `say` action puts the Mac's synthesized speech into the analyzer without the microphone.
+Off by default, so macOS doesn't ask for permission until it's turned on (keypad window, `MBXMicrophone`). The MCP `say` action puts the Mac's synthesized speech into the analyzer without the microphone. Live sound keeps only 0.1 s waiting, so it cuts those words off: turn the microphone off first (`mbx` `set` `microphone` false, which changes TiMac's setting, not the Mac's).
 
 ## Controllers
 

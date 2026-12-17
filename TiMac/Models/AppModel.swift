@@ -14,6 +14,7 @@ enum AppWindowId: String, CaseIterable {
     case cruExplorer = "cruExplorer"
     case gplExplorer = "gplExplorer"
     case pcodeExplorer = "pcodeExplorer"
+    case mbxExplorer = "mbxExplorer"
     case basicExplorer = "basicExplorer"
     case vdpExplorer = "vdpExplorer"
     case memoryExplorer = "memoryExplorer"
@@ -86,6 +87,11 @@ final class AppModel: NSObject {
         register(GPLViewModel(), for: .gplExplorer)
     private(set) lazy var pcodeViewModel =
         register(PCodeViewModel(), for: .pcodeExplorer)
+    private(set) lazy var mbxViewModel =
+        register(MBXViewModel(), for: .mbxExplorer)
+    private(set) lazy var mbxMemoryViewModel =
+        register(MemoryPoolViewModel(pool: self.mbxMemory, wordOriented: false, startAddress: 0x3800, editor: .mbx, disassembler: .m6809), for: .mbxExplorer)
+    private let mbxMemory = MBXMemoryPool()
     private(set) lazy var basicViewModel =
         register(BasicViewModel(), for: .basicExplorer)
     private(set) lazy var vdpViewModel =
@@ -127,7 +133,12 @@ final class AppModel: NSObject {
         breakpointsViewModel.refresh()
         NSApp.activate()
         openWindowAction?(.breakpoints)
-        openWindowAction?(.cpuExplorer)
+        // A breakpoint of the MBX's 6809 shows in its own explorer
+        var isMBX = false
+        if case .breakpoint(let id) = breakpointsViewModel.lastHit?.target {
+            isMBX = breakpointsViewModel.breakpoints.first { $0.id == id }?.kind.isMBX ?? false
+        }
+        openWindowAction?(isMBX ? .mbxExplorer : .cpuExplorer)
         refreshAllModels(force: true)
     }
 

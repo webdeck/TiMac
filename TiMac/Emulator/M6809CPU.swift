@@ -9,7 +9,7 @@
 import Foundation
 
 final class M6809CPU {
-    struct State: Codable {
+    struct State: Codable, Equatable {
         var a: UInt8 = 0, b: UInt8 = 0, dp: UInt8 = 0, cc: UInt8 = 0x50
         var x: UInt16 = 0, y: UInt16 = 0, u: UInt16 = 0, s: UInt16 = 0, pc: UInt16 = 0
         /// CWAI has already stacked the registers
@@ -85,8 +85,20 @@ final class M6809CPU {
 
     // MARK: Bus
 
-    @inline(__always) private func read(_ address: UInt16) -> UInt8 { bus.read(address) }
-    @inline(__always) private func write(_ address: UInt16, _ value: UInt8) { bus.write(address, value) }
+    @inline(__always) private func read(_ address: UInt16) -> UInt8 {
+        let value = bus.read(address)
+        if (Breakpoints.shared.isArmed) {
+            Breakpoints.shared.mbxRead(address, value)
+        }
+        return value
+    }
+
+    @inline(__always) private func write(_ address: UInt16, _ value: UInt8) {
+        bus.write(address, value)
+        if (Breakpoints.shared.isArmed) {
+            Breakpoints.shared.mbxWrite(address, value)
+        }
+    }
 
     private func read16(_ address: UInt16) -> UInt16 {
         let high = read(address)
@@ -99,15 +111,15 @@ final class M6809CPU {
     }
 
     private func fetch() -> UInt8 {
-        let value = read(r.pc)
+        // Not `read`: breakpoints count only data
+        let value = bus.read(r.pc)
         r.pc &+= 1
         return value
     }
 
     private func fetch16() -> UInt16 {
-        let value = read16(r.pc)
-        r.pc &+= 2
-        return value
+        let high = fetch()
+        return (UInt16(high) << 8) | UInt16(fetch())
     }
 
     private func signed(_ value: UInt8) -> UInt16 { UInt16(bitPattern: Int16(Int8(bitPattern: value))) }
