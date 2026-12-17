@@ -167,7 +167,7 @@ struct MCPTools {
     /// Replies with a content block (`text(_:)`, or an image) and whether it's an error
     let run: (_ arguments: [String: Any], _ reply: @escaping ([String: Any], Bool) -> Void) -> Void
 
-    static let all: [MCPTools] = [typeText, readScreen, state, peek, poke, open, saveState, loadState, openWindow, closeWindow, cru, sound, heatMap, speech, grommy2, gramKracker, pcode, ramDisk, strangeCart, removeCartridge, reset, pause, resume, step, loadInterrupt, screenshot, quit, waitForText, breakpoints, joystick]
+    static let all: [MCPTools] = [typeText, readScreen, state, peek, poke, open, saveState, loadState, openWindow, closeWindow, cru, sound, heatMap, speech, grommy2, gramKracker, pcode, ramDisk, strangeCart, removeCartridge, reset, pause, resume, step, loadInterrupt, screenshot, quit, waitForText, breakpoints, joystick, mbx]
 
     static func text(_ text: String) -> [String: Any] { ["type": "text", "text": text] }
 
@@ -507,7 +507,7 @@ struct MCPTools {
         description: """
             Opens (or brings forward) an app window, as the Window menu does: main (the emulator), \
             cpuExplorer, cruExplorer, gplExplorer, pcodeExplorer, basicExplorer, vdpExplorer, memoryExplorer, gromExplorer, diskExplorer, moduleExplorer, soundExplorer, speechExplorer, heatMap, \
-            breakpoints, about, settings; timingStats and slowOpcodeStats only with -Debug YES (else they close again). \
+            breakpoints, mbxKeypad, about, settings; timingStats and slowOpcodeStats only with -Debug YES (else they close again). \
             tab picks a tab: Settings' (Emulator, Video, Memory Exp, Disks, TIPI, FinalGROM99, StrangeCart, GRAM Kracker, Updates, ROMs; Debugging with -Debug YES), the VDP Explorer's (Registers, Enhanced, Palette, Status, GPU, Tables, Sprites, \
             VRAM, Memory, Config; F18A tabs only while unlocked, Config only on a PICO9918), the Disk \
             Explorer's (Catalog, Sectors, Track, Log), the CRU Explorer's (9901, Bits, Log) or the \
@@ -1653,6 +1653,123 @@ struct MCPTools {
                 GameControllerJoysticks.shared.setHeld(joystick: number - 1, row: row, held.contains(name))
             }
             reply(text("Joystick \(number): \(held.isEmpty ? "released" : held.joined(separator: "+"))"), false)
+        })
+
+    static func mbxStateText() -> String {
+        guard MBX.hasROM else { return "MBX: its ROM isn't in the ROMs folder" }
+        return TMS9900CPU.shared.synchronized {
+            guard MBX.shared.isAttached, let board = MBX.shared.board else { return "MBX: not plugged in" }
+            let speech = board.speech
+            let volume = Int(Int8(bitPattern: board.peek(0x4661)))
+            let peak = MBX.shared.speechPeak
+            MBX.shared.speechPeak = 0
+            let mode = speech.isSynthesizing ? "synthesizing" : "listening"
+            return """
+                MBX: plugged in, self-test errors >\(String(format: "%02X", board.selfTestErrors)), 6809 PC >\(String(format: "%04X", board.cpu.r.pc))
+                SP1000: \(mode) at \(Int(speech.sampleRate)) Hz, speech volume \(volume), loudest output since the last state \(peak) of 128, microphone energy \(speech.s.energyLevel)
+                Microphone: \(UserDefaults.standard.bool(forKey: MBX.microphoneKey) ? "on" : "off")
+                """
+        }
+    }
+
+    static let mbx = MCPTools(
+        name: "mbx",
+        description: """
+            The Milton Bradley MBX on the joystick port (Settings > Emulator). action state (default): whether it's plugged \
+            in, its self-test result, and what its speech chip is doing. set with enabled plugs it in or takes it out. press \
+            clicks a keypad key, or holds it for seconds (it stays down until the game's next keypad report, up to about a second): key is a top row name (\(MBX.topRow.joined(separator: ", "))) or its code, row * 8 + \
+            column from the top left (0-63). stick sets joystick number's knob (0 to 1) and buttons (held: trigger, 1, 2, 3); \
+            the joystick tool moves the stick itself. say speaks text into its microphone. power_cycle turns it off and on. \
+            peek reads its 6809's RAM (>3800->47FF) or ROM (>E000->FFFF): address (hex) and length (default 64).
+            """,
+        inputSchema: [
+            "type": "object",
+            "properties": [
+                "action": ["type": "string", "enum": ["state", "set", "press", "stick", "say", "power_cycle", "peek"]],
+                "enabled": ["type": "boolean", "description": "set: in (true) or out (false)"],
+                "key": ["type": "string", "description": "press: a key's name or code"],
+                "number": ["type": "integer", "description": "stick: 1 (left, default) or 2 (right)"],
+                "seconds": ["type": "number", "description": "press: 0.05 to 5 (default 0.1)"],
+                "knob": ["type": "number", "description": "stick: 0 to 1"],
+                "held": ["type": "array", "items": ["type": "string"], "description": "stick: trigger, 1, 2, 3; the rest are released"],
+                "text": ["type": "string", "description": "say: the words"],
+                "address": ["type": "string", "description": "peek: hex address"],
+                "length": ["type": "integer", "description": "peek: bytes, up to 4096"],
+            ],
+        ],
+        run: { arguments, reply in
+            let action = arguments["action"] as? String ?? "state"
+            if (action == "state") {
+                reply(text(mbxStateText()), false)
+                return
+            }
+            if (action == "set") {
+                guard let enable = arguments["enabled"] as? Bool, !enable || MBX.hasROM else {
+                    reply(text("set needs enabled, and the MBX's ROM in the ROMs folder"), true)
+                    return
+                }
+                JoystickPortDevice.select(enable ? .mbx : .joysticks)
+                reply(text(enable ? "Plugged in" : "Removed"), false)
+                return
+            }
+            guard MBX.shared.isAttached else {
+                reply(text("The MBX isn't plugged in"), true)
+                return
+            }
+            switch action {
+            case "press":
+                let key = arguments["key"] as? String ?? (arguments["key"] as? Int).map(String.init) ?? ""
+                guard let code = MBX.topRow.firstIndex(where: { $0.lowercased() == key.lowercased() }) ?? Int(key),
+                      (0..<64).contains(code) else {
+                    reply(text("key must be 0-63 or one of \(MBX.topRow.joined(separator: ", "))"), true)
+                    return
+                }
+                MBX.shared.pressKey(code, true)
+                let seconds = min(max(arguments["seconds"] as? Double ?? 0.1, 0.05), 5)
+                DispatchQueue.main.asyncAfter(deadline: .now() + seconds) {
+                    MBX.shared.pressKey(code, false)
+                    reply(text("Pressed key \(code)"), false)
+                }
+            case "stick":
+                let number = arguments["number"] as? Int ?? 1
+                let names = ["trigger", "1", "2", "3"]
+                let held = arguments["held"] as? [String]
+                guard (1...2).contains(number), (held ?? []).allSatisfy(names.contains) else {
+                    reply(text("number must be 1 or 2, and held a list of \(names.joined(separator: ", "))"), true)
+                    return
+                }
+                MBX.shared.setStick(number - 1) { stick in
+                    if let knob = arguments["knob"] as? Double {
+                        stick.knob = Float(min(max(knob, 0), 1))
+                    }
+                    if let held {
+                        stick.buttons = held.reduce(0) { $0 | 1 << UInt8(names.firstIndex(of: $1)!) }
+                    }
+                }
+                reply(text("Joystick \(number): \(MBX.shared.stick(number - 1))"), false)
+            case "say":
+                MainActor.assumeIsolated { MBXMicrophone.shared.say(arguments["text"] as? String ?? "") }
+                reply(text("Saying it"), false)
+            case "peek":
+                guard let address = hexArgument(arguments["address"]) else {
+                    reply(text("peek needs address (hex)"), true)
+                    return
+                }
+                let count = min(max(arguments["length"] as? Int ?? 64, 1), 4096)
+                let bytes = TMS9900CPU.shared.synchronized {
+                    (0..<count).map { MBX.shared.board?.peek(UInt16(truncatingIfNeeded: Int(address) + $0)) ?? 0 }
+                }
+                let lines = stride(from: 0, to: count, by: 16).map { row in
+                    ">\(UInt16(truncatingIfNeeded: Int(address) + row).hex()): " +
+                    bytes[row..<min(row + 16, count)].map { $0.hex() }.joined(separator: " ")
+                }
+                reply(text(lines.joined(separator: "\n")), false)
+            case "power_cycle":
+                MBX.shared.powerCycle()
+                reply(text("Power cycled"), false)
+            default:
+                reply(text("action must be state, set, press, stick, say, power_cycle or peek"), true)
+            }
         })
 
     /// The name table as text. TI BASIC and Extended BASIC store characters >60 higher; the offset

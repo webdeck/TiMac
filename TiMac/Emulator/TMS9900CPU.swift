@@ -529,6 +529,7 @@ final class TMS9900CPU: @unchecked Sendable {
             VDP.current.reset()
             TMS9919Sound.shared.reset()
             MechatronicsMouse.shared.reset()
+            MBX.shared.consoleReset()
             CassettePort.shared.reset()
             GRAMKracker.shared.reset()
         }

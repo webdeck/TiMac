@@ -605,6 +605,9 @@ class TMS9901CRU {
             if MechatronicsMouse.shared.isAttached {
                 return ((MechatronicsMouse.shared.readPort() >> row) & 1) != 0
             }
+            if MBX.shared.isAttached {
+                return ((MBX.shared.readPort() >> row) & 1) != 0
+            }
             return !keyboard.isKeyPressed(row: row, col: col, peek: peek)
         }
         if (row == 4) && !getRawBit(ConsoleCRUBit.keyboardColumnBit0.rawValue, logging: false) {
@@ -630,15 +633,21 @@ class TMS9901CRU {
 
     /// Each change of the select lines tells the joystick port which stick is selected: 1, 2,
     /// or 0 for neither (MAME `set_keyboard_column` reports only the joystick columns). Only
-    /// the Mechatronics mouse listens.
+    /// the Mechatronics mouse and the MBX listen.
     private func selectJoystickPortLines() {
-        guard MechatronicsMouse.shared.isAttached else {
+        guard MechatronicsMouse.shared.isAttached || MBX.shared.isAttached else {
             return
         }
         let firstJoystickColumn = Console.current.hasFortyKeyKeyboard ? 5 : 6
         let col = keyboardColumn()
         let select = col - firstJoystickColumn + 1
-        MechatronicsMouse.shared.writePort(((select == 1) || (select == 2)) ? select : 0)
+        let stick = ((select == 1) || (select == 2)) ? select : 0
+        if (MBX.shared.isAttached) {
+            MBX.shared.select(stick)
+        }
+        else {
+            MechatronicsMouse.shared.writePort(stick)
+        }
     }
 
     /// The TI-99/4 (MAME `psi_input_4`): keys on columns 0-4 and joysticks 1 and 2 on columns
@@ -661,6 +670,9 @@ class TMS9901CRU {
             // Joysticks have no lines after /INT7
             if (MechatronicsMouse.shared.isAttached) {
                 return (row > 4) || ((MechatronicsMouse.shared.readPort() >> row) & 1) != 0
+            }
+            if (MBX.shared.isAttached) {
+                return (row > 4) || ((MBX.shared.readPort() >> row) & 1) != 0
             }
             return (row > 4) || !keyboard.isKeyPressed(row: row, col: col + 1, peek: peek)
         default:

@@ -16,6 +16,10 @@
 		2CFE2619BA2534115C2D953B /* SoundLog.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7938BDC12B85B2B876BAC60 /* SoundLog.swift */; };
 		3131F3E5FE74E64AB80AA3AF /* HorizonRAMDisk.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8543E2685397D0A881C20C98 /* HorizonRAMDisk.swift */; };
 		436CE6A38FE7509E570776F5 /* PCodeCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 549A05840E5BA9AD06B6B0AB /* PCodeCard.swift */; };
+		152FC314A85D48AD85E7E888 /* SP1000.swift in Sources */ = {isa = PBXBuildFile; fileRef = 61E3A687C7E7485BB92D7F72 /* SP1000.swift */; };
+		E75EC6C485A34CC8B7678B6D /* MBXConsole.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7630999150C4494DB133F883 /* MBXConsole.swift */; };
+		99B1CC0740564830955B6AA4 /* MBX.swift in Sources */ = {isa = PBXBuildFile; fileRef = 49639CC0CD534E3EAFC43CE3 /* MBX.swift */; };
+		9BE6BB99DCEC489AB7C11041 /* M6809CPU.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2A2DEE3D95A47D5858D12AC /* M6809CPU.swift */; };
 		3BE1854EFBF7A4F4C059DCC9 /* HexEditCommands.swift in Sources */ = {isa = PBXBuildFile; fileRef = B6AD7FF6CC57D28945CF81E5 /* HexEditCommands.swift */; };
 		3DC5885C10759CEE8BDF381A /* BasicView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 86013051FB6F389B179B371B /* BasicView.swift */; };
 		428CA3C8AFE4FCE361530281 /* MyarcMemory.swift in Sources */ = {isa = PBXBuildFile; fileRef = 82F9A89D7358EF915008547E /* MyarcMemory.swift */; };
@@ -28,6 +32,7 @@
 		8014E43814518AA6CF9951CC /* SpeechLog.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4FB7E6B70E2F856037B01EA6 /* SpeechLog.swift */; };
 		8C1E0B1DA0C0A55A8451CA5A /* GPLView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 31518826E8096926F29F97FA /* GPLView.swift */; };
 		6FA33B72F44C8BD17D13C136 /* PCodeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0EB9A29C53D31410424DC5F /* PCodeView.swift */; };
+		9788C0A37BEB4491960E7D4B /* MBXKeypadView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 589416A44BE74ECB9BF83F52 /* MBXKeypadView.swift */; };
 		994AE1939F9189484B264DCD /* CorCompMemory.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF770B0EF1744DCB12C3C404 /* CorCompMemory.swift */; };
 		9B34C8F0CC69F1C1E6B3A265 /* SpeechViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 876C686E30586854E4136747 /* SpeechViewModel.swift */; };
 		A41B329F456137B00C4A8277 /* HeatMap.swift in Sources */ = {isa = PBXBuildFile; fileRef = 53AB9E11BBA35DE3C348D95F /* HeatMap.swift */; };
@@ -171,6 +176,7 @@
 		2AAAF66BE717B7635C1266B6 /* Grommy2.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Grommy2.swift; sourceTree = "<group>"; };
 		31518826E8096926F29F97FA /* GPLView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GPLView.swift; sourceTree = "<group>"; };
 		C0EB9A29C53D31410424DC5F /* PCodeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PCodeView.swift; sourceTree = "<group>"; };
+		589416A44BE74ECB9BF83F52 /* MBXKeypadView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MBXKeypadView.swift; sourceTree = "<group>"; };
 		380C077965D6B1E68C0123C4 /* GPLViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GPLViewModel.swift; sourceTree = "<group>"; };
 		479DB6E08D37377DB96EF6EE /* PCodeViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PCodeViewModel.swift; sourceTree = "<group>"; };
 		3F3B8A9C4032CC57EB5C799E /* SoundViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SoundViewModel.swift; sourceTree = "<group>"; };
@@ -182,6 +188,10 @@
 		82F9A89D7358EF915008547E /* MyarcMemory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MyarcMemory.swift; sourceTree = "<group>"; };
 		8543E2685397D0A881C20C98 /* HorizonRAMDisk.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HorizonRAMDisk.swift; sourceTree = "<group>"; };
 		549A05840E5BA9AD06B6B0AB /* PCodeCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PCodeCard.swift; sourceTree = "<group>"; };
+		61E3A687C7E7485BB92D7F72 /* SP1000.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SP1000.swift; sourceTree = "<group>"; };
+		7630999150C4494DB133F883 /* MBXConsole.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MBXConsole.swift; sourceTree = "<group>"; };
+		49639CC0CD534E3EAFC43CE3 /* MBX.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MBX.swift; sourceTree = "<group>"; };
+		B2A2DEE3D95A47D5858D12AC /* M6809CPU.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = M6809CPU.swift; sourceTree = "<group>"; };
 		86013051FB6F389B179B371B /* BasicView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BasicView.swift; sourceTree = "<group>"; };
 		876C686E30586854E4136747 /* SpeechViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpeechViewModel.swift; sourceTree = "<group>"; };
 		95F3095AA97103A0A672CD03 /* SoundView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SoundView.swift; sourceTree = "<group>"; };
@@ -379,6 +389,10 @@
 				BC6A086930AC95F800D20DA3 /* SAMSMemory.swift */,
 				8543E2685397D0A881C20C98 /* HorizonRAMDisk.swift */,
 				549A05840E5BA9AD06B6B0AB /* PCodeCard.swift */,
+				61E3A687C7E7485BB92D7F72 /* SP1000.swift */,
+				7630999150C4494DB133F883 /* MBXConsole.swift */,
+				49639CC0CD534E3EAFC43CE3 /* MBX.swift */,
+				B2A2DEE3D95A47D5858D12AC /* M6809CPU.swift */,
 				82F9A89D7358EF915008547E /* MyarcMemory.swift */,
 				CF770B0EF1744DCB12C3C404 /* CorCompMemory.swift */,
 				73772640658126849D0F6403 /* CRULog.swift */,
@@ -473,6 +487,7 @@
 				FF5891ADA9CD00C4D7F3383A /* HeatMapView.swift */,
 				31518826E8096926F29F97FA /* GPLView.swift */,
 				C0EB9A29C53D31410424DC5F /* PCodeView.swift */,
+				589416A44BE74ECB9BF83F52 /* MBXKeypadView.swift */,
 				86013051FB6F389B179B371B /* BasicView.swift */,
 				BCB0A0E42B79E24700C1AA7E /* VDPView.swift */,
 				BCEABDA92B72DC810008214F /* TimingStatsView.swift */,
@@ -776,6 +791,10 @@
 				BC6A086A30AC95F800D20DA3 /* SAMSMemory.swift in Sources */,
 				3131F3E5FE74E64AB80AA3AF /* HorizonRAMDisk.swift in Sources */,
 				436CE6A38FE7509E570776F5 /* PCodeCard.swift in Sources */,
+				152FC314A85D48AD85E7E888 /* SP1000.swift in Sources */,
+				E75EC6C485A34CC8B7678B6D /* MBXConsole.swift in Sources */,
+				99B1CC0740564830955B6AA4 /* MBX.swift in Sources */,
+				9BE6BB99DCEC489AB7C11041 /* M6809CPU.swift in Sources */,
 				428CA3C8AFE4FCE361530281 /* MyarcMemory.swift in Sources */,
 				994AE1939F9189484B264DCD /* CorCompMemory.swift in Sources */,
 				ECF76EB40EF458E50879EE3E /* CRULog.swift in Sources */,
@@ -818,6 +837,7 @@
 				7CD06ED092D6351A9353C4F6 /* HeatMapView.swift in Sources */,
 				8C1E0B1DA0C0A55A8451CA5A /* GPLView.swift in Sources */,
 				6FA33B72F44C8BD17D13C136 /* PCodeView.swift in Sources */,
+				9788C0A37BEB4491960E7D4B /* MBXKeypadView.swift in Sources */,
 				3DC5885C10759CEE8BDF381A /* BasicView.swift in Sources */,
 				BCC44B212B705F96009665E0 /* TMS9918AVDP.swift in Sources */,
 				BC6A088F30AD1A0300D20DA3 /* DiskCommands.swift in Sources */,
@@ -1048,6 +1068,7 @@
 				INFOPLIST_FILE = TiMac/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = TiMac;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.simulation-games";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "The emulated MBX listens for the words you train it with.";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright © 2026 WebDeck Software. Licensed under the GNU GPL v3 or later.";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -1081,6 +1102,7 @@
 				INFOPLIST_FILE = TiMac/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = TiMac;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.simulation-games";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "The emulated MBX listens for the words you train it with.";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright © 2026 WebDeck Software. Licensed under the GNU GPL v3 or later.";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",

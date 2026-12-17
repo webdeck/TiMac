@@ -98,7 +98,7 @@ struct SettingsView: View {
 struct EmulatorSettingsView: View {
     @AppStorage(SettingsModel.speechEnabled) var speechEnabled = true
     @AppStorage(SettingsModel.cassetteAudioEnabled) var cassetteAudioEnabled = true
-    @AppStorage(MechatronicsMouse.defaultsKey) var joystickPortMouse = false
+    @State private var joystickPort = JoystickPortDevice.current
     @AppStorage(TMS9901CRU.alphaLockBlocksJoystickUpKey) var alphaLockBlocksJoystickUp = false
     @AppStorage(TMS9900CPU.singleStepBoardKey) var singleStepBoard = false
     @AppStorage(SettingsModel.masterVolume) var masterVolume = 1.0
@@ -284,16 +284,18 @@ struct EmulatorSettingsView: View {
                 Divider()
                     .padding(.vertical, 6)
 
-                Picker("Joystick Port:", selection: $joystickPortMouse) {
-                    Text("Joysticks").tag(false)
-                    Text("Mechatronics Mouse").tag(true)
+                Picker("Joystick Port:", selection: $joystickPort) {
+                    ForEach(JoystickPortDevice.allCases.filter { $0 != .mbx || MBX.hasROM }, id: \.self) {
+                        Text($0.title).tag($0)
+                    }
                 }
                 .pickerStyle(.radioGroup)
                 .horizontalRadioGroupLayout()
                 .fixedSize()
-                .onChange(of: joystickPortMouse) { oldValue, newValue in
-                    MechatronicsMouse.shared.setAttached(newValue)
+                .onChange(of: joystickPort) { oldValue, newValue in
+                    JoystickPortDevice.select(newValue)
                 }
+                .onAppear { joystickPort = .current }
 
                 // Only the TI-99/4A has the bug; other consoles show it off and keep the saved choice
                 let hasAlphaLockBug = (consoleModel.isAvailable ? consoleModel : .ti99_4a) == .ti99_4a

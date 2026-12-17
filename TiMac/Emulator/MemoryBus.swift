@@ -718,6 +718,7 @@ class MemoryBus {
         corcompMemory.loadDSR(preferred: SettingsModel.getCorCompMemVersion())
         fitMemoryCards()   // the P-Code card is fitted only with its ROMs
         TMS5220Speech.shared.loadROM()
+        MBX.shared.setAttached(UserDefaults.standard.bool(forKey: MBX.defaultsKey))
     }
     
     /// Clocks the cards that run in emulated time; called by the CPU after each instruction.
@@ -727,6 +728,7 @@ class MemoryBus {
             HeatMap.shared.advance(cycles: cycles)
         }
         CassettePort.shared.advance(cycles: cycles)
+        MBX.shared.advance(cycles: cycles)
         if (hfdc.isEnabled) {
             hfdc.advance(cycles: cycles)
         } else if (tiFDC.isEnabled) {

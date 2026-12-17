@@ -26,6 +26,7 @@ enum AppWindowId: String, CaseIterable {
     case speechExplorer = "speechExplorer"
     case heatMap = "heatMap"
     case breakpoints = "breakpoints"
+    case mbxKeypad = "mbxKeypad"
     case about = "about"
     case bugReport = "bugReport"
 }

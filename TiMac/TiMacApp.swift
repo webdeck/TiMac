@@ -21,6 +21,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSWindow.allowsAutomaticWindowTabbing = false
         TIPILocalServer.shared.update()
+        MBX.shared.setAttached(JoystickPortDevice.current == .mbx)
         MCPServer.shared.start()
         _ = UpdaterModel.shared     // starts Sparkle's scheduled checks
     }
@@ -312,6 +313,15 @@ struct TiMacApp: App {
         }
         .windowResizability(.contentSize)
         .commandsRemoved()   // listed with Timing Stats
+
+        Window("MBX Keypad", id: AppWindowId.mbxKeypad.rawValue) {
+            MBXKeypadView()
+                .onAppear {
+                    handleWindowOnAppear(.mbxKeypad)
+                }
+        }
+        .windowResizability(.contentSize)
+        .keyboardShortcut("k", modifiers: [.command, .option])
 
         Window("About TiMac", id: AppWindowId.about.rawValue) {
             AboutView()

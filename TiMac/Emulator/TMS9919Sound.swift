@@ -349,6 +349,7 @@ class TMS9919Sound {
         // Speech runs even at zero volume, so its FIFO and status bits keep draining
         TMS5220Speech.shared.mixAudio(into: &mixBuffer, count: numSamples, outputRate: sampleFrequency)
         CassettePort.shared.mixAudio(into: &mixBuffer, count: numSamples, outputRate: Int(sampleFrequency))
+        MBX.shared.mixAudio(into: &mixBuffer, count: numSamples, outputRate: sampleFrequency)
         mixBuffer.withUnsafeBytes { bytes in
             _ = memcpy(streamPtr, bytes.baseAddress, numSamples * MemoryLayout<Int16>.stride)
         }
