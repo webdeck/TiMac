@@ -3,6 +3,23 @@
     <channel>
         <title>TiMac</title>
         <item>
+            <title>1.4</title>
+            <pubDate>Wed, 16 Dec 2026 18:31:06 -0800</pubDate>
+            <link>https://github.com/webdeck/TiMac</link>
+            <sparkle:version>6</sparkle:version>
+            <sparkle:shortVersionString>1.4</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>14.6</sparkle:minimumSystemVersion>
+            <description sparkle:format="markdown"><![CDATA[# TiMac 1.4
+
+- **MBX Explorer** (`⌥⇧⌘K`): see inside the Milton Bradley MBX: its 6809 CPU, speech chip, inputs and memory. Step through its code and edit its registers and RAM while paused.
+- **MBX log:** the MBX Explorer's **Log** tab lists the commands and answers between the TI and the MBX, decoded. **Ignore Idle Reports** leaves out keypad and joystick reports when nothing is pressed or moved.
+- **MBX breakpoints:** stop at an address in the MBX's code, when it reads or writes memory, or when the TI sends it a command.
+- **Explorer windows with tabs show their title again**, with the tabs just below it.
+- **The Window menu is in alphabetical order.**
+]]></description>
+            <enclosure url="https://github.com/webdeck/TiMac/releases/download/v1.4/TiMac-1.4.dmg" length="66712837" type="application/octet-stream" sparkle:edSignature="s60nVMXGqw97gwPN4Vw0UKktyMlUslDz6zs2zxpKEC8EJKOIXuh/S/jSq8sLbh9IpHjpXaVPX9u8yY6PKv32Cw=="/>
+        </item>
+        <item>
             <title>1.3.1</title>
             <pubDate>Wed, 16 Dec 2026 17:07:12 -0800</pubDate>
             <link>https://github.com/webdeck/TiMac</link>
@@ -34,23 +51,6 @@ New in 1.3: the Milton Bradley MBX. See the [1.3 release notes](https://github.c
 Use original dumps of the MBX cartridges. The disk conversions of Superfly, Space Bandits, Sewermania and Meteor Belt show garbled titles with the MBX plugged in.
 ]]></description>
             <enclosure url="https://github.com/webdeck/TiMac/releases/download/v1.3/TiMac-1.3.dmg" length="69158565" type="application/octet-stream" sparkle:edSignature="d26k3J/ANXZv8moTY673RPPnN6kktAZzltQVENKjzhjSz6pVSXjSDeoFt1z3PsFyykCFB//rZuWxrUHwUWu8DA=="/>
-        </item>
-        <item>
-            <title>1.2</title>
-            <pubDate>Tue, 15 Dec 2026 16:52:55 -0800</pubDate>
-            <link>https://github.com/webdeck/TiMac</link>
-            <sparkle:version>3</sparkle:version>
-            <sparkle:shortVersionString>1.2</sparkle:shortVersionString>
-            <sparkle:minimumSystemVersion>14.6</sparkle:minimumSystemVersion>
-            <description sparkle:format="markdown"><![CDATA[# TiMac 1.2
-
-- **P-Code card:** TiMac now runs the UCSD p-System, with its editor, filer and Pascal compiler. Turn it on in **Settings > Emulator**. It needs `ti99_pcode.zip` (part of MAME's `ti99_complete.zip`), the 32K memory expansion, a disk controller and p-System disks. Turn the TIPI off or move it to CRU address `>1200` or above, or the p-System won't find your disks.
-- **p-System disks:** the Disk Explorer and Quick Look list their files, read-only. The Disk Explorer also shows text files as text, and code files as p-code.
-- **p-Code Explorer** (`⇧⌘P`): follow the p-System's interpreter, with Step and Step Over.
-- **Breakpoints:** new types for the p-code PC and for reads from the P-Code card's GROMs.
-- **Memory Explorer and Heat Map:** both can show the P-Code card's GROMs.
-]]></description>
-            <enclosure url="https://github.com/webdeck/TiMac/releases/download/v1.2/TiMac-1.2.dmg" length="68910206" type="application/octet-stream" sparkle:edSignature="ZZYLi+34pw0WSGp+FEVh44akkIJcH9U5RCnN4WjM2Xfqmq6jzzXl+Q5T62C3ctQY4Eu4U51GcKYIxJ4AeBieAw=="/>
         </item>
     </channel>
 </rss>
