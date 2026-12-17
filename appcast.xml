@@ -3,6 +3,24 @@
     <channel>
         <title>TiMac</title>
         <item>
+            <title>1.3</title>
+            <pubDate>Wed, 16 Dec 2026 16:55:18 -0800</pubDate>
+            <link>https://github.com/webdeck/TiMac</link>
+            <sparkle:version>4</sparkle:version>
+            <sparkle:shortVersionString>1.3</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>14.6</sparkle:minimumSystemVersion>
+            <description sparkle:format="markdown"><![CDATA[# TiMac 1.3
+
+- **Milton Bradley MBX:** TiMac now emulates the MBX expansion system, with its keypad, analog joysticks, speech and voice recognition. Put `mbx_MM52664MBX-N_ROM.bin` in your ROMs folder, then set **Joystick Port** to **MBX** in **Settings > Emulator**.
+- **MBX Keypad** (`⌥⌘K`): click the MBX's keys, turn the joystick knobs, and put a scan of a game's overlay behind the keys.
+- **Voice commands:** games that use them can listen through the Mac's microphone. Turn it on in the MBX Keypad window; macOS asks for permission the first time.
+- **Game controllers:** the left thumbstick moves the MBX's joystick and the right thumbstick points its knob.
+
+Use original dumps of the MBX cartridges. The disk conversions of Superfly, Space Bandits, Sewermania and Meteor Belt show garbled titles with the MBX plugged in.
+]]></description>
+            <enclosure url="https://github.com/webdeck/TiMac/releases/download/v1.3/TiMac-1.3.dmg" length="69158565" type="application/octet-stream" sparkle:edSignature="d26k3J/ANXZv8moTY673RPPnN6kktAZzltQVENKjzhjSz6pVSXjSDeoFt1z3PsFyykCFB//rZuWxrUHwUWu8DA=="/>
+        </item>
+        <item>
             <title>1.2</title>
             <pubDate>Tue, 15 Dec 2026 16:52:55 -0800</pubDate>
             <link>https://github.com/webdeck/TiMac</link>
@@ -31,27 +49,6 @@
 - **Intel Macs:** TiMac is now a universal app, including the built-in TIPI, which needed Apple Silicon in 1.0.
 ]]></description>
             <enclosure url="https://github.com/webdeck/TiMac/releases/download/v1.1/TiMac-1.1.dmg" length="70373168" type="application/octet-stream" sparkle:edSignature="lk7Y59Wmz4sMnv/RiwLbQGIksMf0yRZXMOBzyriSVvmKAetwyLWYJpD/CvgCxg2wYSWOQHbtGMYp0T+ELkYYCw=="/>
-        </item>
-        <item>
-            <title>1.0</title>
-            <pubDate>Sun, 13 Dec 2026 13:05:48 -0800</pubDate>
-            <link>https://github.com/webdeck/TiMac</link>
-            <sparkle:version>1</sparkle:version>
-            <sparkle:shortVersionString>1.0</sparkle:shortVersionString>
-            <sparkle:minimumSystemVersion>14.6</sparkle:minimumSystemVersion>
-            <description sparkle:format="markdown"><![CDATA[# TiMac 1.0
-
-The first public release of TiMac, a TI-99/4A emulator for macOS (14.6 or later, Apple Silicon).
-
-- **Consoles:** TI-99/4, TI-99/4A and TI-99/4QI; TMS9918/TMS9918A, F18A, PICO9918 and PICO9918 PRO video.
-- **Cartridges:** MAME `.rpk` images, FinalGROM 99, StrangeCart, GRAM Kracker, Grommy2.
-- **Storage:** TI, CorComp, Myarc and HFDC disk controllers, cassette tapes, TIPI (remote or built in), SuperAMS and other memory cards.
-- **Sound and speech:** TMS9919 sound chip and the Speech Synthesizer.
-- **Debugging:** CPU, GPL, BASIC, Disk, Memory, VDP, Sound and Speech explorers, breakpoints, heat map, saved states.
-
-ROMs are not included: on first launch, choose a folder holding MAME's `ti99_complete.zip`. See the [README](https://github.com/webdeck/TiMac#readme) for details.
-]]></description>
-            <enclosure url="https://github.com/webdeck/TiMac/releases/download/v1.0/TiMac-1.0.dmg" length="56939081" type="application/octet-stream" sparkle:edSignature="JntntYlk2t9MkMCqqe9RPZjwI/kfomr97L9KfT6qB+iRduzw5vSfMsW99wvDHmWawdagXMt51K4pCy7nF2zYCA=="/>
         </item>
     </channel>
 </rss>
