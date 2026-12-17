@@ -62,6 +62,8 @@ struct EmulatorSnapshot: Codable {
     /// The Myarc Disk Controller, if it's fitted (absent in older files)
     var myarcDDCC: MyarcDiskController.SavedState?
     var tipi: TIPIDSR.SavedState?
+    /// The MBX, if it's plugged in (absent in older files)
+    var mbx: MBXConsole.State?
 
     private struct Version: Decodable {
         var version: Int
@@ -184,7 +186,8 @@ final class EmulatorStateModel {
                 hfdc: bus.hfdc.savedState, tiFDC: bus.tiFDC.savedState,
                 corcomp: [bus.corcomp, bus.corcompRevA].first(where: \.isEnabled)?.savedState,
                 myarcDDCC: bus.myarcDDCC.isEnabled ? bus.myarcDDCC.savedState : nil,
-                tipi: (bus.dsrMemory[TIPIDSR.cruAddress] as? TIPIDSR)?.savedState)
+                tipi: (bus.dsrMemory[TIPIDSR.cruAddress] as? TIPIDSR)?.savedState,
+                mbx: MBX.shared.savedState)
         }
         try snapshot.encoded().write(to: url, options: .atomic)
     }
@@ -368,6 +371,9 @@ final class EmulatorStateModel {
             }
             if let tipi = bus.dsrMemory[TIPIDSR.cruAddress] as? TIPIDSR, let state = snapshot.tipi {
                 tipi.restore(state)
+            }
+            if let state = snapshot.mbx {
+                MBX.shared.restore(state)
             }
             TMS9901CRU.shared.restore(snapshot.cru)
             cpu.restore(snapshot.cpu)

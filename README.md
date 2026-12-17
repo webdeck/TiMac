@@ -183,6 +183,24 @@ Insert your p-System disks before turning the card on, because the p-System look
 
 The Disk Explorer and Quick Look list the files on p-System disks, which are read-only there.
 
+### Milton Bradley MBX
+
+The MBX adds a keypad, analog joysticks, speech and voice recognition to the games made for it.  To use it:
+1. Put `mbx_MM52664MBX-N_ROM.bin` in your ROMs folder
+2. Set **Joystick Port** to **MBX** in the **Emulator** tab of **Settings**.  The MBX says "Ready"
+3. Open **Window** > **MBX Keypad** (`⌥⌘K`)
+
+In the **MBX Keypad** window:
+- Click the keys.  Games read the keypad only once or twice a second, so a click takes a moment to act.
+- **Choose Overlay...** puts a scan of a game's keypad overlay behind the keys.
+- The sliders turn the joysticks' knobs, and **Trigger**, **1**, **2** and **3** are their buttons.
+- **Use the Mac's microphone as the headset** is for voice commands.  macOS asks for permission the first time.  Use headphones, so the game doesn't hear itself.
+- **Power Cycle** turns the MBX off and on, which clears its trained words.
+
+The keyboard's joystick keys move the sticks.  On a game controller, the left thumbstick is the stick, the right thumbstick the knob (it points where you push, and stays there when you let go), `A`, the shoulders and the triggers the trigger, and `X`, `Y` and `B` buttons 1, 2 and 3.
+
+MBX cartridges need their full 16K ROM and the `mbx` board with its RAM in the `.rpk`.  One that hangs with a steady beep after you choose it from the menu is an incomplete copy.
+
 ### GRAM Kracker
 
 The GRAM Kracker by Miller's Graphics plugs into the cartridge port and has its own slot for a cartridge.  It holds 64K of GRAM that can stand in for every GROM (the console's GROMs 0–2 and a cartridge's GROMs 3–7), two 8K RAM banks at `>6000`, and a loader that copies cartridges and the console's GROMs to and from disk.
@@ -207,7 +225,7 @@ The **Settings** window (`⌘,`) has these tabs:
   - **P-Code card**: fits the P-Code card (see **P-Code Card**).
   - **Volume**, with a test beep.
   - **Enable Speech Synthesizer** and **Play Cassette Audio** (both on by default).
-  - **Joystick Port** and **Alpha Lock Blocks Joystick Up** (see **Joysticks and Mouse**).
+  - **Joystick Port** and **Alpha Lock Blocks Joystick Up** (see **Joysticks and Mouse** and **Milton Bradley MBX**).
   - **Appearance**: Light, Dark or Auto (follows macOS).
   - **Explorer Windows Update**: how often the **Explorer** windows refresh while the emulator runs (see **Explorers**).
 - **Video**: the video display processor and the refresh rate (see **Video Display Processors**).
@@ -305,7 +323,7 @@ A list of every menu item.  Items that need a paused emulator, a cartridge, a di
 
 **Window**
 - **TI-99/4A** (`⌘E`): the emulator window.
-- **Breakpoints** (`⇧⌘B`), **CPU Explorer** (`⇧⌘E`), **CRU Explorer** (`⌥⇧⌘C`), **GPL Explorer** (`⌥⇧⌘E`), **p-Code Explorer** (`⇧⌘P`), **BASIC Explorer** (`⌥⇧⌘B`), **Disk Explorer** (`⇧⌘D`), **GROM Explorer** (`⌥⇧⌘G`), **Heat Map** (`⇧⌘H`), **Memory Explorer** (`⌥⇧⌘M`), **Module Explorer** (`⇧⌘M`), **Sound Explorer** (`⌥⇧⌘S`), **Speech Explorer** (`⌥⇧⌘P`) and **VDP Explorer** (`⇧⌘V`): see **Explorers** below.
+- **Breakpoints** (`⇧⌘B`), **CPU Explorer** (`⇧⌘E`), **CRU Explorer** (`⌥⇧⌘C`), **GPL Explorer** (`⌥⇧⌘E`), **p-Code Explorer** (`⇧⌘P`), **BASIC Explorer** (`⌥⇧⌘B`), **Disk Explorer** (`⇧⌘D`), **GROM Explorer** (`⌥⇧⌘G`), **Heat Map** (`⇧⌘H`), **MBX Keypad** (`⌥⌘K`), **Memory Explorer** (`⌥⇧⌘M`), **Module Explorer** (`⇧⌘M`), **Sound Explorer** (`⌥⇧⌘S`), **Speech Explorer** (`⌥⇧⌘P`) and **VDP Explorer** (`⇧⌘V`): see **Explorers** below.
 
 **Emulator window title bar**
 

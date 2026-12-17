@@ -107,7 +107,13 @@ final class GameControllerJoysticks {
             if let gamepad = controller.extendedGamepad {
                 gamepad.valueChangedHandler = { [weak self] gamepad, _ in
                     guard let self = self, let joystick = joystick else { return }
-                    self.joystickRows[joystick] = Self.rows(for: gamepad)
+                    if (MBX.shared.isAttached) {
+                        self.joystickRows[joystick] = Self.rows(dpad: gamepad.dpad, fire: false)
+                        Self.moveMBXStick(joystick, gamepad)
+                    }
+                    else {
+                        self.joystickRows[joystick] = Self.rows(for: gamepad)
+                    }
                 }
             }
             else if let gamepad = controller.microGamepad {
@@ -131,6 +137,31 @@ final class GameControllerJoysticks {
                    gamepad.leftShoulder.isPressed || gamepad.rightShoulder.isPressed ||
                    gamepad.leftTrigger.isPressed || gamepad.rightTrigger.isPressed
         return rows(dpad: gamepad.dpad, fire: fire) | rows(dpad: gamepad.leftThumbstick, fire: false)
+    }
+
+    /// The MBX's sticks are analog, with a knob (here the right thumbstick) and four buttons.
+    private static func moveMBXStick(_ joystick: Int, _ gamepad: GCExtendedGamepad) {
+        let auxiliary = [gamepad.buttonX, gamepad.buttonY, gamepad.buttonB]
+        let trigger = gamepad.buttonA.isPressed || gamepad.leftShoulder.isPressed || gamepad.rightShoulder.isPressed ||
+                      gamepad.leftTrigger.isPressed || gamepad.rightTrigger.isPressed
+        MBX.shared.setStick(joystick) { stick in
+            stick.x = gamepad.leftThumbstick.xAxis.value
+            stick.y = -gamepad.leftThumbstick.yAxis.value
+            if let knob = knob(x: gamepad.rightThumbstick.xAxis.value, y: gamepad.rightThumbstick.yAxis.value) {
+                stick.knob = knob
+            }
+            stick.buttons = trigger ? 1 : 0
+            for (index, button) in auxiliary.enumerated() where button.isPressed {
+                stick.buttons |= 1 << (index + 1)
+            }
+        }
+    }
+
+    /// The knob's range is one full turn, with up in the middle, so it points where the thumbstick does.
+    /// Nil near the center: a real knob stays where it was turned.
+    private static func knob(x: Float, y: Float) -> Float? {
+        guard hypot(x, y) >= thumbstickThreshold else { return nil }
+        return 0.5 + atan2(x, y) / (2 * .pi)
     }
 
     private static func rows(dpad: GCControllerDirectionPad, fire: Bool) -> UInt8 {
