@@ -867,7 +867,7 @@
 			buildSettings = {
 				CODE_SIGN_ENTITLEMENTS = TIFilePreview/TIFilePreview.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 4;
+				CURRENT_PROJECT_VERSION = 5;
 				ENABLE_APP_SANDBOX = YES;
 				ENABLE_HARDENED_RUNTIME = YES;
 				ENABLE_USER_SELECTED_FILES = readonly;
@@ -881,7 +881,7 @@
 					"@executable_path/../../../../Frameworks",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 14.6;
-				MARKETING_VERSION = 1.3;
+				MARKETING_VERSION = 1.3.1;
 				PRODUCT_BUNDLE_IDENTIFIER = com.webdeck.TiMac.TIFilePreview;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
@@ -898,7 +898,7 @@
 			buildSettings = {
 				CODE_SIGN_ENTITLEMENTS = TIFilePreview/TIFilePreview.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 4;
+				CURRENT_PROJECT_VERSION = 5;
 				ENABLE_APP_SANDBOX = YES;
 				ENABLE_HARDENED_RUNTIME = YES;
 				ENABLE_USER_SELECTED_FILES = readonly;
@@ -912,7 +912,7 @@
 					"@executable_path/../../../../Frameworks",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 14.6;
-				MARKETING_VERSION = 1.3;
+				MARKETING_VERSION = 1.3.1;
 				PRODUCT_BUNDLE_IDENTIFIER = com.webdeck.TiMac.TIFilePreview;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
@@ -1058,7 +1058,7 @@
 				CODE_SIGN_ENTITLEMENTS = TiMac/TiMac.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 4;
+				CURRENT_PROJECT_VERSION = 5;
 				DEAD_CODE_STRIPPING = YES;
 				DEVELOPMENT_ASSET_PATHS = "\"TiMac/Preview Content\"";
 				ENABLE_HARDENED_RUNTIME = YES;
@@ -1068,14 +1068,14 @@
 				INFOPLIST_FILE = TiMac/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = TiMac;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.simulation-games";
-				INFOPLIST_KEY_NSMicrophoneUsageDescription = "The emulated MBX listens for the words you train it with.";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Only the MBX's voice commands use the microphone. If you don't use them, choose Don't Allow: sound still works.";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright © 2026 WebDeck Software. Licensed under the GNU GPL v3 or later.";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 14.6;
-				MARKETING_VERSION = 1.3;
+				MARKETING_VERSION = 1.3.1;
 				PRODUCT_BUNDLE_IDENTIFIER = com.webdeck.TiMac;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
@@ -1092,7 +1092,7 @@
 				CODE_SIGN_ENTITLEMENTS = TiMac/TiMac.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 4;
+				CURRENT_PROJECT_VERSION = 5;
 				DEAD_CODE_STRIPPING = YES;
 				DEVELOPMENT_ASSET_PATHS = "\"TiMac/Preview Content\"";
 				ENABLE_HARDENED_RUNTIME = YES;
@@ -1102,14 +1102,14 @@
 				INFOPLIST_FILE = TiMac/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = TiMac;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.simulation-games";
-				INFOPLIST_KEY_NSMicrophoneUsageDescription = "The emulated MBX listens for the words you train it with.";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Only the MBX's voice commands use the microphone. If you don't use them, choose Don't Allow: sound still works.";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright © 2026 WebDeck Software. Licensed under the GNU GPL v3 or later.";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 14.6;
-				MARKETING_VERSION = 1.3;
+				MARKETING_VERSION = 1.3.1;
 				PRODUCT_BUNDLE_IDENTIFIER = com.webdeck.TiMac;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;

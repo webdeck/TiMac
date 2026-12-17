@@ -201,6 +201,8 @@ The keyboard's joystick keys move the sticks.  On a game controller, the left th
 
 MBX cartridges need their full 16K ROM and the `mbx` board with its RAM in the `.rpk`.  One that hangs with a steady beep after you choose it from the menu is an incomplete copy.
 
+If your Mac's sound output also has a microphone (a USB headset, for example), macOS asks for the microphone the first time TiMac starts, even without an MBX, and TiMac waits for your answer.  If you don't use voice commands, choose **Don't Allow**: sound still works.  You can change it later in **System Settings** > **Privacy & Security** > **Microphone**.
+
 ### GRAM Kracker
 
 The GRAM Kracker by Miller's Graphics plugs into the cartridge port and has its own slot for a cartridge.  It holds 64K of GRAM that can stand in for every GROM (the console's GROMs 0–2 and a cartridge's GROMs 3–7), two 8K RAM banks at `>6000`, and a loader that copies cartridges and the console's GROMs to and from disk.
