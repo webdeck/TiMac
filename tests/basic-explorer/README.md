@@ -2,7 +2,7 @@
 
 Covers the TI BASIC Explorer's listing, variables, stack, pointers, open files (PABs), Step Line, Step Over, editing, the BASIC line and variable write breakpoints, and the MCP `state` line (`docs/basic-explorer.md`).
 
-Last run: 2026-12-06, all steps passed. Step 11 (the **Break on Write…** context menu) needs full-screen computer use: context menus can't be opened in the background. The line done return (step 6's note, step 8) and the running test (step 1) were also run on the 99/4: >19F6, NEXT's next line, the last line, and running false at the prompt and after BREAK. `tools/basic-reader-check/run.sh` checks the reader, the line start and line done searches, and every condition without the app.
+Last run: 2026-12-06, all steps passed. Step 11 (the **Break on Write…** context menu) needs full-screen computer use: context menus can't be opened in the background, and the MCP `ui` and `menu` tools don't reach them. The line done return (step 6's note, step 8) and the running test (step 1) were also run on the 99/4: >19F6, NEXT's next line, the last line, and running false at the prompt and after BREAK. `tools/basic-reader-check/run.sh` checks the reader, the line start and line done searches, and every condition without the app.
 
 In `type`, `{FCTN+4}` is CLEAR (BREAK). Typing waits for keyboard scans, so `resume` before a `type` when paused.
 
@@ -10,7 +10,7 @@ In `type`, `{FCTN+4}` is CLEAR (BREAK). Typing waits for keyboard scans, so `res
 
 1. Build the `TiMac` scheme and launch it with `-MCPServer YES -AutomationMenu YES`, no cartridge, console TI-99/4A. `open_window` `basicExplorer`. Expected: "No BASIC program here…".
    - In TI BASIC, enter `10 X=X+1` / `20 GOTO 10` and `pause` at the prompt. Expected: `state` says `running false`, the window says "No program running", and Play, Step Line and Step Over are disabled. `RUN`: Pause is enabled; pause with it: Play and Step Line are enabled. After BREAK (FCTN+4, SHIFT+C on the 99/4), paused: disabled again.
-   - Layout: with an array expanded, `app_ax_find` role `AXRow` running and paused: the Variables rows' frames are identical (`docs/ui.md`).
+   - Layout: with an array expanded, `ui` `{"window":"basicExplorer","filter":"Row","frames":true}` running and paused: the Variables rows' frames are identical (`docs/ui.md`).
 2. `type` ` 1{READY}` then the program below, without `RUN`. Expected: the listing shows every line; no current line.
    ```
    10 DIM A(5)

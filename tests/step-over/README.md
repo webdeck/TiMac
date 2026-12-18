@@ -29,7 +29,7 @@ T11 relies on the console ROM's XOP 1 vector at >0044 (WP >FFD8, PC >FFF8, in ex
 
 1. Build the `TiMac` scheme and launch it with Extended BASIC:
    `open -g -a <built TiMac.app> carts/extended_basic.rpk --args -AutomationMenu YES`
-2. Type ` 2{READY}`, then the output of `python3 tests/step-over/make_call_load.py`, then `{READY}`, into the emulator window's text area with `app_type`. These are immediate-mode lines, so no XB program sits in high memory where the XOP workspace (>FFD8–>FFFF) is.
+2. Type ` 2{READY}`, then the output of `python3 tests/step-over/make_call_load.py`, then `{READY}`, with the MCP `type` tool. These are immediate-mode lines, so no XB program sits in high memory where the XOP workspace (>FFD8–>FFFF) is.
 3. Open Window > CPU Explorer and pause. Set PC to `3000` and ST to `0000` (double-click the field, type, Return).
 4. Step 3 times (LWPI, LI, LIMI): Step Over stays disabled, then turns on with the BL at >300C next.
 5. Press Step Over once per case, T1 to T11, checking the PC in the table above and WP >3100. Before T12, Step once for the `LIMI 2`. T10 and T12 take about 0.1 s, so capture again if the CPU still shows running. If a case runs on with no stop, it failed; Pause.

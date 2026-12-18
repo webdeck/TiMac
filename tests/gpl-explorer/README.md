@@ -2,7 +2,7 @@
 
 Covers the GPL Explorer's display, Step, Step Over, the GPL PC breakpoint and the MCP `state` line (`docs/gpl-explorer.md`). Addresses are the 99/4A console GROMs.
 
-Last run: 2026-12-05, all steps passed. Step 6 works in the background with `-AutomationMenu YES`: `app_type` with `overwrite_existing: true` into each field (`docs/automation.md`).
+Last run: 2026-12-05, all steps passed. Step 6 works in the background: `ui` `set` on each field (`{"window":"gplExplorer","filter":"TextField"}` lists them), which types the value and presses Return.
 
 ## Steps
 

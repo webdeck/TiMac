@@ -7,7 +7,7 @@ Covers Help > Report a Bug… (`docs/bug-reports.md`).
 1. Launch with `-MCPServer YES -AutomationMenu YES`; `open -g -a <app> carts`, then `open` `extended_basic.rpk`.
 2. `type` `" 2{READY}10 PRINT \"BUG HERE\"\nRUN\n"`.
 3. Make an empty folder in the repo (the sandbox blocks `/tmp`) and `open -g -a <app> <folder>` so it is the automation folder.
-4. `open_window` `bugReport`. With computer-use, check **Save Report…** is disabled. Type 20+ characters into the first two boxes; it enables. Press it.
+4. `open_window` `bugReport` (it pauses the emulator; `pause` first if the window was already open). `ui` `{"window":"bugReport"}`: **Save Report…** is `[disabled]`. `ui` `set` 20+ characters into the first two text boxes (by `id`); it enables. `ui` `press` it.
 5. `unzip -l` the zip in the folder, and unzip it.
 6. `pause`, then `load_state` the extracted `state.tistate`; `read_screen`.
 7. Delete the folder.

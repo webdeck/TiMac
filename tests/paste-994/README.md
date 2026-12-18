@@ -10,7 +10,7 @@ Last run: 2026-12-02, all steps passed on the 99/4; step 6 passed on the 4A and 
    ```bash
    open -g -a <built TiMac.app> --args -AutomationMenu YES -ConsoleModel ti99_4
    ```
-2. At the title screen, `app_type` into the keyboard text input (the window's AXTextArea):
+2. At the title screen, `type` (the MCP tool; launch with `-MCPServer YES` too):
    ```
     1{READY}
    ```

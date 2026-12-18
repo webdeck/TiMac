@@ -12,15 +12,15 @@ Checks the Milton Bradley MBX (`docs/mbx.md`): the link to the TI, keypad, joyst
 
 1. `mbx` `state`: plugged in, self-test errors >00, and a loudest output of about 40 (it said READY).
 2. Quit and launch again: still plugged in.
-3. `mbx_championship_baseball.rpk`, any key, `2`, then `type` `AL{ENTER}` and `BO{ENTER}`. At RECORD VOICE COMMANDS, click **Yes** once in the MBX Keypad window: the game goes on to the recording prompt.
+3. `mbx_championship_baseball.rpk`, any key, `2`, then `type` `AL{ENTER}` and `BO{ENTER}`. At RECORD VOICE COMMANDS, press **Yes** once (`mbx` `{"action":"press","key":"Yes"}`, or the MBX Keypad window): the game goes on to the recording prompt.
 4. At each PLEASE SAY, `mbx` `say` the word shown. Nine words, twice, for AL; then YES and the same for BO (GO skips training for both). Every word is accepted, then the game starts.
 5. With BO in the field, `say` each word and `peek` >388B (`mbx` `peek`): 1 pitcher, 2 first, 3 second, 4 third, 5 home, 6 shortstop, 7 left, 8 centerfield, 9 right. An untrained word gives a much larger distance at >3887.
 6. `pause`, `save_state`, quit, launch, `mbx` `set` `enabled` false, `load_state`, `resume`: the MBX is plugged in again and still recognizes the words.
 7. `mb_superfly.rpk` (from the original dump: its title follows the first key, without the TI menu, and is drawn right with the MBX in): type a name, then GO. About 6 seconds later: `joystick` moves the fly the way it's held; `stick` `knob` 0.25, 0.5, 0.75 and 1 face it left, up, right and down, and so does pointing a game controller's right thumbstick those ways, half or fully pushed (it stays when released); after button 1 a shot goes about 40 pixels and after button 3 over 100; button 2 sprays.
 8. `set` `enabled` false, Extended BASIC, `CALL JOYST(1,X,Y)`: ordinary joysticks read 4 4 for right and up, -4 0 for left.
-9. Settings > Emulator > Joystick Port switches between Joysticks, Mechatronics Mouse and MBX.
+9. Settings > Emulator > Joystick Port (`open_window` `settings` tab `Emulator`, then `ui` `press` each radio button) switches between Joysticks, Mechatronics Mouse and MBX.
 10. MBX Keypad > **Choose Overlay…**: a scan of an overlay lines up with the keys.
-11. At Baseball's ENTER YOUR NAME, press real keys (computer use `app_key`, or by hand; `type` pastes, which skips the joystick key rule): `MIKEY`, Enter, `SDXJQ`. Every letter appears. In Superfly, the right arrow and E still move the fly right and up.
+11. At Baseball's ENTER YOUR NAME, press keys by time, as real keys are (`type` with `key_ms` 100; plain `type` pastes, which skips the joystick key rule): `MIKEY{ENTER}SDXJQ`. Every letter appears (checked 2026-12-18 with `key_ms`). In Superfly, the right arrow and E still move the fly right and up.
 12. In a Baseball game, open `mb_superfly.rpk` and press a key: its title appears. The cutoff only sometimes lands inside a byte, so also: `pause` while `mbx` `state` shows the 6809 PC at >E299 to >E373, `save_state`, then `load_state`, `resume`, `open` a cartridge: the PC leaves that range.
 13. After step 4, `reset`, start Baseball again with the same names and press GO instead of YES for both: step 5's words are still recognized.
 14. `mousetest.rpk`, then Settings > Emulator > Joystick Port: Mechatronics Mouse. The MBX is unplugged, a click on the screen captures the pointer, and moving the mouse changes the X and Y totals (half a count per point, right and down positive); the left button turns the lower two values from >001F to >001E, the right to >000F. Escape releases the pointer.

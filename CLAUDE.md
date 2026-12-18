@@ -134,7 +134,7 @@ Details per area live in `docs/`. Read the file before working in that area, and
 | Insert the StrangeCart, list or select its images | `strangecart` (`state`, `insert`, `select`) | Cartridges > Insert StrangeCart, Settings > StrangeCart |
 | Hold joystick directions | `joystick` | the Automation menu's Hold/Release |
 | Quit the app | `quit` (the app ignores `kill`'s SIGTERM) | `kill -9` |
-| Read a window's controls, press, select (table rows), type into a field, pick a pop-up item | `ui` (`list` with `filter`, `press`, `select`, `set`) | computer-use screenshots and clicks |
+| Read a window's controls, press, select (table rows), type into a field, pick a pop-up item | `ui` (`list` with `filter`, `press`, `select`, `set`; `frames` for paused/running row sizes) | computer-use screenshots and clicks, `app_ax_find` |
 | See a window (layout, colors) | `ui` `screenshot` (offscreen, `scale` 0.5) | `app_screenshot` |
 | Run a menu item, see what's enabled | `menu` (`list`, `choose` `"Edit > Stop Pasting"`) | `app_menu` |
 | Read or answer an alert (ROMs Needed, Rename…, Delete…) | `alert` (`read`, `press` with `button` and `text`) | clicking it |

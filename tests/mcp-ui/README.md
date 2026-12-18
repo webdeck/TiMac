@@ -27,3 +27,7 @@ Last run: 2026-12-18, all steps passed.
     - Expected: `Picked 50 Hz (PAL)`; `state` `{"lines":["8379"]}` a second apart grows by about 50. Set it back to `60 Hz (NTSC)`.
 11. `ui` `{"window":"diskExplorer","action":"screenshot"}` and `screenshot` `{"region":[0,0,128,40]}`.
     - Expected: the window at half its size in points, drawn while behind other windows; a 128×40 image.
+12. `open_window` `bugReport`; `ui` `set` text into its first two `TextArea`s (text views); Save Report… enables. `pause` first if the window was already open.
+13. Without `-AutomationMenu`, Breakpoints' Import… opens an Open panel: `alert` names it, `press` `Cancel` closes it.
+14. `ui` `{"window":"basicExplorer","filter":"Row","frames":true}` running and paused: each row's `@x,y wxh` is the same.
+15. `ui` `focus` while TiMac is in the background replies that no window is key (macOS won't let it come forward itself).

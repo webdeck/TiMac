@@ -2284,8 +2284,8 @@ extension MCPTools {
             The alert or sheet in front (an NSAlert, including the launch "ROMs Needed" alert and Disk \
             Explorer's prompts). read (the default) returns its title, text, fields and buttons, or says \
             none is open; press clicks the button named by button (case ignored, "..." matches "…"), \
-            after typing text into its first editable field when text is given. Open and Save panels \
-            aren't alerts: with -AutomationMenu YES they don't open.
+            after typing text into its first editable field when text is given. An Open or Save panel \
+            can only be cancelled (press Cancel); with -AutomationMenu YES they don't open.
             """,
         inputSchema: [
             "type": "object",
@@ -2299,6 +2299,19 @@ extension MCPTools {
             MainActor.assumeIsolated {
                 guard let window = alertWindow(), let content = window.contentView else {
                     reply(text("No alert is open"), false)
+                    return
+                }
+                // Open and Save panels draw their contents in another process: only Cancel works
+                if let panel = window as? NSSavePanel {
+                    guard (arguments["action"] as? String ?? "read") == "press" else {
+                        reply(text("\(panel is NSOpenPanel ? "Open" : "Save") panel: \(panel.title ?? "")\nIts contents can't be read; press Cancel closes it (with -AutomationMenu YES panels don't open)"), false)
+                        return
+                    }
+                    guard let title = arguments["button"] as? String, matches(title, "Cancel") else {
+                        reply(text("Only Cancel can be pressed in an Open or Save panel"), true)
+                        return
+                    }
+                    performSoon(closing: panel, { panel.cancel(nil) }, reply: reply) { "Cancelled the panel" }
                     return
                 }
                 guard (arguments["action"] as? String ?? "read") == "press" else {
@@ -2398,6 +2411,23 @@ extension MCPTools {
                 if label.isEmpty { label = cellText(object) }
                 let isSelected = (ax(object, "isAccessibilitySelected") as? Bool) ?? false
                 result.append(UIElement(object: object, depth: depth, role: isSelected ? "Row [selected]" : "Row", label: label, value: "", isEnabled: true))
+                // Its controls (a checkbox, a field) go under it, so they can be pressed or set
+                func controls(_ object: NSObject, level: Int) {
+                    guard level < 6 else { return }
+                    for child in ((ax(object, "accessibilityChildren") as? [Any]) ?? []).compactMap({ $0 as? NSObject }) {
+                        let childRole = describe(ax(child, "accessibilityRole")).replacingOccurrences(of: "AX", with: "")
+                        if ["CheckBox", "Button", "TextField", "PopUpButton", "RadioButton", "MenuButton"].contains(childRole) {
+                            var childLabel = describe(ax(child, "accessibilityLabel"))
+                            if childLabel.isEmpty { childLabel = describe(ax(child, "accessibilityTitle")) }
+                            result.append(UIElement(object: child, depth: depth + 1, role: childRole, label: childLabel,
+                                                    value: describe(ax(child, "accessibilityValue")),
+                                                    isEnabled: (ax(child, "isAccessibilityEnabled") as? Bool) ?? true))
+                        } else {
+                            controls(child, level: level + 1)
+                        }
+                    }
+                }
+                controls(object, level: 0)
                 return
             }
             let value = describe(ax(object, "accessibilityValue"))
@@ -2408,7 +2438,9 @@ extension MCPTools {
             let isShown = (ax(object, "isAccessibilityElement") as? Bool) ?? false
             let isUseful = isShown && !role.isEmpty && (!role.hasPrefix("Group") || !label.isEmpty) && role != "Unknown"
             if isUseful {
-                let isEnabled = role.hasPrefix("Window") || role.hasPrefix("Toolbar") || ((ax(object, "isAccessibilityEnabled") as? Bool) ?? true)
+                // AppKit reports text views, scroll areas and the like as disabled whatever their state
+                let alwaysEnabled = ["Window", "Toolbar", "TextArea", "ScrollArea", "ScrollBar", "ValueIndicator"].contains { role.hasPrefix($0) }
+                let isEnabled = alwaysEnabled || ((ax(object, "isAccessibilityEnabled") as? Bool) ?? true)
                 result.append(UIElement(object: object, depth: depth, role: role, label: label, value: value, isEnabled: isEnabled))
             }
             var children = ((ax(object, "accessibilityChildren") as? [Any]) ?? []).compactMap { $0 as? NSObject }
@@ -2457,16 +2489,27 @@ extension MCPTools {
     @MainActor private static func cellText(_ object: NSObject, depth: Int = 0) -> String {
         guard depth < 6 else { return "" }
         let children = ((ax(object, "accessibilityChildren") as? [Any]) ?? []).compactMap { $0 as? NSObject }
-        let own = describe(ax(object, "accessibilityValue"))
+        var own = describe(ax(object, "accessibilityValue"))
+        if own.isEmpty { own = describe(ax(object, "accessibilityTitle")) }
+        if own.isEmpty { own = describe(ax(object, "accessibilityLabel")) }
         let texts = (children.isEmpty ? [own] : children.map { cellText($0, depth: depth + 1) }).filter { !$0.isEmpty }
         return texts.joined(separator: " | ")
+    }
+
+    /// The element's frame in the window, in points from its top left
+    @MainActor private static func uiFrame(_ element: UIElement, in window: NSWindow) -> String {
+        guard let screen = (ax(element.object, "accessibilityFrame") as? NSValue)?.rectValue else { return "" }
+        let frame = window.convertFromScreen(screen)
+        let top = window.frame.height - frame.maxY
+        return String(format: " @%.0f,%.0f %.0fx%.0f", frame.minX, top, frame.width, frame.height)
     }
 
     @MainActor private static func uiLine(_ index: Int, _ element: UIElement) -> String {
         var line = String(repeating: "  ", count: element.depth) + "\(index) \(element.role)"
         if !element.label.isEmpty { line += " \"\(element.label)\"" }
         if !element.value.isEmpty && element.value != element.label {
-            line += " =\"\(element.value.count > 80 ? element.value.prefix(80) + "…" : Substring(element.value))\""
+            let value = element.value.replacingOccurrences(of: "\n", with: " ⏎ ")
+            line += " =\"\(value.count > 80 ? value.prefix(80) + "…" : Substring(value))\""
         }
         if !element.isEnabled { line += " [disabled]" }
         return line
@@ -2516,20 +2559,24 @@ extension MCPTools {
             An app window's controls as text, from its accessibility tree, in place of screenshots and \
             clicks. windows lists the visible windows. list (the default) shows window's elements, one \
             per line: id, role, "label", ="value", [disabled], indented by nesting; filter keeps lines \
-            containing it; a table row is one line of its cells' text. press presses the element \
+            containing it; frames adds each one's frame (@x,y wxh, points from the window's top left), to \
+            compare layouts paused and running; a table row is one line of its cells' text. press presses the element \
             (button, checkbox, radio button, tab, menu item) named by id or label (role narrows a label); \
             select selects it (a table row). set types value into a text field and presses Return \
-            (submit false skips it), or picks \
+            (submit false skips it), replaces a text view's text, or picks \
             the item titled value in a pop-up button. screenshot draws the window offscreen at scale \
-            of its size in points (default 0.5). window is an open_window name (cpuExplorer, settings, …), "alert", "key", or \
+            of its size in points (default 0.5). focus makes the window key, for menu commands that act on the focused window, such as \
+            Edit > Find; only while TiMac is the active app (a background app has no key window). \
+            window is an open_window name (cpuExplorer, settings, …), "alert", "key", or \
             a window title. Ids are positions in the list: list again after the window changes.
             """,
         inputSchema: [
             "type": "object",
             "properties": [
-                "action": ["type": "string", "enum": ["windows", "list", "press", "select", "set", "screenshot"]],
+                "action": ["type": "string", "enum": ["windows", "list", "focus", "press", "select", "set", "screenshot"]],
                 "window": ["type": "string", "description": "open_window name, \"alert\", \"key\" or a window title (default main)"],
                 "filter": ["type": "string", "description": "list: keep lines containing this (case ignored)"],
+                "frames": ["type": "boolean", "description": "list: add each element's frame, @x,y widthxheight in points from the window's top left"],
                 "id": ["type": "integer", "description": "Element number from list"],
                 "label": ["type": "string", "description": "Element label (exact, else contained; case ignored)"],
                 "role": ["type": "string", "description": "Element role to narrow label, such as Button, CheckBox, RadioButton, TextField"],
@@ -2553,6 +2600,18 @@ extension MCPTools {
                     reply(text("No visible window \"\(name)\": open it with open_window, or see action windows"), true)
                     return
                 }
+                if action == "focus" {
+                    // SwiftUI's focused-window commands (Find, the hex dumps' Undo and Copy) follow the
+                    // key window, and an app in the background has none
+                    window.makeKeyAndOrderFront(nil)
+                    MCPServer.onMain(after: 0.3) {
+                        MainActor.assumeIsolated {
+                            reply(text(window.isKeyWindow ? "\(window.title) is the key window"
+                                       : "\(window.title) is in front, but TiMac is in the background, so no window is key (macOS doesn't let it come forward by itself: click it, or use full-screen control)"), !window.isKeyWindow)
+                        }
+                    }
+                    return
+                }
                 if action == "screenshot" {
                     let scale = min(max(arguments["scale"] as? Double ?? 0.5, 0.1), 2)
                     guard let png = windowImage(window, scale: scale) else {
@@ -2564,7 +2623,8 @@ extension MCPTools {
                 }
                 let elements = uiElements(window)
                 if action == "list" {
-                    var lines = elements.enumerated().map { uiLine($0.offset, $0.element) }
+                    let showFrames = arguments["frames"] as? Bool ?? false
+                    var lines = elements.enumerated().map { uiLine($0.offset, $0.element) + (showFrames ? uiFrame($0.element, in: window) : "") }
                     if let filter = arguments["filter"] as? String, !filter.isEmpty {
                         lines = lines.filter { $0.range(of: filter, options: .caseInsensitive) != nil }.map { $0.trimmingCharacters(in: .whitespaces) }
                     }
@@ -2648,7 +2708,13 @@ extension MCPTools {
                                 reply(text("Picked \(menu.items[index].title)"), false)
                             }
                         }
-                    } else if element.role.hasPrefix("TextField") || element.role.hasPrefix("TextArea") || element.role.hasPrefix("ComboBox"),
+                    } else if element.role.hasPrefix("TextArea"), let textView = backingView(element.object, in: window, NSTextView.self), textView.isEditable {
+                        // A text view (SwiftUI's TextEditor): typed in, so its binding hears it; Return would add a line
+                        window.makeFirstResponder(textView)
+                        textView.insertText(value, replacementRange: NSRange(location: 0, length: (textView.string as NSString).length))
+                        window.makeFirstResponder(nil)
+                        reply(text("Set \(element.role) \"\(element.label)\" to \"\(value.count > 40 ? value.prefix(40) + "…" : Substring(value))\""), false)
+                    } else if element.role.hasPrefix("TextField") || element.role.hasPrefix("ComboBox"),
                               let field = backingView(element.object, in: window, NSTextField.self), field.isEditable {
                         // Typed through the field editor, so SwiftUI's binding hears it, then Return, as
                         // a person commits (onSubmit), and editing ends

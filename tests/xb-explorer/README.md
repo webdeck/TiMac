@@ -2,7 +2,7 @@
 
 Covers the BASIC Explorer in Extended BASIC 1.1: the dialect switch, SUB sections in the listing and Variables, Step Over a CALL, values in the 32K, variable breakpoints across a CALL, the Sprites and Links tabs, and XB without 32K (`docs/basic-explorer.md`, **Extended BASIC**). The TI BASIC steps are in `tests/basic-explorer/`.
 
-Last run: 2026-12-06, all steps passed on the TI-99/4A; steps 1, 6 and 8 also on the 4QI and the 99/4 (where XB is menu choice 3). Step 11 needs full-screen computer use: context menus can't be opened in the background.
+Last run: 2026-12-06, all steps passed on the TI-99/4A; steps 1, 6 and 8 also on the 4QI and the 99/4 (where XB is menu choice 3). Step 11 needs full-screen computer use: context menus can't be opened in the background, and the MCP `ui` and `menu` tools don't reach them.
 
 ## Program
 
@@ -30,7 +30,7 @@ Last run: 2026-12-06, all steps passed on the TI-99/4A; steps 1, 6 and 8 also on
 2. Stack tab. Expected: two `SUB` rows, `CALL BAR` on top, then `CALL FOO`.
 3. Links tab. Expected: `HELLO`, address >3000, entry >3FF8.
 4. Sprites tab: set Char to 65 and Color to 7. Expected: `peek` vram 0300 shows `.. .. A1 06`. All seven columns fit at the window's minimum width (940), running and paused; a wider window widens the listing, not the tabs. A moving sprite's row can pass 192 (off screen); its fields still edit (rows 193 and 209 are refused).
-5. Compare `app_ax_find` `AXRow` frames on the Variables and Sprites tabs paused and running. Expected: the same.
+5. Compare `ui` `{"window":"basicExplorer","filter":"Row","frames":true}` on the Variables and Sprites tabs (`ui` `press` the tab) paused and running. Expected: the same.
 6. `breakpoints` set `{"kind":16,"address":30}`; resume. At line 30 press Step Over. Expected: stops at line 40 (about to run), X is 2. Step Over is disabled on lines without GOSUB or a CALL of a SUB.
 7. Set X to 42 in Variables (paused). Expected: its 8 bytes in the 32K read `40 2A`.
 8. `breakpoints` set `{"kind":17,"variable":"C(2)","condition":"eq","number":2}`; resume. Expected: `Breakpoint hit: BASIC variable C(2) written by line 30, now 2 (= 2)`, PC >65AE, at line done true.

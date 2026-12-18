@@ -2,7 +2,7 @@
 
 Find/Replace, Copy/Paste (hex and ASCII) and Undo/Redo in the hex dumps; see **Hex dump editing** in `docs/ui.md`. Last run 2026-12-11: all steps passed except SAMS Page and the VDP Explorer's F18A Memory tab, which weren't run.
 
-Background computer use can't press menu items that use the clipboard or type into hex rows, so steps 5–8 need full-screen control (real keys and clicks). Check the clipboard with `LANG=en_US.UTF-8 pbpaste`, and set it with `printf … | LANG=en_US.UTF-8 pbcopy` (without the locale, `pbcopy` reads UTF-8 as MacRoman).
+The Edit menu's Find, Undo/Redo and Copy/Paste items act on the focused window and dump, so TiMac must be the active app, and hex rows aren't accessibility elements: clicking a word and typing into a row still need full-screen control. Where TiMac is in front, the MCP tools do the rest: `menu` `choose` for the menu items, `ui` `set` on the Find bar's fields (Return included; `submit` false for Replace) and `ui` `press` for Replace and Replace All (checked 2026-12-18: Find moved to >A010 and Replace All wrote `11 22 33 44`), and `pasteboard` `get`/`set` for the clipboard (save and restore the user's clipboard around the test).
 
 ## Steps
 

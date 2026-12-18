@@ -17,7 +17,7 @@ Last run: 2026-12-12, passed (8 MB SuperAMS, Extended BASIC; steps 20-23 with ea
    - `top` `execute`: the first loop's addresses are gone (1 s range).
 7. `reset`, then `top`: small counts only, refilling.
 8. `close_window` `heatMap`; `state`: not recording.
-9. Computer use: open the window. Minimap and detail draw; the yellow box marks >8000->8FFF. Banked tab lists spaces in its picker. Clicking a hot >83xx cell opens the Memory Explorer at >8300.
+9. `open_window` `heatMap`, then `ui` `screenshot`: minimap and detail draw; the yellow box marks >8000->8FFF. `ui` `press` the Banked tab and `list` it: its picker lists the spaces. Clicking a hot >83xx cell (computer use: cells aren't accessibility elements) opens the Memory Explorer at >8300.
 10. `peek` >8379 one second apart: it grows by about 60 while recording.
 11. Minimap: drag over rows; the yellow box covers the rows dragged and the detail shows them. A click centers 4K on the point.
 12. Detail on code (>7A00): **Log scale** off leaves only the hottest bytes bright; **Recency** with **Since reset** lights every byte used; Read and Execute off (Write only) blanks ROM. Recency at 1 s shows only the code running now; **Log scale** is disabled in Recency.
