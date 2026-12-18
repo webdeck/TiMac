@@ -183,7 +183,7 @@ The P-Code card starts the UCSD p-System in place of the TI title screen, with i
 
 Insert your p-System disks before turning the card on, because the p-System looks for them as it starts.  That takes about half a minute, unless **Turbo Mode** is on.  **H(alt** returns to the TI title screen.
 
-The Disk Explorer and Quick Look list the files on p-System disks, which are read-only there.
+The Disk Explorer and Quick Look list the files on p-System disks.  The Disk Explorer can also import, rename and delete them (see **Disk Explorer**).
 
 ### Milton Bradley MBX
 
@@ -506,7 +506,7 @@ When no BASIC program is in memory, or the CPU is paused inside a routine that b
 
 In the catalog listing, individual files can be exported to your computer in TIFILES format.  Exported files get the `.tfi` extension, and the Quick Look extension shows their contents when you select one in the Finder and press the space bar (a TIFILES file with no extension can't be previewed, because the Finder knows a file's type only from its extension).  The contents of directories and [Archiver](https://www.arcadeshopper.com/wp/ti-99-4a-faq-archiver/) archives can also be viewed by double-clicking on them.  The content of text files, data files, BASIC or Extended BASIC programs, E/A option 3 or option 5 files, and GIF images stored in DIS/FIX files can be viewed by double-clicking on them.  The viewer can copy the contents, save them as a text file, or save a GIF image as a `.gif` file.
 
-On a UCSD p-System disk, the catalog lists the p-System's own files with their blocks and dates.  **View Contents** shows text files as text, and code files as p-code by segment and procedure.  These disks are read-only here.
+On a UCSD p-System disk, the catalog lists the p-System's own files with their blocks and dates.  **View Contents** shows text files as text, and code files as p-code by segment and procedure.  While the CPU is paused, **Import Files…** (or a drop on the list) adds files: a plain text file (`.txt`, `.pas` or `.text`) becomes a p-System text file named `NAME.TEXT` that the Editor opens, and any other file is copied as it is.  **Rename…** and **Delete…** work as on TI disks; names are upper case, up to 15 characters.  A file goes in the first free space big enough for it: use the Filer's **K(runch** when free space is split up.
 
 When the emulator is paused, the catalog can also change the disk:
 - **Import TIFILES…** adds TIFILES files to the disk.  You can also drag them from the Finder onto the catalog.  If a file with that name already exists, TiMac asks whether to replace it, import it under a new name, or skip it.

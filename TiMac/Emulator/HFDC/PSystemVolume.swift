@@ -211,3 +211,215 @@ enum PSystemVolume {
         return lines
     }
 }
+
+
+// MARK: - Writing: import, rename, delete
+
+extension PSystemVolume {
+
+    /// A p-System file name: 1 to 15 printable characters, without spaces or the Filer's $ = ? , :
+    static func isValidName(_ name: String) -> Bool {
+        let scalars = Array(name.unicodeScalars)
+        return (1...15).contains(scalars.count)
+            && scalars.allSatisfy { $0.value > 0x20 && $0.value < 0x7f && !"$=?,:".unicodeScalars.contains($0) }
+    }
+
+    /// A Mac file name as a p-System one: upper case, invalid characters dropped, the suffix kept
+    /// when it's cut to 15 characters ("my program.text" is MYPROGRAM.TEXT).
+    static func nameFromFileName(_ fileName: String) -> String {
+        let cleaned = String(String.UnicodeScalarView(fileName.uppercased().unicodeScalars.filter {
+            $0.value > 0x20 && $0.value < 0x7f && !"$=?,:".unicodeScalars.contains($0) }))
+        guard cleaned.count > 15 else { return cleaned.isEmpty ? "IMPORT" : cleaned }
+        let dot = cleaned.lastIndex(of: ".")
+        let suffix = dot.map { String(cleaned[$0...]) } ?? ""
+        let keep = suffix.count <= 6 ? suffix : ""
+        return String(cleaned.prefix(15 - keep.count)) + keep
+    }
+
+    /// What a Mac file imports as: plain text (a .txt, .pas or .text file with no NUL bytes) becomes
+    /// a text file named NAME.TEXT; anything else is copied as it is, Code or Text by its suffix, else Data.
+    static func importable(fileName: String, bytes: [UInt8]) -> (name: String, kind: Int, data: [UInt8]) {
+        let url = URL(fileURLWithPath: fileName)
+        if (["txt", "pas", "text"].contains(url.pathExtension.lowercased()) && !bytes.contains(0)) {
+            let base = nameFromFileName(url.deletingPathExtension().lastPathComponent)
+            return (String(base.prefix(10)) + ".TEXT", 3, textFile(String(decoding: bytes, as: UTF8.self)))
+        }
+        let name = nameFromFileName(fileName)
+        return (name, name.hasSuffix(".CODE") ? 2 : (name.hasSuffix(".TEXT") ? 3 : 5), bytes)
+    }
+
+    /// Plain text as a p-System text file: a two-block header for the Editor (zeros), then 1K
+    /// pages of whole lines, each ending in >0D, leading spaces as >10 and 32 + their count, the
+    /// rest of each page NULs.
+    static func textFile(_ text: String) -> [UInt8] {
+        var file = [UInt8](repeating: 0, count: 1024)
+        var page: [UInt8] = []
+        func endPage() {
+            file += page + [UInt8](repeating: 0, count: 1024 - page.count)
+            page = []
+        }
+        var lines = text.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
+            .split(separator: "\n", omittingEmptySubsequences: false)
+        if (lines.last?.isEmpty == true) {
+            lines.removeLast()
+        }
+        for line in lines {
+            var characters: [UInt8] = []
+            for scalar in line.unicodeScalars {
+                if (scalar == "\t") {
+                    characters += [UInt8](repeating: 0x20, count: 8 - characters.count % 8)
+                } else {
+                    characters.append(scalar.value >= 0x20 && scalar.value < 0x7f ? UInt8(scalar.value) : 0x3f)
+                }
+            }
+            let indent = min(characters.prefix { $0 == 0x20 }.count, 0xff - 32)
+            var bytes: [UInt8] = indent > 0 ? [0x10, UInt8(32 + indent)] : []
+            bytes += characters.dropFirst(indent).prefix(1020)
+            bytes.append(0x0d)
+            // A page keeps at least one NUL after its last line
+            if (page.count + bytes.count > 1023) {
+                endPage()
+            }
+            page += bytes
+        }
+        endPage()
+        return file
+    }
+
+    /// A date word for `date`: year (7 bits), day (5), month (4)
+    static func dateWord(_ date: Date) -> Int {
+        let parts = Calendar(identifier: .gregorian).dateComponents([.year, .month, .day], from: date)
+        return (((parts.year ?? 2000) % 100) << 9) | ((parts.day ?? 1) << 4) | (parts.month ?? 1)
+    }
+
+    /// Imports `data` as `name` (upper case) of directory type `kind`, in the first free run of
+    /// blocks that holds it. With `replacing`, a file of that name is deleted first.
+    static func importFile(_ data: [UInt8], name: String, kind: Int, disk: TISectorReader, replacing: Bool,
+                           date: Date = Date()) throws -> TIDiskWriter.Changes {
+        let name = name.uppercased()
+        guard isValidName(name) else {
+            throw TIDiskWriteError(message: "\"\(name)\" isn't a valid p-System file name (1 to 15 characters, without spaces or $ = ? , :).")
+        }
+        var directory = try readDirectory(disk)
+        if let existing = index(named: name, in: directory) {
+            guard replacing else { throw TIDiskWriteError(message: "The volume already has a file named \(name).") }
+            removeEntry(existing, from: &directory)
+        }
+        let count = u16(directory, 16)
+        guard count < maxFiles else { throw TIDiskWriteError(message: "The directory is full (\(maxFiles) files).") }
+        let blocks = max(1, (data.count + blockSize - 1) / blockSize)
+        let totalBlocks = min(u16(directory, 14), disk.sectorCount / 2)
+        // The entries are in disk order: take the first gap that's big enough
+        var previousEnd = u16(directory, 2)
+        var slot: Int? = nil
+        for i in 1...(count + 1) {
+            let next = i <= count ? u16(directory, i * entrySize) : totalBlocks
+            if (next - previousEnd >= blocks) {
+                slot = i
+                break
+            }
+            if (i <= count) {
+                previousEnd = u16(directory, i * entrySize + 2)
+            }
+        }
+        guard let slot = slot else {
+            throw TIDiskWriteError(message: "The volume has no run of \(blocks) free block\(blocks == 1 ? "" : "s") (the Filer's K(runch joins free space).")
+        }
+        let start = previousEnd
+        let at = slot * entrySize
+        let end = (count + 1) * entrySize
+        directory.replaceSubrange(at..<(end + entrySize), with: [UInt8](repeating: 0, count: entrySize) + directory[at..<end])
+        put16(&directory, at, start)
+        put16(&directory, at + 2, start + blocks)
+        put16(&directory, at + 4, kind)
+        let nameBytes = Array(name.utf8)
+        directory.replaceSubrange((at + 6)..<(at + 22), with: [UInt8(nameBytes.count)] + nameBytes
+                                  + [UInt8](repeating: 0, count: 15 - nameBytes.count))
+        put16(&directory, at + 22, data.count - (blocks - 1) * blockSize)
+        put16(&directory, at + 24, dateWord(date))
+        put16(&directory, 16, count + 1)
+        let padded = data + [UInt8](repeating: 0, count: blocks * blockSize - data.count)
+        let dataChanges: TIDiskWriter.Changes = (0..<(blocks * 2)).map { (start * 2 + $0, Array(padded[($0 * 256)..<(($0 + 1) * 256)])) }
+        return dataChanges + directoryChanges(directory)
+    }
+
+    /// Deletes `file`: its entry leaves the directory, which frees its blocks.
+    static func deleteFile(_ file: TIDiskFile, disk: TISectorReader) throws -> TIDiskWriter.Changes {
+        var directory = try readDirectory(disk)
+        removeEntry(try index(of: file, in: directory), from: &directory)
+        return directoryChanges(directory)
+    }
+
+    /// Renames `file` to `name` (upper case).
+    static func renameFile(_ file: TIDiskFile, to name: String, disk: TISectorReader) throws -> TIDiskWriter.Changes {
+        let name = name.uppercased()
+        guard isValidName(name) else {
+            throw TIDiskWriteError(message: "\"\(name)\" isn't a valid p-System file name (1 to 15 characters, without spaces or $ = ? , :).")
+        }
+        var directory = try readDirectory(disk)
+        let i = try index(of: file, in: directory)
+        if let other = index(named: name, in: directory), other != i {
+            throw TIDiskWriteError(message: "The volume already has a file named \(name).")
+        }
+        let nameBytes = Array(name.utf8)
+        directory.replaceSubrange((i * entrySize + 6)..<(i * entrySize + 22), with: [UInt8(nameBytes.count)] + nameBytes
+                                  + [UInt8](repeating: 0, count: 15 - nameBytes.count))
+        return directoryChanges(directory)
+    }
+
+    private static func u16(_ bytes: [UInt8], _ offset: Int) -> Int {
+        return TIDiskCatalog.u16(bytes, offset)
+    }
+
+    private static func put16(_ bytes: inout [UInt8], _ offset: Int, _ value: Int) {
+        bytes[offset] = UInt8((value >> 8) & 0xff)
+        bytes[offset + 1] = UInt8(value & 0xff)
+    }
+
+    /// Blocks 2-5, checked as `read` checks them
+    private static func readDirectory(_ disk: TISectorReader) throws -> [UInt8] {
+        guard read(disk) != nil else { throw TIDiskWriteError(message: "The disk has no p-System directory.") }
+        var directory: [UInt8] = []
+        for sector in 4..<12 {
+            guard let bytes = disk.readSector(sector), bytes.count == 256 else {
+                throw TIDiskWriteError(message: "Sector \(sector) can't be read.")
+            }
+            directory += bytes
+        }
+        return directory
+    }
+
+    /// The directory's eight sectors, written to blocks 6-9 too when the volume keeps a duplicate there
+    private static func directoryChanges(_ directory: [UInt8]) -> TIDiskWriter.Changes {
+        let firsts = u16(directory, 2) == 10 ? [4, 12] : [4]
+        return firsts.flatMap { first in (0..<8).map { (first + $0, Array(directory[($0 * 256)..<(($0 + 1) * 256)])) } }
+    }
+
+    private static func index(named name: String, in directory: [UInt8]) -> Int? {
+        let count = u16(directory, 16)
+        guard count > 0 else { return nil }
+        return (1...count).first { i in
+            let at = i * entrySize + 6
+            let length = min(Int(directory[at]), 15)
+            return String(decoding: directory[(at + 1)..<(at + 1 + length)], as: UTF8.self).uppercased() == name
+        }
+    }
+
+    /// The entry of `file`, found by its first block (names may differ in case)
+    private static func index(of file: TIDiskFile, in directory: [UInt8]) throws -> Int {
+        let count = u16(directory, 16)
+        guard count > 0, let start = file.dataSectors.first.map({ $0 / 2 }),
+              let i = (1...count).first(where: { u16(directory, $0 * entrySize) == start }) else {
+            throw TIDiskWriteError(message: "\(file.name) isn't in the directory any more.")
+        }
+        return i
+    }
+
+    /// Removes entry `i`, moving the later ones up
+    private static func removeEntry(_ i: Int, from directory: inout [UInt8]) {
+        let count = u16(directory, 16)
+        let end = (count + 1) * entrySize
+        directory.replaceSubrange((i * entrySize)..<end, with: directory[((i + 1) * entrySize)..<end] + [UInt8](repeating: 0, count: entrySize))
+        put16(&directory, 16, count - 1)
+    }
+}

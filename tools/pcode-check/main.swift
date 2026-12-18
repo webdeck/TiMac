@@ -103,6 +103,53 @@ for path in CommandLine.arguments.dropFirst() {
         print("  \(file.name): \(segments) segments, \(procedures) p-code procedures"
               + (segments == 0 ? "; its listing: \(listing.prefix(6))" : ""))
     }
+    checkWrites(disk, catalog, name)
+}
+
+/// Import, rename and delete on a copy of the volume, each read back
+func checkWrites(_ disk: TISectorReader, _ catalog: TIDiskCatalog, _ name: String) {
+    final class Copy: TISectorReader {
+        var sectors: [[UInt8]]
+        init(_ disk: TISectorReader) { sectors = (0..<disk.sectorCount).map { disk.readSector($0)! } }
+        var sectorCount: Int { sectors.count }
+        var floppyBitmapSector: Int { 0 }
+        func readSector(_ sector: Int) -> [UInt8]? { sector < sectors.count ? sectors[sector] : nil }
+        func apply(_ changes: TIDiskWriter.Changes) { for change in changes { sectors[change.sector] = change.data } }
+    }
+    let copy = Copy(disk)
+    func files() -> [TIDiskFile] { TIDiskCatalog.read(copy)?.root.files ?? [] }
+    let before = catalog.root.files
+    let source = "program hi;\n\tbegin\n    writeln('hi')\n  end.\n"
+    let file = PSystemVolume.importable(fileName: "hi there.pas", bytes: Array(source.utf8))
+    check(file.name == "HITHERE.TEXT" && file.kind == 3, "\(name): import name \(file.name), kind \(file.kind)")
+    do {
+        copy.apply(try PSystemVolume.importFile(file.data, name: file.name, kind: file.kind, disk: copy, replacing: false))
+        guard let imported = files().first(where: { $0.name == "HITHERE.TEXT" }) else { return check(false, "\(name): no HITHERE.TEXT") }
+        check(files().count == before.count + 1, "\(name): \(files().count) files after import")
+        let read = PSystemVolume.decode(imported.pSystem!, data: imported.dataSectors.flatMap { copy.readSector($0)! })
+        check(read.lines == ["program hi;", "        begin", "    writeln('hi')", "  end."], "\(name): imported text reads \(read.lines)")
+        check(imported.pSystem!.blocks == 4 && imported.pSystem!.kind == 3, "\(name): imported \(imported.pSystem!)")
+        // The same name again is refused unless replacing
+        check((try? PSystemVolume.importFile([1], name: "hithere.text", kind: 5, disk: copy, replacing: false)) == nil, "\(name): duplicate import")
+        copy.apply(try PSystemVolume.importFile([1, 2, 3], name: "hithere.text", kind: 5, disk: copy, replacing: true))
+        check(files().first { $0.name == "HITHERE.TEXT" }?.pSystem?.kind == 5, "\(name): replaced")
+        check(files().count == before.count + 1, "\(name): \(files().count) files after replace")
+        let first = files()[0]
+        check((try? PSystemVolume.renameFile(first, to: "HITHERE.TEXT", disk: copy)) == nil, "\(name): rename onto a taken name")
+        copy.apply(try PSystemVolume.renameFile(first, to: "renamed.code", disk: copy))
+        check(files()[0].name == "RENAMED.CODE" && files()[0].dataSectors == first.dataSectors, "\(name): rename")
+        copy.apply(try PSystemVolume.deleteFile(files()[0], disk: copy))
+        check(files().map(\.name) == before.dropFirst().map(\.name) + ["HITHERE.TEXT"] || files().count == before.count,
+              "\(name): after delete \(files().map(\.name))")
+        // Into the gap the delete left, when it's big enough
+        copy.apply(try PSystemVolume.importFile([UInt8](repeating: 7, count: 600), name: "GAP", kind: 5, disk: copy, replacing: false))
+        check(files().first { $0.name == "GAP" }?.pSystem?.lastBytes == 88, "\(name): GAP last block")
+        print("  writes: \(files().map(\.name).joined(separator: " "))")
+    } catch let error as TIDiskWriteError {
+        check(false, "\(name): \(error.message)")
+    } catch {
+        check(false, "\(name): \(error)")
+    }
 }
 print(failures == 0 ? "All checks passed" : "\(failures) checks failed")
 exit(failures == 0 ? 0 : 1)

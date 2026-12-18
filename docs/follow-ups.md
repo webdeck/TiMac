@@ -15,4 +15,3 @@
 - GPL symbol loading: load an xga99 listing or symbol file so the GROM Explorer's GPL disassembly, the GPL Explorer and GPL PC breakpoints show labels instead of bare GROM addresses.
 - Add support to emulate the Geneve 9640 (TMS9995 + V9938) (with or without GenMod + 2MB MEMEX card)
 - Horizon RAMdisk: Phoenix split, Geneve mode and the hide switch (`docs/memory-cards.md`)
-- P-Code card: import, rename and delete files on p-System volumes in the Disk Explorer (the catalog is read-only)

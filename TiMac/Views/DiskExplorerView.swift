@@ -253,11 +253,12 @@ private struct CatalogView: View {
                 .help(model.isRunning ? "Pause the CPU to change files"
                       : (model.canCreateDirectory ? "Make a directory in \(([model.selectedDrive.name] + model.catalogPath).joined(separator: "."))"
                          : "A floppy holds up to three directories, in its root (Myarc HFDC)"))
-                Button("Import TIFILES…") {
+                Button(model.catalogIsPSystem ? "Import Files…" : "Import TIFILES…") {
                     model.chooseImportFiles()
                 }
                 .disabled(!model.canImportFiles || model.isRunning)
                 .help(model.isRunning ? "Pause the CPU to import files"
+                      : model.catalogIsPSystem ? "Add files to \(model.selectedDrive.name): plain text (.txt, .pas, .text) becomes a p-System text file (or drop them on the list)"
                       : "Add TIFILES files to \(([model.selectedDrive.name] + model.catalogPath).joined(separator: ".")) (or drop them on the list)")
             }
             if (model.catalogHasDirectories) {
@@ -327,13 +328,13 @@ private struct CatalogView: View {
                     }
                     Divider()
                     Button("Rename…") { model.renameCatalogRow(row) }
-                        .disabled(model.isRunning || model.catalogIsPSystem)
+                        .disabled(model.isRunning)
                     if (!row.isDirectory) {
                         Button(row.file.isProtected ? "Unprotect" : "Protect") { model.toggleCatalogRowProtection(row) }
                             .disabled(model.isRunning || model.catalogIsPSystem)
                     }
                     Button("Delete…") { model.deleteCatalogRow(row) }
-                        .disabled(model.isRunning || model.catalogIsPSystem)
+                        .disabled(model.isRunning)
                 }
             } primaryAction: { ids in
                 if let id = ids.first, id < model.catalogFiles.count {
@@ -354,7 +355,7 @@ private struct CatalogView: View {
                 return true
             }
             .onDeleteCommand {
-                if let row = selectedRow, !model.isRunning, !model.catalogIsPSystem { model.deleteCatalogRow(row) }
+                if let row = selectedRow, !model.isRunning { model.deleteCatalogRow(row) }
             }
             .onChange(of: model.catalogPath) {
                 selection = nil
@@ -399,12 +400,12 @@ private struct CatalogView: View {
                 Button("Rename…") {
                     if let row = selectedRow { model.renameCatalogRow(row) }
                 }
-                .disabled(model.isRunning || model.catalogIsPSystem)
+                .disabled(model.isRunning)
                 .help(model.isRunning ? "Pause the CPU to change files" : "Rename the selected file or directory")
                 Button("Delete…") {
                     if let row = selectedRow { model.deleteCatalogRow(row) }
                 }
-                .disabled(model.isRunning || model.catalogIsPSystem)
+                .disabled(model.isRunning)
                 .help(model.isRunning ? "Pause the CPU to change files" : "Delete the selected file, or directory with everything in it")
                 Button("Export as TIFILES…") {
                     if let row = selectedRow { model.exportFile(row) }
@@ -418,7 +419,7 @@ private struct CatalogView: View {
             }
             .disabled(selectedRow == nil)
             Text((model.catalogHasDirectories ? "Double-click a directory to open it, or a file to view its contents." : "Double-click a file to view its contents.")
-                 + (model.catalogIsPSystem ? " p-System volumes are read-only here."
+                 + (model.catalogIsPSystem ? " p-System files have no protect flag or TIFILES export."
                     : " Orange data sectors don't cover the file's size.")
                  + (model.catalogMessage.isEmpty ? "" : "  " + model.catalogMessage))
                 .font(.caption)

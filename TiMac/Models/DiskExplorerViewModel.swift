@@ -869,8 +869,7 @@ final class DiskExplorerViewModel: RefreshableViewModel, HexEditable {
             reader = RAMDiskReader(drive: drive)
         }
         let catalog = TIDiskCatalog.read(reader)
-        // p-System volumes are read-only here
-        update(\.canImportFiles, to: catalog != nil && catalog?.isPSystem != true)
+        update(\.canImportFiles, to: catalog != nil)
         update(\.catalogIsPSystem, to: catalog?.isPSystem ?? false)
         update(\.catalog, to: catalog?.listing() ?? "No TI-99 file system found")
         update(\.catalogIsHardDisk, to: catalog?.isHardDisk ?? false)
@@ -923,7 +922,7 @@ final class DiskExplorerViewModel: RefreshableViewModel, HexEditable {
         // Floppy directories are the Myarc HFDC's; the RAM disks' DSRs don't read them
         var isRAMDisk = false
         if case .ramDisk = selectedDrive { isRAMDisk = true }
-        update(\.canCreateDirectory, to: canImportFiles && !isRAMDisk && (catalogIsHardDisk ? directories < 114 : (path.isEmpty && directories < 3)))
+        update(\.canCreateDirectory, to: canImportFiles && !catalogIsPSystem && !isRAMDisk && (catalogIsHardDisk ? directories < 114 : (path.isEmpty && directories < 3)))
     }
 
     /// Opens a subdirectory row of the catalog.
@@ -958,11 +957,11 @@ final class DiskExplorerViewModel: RefreshableViewModel, HexEditable {
 
     // MARK: Import
 
-    /// Asks for TIFILES files and imports them into the selected disk.
+    /// Asks for TIFILES files (any files on a p-System volume) and imports them into the selected disk.
     func chooseImportFiles() {
         guard !NSApp.isShowingModal else { return }
         let panel = NSOpenPanel()
-        panel.title = "Import TIFILES Files into \(importTargetName)"
+        panel.title = catalogIsPSystem ? "Import Files into \(importTargetName)" : "Import TIFILES Files into \(importTargetName)"
         panel.prompt = "Import"
         panel.allowsMultipleSelection = true
         panel.canChooseDirectories = false
@@ -977,7 +976,7 @@ final class DiskExplorerViewModel: RefreshableViewModel, HexEditable {
     }
 
     /// Imports TIFILES files into the selected disk (CPU paused only): each becomes a new file in
-    /// the directory the catalog shows. A name already in use asks whether
+    /// the directory the catalog shows. A p-System volume takes any file (`PSystemVolume.importable`). A name already in use asks whether
     /// to replace that file or use another name.
     func importFiles(_ urls: [URL]) {
         guard !NSApp.isShowingModal else { return }
@@ -1001,44 +1000,54 @@ final class DiskExplorerViewModel: RefreshableViewModel, HexEditable {
                 problems.append("\(fileName): it can't be read.")
                 continue
             }
-            let parsed = TIFilesImage.parse([UInt8](data))
-            guard let image = parsed.image else {
-                problems.append("\(fileName): \(parsed.problem ?? "it isn't a TIFILES file.")")
-                continue
-            }
-            guard let reader = sectorReader(), let catalog = TIDiskCatalog.read(reader), !catalog.isPSystem else {
+            guard let reader = sectorReader(), let catalog = TIDiskCatalog.read(reader) else {
                 problems.append("\(fileName): \(selectedDrive.name) has no TI file system.")
                 break
+            }
+            let rule = catalog.isPSystem ? NameRule.pSystem : .ti
+            var image: TIFilesImage? = nil
+            var pSystemFile: (name: String, kind: Int, data: [UInt8])? = nil
+            if (catalog.isPSystem) {
+                pSystemFile = PSystemVolume.importable(fileName: fileName, bytes: [UInt8](data))
+            } else {
+                let parsed = TIFilesImage.parse([UInt8](data))
+                guard let parsedImage = parsed.image else {
+                    problems.append("\(fileName): \(parsed.problem ?? "it isn't a TIFILES file.")")
+                    continue
+                }
+                image = parsedImage
             }
             var directory = catalog.root
             for component in catalogPath {
                 guard let sub = directory.subdirectories.first(where: { $0.name == component }) else { break }
                 directory = sub
             }
-            var name = image.name ?? TIFilesImage.nameFromFileName(fileName)
+            var name = pSystemFile?.name ?? image?.name ?? TIFilesImage.nameFromFileName(fileName)
             var replacing = false
             let existing = TIDiskWriter.names(in: directory)
             let directoryNames = Set(directory.subdirectories.map { $0.name })
             var note: String? = nil
-            while (existing.contains(name) && !replacing) || !TIDiskWriter.isValidName(name) || directoryNames.contains(name) {
+            while (existing.contains(name) && !replacing) || !rule.isValid(name) || directoryNames.contains(name) {
                 if (directoryNames.contains(name)) {
                     note = "\(target) has a directory named \(name): use another name."
                 }
                 switch (Self.askName(name, fileName: fileName, target: target, clashes: existing.contains(name),
-                                     existing: existing.union(directoryNames), note: note)) {
+                                     existing: existing.union(directoryNames), note: note, rule: rule)) {
                 case .replace:
                     replacing = true
                 case .rename(let newName):
-                    note = TIDiskWriter.isValidName(newName) ? nil
-                        : "\"\(newName)\" isn't a valid TI file name: use 1 to 10 characters, without spaces or periods."
+                    note = rule.isValid(newName) ? nil
+                        : "\"\(newName)\" isn't a valid \(rule.kind) file name: use \(rule.text)."
                     name = newName
                 case .skip:
                     continue fileLoop
                 }
             }
             do {
-                let changes = try TIDiskWriter.importFile(image, name: name, disk: reader, catalog: catalog,
-                                                          directory: directory, replacing: replacing)
+                let changes = try pSystemFile.map {
+                    try PSystemVolume.importFile($0.data, name: name, kind: $0.kind, disk: reader, replacing: replacing)
+                } ?? TIDiskWriter.importFile(image!, name: name, disk: reader, catalog: catalog,
+                                             directory: directory, replacing: replacing)
                 guard writeSectors(changes) else {
                     problems.append("\(fileName): \(selectedDrive.name) can't be written (it may be write-protected or read-only).")
                     break fileLoop
@@ -1066,6 +1075,22 @@ final class DiskExplorerViewModel: RefreshableViewModel, HexEditable {
         }
     }
 
+    /// What a file name may be: a TI one, or a p-System one (upper case; typed names are upper-cased)
+    private struct NameRule {
+        let isValid: (String) -> Bool
+        let fromFileName: (String) -> String
+        let normalize: (String) -> String
+        let maxLength: Int
+        let kind: String
+        let text: String
+
+        static let ti = NameRule(isValid: TIDiskWriter.isValidName, fromFileName: TIFilesImage.nameFromFileName, normalize: { $0 },
+                                 maxLength: 10, kind: "TI", text: "1 to 10 characters, without spaces or periods")
+        static let pSystem = NameRule(isValid: PSystemVolume.isValidName, fromFileName: PSystemVolume.nameFromFileName,
+                                      normalize: { $0.uppercased() }, maxLength: 15, kind: "p-System",
+                                      text: "1 to 15 characters, without spaces or $ = ? , :")
+    }
+
     private enum NameChoice {
         case replace
         case rename(String)
@@ -1074,19 +1099,19 @@ final class DiskExplorerViewModel: RefreshableViewModel, HexEditable {
 
     /// Asks what to do about a file name that's taken (or isn't a valid TI name).
     private static func askName(_ name: String, fileName: String, target: String, clashes: Bool,
-                                existing: Set<String>, note: String?) -> NameChoice {
+                                existing: Set<String>, note: String?, rule: NameRule) -> NameChoice {
         let alert = NSAlert()
         if (clashes) {
             alert.messageText = "\(target) already has a file named \(name)."
             alert.informativeText = "Replace it with \(fileName), or import \(fileName) under another name."
         } else {
-            alert.messageText = "\(fileName) needs a TI file name."
-            alert.informativeText = "Type a name of 1 to 10 characters, without spaces or periods."
+            alert.messageText = "\(fileName) needs a \(rule.kind) file name."
+            alert.informativeText = "Type a name of \(rule.text)."
         }
         if let note = note {
             alert.informativeText += "\n\n" + note
         }
-        let field = NSTextField(string: suggestedName(name, existing: existing))
+        let field = NSTextField(string: suggestedName(name, existing: existing, rule: rule))
         field.frame = NSRect(x: 0, y: 0, width: 260, height: 24)
         alert.accessoryView = field
         if (clashes) {
@@ -1102,18 +1127,18 @@ final class DiskExplorerViewModel: RefreshableViewModel, HexEditable {
             return .replace
         }
         if (response == renameIndex) {
-            return .rename(field.stringValue.trimmingCharacters(in: .whitespaces))
+            return .rename(rule.normalize(field.stringValue.trimmingCharacters(in: .whitespaces)))
         }
         return .skip
     }
 
     /// A name like `name` that isn't taken: a number replaces its end
-    private static func suggestedName(_ name: String, existing: Set<String>) -> String {
-        let base = TIDiskWriter.isValidName(name) ? name : TIFilesImage.nameFromFileName(name)
+    private static func suggestedName(_ name: String, existing: Set<String>, rule: NameRule) -> String {
+        let base = rule.isValid(name) ? name : rule.fromFileName(name)
         guard existing.contains(base) else { return base }
         for number in 1..<1000 {
             let suffix = String(number)
-            let candidate = String(base.prefix(10 - suffix.count)) + suffix
+            let candidate = String(base.prefix(rule.maxLength - suffix.count)) + suffix
             if (!existing.contains(candidate)) {
                 return candidate
             }
@@ -1140,7 +1165,7 @@ final class DiskExplorerViewModel: RefreshableViewModel, HexEditable {
 
     /// The selected disk's catalog, read again, and the directory the catalog shows; nil, after
     /// saying why, while the CPU runs or without a file system.
-    private func editableCatalog() -> (reader: TISectorReader, catalog: TIDiskCatalog, directory: TIDiskDirectory)? {
+    private func editableCatalog(allowPSystem: Bool = false) -> (reader: TISectorReader, catalog: TIDiskCatalog, directory: TIDiskDirectory)? {
         guard !NSApp.isShowingModal else { return nil }
         guard !TMS9900CPU.shared.isRunning else {
             let alert = NSAlert()
@@ -1149,7 +1174,7 @@ final class DiskExplorerViewModel: RefreshableViewModel, HexEditable {
             Automation.show(alert)
             return nil
         }
-        guard let reader = sectorReader(), let catalog = TIDiskCatalog.read(reader), !catalog.isPSystem else {
+        guard let reader = sectorReader(), let catalog = TIDiskCatalog.read(reader), allowPSystem || !catalog.isPSystem else {
             Self.showProblem("\(selectedDrive.name) has no TI file system.", nil)
             return nil
         }
@@ -1189,7 +1214,8 @@ final class DiskExplorerViewModel: RefreshableViewModel, HexEditable {
 
     /// Asks for a new TI name until it's valid and not taken in the directory, or nil when
     /// cancelled (or left unchanged).
-    private static func askNewName(_ title: String, info: String, initial: String, button: String, taken: Set<String>) -> String? {
+    private static func askNewName(_ title: String, info: String, initial: String, button: String, taken: Set<String>,
+                                   rule: NameRule = .ti) -> String? {
         var name = initial
         var note: String? = nil
         while (true) {
@@ -1204,12 +1230,12 @@ final class DiskExplorerViewModel: RefreshableViewModel, HexEditable {
             cancel.keyEquivalent = "\u{1b}"
             alert.window.initialFirstResponder = field
             guard alert.runModal() == .alertFirstButtonReturn else { return nil }
-            name = field.stringValue.trimmingCharacters(in: .whitespaces)
+            name = rule.normalize(field.stringValue.trimmingCharacters(in: .whitespaces))
             if (!initial.isEmpty && name == initial) {
                 return nil
             }
-            if (!TIDiskWriter.isValidName(name)) {
-                note = "\"\(name)\" isn't a valid TI name: use 1 to 10 characters, without spaces or periods."
+            if (!rule.isValid(name)) {
+                note = "\"\(name)\" isn't a valid \(rule.kind) name: use \(rule.text)."
             } else if (taken.contains(name)) {
                 note = "\(name) is already used in this directory."
             } else {
@@ -1296,12 +1322,13 @@ final class DiskExplorerViewModel: RefreshableViewModel, HexEditable {
 
     /// Renames a catalog row's file or directory.
     func renameCatalogRow(_ row: CatalogFileRow) {
-        guard let target = editableCatalog() else { return }
+        guard let target = editableCatalog(allowPSystem: true) else { return }
         let place = importTargetName
         let kind = row.isDirectory ? "directory" : "file"
-        guard let name = Self.askNewName("Rename the \(kind) \(place).\(row.file.name)", info: "Type its new name: 1 to 10 characters, without spaces or periods.",
+        let rule = target.catalog.isPSystem ? NameRule.pSystem : .ti
+        guard let name = Self.askNewName("Rename the \(kind) \(place).\(row.file.name)", info: "Type its new name: \(rule.text).",
                                          initial: row.file.name, button: "Rename",
-                                         taken: Self.takenNames(target.directory).subtracting([row.file.name])) else { return }
+                                         taken: Self.takenNames(target.directory).subtracting([row.file.name]), rule: rule) else { return }
         applyCatalogChange("\(row.file.name) wasn't renamed.", done: "Renamed \(place).\(row.file.name) to \(name).") {
             if (row.isDirectory) {
                 guard let directory = target.directory.subdirectories.first(where: { $0.name == row.file.name }) else {
@@ -1309,8 +1336,11 @@ final class DiskExplorerViewModel: RefreshableViewModel, HexEditable {
                 }
                 return try TIDiskWriter.renameDirectory(directory, to: name, in: target.directory, disk: target.reader, catalog: target.catalog)
             }
-            guard let file = target.directory.files.first(where: { $0.fdrSector == row.file.fdrSector }) else {
+            guard let file = target.directory.files.first(where: { $0.fdrSector == row.file.fdrSector && $0.name == row.file.name }) else {
                 throw TIDiskWriteError(message: "\(row.file.name) isn't in \(place) any more.")
+            }
+            if (target.catalog.isPSystem) {
+                return try PSystemVolume.renameFile(file, to: name, disk: target.reader)
             }
             return try TIDiskWriter.renameFile(file, to: name, in: target.directory, disk: target.reader, catalog: target.catalog)
         }
@@ -1332,7 +1362,7 @@ final class DiskExplorerViewModel: RefreshableViewModel, HexEditable {
 
     /// Deletes a catalog row's file, or its directory with everything in it, after asking.
     func deleteCatalogRow(_ row: CatalogFileRow) {
-        guard let target = editableCatalog() else { return }
+        guard let target = editableCatalog(allowPSystem: true) else { return }
         let place = importTargetName
         let alert = NSAlert()
         alert.alertStyle = .warning
@@ -1361,13 +1391,16 @@ final class DiskExplorerViewModel: RefreshableViewModel, HexEditable {
                 alert.informativeText = "Everything in it is deleted too: \(parts.joined(separator: " and ")). This can't be undone."
             }
         } else {
-            file = target.directory.files.first { $0.fdrSector == row.file.fdrSector }
+            // p-System entries share directory sectors: the name tells them apart
+            file = target.directory.files.first { $0.fdrSector == row.file.fdrSector && $0.name == row.file.name }
             guard let file = file else {
                 Self.showProblem("\(row.file.name) wasn't deleted.", "It isn't in \(place) any more.")
                 return
             }
             alert.messageText = "Delete \(place).\(row.file.name)?"
-            alert.informativeText = "Its \(file.sectors) sector\(file.sectors == 1 ? " is" : "s are") freed."
+            let freed = file.pSystem.map { "\($0.blocks) block\($0.blocks == 1 ? " is" : "s are")" }
+                ?? "\(file.sectors) sector\(file.sectors == 1 ? " is" : "s are")"
+            alert.informativeText = "Its \(freed) freed."
                 + (file.isProtected ? " The file is protected." : "") + " This can't be undone."
         }
         let delete = alert.addButton(withTitle: "Delete")
@@ -1378,6 +1411,9 @@ final class DiskExplorerViewModel: RefreshableViewModel, HexEditable {
         applyCatalogChange("\(row.file.name) wasn't deleted.", done: "Deleted \(place).\(row.file.name).") {
             if let directory = directory {
                 return try TIDiskWriter.deleteDirectory(directory, in: target.directory, disk: target.reader, catalog: target.catalog)
+            }
+            if (target.catalog.isPSystem) {
+                return try PSystemVolume.deleteFile(file!, disk: target.reader)
             }
             return try TIDiskWriter.deleteFile(file!, in: target.directory, disk: target.reader, catalog: target.catalog)
         }

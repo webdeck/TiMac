@@ -14,7 +14,7 @@ Launch with `-MCPServer YES -AutomationMenu YES -DiskController tiFDC -TIPICRUAd
 6. `E`, `pause`, `save_state`, quit, launch, `pause`, `load_state`: `pcode` shows the same instruction and registers. `resume`; `Q` then `E` leaves the Editor.
 7. `H`: the TI title screen.
 8. `pause` during start-up, then `pcode` `step` a few times: pushes and pops move SP by 2 and change the top of stack, and jumps land on the address shown.
-9. Disk Explorer: View Contents on a text file and a code file. Rename, Delete, Import, New Directory and Export as TIFILES stay disabled while paused.
+9. Disk Explorer: View Contents on a text file and a code file. New Directory, Protect and Export as TIFILES stay disabled. Paused, Import Files… a `.pas` file (automation File names), Rename MODRS232.CODE to `serial.code` (stored as SERIAL.CODE), then Delete it ("Its 3 blocks are freed"). Turn the card on: the Filer's `L#4:` lists HELLO.TEXT with its blocks and today's date and no SERIAL.CODE; `E` with HELLO shows the source, tabs as 8 spaces.
 10. Memory Explorer, source P-Code GROM: Disassembly pages by instruction, from odd addresses too; Hex goes back to an even one.
 11. With `-TIPICRUAddress 7936`, or `-HorizonEnabled YES -HorizonCRUBase 7936`, `set` is refused and names both cards.
 12. Quick Look on a p-System image in the Finder: volume, files, blocks, types and dates. Finder uses the copy of TiMac in Applications when there is one (`ps ax | grep TIFilePreview` shows which ran). To test a build without replacing it, copy the app, give the app and extension their own bundle IDs and one exported file type (for example `.psystest`), sign both, register with `lsregister -f` and `pluginkit -a`, and rename a disk image. Unregister and delete the copy afterwards.
