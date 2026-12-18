@@ -44,6 +44,9 @@ import Observation
     private var isHolding = false
     private var heldKeys: [Stroke] = []
 
+    // typeKeys: each key's hold (and the gap after it) in milliseconds, instead of scan pacing
+    private var keyTime: Int?
+
     // Called once typing finishes or stops (the MCP server's type tool)
     private var finishHandlers: [() -> Void] = []
 
@@ -96,12 +99,27 @@ import Observation
     /// Names are case-insensitive. Without `turbo`, the CPU keeps its normal speed while typing.
     func typeText(_ text: String, turbo: Bool = true) {
         usesTurbo = turbo
+        keyTime = nil
+        enqueue(Self.steps(for: text, fortyKey: Console.current.hasFortyKeyKeyboard, escapes: true))
+    }
+
+    /// Types the text (same escapes) by timing alone, as a person's key presses: each key is down
+    /// for `milliseconds`, then up as long, whether or not the TI scanned it, and no turbo. For
+    /// software that reads the keyboard itself rather than through KSCAN, where `typeText` would
+    /// wait forever for a scan that never sees the key.
+    func typeKeys(_ text: String, milliseconds: Int) {
+        if (isPasting) && (keyTime == nil) {
+            stop()
+        }
+        usesTurbo = false
+        keyTime = min(max(milliseconds, 10), 5000)
         enqueue(Self.steps(for: text, fortyKey: Console.current.hasFortyKeyKeyboard, escapes: true))
     }
 
     func stop() {
         generation += 1
         queue.removeAll()
+        keyTime = nil
         if (!heldKeys.isEmpty) {
             heldKeys.removeAll()
             keyboard.releaseAllKeys()
@@ -173,7 +191,11 @@ import Observation
             keyboard.setAlphaLock(isLocked)
             after(Self.releaseTime, generation: generation) { [self] in runNext(generation: generation) }
         case .key(let stroke):
-            press(stroke, hold: false, generation: generation)
+            if let keyTime {
+                pressTimed(stroke, milliseconds: keyTime, generation: generation)
+            } else {
+                press(stroke, hold: false, generation: generation)
+            }
         case .hold(let stroke):
             press(stroke, hold: true, generation: generation)
         case .release(let stroke):
@@ -252,6 +274,26 @@ import Observation
         }
     }
 
+    /// typeKeys: modifiers, then the key a fifth of the hold later (the 99/4 reads SHIFT first),
+    /// released after the hold, then a gap as long before the next step
+    private func pressTimed(_ stroke: Stroke, milliseconds: Int, generation: Int) {
+        guard keyboard.pasteCell(for: stroke.keyCode, shift: stroke.modifiers.isEmpty && stroke.shift) != nil else {
+            runNext(generation: generation)
+            return
+        }
+        let modifiers = modifierKeys(stroke)
+        for modifier in modifiers {
+            _ = keyboard.setKeyPressed(keyCode: modifier, isPressed: true, modifierFlags: modifier == .kVK_Shift ? [.shift] : [])
+        }
+        after(modifiers.isEmpty ? 0 : milliseconds / 5, generation: generation) { [self] in
+            _ = keyboard.setKeyPressed(keyCode: stroke.keyCode, isPressed: true, modifierFlags: flags(stroke))
+            after(milliseconds, generation: generation) { [self] in
+                releaseKeys(stroke)
+                after(milliseconds, generation: generation) { [self] in runNext(generation: generation) }
+            }
+        }
+    }
+
     private func pressKey(_ stroke: Stroke, cell: KeyboardMatrixLocation) {
         pendingKeyCell = nil
         _ = keyboard.setKeyPressed(keyCode: stroke.keyCode, isPressed: true, modifierFlags: flags(stroke))
@@ -304,6 +346,7 @@ import Observation
 
     private func finish() {
         keyboard.endPasteWatch()
+        keyTime = nil
         isPasting = false
         callFinishHandlers()
     }

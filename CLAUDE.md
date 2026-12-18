@@ -68,7 +68,7 @@ Details per area live in `docs/`. Read the file before working in that area, and
 | TI BASIC Explorer (memory layout, the line-start hook at >1990/>19BA, Step Line/Over, BASIC line and variable write breakpoints) | `docs/basic-explorer.md` |
 | Saved states (`.tistate`, what's exact, media, PICO9918 limits) | `docs/save-state.md` |
 | Automation launch flag (background-clickable pickers, Automation menu) | `docs/automation.md` |
-| MCP server launch flag (`type`, `read_screen`, `state`, `peek`/`poke`, `open`, `open_window`/`close_window`, `remove_cartridge`, `save_state`/`load_state`, `pause`/`step`, `load_interrupt`, `screenshot`, `quit`, `wait_for_text`, `breakpoints`, `joystick`, `cru`, `sound` (with the SID and FORTi), `heatmap`, `speech`, `grommy2`, `gramkracker`, `pcode`, `mbx`, `strangecart`, `ramdisk` tools) | `docs/mcp.md` |
+| MCP server launch flag (`type`, `read_screen`, `state`, `peek`/`poke`, `open`, `open_window`/`close_window`, `ui`, `menu`, `alert`, `pasteboard`, `remove_cartridge`, `save_state`/`load_state`, `pause`/`step`, `load_interrupt`, `screenshot`, `quit`, `wait_for_text`, `breakpoints`, `joystick`, `cru`, `sound` (with the SID and FORTi), `heatmap`, `speech`, `grommy2`, `gramkracker`, `pcode`, `mbx`, `strangecart`, `ramdisk` tools) | `docs/mcp.md` |
 | Licenses of ported code, packages and bundled tools; what a release needs | `docs/licensing.md` |
 | Check for Updates (Sparkle), the appcast, making a release | `docs/updates.md` |
 | Help > Report a Bug (the zip, `LogRing` stdout/stderr capture, prefilled GitHub issue) | `docs/bug-reports.md` |
@@ -134,8 +134,15 @@ Details per area live in `docs/`. Read the file before working in that area, and
 | Insert the StrangeCart, list or select its images | `strangecart` (`state`, `insert`, `select`) | Cartridges > Insert StrangeCart, Settings > StrangeCart |
 | Hold joystick directions | `joystick` | the Automation menu's Hold/Release |
 | Quit the app | `quit` (the app ignores `kill`'s SIGTERM) | `kill -9` |
+| Read a window's controls, press, select (table rows), type into a field, pick a pop-up item | `ui` (`list` with `filter`, `press`, `select`, `set`) | computer-use screenshots and clicks |
+| See a window (layout, colors) | `ui` `screenshot` (offscreen, `scale` 0.5) | `app_screenshot` |
+| Run a menu item, see what's enabled | `menu` (`list`, `choose` `"Edit > Stop Pasting"`) | `app_menu` |
+| Read or answer an alert (ROMs Needed, Rename…, Delete…) | `alert` (`read`, `press` with `button` and `text`) | clicking it |
+| Type for software that reads keys itself (loaders, name entry, fire timing) | `type` with `key_ms` (100) | `app_key`, `hold_key` |
+| Copy/paste tests | `pasteboard` (`get`, `set`); save and restore the user's clipboard around it | `pbcopy`/`pbpaste` with full-screen control |
+| Fewer tokens | `read_screen` `rows`, `state` `lines`, `screenshot` `region`, `ui` `filter` | whole screens and dumps |
 
-Fallbacks, for what the MCP tools don't cover (windows, menus, settings):
+Fallbacks, for what the MCP tools don't cover (Finder, Quick Look, context menus, Open/Save panels without `-AutomationMenu`):
 - **Automation menu** (`-AutomationMenu YES`): pop-up pickers become radio groups that background computer-use can click, an Automation menu (driven with `app_menu`) shows a state panel, alerts that only inform go to the panel and stderr, and Open/Save panels use a folder opened with `open -a`. See `docs/automation.md`.
 - **Computer-use `app_type`** into the emulator's keyboard text input (an AXTextArea) types anything in the background. The computer-use tools refuse menu items that read the clipboard (Paste to TI Keyboard), `app_key` sends only some keys in the background, and pop-up and context menus can't be opened in the background.
 - **A temporary, clearly marked hook** in the emulator window's `onAppear` in `TiMacApp.swift`, for state no tool shows. It can set `KeyboardMatrix.shared.matrix[row][col]` and print, which you read with GetConsoleOutput. Synthetic key events from such a hook: build them with `NSEvent.keyEvent(with:...)` for the emulator window and queue them with `NSApp.postEvent(_:atStart:)`; the window must be key and the app frontmost (`NSApp.activate(ignoringOtherApps:)`). Remove the hook afterwards.

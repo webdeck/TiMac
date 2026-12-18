@@ -10,7 +10,9 @@
 import AppKit
 import Network
 
-final class MCPServer {     // everything runs on the main queue
+/// The network side runs on its own queue; tools run on the main thread through `onMain`, which
+/// is also served inside modal loops, so a tool can read and answer an alert while it's up.
+final class MCPServer {
     static let shared = MCPServer()
 
     static let isEnabled = UserDefaults.standard.bool(forKey: "MCPServer")
@@ -21,6 +23,25 @@ final class MCPServer {     // everything runs on the main queue
     static let maxBody = 1 << 20
 
     private var listener: NWListener?
+    private let queue = DispatchQueue(label: "com.webdeck.TiMac.mcp")
+
+    /// The main run loop's modes a tool runs in: the default, modal panels (NSAlert's runModal,
+    /// which the main dispatch queue isn't served in) and menu tracking
+    static let mainModes = [CFRunLoopMode.defaultMode.rawValue, "NSModalPanelRunLoopMode" as CFString, "NSEventTrackingRunLoopMode" as CFString] as CFArray
+
+    /// Runs `block` on the main thread, after `delay` seconds, in `mainModes`
+    static func onMain(after delay: TimeInterval = 0, _ block: @escaping () -> Void) {
+        let main = CFRunLoopGetMain()
+        if delay <= 0 {
+            CFRunLoopPerformBlock(main, mainModes, block)
+            CFRunLoopWakeUp(main)
+            return
+        }
+        let timer = CFRunLoopTimerCreateWithHandler(nil, CFAbsoluteTimeGetCurrent() + delay, 0, 0, 0) { _ in block() }
+        for mode in mainModes as! [CFString] {
+            CFRunLoopAddTimer(main, timer, CFRunLoopMode(mode))
+        }
+    }
 
     func start() {
         guard Self.isEnabled, listener == nil else { return }
@@ -37,7 +58,7 @@ final class MCPServer {     // everything runs on the main queue
                 default: break
                 }
             }
-            listener.start(queue: .main)
+            listener.start(queue: queue)
             self.listener = listener
         } catch {
             Self.log("can't listen on port \(Self.port): \(error)")
@@ -51,7 +72,7 @@ final class MCPServer {     // everything runs on the main queue
     // MARK: HTTP (one request per connection; the reply closes it)
 
     private func accept(_ connection: NWConnection) {
-        connection.start(queue: .main)
+        connection.start(queue: queue)
         receive(connection, buffer: Data())
     }
 
@@ -145,8 +166,10 @@ final class MCPServer {     // everything runs on the main queue
                 reply(Self.json(["jsonrpc": "2.0", "id": id, "error": ["code": -32602, "message": "Unknown tool \(name)"]]))
                 return
             }
-            tool.run(params["arguments"] as? [String: Any] ?? [:]) { content, isError in
-                result(["content": [content], "isError": isError])
+            Self.onMain {
+                tool.run(params["arguments"] as? [String: Any] ?? [:]) { content, isError in
+                    result(["content": [content], "isError": isError])
+                }
             }
         default:
             reply(Self.json(["jsonrpc": "2.0", "id": id, "error": ["code": -32601, "message": "Method not found: \(method)"]]))
@@ -167,7 +190,7 @@ struct MCPTools {
     /// Replies with a content block (`text(_:)`, or an image) and whether it's an error
     let run: (_ arguments: [String: Any], _ reply: @escaping ([String: Any], Bool) -> Void) -> Void
 
-    static let all: [MCPTools] = [typeText, readScreen, state, peek, poke, open, saveState, loadState, openWindow, closeWindow, cru, sound, heatMap, speech, grommy2, gramKracker, pcode, ramDisk, strangeCart, removeCartridge, reset, pause, resume, step, loadInterrupt, screenshot, quit, waitForText, breakpoints, joystick, mbx]
+    static let all: [MCPTools] = [typeText, readScreen, state, peek, poke, open, saveState, loadState, openWindow, closeWindow, cru, sound, heatMap, speech, grommy2, gramKracker, pcode, ramDisk, strangeCart, removeCartridge, reset, pause, resume, step, loadInterrupt, screenshot, quit, waitForText, breakpoints, joystick, mbx, menu, pasteboard, alert, ui]
 
     static func text(_ text: String) -> [String: Any] { ["type": "text", "text": text] }
 
@@ -180,7 +203,10 @@ struct MCPTools {
             {{ for a literal {. A newline is ENTER. Each key waits for the TI's keyboard scan to see it, \
             in turbo, so no waits are needed between lines. With wait (the default), returns once the \
             last key has been seen. Pass turbo false for software that doesn't scan the keyboard again \
-            after the last key, which would otherwise stay in turbo.
+            after the last key, which would otherwise stay in turbo. Pass key_ms for software that reads \
+            the keyboard itself rather than through KSCAN (a loader's "press space bar", name entry that \
+            polls keys, fire timing): each key is then held that long and released as long, by time \
+            alone, with no turbo. stop true stops typing (Edit > Stop Pasting) and releases held keys.
             """,
         inputSchema: [
             "type": "object",
@@ -188,17 +214,27 @@ struct MCPTools {
                 "text": ["type": "string", "description": "What to type"],
                 "wait": ["type": "boolean", "description": "Return only when typing finishes (default true)"],
                 "turbo": ["type": "boolean", "description": "Run the CPU in turbo while typing (default true)"],
+                "key_ms": ["type": "integer", "description": "Hold each key this many ms, then release it as long, by time alone (10-5000)"],
+                "stop": ["type": "boolean", "description": "Stop typing and release held keys (text is then ignored)"],
             ],
-            "required": ["text"],
         ],
         run: { arguments, reply in
+            if arguments["stop"] as? Bool == true {
+                MainActor.assumeIsolated { TextPaster.shared.stop() }
+                reply(text("Stopped typing"), false)
+                return
+            }
             guard let typed = arguments["text"] as? String else {
                 reply(text("text is required"), true)
                 return
             }
             MainActor.assumeIsolated {
                 let paster = TextPaster.shared
-                paster.typeText(typed, turbo: arguments["turbo"] as? Bool ?? true)
+                if let milliseconds = arguments["key_ms"] as? Int {
+                    paster.typeKeys(typed, milliseconds: milliseconds)
+                } else {
+                    paster.typeText(typed, turbo: arguments["turbo"] as? Bool ?? true)
+                }
                 guard arguments["wait"] as? Bool ?? true else {
                     reply(text("Typing"), false)
                     return
@@ -213,11 +249,25 @@ struct MCPTools {
             Returns the TI screen as text, one line per row (24 rows of 32 columns, or 40 in Text mode), \
             from the VDP name table. The >60 character offset TI BASIC and Extended BASIC use is detected. Characters outside \
             printable ASCII show as ·. Bitmap and multicolor screens show their name table, which may \
-            not be text.
+            not be text. rows limits the reply to some rows, such as "20-24" or "1" (counted from 1).
             """,
-        inputSchema: ["type": "object", "properties": [:] as [String: Any]],
-        run: { _, reply in
-            reply(text(screenText()), false)
+        inputSchema: [
+            "type": "object",
+            "properties": ["rows": ["type": "string", "description": "Rows to return, counted from 1: \"20-24\" or \"3\" (default all 24)"]],
+        ],
+        run: { arguments, reply in
+            let lines = screenText().components(separatedBy: "\n")
+            guard let rows = arguments["rows"] as? String else {
+                reply(text(lines.joined(separator: "\n")), false)
+                return
+            }
+            let bounds = rows.split(separator: "-").compactMap { Int($0.trimmingCharacters(in: .whitespaces)) }
+            guard let first = bounds.first, (1...lines.count).contains(first), bounds.count <= 2,
+                  let last = Optional(min(bounds.last ?? first, lines.count)), last >= first else {
+                reply(text("rows must be like \"20-24\" or \"3\", within 1-\(lines.count)"), true)
+                return
+            }
+            reply(text(lines[(first - 1)..<last].joined(separator: "\n")), false)
         })
 
     static let state = MCPTools(
@@ -227,15 +277,25 @@ struct MCPTools {
             keyboard scans per second since the last call (steady at a prompt, 0 while busy), \
             PC/WP/ST, R0-R15, the VDP interrupt counter at >8379, VDP chip, status and registers, \
             32 bytes at the watch address, held joystick directions, cassette decks, and the last \
-            automation message.
+            automation message. lines keeps only the lines containing one of its words (case ignored), \
+            such as ["Keyboard", ">8379"].
             """,
         inputSchema: [
             "type": "object",
-            "properties": ["watch": ["type": "string", "description": "Hex CPU address to dump 32 bytes from (default 8300)"]],
+            "properties": [
+                "watch": ["type": "string", "description": "Hex CPU address to dump 32 bytes from (default 8300)"],
+                "lines": ["type": "array", "items": ["type": "string"], "description": "Keep only lines containing one of these (case ignored)"],
+            ],
         ],
         run: { arguments, reply in
             let watch = UInt16((arguments["watch"] as? String ?? "8300").trimmingCharacters(in: CharacterSet(charactersIn: " >")), radix: 16)
-            reply(text(MainActor.assumeIsolated { AutomationStateView.stateText(watch: watch) }), false)
+            var state = MainActor.assumeIsolated { AutomationStateView.stateText(watch: watch) }
+            if let words = arguments["lines"] as? [String], !words.isEmpty {
+                state = state.components(separatedBy: "\n")
+                    .filter { line in words.contains { line.range(of: $0, options: .caseInsensitive) != nil } }
+                    .joined(separator: "\n")
+            }
+            reply(text(state), false)
         })
 
     // MARK: Phase 2: memory, files, control
@@ -1601,11 +1661,24 @@ struct MCPTools {
 
     static let screenshot = MCPTools(
         name: "screenshot",
-        description: "The latest finished frame as a PNG, at the VDP's own resolution (for bitmap screens, sprites and colours read_screen can't show).",
-        inputSchema: ["type": "object", "properties": [:] as [String: Any]],
-        run: { _, reply in
-            guard let image = VDP.current.latestFrame(ifNewerThan: -1)?.image,
-                  let png = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]) else {
+        description: "The latest finished frame as a PNG, at the VDP's own resolution (for bitmap screens, sprites and colors read_screen can't show). region crops it to [x, y, width, height] in the frame's pixels.",
+        inputSchema: [
+            "type": "object",
+            "properties": ["region": ["type": "array", "items": ["type": "integer"], "description": "[x, y, width, height] to crop to, in frame pixels"]],
+        ],
+        run: { arguments, reply in
+            guard var image = VDP.current.latestFrame(ifNewerThan: -1)?.image else {
+                reply(text("No frame (the screen is blanked)"), true)
+                return
+            }
+            if let region = arguments["region"] as? [Int] {
+                guard region.count == 4, let cropped = image.cropping(to: CGRect(x: region[0], y: region[1], width: region[2], height: region[3])) else {
+                    reply(text("region must be [x, y, width, height] inside the \(image.width)x\(image.height) frame"), true)
+                    return
+                }
+                image = cropped
+            }
+            guard let png = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]) else {
                 reply(text("No frame (the screen is blanked)"), true)
                 return
             }
@@ -2021,4 +2094,583 @@ struct MCPTools {
         }
         return rows.joined(separator: "\n")
     }
+}
+
+// MARK: Phase 4: menus, the pasteboard, alerts and window controls (in place of computer use)
+
+extension MCPTools {
+    /// A title as typed: case ignored, and "..." matches "…"
+    private static func matches(_ title: String, _ wanted: String) -> Bool {
+        func plain(_ s: String) -> String {
+            s.replacingOccurrences(of: "…", with: "").replacingOccurrences(of: "...", with: "")
+                .trimmingCharacters(in: .whitespaces).lowercased()
+        }
+        return plain(title) == plain(wanted)
+    }
+
+    /// Brings a menu up to date as opening it would: SwiftUI rebuilds its command menus only then
+    /// (or when the app is active), so a background app's menus can be stale
+    @MainActor private static func refresh(_ menu: NSMenu) {
+        menu.delegate?.menuNeedsUpdate?(menu)
+        menu.delegate?.menuWillOpen?(menu)
+        menu.update()
+        menu.delegate?.menuDidClose?(menu)
+    }
+
+    /// Runs `action` on the next main-queue turn and replies a moment later, so an action that
+    /// starts a modal loop (an alert, a sheet) doesn't hold the reply: `MCPServer.onMain` is served
+    /// inside modal loops, and so is the alert tool.
+    @MainActor private static func performSoon(closing: NSWindow? = nil, _ action: @escaping @MainActor () -> Void, reply: @escaping ([String: Any], Bool) -> Void, _ message: @escaping @MainActor () -> String) {
+        MCPServer.onMain { MainActor.assumeIsolated { action() } }
+        MCPServer.onMain(after: 0.3) {
+            MainActor.assumeIsolated {
+                // The alert just answered can still be fading out
+                let open = alertWindow()
+                let modal = (open != nil) && (open != closing) ? "\nAn alert is open: read it with the alert tool." : ""
+                reply(text(message() + modal), false)
+            }
+        }
+    }
+
+    static let menu = MCPTools(
+        name: "menu",
+        description: """
+            The menu bar. list (the default) shows the items of path's menu (the top-level menus when \
+            path is empty), each with [disabled], [checked] and > for a submenu. choose runs the item at \
+            path, such as "Edit > Stop Pasting" or "Cartridges > Remove Cartridge" (case ignored, "..." \
+            matches "…"), as clicking it does; the reply notes an alert it opened. Context menus aren't \
+            reachable.
+            """,
+        inputSchema: [
+            "type": "object",
+            "properties": [
+                "action": ["type": "string", "enum": ["list", "choose"]],
+                "path": ["type": "string", "description": "Menu titles separated by >, such as \"Edit > Stop Pasting\""],
+            ],
+        ],
+        run: { arguments, reply in
+            MainActor.assumeIsolated {
+                guard let mainMenu = NSApp.mainMenu else {
+                    reply(text("No menu bar"), true)
+                    return
+                }
+                let path = (arguments["path"] as? String ?? "").split(separator: ">").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+                var menu = mainMenu
+                var item: NSMenuItem?
+                for (index, title) in path.enumerated() {
+                    refresh(menu)
+                    guard let found = menu.items.first(where: { matches($0.title, title) }) else {
+                        reply(text("No \"\(title)\" in \(index == 0 ? "the menu bar" : path[index - 1]): " + menu.items.filter { !$0.isSeparatorItem && !$0.isHidden }.map(\.title).joined(separator: ", ")), true)
+                        return
+                    }
+                    item = found
+                    if index < path.count - 1 {
+                        guard let submenu = found.submenu else {
+                            reply(text("\"\(title)\" has no submenu"), true)
+                            return
+                        }
+                        menu = submenu
+                    }
+                }
+                if (arguments["action"] as? String ?? "list") == "choose" {
+                    guard let item, let parent = item.menu else {
+                        reply(text("path names no item"), true)
+                        return
+                    }
+                    refresh(parent)
+                    guard item.submenu == nil else {
+                        reply(text("\"\(item.title)\" is a submenu: list it"), true)
+                        return
+                    }
+                    guard item.isEnabled else {
+                        reply(text("\"\(item.title)\" is disabled"), true)
+                        return
+                    }
+                    let index = parent.index(of: item)
+                    performSoon({ parent.performActionForItem(at: index) }, reply: reply) { "Chose \(path.joined(separator: " > "))" }
+                    return
+                }
+                let listed = item?.submenu ?? (path.isEmpty ? mainMenu : nil)
+                guard let listed else {
+                    reply(text("\"\(item?.title ?? "")\" isn't a menu"), true)
+                    return
+                }
+                refresh(listed)
+                let lines = listed.items.filter { !$0.isHidden }.map { entry -> String in
+                    if entry.isSeparatorItem { return "—" }
+                    var line = entry.title
+                    if entry.submenu != nil { line += " >" }
+                    if !entry.isEnabled && entry.submenu == nil { line += " [disabled]" }
+                    if entry.state == .on { line += " [checked]" }
+                    if !entry.keyEquivalent.isEmpty {
+                        let mask = entry.keyEquivalentModifierMask
+                        let isUpper = entry.keyEquivalent != entry.keyEquivalent.lowercased()
+                        line += "  " + (mask.contains(.control) ? "⌃" : "") + (mask.contains(.option) ? "⌥" : "")
+                            + (mask.contains(.shift) || isUpper ? "⇧" : "") + (mask.contains(.command) ? "⌘" : "") + entry.keyEquivalent.uppercased()
+                    }
+                    return line
+                }
+                reply(text(lines.joined(separator: "\n")), false)
+            }
+        })
+
+    static let pasteboard = MCPTools(
+        name: "pasteboard",
+        description: """
+            The Mac clipboard (general pasteboard), for testing copy and paste without full-screen \
+            control. get (the default) returns its types and text; set puts text on it; clear empties it.
+            """,
+        inputSchema: [
+            "type": "object",
+            "properties": [
+                "action": ["type": "string", "enum": ["get", "set", "clear"]],
+                "text": ["type": "string", "description": "Text for set"],
+            ],
+        ],
+        run: { arguments, reply in
+            MainActor.assumeIsolated {
+                let board = NSPasteboard.general
+                switch arguments["action"] as? String ?? "get" {
+                case "set":
+                    guard let value = arguments["text"] as? String else {
+                        reply(text("text is required"), true)
+                        return
+                    }
+                    board.clearContents()
+                    board.setString(value, forType: .string)
+                    reply(text("Set the clipboard (\(value.count) characters)"), false)
+                case "clear":
+                    board.clearContents()
+                    reply(text("Cleared the clipboard"), false)
+                default:
+                    let types = (board.types ?? []).map(\.rawValue)
+                    let value = board.string(forType: .string).map { "\n" + $0 } ?? "\n(no text)"
+                    reply(text("Types: " + (types.isEmpty ? "none" : types.joined(separator: ", ")) + value), false)
+                }
+            }
+        })
+
+    // MARK: Alerts
+
+    /// The alert in front: the app-modal window (NSAlert's runModal), else a sheet on a visible window
+    @MainActor static func alertWindow() -> NSWindow? {
+        if let modal = NSApp.modalWindow, modal.isVisible { return modal }
+        return NSApp.windows.lazy.compactMap { $0.isVisible ? $0.attachedSheet : nil }.first
+    }
+
+    @MainActor private static func views(in view: NSView) -> [NSView] {
+        [view] + view.subviews.flatMap { views(in: $0) }
+    }
+
+    @MainActor private static func alertText(_ window: NSWindow) -> String {
+        guard let content = window.contentView else { return "(no content)" }
+        var lines: [String] = []
+        if !window.title.isEmpty { lines.append("Title: \(window.title)") }
+        for view in views(in: content) where !view.isHiddenOrHasHiddenAncestor {
+            if let button = view as? NSButton {
+                guard !button.title.isEmpty else { continue }
+                lines.append("Button: \(button.title)\(button.isEnabled ? "" : " [disabled]")\(button.state == .on ? " [on]" : "")\(button.keyEquivalent == "\r" ? " [default]" : "")")
+            } else if let field = view as? NSTextField {
+                guard !field.stringValue.isEmpty || field.isEditable else { continue }
+                lines.append(field.isEditable ? "Field: \"\(field.stringValue)\"" : field.stringValue)
+            }
+        }
+        return lines.joined(separator: "\n")
+    }
+
+    static let alert = MCPTools(
+        name: "alert",
+        description: """
+            The alert or sheet in front (an NSAlert, including the launch "ROMs Needed" alert and Disk \
+            Explorer's prompts). read (the default) returns its title, text, fields and buttons, or says \
+            none is open; press clicks the button named by button (case ignored, "..." matches "…"), \
+            after typing text into its first editable field when text is given. Open and Save panels \
+            aren't alerts: with -AutomationMenu YES they don't open.
+            """,
+        inputSchema: [
+            "type": "object",
+            "properties": [
+                "action": ["type": "string", "enum": ["read", "press"]],
+                "button": ["type": "string", "description": "Button title for press"],
+                "text": ["type": "string", "description": "Typed into the first editable field before pressing"],
+            ],
+        ],
+        run: { arguments, reply in
+            MainActor.assumeIsolated {
+                guard let window = alertWindow(), let content = window.contentView else {
+                    reply(text("No alert is open"), false)
+                    return
+                }
+                guard (arguments["action"] as? String ?? "read") == "press" else {
+                    reply(text(alertText(window)), false)
+                    return
+                }
+                guard let title = arguments["button"] as? String,
+                      let button = views(in: content).compactMap({ $0 as? NSButton }).first(where: { matches($0.title, title) && !$0.isHiddenOrHasHiddenAncestor }) else {
+                    reply(text("button must be one of the alert's buttons:\n" + alertText(window)), true)
+                    return
+                }
+                guard button.isEnabled else {
+                    reply(text("\"\(button.title)\" is disabled"), true)
+                    return
+                }
+                if let value = arguments["text"] as? String {
+                    guard let field = views(in: content).compactMap({ $0 as? NSTextField }).first(where: { $0.isEditable && !$0.isHiddenOrHasHiddenAncestor }) else {
+                        reply(text("The alert has no field to type into"), true)
+                        return
+                    }
+                    field.stringValue = value
+                }
+                performSoon(closing: window, { button.performClick(nil) }, reply: reply) { "Pressed \(button.title)" }
+            }
+        })
+
+    // MARK: Window controls through the accessibility tree
+
+    /// Visible windows by open_window's names (SwiftUI names a window after its scene id), else the
+    /// title, "settings", "alert", or "key" for the key window
+    @MainActor private static func uiWindow(_ name: String) -> NSWindow? {
+        let windows = NSApp.windows.filter(\.isVisible)
+        switch name.lowercased() {
+        case "settings": return settingsWindow
+        case "alert": return alertWindow()
+        case "key": return NSApp.keyWindow
+        case "main", "emulator":
+            return windows.first { ($0.identifier?.rawValue ?? "").hasPrefix(AppWindowId.emulator.rawValue) } ?? NSApp.mainWindow
+        default:
+            return windows.first { id in
+                let identifier = id.identifier?.rawValue ?? ""
+                return identifier.caseInsensitiveCompare(name) == .orderedSame || identifier.lowercased().hasPrefix(name.lowercased() + "-")
+            } ?? windows.first { $0.title.caseInsensitiveCompare(name) == .orderedSame }
+        }
+    }
+
+    private struct UIElement {
+        let object: NSObject
+        let depth: Int
+        let role: String
+        let label: String
+        let value: String
+        let isEnabled: Bool
+    }
+
+    /// An accessibility getter called by name, when the element has it. SwiftUI's elements implement
+    /// the NSAccessibility methods without declaring the protocol, so a protocol cast would miss them.
+    /// Elements that only have the older attribute API (AppKit's table rows) are read through it.
+    @MainActor private static func ax(_ object: NSObject, _ getter: String) -> Any? {
+        if object.responds(to: Selector(getter)) {
+            // KVC finds isX for the key x
+            return object.value(forKey: getter.hasPrefix("isA") ? "a" + getter.dropFirst(3) : getter)
+        }
+        if getter == "isAccessibilityElement" {
+            return object.responds(to: Selector(("accessibilityIsIgnored"))) ? !((object.value(forKey: "accessibilityIsIgnored") as? Bool) ?? true) : nil
+        }
+        let attributes = ["accessibilityRole": "AXRole", "accessibilitySubrole": "AXSubrole", "accessibilityLabel": "AXDescription",
+                          "accessibilityTitle": "AXTitle", "accessibilityValue": "AXValue", "accessibilityChildren": "AXChildren",
+                          "accessibilityRows": "AXRows", "isAccessibilityEnabled": "AXEnabled", "isAccessibilitySelected": "AXSelected"]
+        let legacy = Selector(("accessibilityAttributeValue:"))
+        guard let attribute = attributes[getter], object.responds(to: legacy) else { return nil }
+        return object.perform(legacy, with: attribute)?.takeUnretainedValue()
+    }
+
+    @MainActor private static func describe(_ value: Any?) -> String {
+        switch value {
+        case let string as String: return string
+        case let attributed as NSAttributedString: return attributed.string
+        case let number as NSNumber: return number.stringValue
+        case nil: return ""
+        default: return ""  // an element (a segment) rather than a value
+        }
+    }
+
+    /// Every element under the window in tree order. Elements with no role or text are skipped,
+    /// but their children are kept (at the same depth).
+    @MainActor private static func uiElements(_ window: NSWindow) -> [UIElement] {
+        var result: [UIElement] = []
+        var seen = Set<ObjectIdentifier>()
+        func walk(_ object: NSObject, depth: Int) {
+            guard result.count < 3000, seen.insert(ObjectIdentifier(object)).inserted else { return }
+            var role = describe(ax(object, "accessibilityRole")).replacingOccurrences(of: "AX", with: "")
+            var label = describe(ax(object, "accessibilityLabel"))
+            if label.isEmpty { label = describe(ax(object, "accessibilityTitle")) }
+            // A table row is one line: its cells' text
+            if role == "Row" {
+                if label.isEmpty { label = cellText(object) }
+                let isSelected = (ax(object, "isAccessibilitySelected") as? Bool) ?? false
+                result.append(UIElement(object: object, depth: depth, role: isSelected ? "Row [selected]" : "Row", label: label, value: "", isEnabled: true))
+                return
+            }
+            let value = describe(ax(object, "accessibilityValue"))
+            // Unlabeled title bar buttons and the like say what they are in their subrole
+            if label.isEmpty, case let subrole = describe(ax(object, "accessibilitySubrole")).replacingOccurrences(of: "AX", with: ""), !subrole.isEmpty {
+                role += "(\(subrole))"
+            }
+            let isShown = (ax(object, "isAccessibilityElement") as? Bool) ?? false
+            let isUseful = isShown && !role.isEmpty && (!role.hasPrefix("Group") || !label.isEmpty) && role != "Unknown"
+            if isUseful {
+                let isEnabled = role.hasPrefix("Window") || role.hasPrefix("Toolbar") || ((ax(object, "isAccessibilityEnabled") as? Bool) ?? true)
+                result.append(UIElement(object: object, depth: depth, role: role, label: label, value: value, isEnabled: isEnabled))
+            }
+            var children = ((ax(object, "accessibilityChildren") as? [Any]) ?? []).compactMap { $0 as? NSObject }
+            // Tables give their rows separately. SwiftUI's node for a Table has no children: the rows
+            // are the AppKit table's with the same frame.
+            if role.hasPrefix("Outline") || role.hasPrefix("Table"),
+               !children.contains(where: { describe(ax($0, "accessibilityRole")) == "AXRow" }) {
+                var rows = (ax(object, "accessibilityRows") as? [Any]) ?? []
+                if rows.isEmpty {
+                    rows = backingView(object, in: window, NSTableView.self)?.accessibilityRows() ?? []
+                }
+                children += rows.prefix(500).compactMap { $0 as? NSObject }
+            }
+            for child in children {
+                walk(child, depth: isUseful ? depth + 1 : depth)
+            }
+        }
+        walk(window, depth: 0)
+        return result
+    }
+
+    /// The menu being tracked now (a SwiftUI pop-up's, once pressed), from AppKit's notifications
+    @MainActor private static var trackedMenu: NSMenu?
+    @MainActor private static let menuObservers: [NSObjectProtocol] = [
+        NotificationCenter.default.addObserver(forName: NSMenu.didBeginTrackingNotification, object: nil, queue: nil) { note in
+            MainActor.assumeIsolated { trackedMenu = note.object as? NSMenu }
+        },
+        NotificationCenter.default.addObserver(forName: NSMenu.didEndTrackingNotification, object: nil, queue: nil) { note in
+            MainActor.assumeIsolated { if trackedMenu === note.object as? NSMenu { trackedMenu = nil } }
+        },
+    ]
+
+    /// The AppKit view of a kind that overlaps an element most: SwiftUI's nodes for a Table or a
+    /// TextField stand in for an AppKit table or text field that does the work
+    @MainActor private static func backingView<View: NSView>(_ object: NSObject, in window: NSWindow, _ kind: View.Type) -> View? {
+        if let view = object as? View { return view }
+        guard let frame = (ax(object, "accessibilityFrame") as? NSValue)?.rectValue else { return nil }
+        func overlap(_ view: NSView) -> CGFloat {
+            let shared = view.accessibilityFrame().intersection(frame)
+            return shared.isNull ? 0 : shared.width * shared.height
+        }
+        return (window.contentView.map(views(in:)) ?? []).compactMap { $0 as? View }.filter { overlap($0) > 0 }.max { overlap($0) < overlap($1) }
+    }
+
+    /// The text under an element (a table row's cells), joined
+    @MainActor private static func cellText(_ object: NSObject, depth: Int = 0) -> String {
+        guard depth < 6 else { return "" }
+        let children = ((ax(object, "accessibilityChildren") as? [Any]) ?? []).compactMap { $0 as? NSObject }
+        let own = describe(ax(object, "accessibilityValue"))
+        let texts = (children.isEmpty ? [own] : children.map { cellText($0, depth: depth + 1) }).filter { !$0.isEmpty }
+        return texts.joined(separator: " | ")
+    }
+
+    @MainActor private static func uiLine(_ index: Int, _ element: UIElement) -> String {
+        var line = String(repeating: "  ", count: element.depth) + "\(index) \(element.role)"
+        if !element.label.isEmpty { line += " \"\(element.label)\"" }
+        if !element.value.isEmpty && element.value != element.label {
+            line += " =\"\(element.value.count > 80 ? element.value.prefix(80) + "…" : Substring(element.value))\""
+        }
+        if !element.isEnabled { line += " [disabled]" }
+        return line
+    }
+
+    /// The element named by id (its number in the list) or label (exact, case ignored, else contained,
+    /// and only one), or an error
+    @MainActor private static func uiFind(_ elements: [UIElement], _ arguments: [String: Any]) -> Result<UIElement, UIError> {
+        if let id = arguments["id"] as? Int {
+            return elements.indices.contains(id) ? .success(elements[id]) : .failure(UIError("id must be 0-\(elements.count - 1)"))
+        }
+        guard let label = arguments["label"] as? String else { return .failure(UIError("id or label is required")) }
+        let role = (arguments["role"] as? String)?.lowercased()
+        let candidates = elements.filter { role == nil || $0.role.lowercased().hasPrefix(role!) }
+        // A row also matches its first cell
+        let exact = candidates.filter { matches($0.label, label) || matches(String($0.label.components(separatedBy: " | ")[0]), label) }
+        let found = exact.isEmpty ? candidates.filter { $0.label.range(of: label, options: .caseInsensitive) != nil } : exact
+        guard found.count == 1 else {
+            let list = found.prefix(10).map { element in uiLine(elements.firstIndex { $0.object === element.object } ?? 0, element) }
+            return .failure(UIError(found.isEmpty ? "Nothing labeled \"\(label)\"" : "\(found.count) match \"\(label)\"; pass id or role:\n" + list.joined(separator: "\n")))
+        }
+        return .success(found[0])
+    }
+
+    struct UIError: Error {
+        let message: String
+        init(_ message: String) { self.message = message }
+    }
+
+    /// The window's content drawn offscreen, scaled
+    @MainActor private static func windowImage(_ window: NSWindow, scale: Double) -> Data? {
+        guard let view = window.contentView, let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return nil }
+        view.cacheDisplay(in: view.bounds, to: rep)
+        guard let image = rep.cgImage else { return nil }
+        // scale is of the window's size in points, not its backing pixels
+        let width = max(1, Int(view.bounds.width * scale)), height = max(1, Int(view.bounds.height * scale))
+        guard let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+                                      space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        context.interpolationQuality = .high
+        context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+        return context.makeImage().flatMap { NSBitmapImageRep(cgImage: $0).representation(using: .png, properties: [:]) }
+    }
+
+    static let ui = MCPTools(
+        name: "ui",
+        description: """
+            An app window's controls as text, from its accessibility tree, in place of screenshots and \
+            clicks. windows lists the visible windows. list (the default) shows window's elements, one \
+            per line: id, role, "label", ="value", [disabled], indented by nesting; filter keeps lines \
+            containing it; a table row is one line of its cells' text. press presses the element \
+            (button, checkbox, radio button, tab, menu item) named by id or label (role narrows a label); \
+            select selects it (a table row). set types value into a text field and presses Return \
+            (submit false skips it), or picks \
+            the item titled value in a pop-up button. screenshot draws the window offscreen at scale \
+            of its size in points (default 0.5). window is an open_window name (cpuExplorer, settings, …), "alert", "key", or \
+            a window title. Ids are positions in the list: list again after the window changes.
+            """,
+        inputSchema: [
+            "type": "object",
+            "properties": [
+                "action": ["type": "string", "enum": ["windows", "list", "press", "select", "set", "screenshot"]],
+                "window": ["type": "string", "description": "open_window name, \"alert\", \"key\" or a window title (default main)"],
+                "filter": ["type": "string", "description": "list: keep lines containing this (case ignored)"],
+                "id": ["type": "integer", "description": "Element number from list"],
+                "label": ["type": "string", "description": "Element label (exact, else contained; case ignored)"],
+                "role": ["type": "string", "description": "Element role to narrow label, such as Button, CheckBox, RadioButton, TextField"],
+                "value": ["type": "string", "description": "set: the text, or the pop-up item's title"],
+                "submit": ["type": "boolean", "description": "set on a text field: press Return after typing (default true)"],
+                "scale": ["type": "number", "description": "screenshot: 0.1-2 of the window's size in points (default 0.5)"],
+            ],
+        ],
+        run: { arguments, reply in
+            MainActor.assumeIsolated {
+                let action = arguments["action"] as? String ?? "list"
+                if action == "windows" {
+                    let lines = NSApp.windows.filter(\.isVisible).map { window in
+                        "\(window.identifier?.rawValue ?? "-")  \"\(window.title)\"\(window.isKeyWindow ? " [key]" : "")\(window == NSApp.modalWindow ? " [modal]" : "")\(window.attachedSheet != nil ? " [sheet open]" : "")"
+                    }
+                    reply(text(lines.joined(separator: "\n")), false)
+                    return
+                }
+                let name = arguments["window"] as? String ?? "main"
+                guard let window = uiWindow(name) else {
+                    reply(text("No visible window \"\(name)\": open it with open_window, or see action windows"), true)
+                    return
+                }
+                if action == "screenshot" {
+                    let scale = min(max(arguments["scale"] as? Double ?? 0.5, 0.1), 2)
+                    guard let png = windowImage(window, scale: scale) else {
+                        reply(text("The window can't be drawn"), true)
+                        return
+                    }
+                    reply(["type": "image", "data": png.base64EncodedString(), "mimeType": "image/png"], false)
+                    return
+                }
+                let elements = uiElements(window)
+                if action == "list" {
+                    var lines = elements.enumerated().map { uiLine($0.offset, $0.element) }
+                    if let filter = arguments["filter"] as? String, !filter.isEmpty {
+                        lines = lines.filter { $0.range(of: filter, options: .caseInsensitive) != nil }.map { $0.trimmingCharacters(in: .whitespaces) }
+                    }
+                    reply(text(lines.isEmpty ? "(no elements)" : lines.joined(separator: "\n")), false)
+                    return
+                }
+                let element: UIElement
+                switch uiFind(elements, arguments) {
+                case .success(let found): element = found
+                case .failure(let error):
+                    reply(text(error.message), true)
+                    return
+                }
+                guard element.isEnabled else {
+                    reply(text("\(element.role) \"\(element.label)\" is disabled"), true)
+                    return
+                }
+                let target = element.object
+                switch action {
+                case "press":
+                    let press = #selector(NSAccessibilityProtocol.accessibilityPerformPress)
+                    let legacyPress = Selector(("accessibilityPerformAction:"))
+                    guard target.responds(to: press) || target.responds(to: legacyPress) else {
+                        reply(text("\(element.role) \"\(element.label)\" can't be pressed"), true)
+                        return
+                    }
+                    performSoon({ _ = target.responds(to: press) ? target.perform(press) : target.perform(legacyPress, with: "AXPress") }, reply: reply) {
+                        "Pressed \(element.role) \"\(element.label)\""
+                    }
+                case "select":
+                    let select = #selector(NSAccessibilityProtocol.setAccessibilitySelected(_:))
+                    let legacySet = Selector(("accessibilitySetValue:forAttribute:"))
+                    let legacyGet = Selector(("accessibilityAttributeValue:"))
+                    // A table row: select it in its table, as a click does, so the selection binding hears it
+                    if element.role.hasPrefix("Row"), target.responds(to: legacyGet),
+                       let index = (target.perform(legacyGet, with: "AXIndex")?.takeUnretainedValue() as? NSNumber)?.intValue,
+                       let table = target.perform(legacyGet, with: "AXParent")?.takeUnretainedValue() as? NSTableView {
+                        table.selectRowIndexes(IndexSet(integer: index), byExtendingSelection: false)
+                        table.scrollRowToVisible(index)
+                    } else if target.responds(to: select) {
+                        target.setValue(true, forKey: "accessibilitySelected")
+                    } else if target.responds(to: legacySet) {
+                        _ = target.perform(legacySet, with: NSNumber(value: true), with: "AXSelected")
+                    } else {
+                        reply(text("\(element.role) \"\(element.label)\" can't be selected"), true)
+                        return
+                    }
+                    reply(text("Selected \(element.role) \"\(element.label)\""), false)
+                case "set":
+                    guard let value = arguments["value"] as? String else {
+                        reply(text("value is required"), true)
+                        return
+                    }
+                    if element.role.hasPrefix("PopUpButton"), let popUp = backingView(element.object, in: window, NSPopUpButton.self) {
+                        guard popUp.item(withTitle: value) != nil else {
+                            reply(text("No item \"\(value)\": " + popUp.itemTitles.joined(separator: ", ")), true)
+                            return
+                        }
+                        popUp.selectItem(withTitle: value)
+                        popUp.sendAction(popUp.action, to: popUp.target)
+                        reply(text("Picked \(value)"), false)
+                    } else if element.role.hasPrefix("PopUpButton") || element.role.hasPrefix("MenuButton"),
+                              target.responds(to: #selector(NSAccessibilityProtocol.accessibilityPerformPress)) {
+                        // SwiftUI draws its pop-ups: open the menu as a click does, then choose the
+                        // item from inside its tracking loop (MCPServer.onMain runs there too)
+                        _ = menuObservers
+                        MCPServer.onMain { _ = target.perform(#selector(NSAccessibilityProtocol.accessibilityPerformPress)) }
+                        MCPServer.onMain(after: 0.3) {
+                            MainActor.assumeIsolated {
+                                guard let menu = trackedMenu else {
+                                    reply(text("\(element.role) didn't open a menu"), true)
+                                    return
+                                }
+                                guard let index = menu.items.firstIndex(where: { matches($0.title, value) }) else {
+                                    menu.cancelTracking()
+                                    reply(text("No item \"\(value)\": " + menu.items.filter { !$0.isSeparatorItem }.map(\.title).joined(separator: ", ")), true)
+                                    return
+                                }
+                                menu.performActionForItem(at: index)
+                                menu.cancelTracking()
+                                reply(text("Picked \(menu.items[index].title)"), false)
+                            }
+                        }
+                    } else if element.role.hasPrefix("TextField") || element.role.hasPrefix("TextArea") || element.role.hasPrefix("ComboBox"),
+                              let field = backingView(element.object, in: window, NSTextField.self), field.isEditable {
+                        // Typed through the field editor, so SwiftUI's binding hears it, then Return, as
+                        // a person commits (onSubmit), and editing ends
+                        window.makeFirstResponder(field)
+                        if let editor = field.currentEditor() as? NSTextView {
+                            editor.selectAll(nil)
+                            editor.insertText(value, replacementRange: NSRange(location: 0, length: (editor.string as NSString).length))
+                            if arguments["submit"] as? Bool ?? true { editor.insertNewline(nil) }
+                        } else {
+                            field.stringValue = value
+                        }
+                        window.makeFirstResponder(nil)
+                        reply(text("Set \(element.role) \"\(element.label)\" to \"\(value)\""), false)
+                    } else if target.responds(to: #selector(NSAccessibilityProtocol.setAccessibilityValue(_:))) {
+                        _ = target.perform(#selector(NSAccessibilityProtocol.setAccessibilityValue(_:)), with: value)
+                        reply(text("Set \(element.role) \"\(element.label)\" to \"\(value)\""), false)
+                    } else {
+                        reply(text("\(element.role) \"\(element.label)\" takes no value: press it, or its items"), true)
+                    }
+                default:
+                    reply(text("Unknown action \(action)"), true)
+                }
+            }
+        })
 }

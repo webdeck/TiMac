@@ -582,7 +582,7 @@ open -a TiMac --args -MCPServer YES -AutomationMenu YES
 ```
 
 - `-Debug YES`: adds a **Debugging** tab to the **Settings** window (debug logging, written to `~/Library/Logs`), **Debug Output** checkboxes to the CPU and VDP Explorers, and **Slow Opcode Stats** and **Timing Stats** windows to the **Window** menu.
-- `-MCPServer YES`: runs an [MCP](https://modelcontextprotocol.io) server at `http://127.0.0.1:9950/mcp` (`-MCPPort` changes the port), so an AI agent can type on the TI, read the screen, read and change memory, insert media, set breakpoints, pause and step, and take screenshots.  Only programs on your Mac can connect to it, but any of them can.  See [`docs/mcp.md`](docs/mcp.md).
+- `-MCPServer YES`: runs an [MCP](https://modelcontextprotocol.io) server at `http://127.0.0.1:9950/mcp` (`-MCPPort` changes the port), so an AI agent can type on the TI, read the screen, read and change memory, insert media, set breakpoints, pause and step, take screenshots, and use the app's windows, menus and alerts.  Only programs on your Mac can connect to it, but any of them can.  See [`docs/mcp.md`](docs/mcp.md).
 - `-AutomationMenu YES`: adds an **Automation** menu (a state panel and joystick controls), and makes TiMac open files without asking for confirmation, for automated testing.  See [`docs/automation.md`](docs/automation.md).
 
 # License
