@@ -89,7 +89,7 @@ struct SettingsView: View {
         }
         .onAppear { if tab == "BIOS" { tab = "ROMs" } }   // the tab was called BIOS before
         // Wide enough for every tab in the toolbar: the overflow menu shows hidden tabs disabled
-        .frame(width: SettingsModel.isDebugEnabled ? 750 : 670, height: Automation.isEnabled ? nil : 480)  // radio groups need more room
+        .frame(width: SettingsModel.isDebugEnabled ? 750 : 670, height: Automation.isEnabled ? nil : 650)  // fits the Emulator tab with the Grommy2 on; radio groups need more room
         .padding(EdgeInsets(top: 20, leading: 15, bottom: 20, trailing: 15))
     }
 }
