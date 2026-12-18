@@ -37,6 +37,7 @@ enum BreakpointKind: Int, Codable, CaseIterable, Identifiable {
     case mbxWrite
     case mbxCommand
     case sidRegisterWrite
+    case fortiRegisterWrite
 
     var id: Int { rawValue }
 
@@ -67,6 +68,7 @@ enum BreakpointKind: Int, Codable, CaseIterable, Identifiable {
         case .mbxWrite:         return "MBX write"
         case .mbxCommand:       return "MBX command"
         case .sidRegisterWrite: return "SID register write"
+        case .fortiRegisterWrite: return "FORTi register write"
         }
     }
 
@@ -75,7 +77,7 @@ enum BreakpointKind: Int, Codable, CaseIterable, Identifiable {
     var hasBank: Bool { self == .pc || self == .pcodePC || self == .memoryRead || self == .memoryWrite || self == .memoryReadWord || self == .memoryWriteWord }
 
     /// The address is a register number, shown in decimal after "#"
-    var isRegisterNumber: Bool { self == .vdpRegisterWrite || self == .soundRegisterWrite || self == .speechCommand || self == .mbxCommand || self == .sidRegisterWrite }
+    var isRegisterNumber: Bool { self == .vdpRegisterWrite || self == .soundRegisterWrite || self == .speechCommand || self == .mbxCommand || self == .sidRegisterWrite || self == .fortiRegisterWrite }
 
     var isMBX: Bool { self == .mbxPC || self == .mbxRead || self == .mbxWrite || self == .mbxCommand }
 
@@ -94,7 +96,7 @@ enum BreakpointKind: Int, Codable, CaseIterable, Identifiable {
         case .vramRead, .vramWrite: return 0x3fff
         case .cruRead, .cruWrite:   return 0x1ffe
         case .vdpRegisterWrite:     return 0x3f
-        case .soundRegisterWrite:   return 0x07
+        case .soundRegisterWrite, .fortiRegisterWrite: return 0x07
         case .sidRegisterWrite:     return 0x1f
         case .speechCommand:        return 0x07
         case .mbxCommand:           return UInt16(MBXLinkLog.commandNames.count - 1)
@@ -144,7 +146,7 @@ struct Breakpoint: Codable, Identifiable, Equatable {
         case .pc, .gplPC, .pcodePC, .mbxPC, .mbxCommand, .basicLine, .basicVariable: return 0
         case .interruptMask:                 return 0xf
         case .memoryReadWord, .memoryWriteWord: return 0xffff
-        case .soundRegisterWrite:            return 0x3ff
+        case .soundRegisterWrite, .fortiRegisterWrite: return 0x3ff
         case .speechCommand:                 return 0x7fff
         case .cruRead, .cruWrite:
             let bits = Int(((endAddress ?? address) &- address) / 2) + 1
@@ -750,6 +752,12 @@ final class Breakpoints: @unchecked Sendable {
     func soundRegisterWrite(_ register: Int, _ value: UInt16) {
         match(.soundRegisterWrite, UInt16(register), value,
               "Wrote >\(String(value, radix: 16, uppercase: true)) to sound register \(register) (\(SoundRegisters.registerNames[register]))")
+    }
+
+    /// A write to the FORTi card's chips: register 0-7 and its new value, decoded as `soundRegisterWrite`.
+    func fortiRegisterWrite(_ register: Int, _ value: UInt16) {
+        match(.fortiRegisterWrite, UInt16(register), value,
+              "Wrote >\(String(value, radix: 16, uppercase: true)) to FORTi register \(register) (\(SoundRegisters.registerNames[register]))")
     }
 
     /// A write the SID Master 99 passes to its SID (>5800->5FFF while selected): register 0-31 and the byte.

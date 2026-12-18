@@ -107,6 +107,7 @@ struct EmulatorSettingsView: View {
     @AppStorage(AppModel.explorerUpdatesPerSecondKey) var explorerUpdatesPerSecond = 20
     @AppStorage(PCodeCard.enabledKey) private var pcodeCardEnabled = false
     @AppStorage(SIDMaster99.enabledKey) private var sidMasterEnabled = false
+    @AppStorage(FORTi.enabledKey) private var fortiEnabled = false
     @AppStorage(SIDMaster99.chipKey) private var sidMasterChip = SIDMaster99.Chip.mos6581.rawValue
     @AppStorage(Grommy2.enabledKey) var grommy2Enabled = false
     @AppStorage(Grommy2.versionKey) var grommy2Version = Grommy2.Version.v0_7_91.rawValue
@@ -298,6 +299,16 @@ struct EmulatorSettingsView: View {
                     .help("The SID chip fitted: the 6581's filter is darker and varies; the 8580's is cleaner")
                 }
                 Text("A SID sound chip card. It has no DSR: programs write its registers at >5800->5FFF. Any CRU access at >1000 or above (a disk or other card) deselects it and resets the SID until the next one below >1000.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                Toggle("FORTi Sound Card", isOn: $fortiEnabled)
+                    .onChange(of: fortiEnabled) { _, newValue in
+                        FORTi.shared.setEnabled(newValue)
+                    }
+                    .help("Four more TMS9919 sound chips, written at >8402, >8404, >8408 and >8410")
+                Text("Four sound chips, written at >8402, >8404, >8408 and >8410 (several at once at the sums, such as >8406), with no DSR. Chips 1 and 3 play on the left, 2 and 4 on the right. The console's chip hears every write too.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)

@@ -511,7 +511,7 @@ struct MCPTools {
             tab picks a tab: Settings' (Emulator, Video, Memory Exp, Disks, TIPI, FinalGROM99, StrangeCart, GRAM Kracker, Updates, ROMs; Debugging with -Debug YES), the VDP Explorer's (Registers, Enhanced, Palette, Status, GPU, Tables, Sprites, \
             VRAM, Memory, Config; F18A tabs only while unlocked, Config only on a PICO9918), the Disk \
             Explorer's (Catalog, Sectors, Track, Log), the CRU Explorer's (9901, Bits, Log) or the \
-            Sound Explorer's (soundExplorer: Scope, SID, Log), the Speech Explorer's (speechExplorer: Scope, Log, Vocabulary), the MBX Explorer's (mbxExplorer: CPU, Speech, I/O, Memory, Log) \
+            Sound Explorer's (soundExplorer: Scope, SID, FORTi, Log; SID and FORTi only while that card is on), the Speech Explorer's (speechExplorer: Scope, Log, Vocabulary), the MBX Explorer's (mbxExplorer: CPU, Speech, I/O, Memory, Log) \
             or the Heat Map's (heatMap: CPU, VRAM, GROM, Banked).
             """,
         inputSchema: [
@@ -731,17 +731,21 @@ struct MCPTools {
             state also shows the SID: chip, whether the card is selected, each voice's frequency, note, pulse \
             width, waveform and ADSR, the filter, volume and voice 3's oscillator and envelope; the log holds \
             its writes (>5800->5FFF) too; set with chip "sid" writes SID register 0-24 (>00->18). sid fits \
-            or removes the card (enabled) and picks its chip (sid_chip 6581 or 8580), as Settings does.
+            or removes the card (enabled) and picks its chip (sid_chip 6581 or 8580), as Settings does. \
+            forti fits or removes the FORTi card (enabled), as Settings does; while it's on, state also \
+            shows its four chips, the log holds their writes (>8402, >8404, >8408, >8410 and sums), and set \
+            with chip "forti" and forti_chip 1-4 writes that chip's register 0-7.
             """,
         inputSchema: [
             "type": "object",
             "properties": [
-                "action": ["type": "string", "enum": ["state", "record", "stop", "clear", "log", "set", "sid"]],
+                "action": ["type": "string", "enum": ["state", "record", "stop", "clear", "log", "set", "sid", "forti"]],
                 "limit": ["type": "integer", "description": "log: entries to return (default 100)"],
                 "register": ["type": "integer", "description": "set: register 0-7, or 0-24 with chip sid"],
-                "enabled": ["type": "boolean", "description": "sid: fit (true) or remove (false) the SID Master 99"],
+                "enabled": ["type": "boolean", "description": "sid, forti: fit (true) or remove (false) the card"],
                 "sid_chip": ["type": "string", "enum": ["6581", "8580"], "description": "sid: the SID chip"],
-                "chip": ["type": "string", "enum": ["tms9919", "sid"], "description": "set: the chip (default tms9919)"],
+                "chip": ["type": "string", "enum": ["tms9919", "sid", "forti"], "description": "set: the chip (default tms9919)"],
+                "forti_chip": ["type": "integer", "description": "set with chip forti: the FORTi chip, 1-4"],
                 "value": ["type": "string", "description": "set: hex value"],
             ],
         ],
@@ -778,6 +782,27 @@ struct MCPTools {
                 }
                 SIDMaster99.shared.reloadSettings()
                 reply(text(MainActor.assumeIsolated { sidStateText() }), false)
+            case "forti":
+                if let enabled = arguments["enabled"] as? Bool {
+                    UserDefaults.standard.set(enabled, forKey: FORTi.enabledKey)
+                }
+                FORTi.shared.reloadSettings()
+                reply(text(MainActor.assumeIsolated { fortiStateText() }), false)
+            case "set" where arguments["chip"] as? String == "forti":
+                guard FORTi.shared.isEnabled else {
+                    reply(text("The FORTi card is off (Settings > Emulator)"), true)
+                    return
+                }
+                guard let chip = arguments["forti_chip"] as? Int, (1...4).contains(chip),
+                      let register = arguments["register"] as? Int, (0...7).contains(register),
+                      let value = hexArgument(arguments["value"]) else {
+                    reply(text("set with chip forti needs forti_chip 1-4, register 0-7 and value (hex)"), true)
+                    return
+                }
+                TMS9919Sound.shared.writeRegister(register, UInt16(truncatingIfNeeded: value), chip: chip)
+                let written = TMS9919Sound.shared.shadowSnapshot(chip: chip).registers[register]
+                MainActor.assumeIsolated { AppModel.shared.refreshAllModels(force: true) }
+                reply(text("Set FORTi \(chip) \(SoundRegisters.describe(register: register, value: written))"), false)
             case "set" where arguments["chip"] as? String == "sid":
                 guard SIDMaster99.shared.isEnabled else {
                     reply(text("The SID Master 99 is off (Settings > Emulator)"), true)
@@ -804,7 +829,7 @@ struct MCPTools {
             case "state":
                 reply(text(MainActor.assumeIsolated { soundStateText() }), false)
             default:
-                reply(text("action must be state, record, stop, clear, log, set or sid"), true)
+                reply(text("action must be state, record, stop, clear, log, set, sid or forti"), true)
             }
         })
 
@@ -819,7 +844,27 @@ struct MCPTools {
                 "attenuation >\(String(registers[channel * 2 + 1], radix: 16, uppercase: true)) " +
                 "(\(SoundRegisters.attenuationText(registers[channel * 2 + 1])))\(output); scope peak \(String(format: "%.2f", peak))"
         }
-        return (lines + ["Latched register \(latch) (\(SoundRegisters.registerNames[latch]))", sidStateText()]).joined(separator: "\n")
+        return (lines + ["Latched register \(latch) (\(SoundRegisters.registerNames[latch]))", sidStateText(), fortiStateText()]).joined(separator: "\n")
+    }
+
+    @MainActor static func fortiStateText() -> String {
+        guard FORTi.shared.isEnabled else { return "FORTi: off" }
+        let model = AppModel.shared.soundViewModel
+        var lines = ["FORTi: on (chips 1 and 3 left, 2 and 4 right)"]
+        for chip in 1...4 {
+            let (registers, latch) = TMS9919Sound.shared.shadowSnapshot(chip: chip)
+            let (scope, fullScale) = TMS9919Sound.shared.scopeSnapshot(chip: chip)
+            lines.append("Chip \(chip) (>84\(String(format: "%02X", 1 << chip))), latched register \(latch):")
+            for channel in 0..<4 {
+                let voice = (chip - 1) * 4 + channel
+                let peak = Double(scope[channel].max() ?? 0) / Double(max(fullScale, 1))
+                let output = model.fortiSolo.map { $0 == voice ? ", solo" : ", silenced by solo" } ?? (model.fortiMuted[voice] ? ", muted" : "")
+                lines.append("  \(SoundRegisters.describe(register: channel * 2, value: registers[channel * 2])); " +
+                    "attenuation >\(String(registers[channel * 2 + 1], radix: 16, uppercase: true)) " +
+                    "(\(SoundRegisters.attenuationText(registers[channel * 2 + 1])))\(output); scope peak \(String(format: "%.2f", peak))")
+            }
+        }
+        return lines.joined(separator: "\n")
     }
 
     @MainActor static func sidStateText() -> String {
@@ -1634,7 +1679,7 @@ struct MCPTools {
             A for any element of array A, or B(1,2); stops at the start of the line after the write; \
             "condition": any (default, even the same value), eq, ne, lt, le, gt, ge with "number" (or "text" \
             for eq/ne on a string), or range with "low", "high", "lowInclusive", "highInclusive"), 18 p-code PC (address of a p-code instruction; bank = the memory it is in: 0 CPU RAM, 1 VDP \
-            RAM, 2 P-Code GROM, 3 console GROM, none = any), 19 P-Code GROM read, 24 SID register write (the SID Master 99; address = register 0-31, value = the byte). checks: \
+            RAM, 2 P-Code GROM, 3 console GROM, none = any), 19 P-Code GROM read, 24 SID register write (the SID Master 99; address = register 0-31, value = the byte), 25 FORTi register write (any of its chips; address = register 0-7, value as kind 14). checks: \
             numbers, as listed with their labels in the reply.
             """,
         inputSchema: [

@@ -562,6 +562,7 @@ class SettingsModel {
         MechatronicsMouse.shared.setAttached(JoystickPortDevice.current == .mechatronicsMouse)
         MBX.shared.setAttached(UserDefaults.standard.bool(forKey: MBX.defaultsKey))
         SIDMaster99.shared.reloadSettings()
+        FORTi.shared.reloadSettings()
         VDPRenderClock.refreshRate = UserDefaults.standard.integer(forKey: VDPRenderClock.refreshRateKey) == 50 ? 50 : 60
         MainActor.assumeIsolated {
             setAppearance(getAppearance())

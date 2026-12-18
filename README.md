@@ -150,6 +150,7 @@ TiMac supports the following peripherals, configured in the **Settings** window 
 - Miller's Graphics GRAM Kracker, with a cartridge in its slot (see **GRAM Kracker**)
 - TI P-Code card, which runs the UCSD p-System (see **P-Code Card**)
 - SID Master 99, a MOS 6581 or 8580 SID sound chip card (see **SID Master 99**)
+- FORTi sound card, four more TMS9919 sound chips in stereo (see **FORTi**)
 - Disk Controllers:
   - [TI Single Density Floppy Disk Controller](https://www.ninerpedia.org/wiki/Floppy_Disk_and_Hard_Disk_Controller_Cards#Single-Density_Floppy_Disk_Controller_Card)
   - CorComp Disk Controller (WD2793) and CorComp Disk Controller Rev A (WD1773), double density, DSK1–DSK4
@@ -211,6 +212,14 @@ The SID Master 99 (circuit by Marc Hull, board by Jim Fetzner, 2010) adds the Co
 The card has no DSR.  Programs write the SID's registers at `>5800`–`>5836` (even addresses).  As on the real card, any CRU access at `>1000` or above (a disk controller, the TIPI or another card) switches it off and resets the SID, and the next CRU access below `>1000` (the console's keyboard scan, for example) switches it back on.  SID players and demos made for the card, such as SID PLAY:99 and the Rob Hubbard tunes on the FinalGROM99, play as on the hardware.
 
 The SID mixes in at the same level as the console's sound chip and follows the volume setting.  The **Sound Explorer**'s **SID** tab shows its registers and its **Scope** tab its output, and saved states keep its exact state.
+
+### FORTi
+
+The FORTi card adds four more of the console's TMS9919 sound chips: 12 more tone channels and 4 more noise channels.  Turn it on with **FORTi Sound Card** in the **Emulator** tab of **Settings**; it takes effect at once.
+
+The card has no DSR.  Programs write chip 1 at `>8402`, chip 2 at `>8404`, chip 3 at `>8408` and chip 4 at `>8410`, and several chips at once at the sums (`>8406` writes chips 1 and 2).  The console's chip answers all of `>8400`–`>87FF`, so it hears every write too, as on the hardware.  Chips 1 and 3 play on the left and 2 and 4 on the right, each as loud as the console's chip.  The **Sound Explorer**'s **FORTi** tab shows the four chips, and saved states keep them.
+
+FORTi music written in TI Forth reads its disk with sector calls.  A TIPI at CRU `>1000` answers those calls before the disk controller does (its DSR does this on the hardware too), so turn the TIPI off or move it above `>1100` for those disks.
 
 ### GRAM Kracker
 
@@ -397,6 +406,7 @@ The types of breakpoints are:
 - **Sound register write**: When a write to the sound chip changes a register in the provided register range (`#0`–`#7`: tone 1–3 periods at 0, 2 and 4, attenuations at 1, 3, 5 and 7, the noise control at 6) and its new value matches the optional value/mask.  A tone period's value is all 10 bits, so it matches once both of its bytes are written.
 - **Speech command**: When a command written to the speech synthesizer is in the provided range (`#1` Read Byte, `#3` Read and Branch, `#4` Load Address, `#5` Speak, `#6` Speak External, `#7` Reset) and its value matches the optional value/mask.  The value is the speech ROM address for Speak, the byte read for Read Byte, and the low 4 bits of the command for the others (the address nibble for Load Address).
 - **SID register write**: When the SID Master 99 passes a write to its SID in the provided register range (`#0`–`#24`: voice 1 at 0–6, voice 2 at 7–13, voice 3 at 14–20, then the filter and volume) and the byte matches the optional value/mask.  A word written to the card is two writes to the same register, low byte first.
+- **FORTi register write**: As **Sound register write**, for a write to any of the FORTi card's chips (`>8402`–`>841E`).
 - **MBX PC at**: When the MBX's 6809 is about to run an instruction in the provided address range.  Value and mask do not apply.
 - **MBX read** and **MBX write**: When the MBX's 6809 reads or writes a byte that matches the provided address range and optional value/mask.  Fetching instructions does not count as a read.
 - **MBX command**: When the TI sends the MBX a command in the provided range (`#1`–`#28`; `docs/mbx.md` lists them).  Value and mask do not apply.
@@ -525,12 +535,13 @@ If the SuperAMS, the Myarc card, the CorComp card or the Horizon RAMdisk is enab
 
 ### Sound Explorer
 
-**Window** > **Sound Explorer** (`⌥⇧⌘S`) shows the TMS9919 sound chip: three tone channels and a noise channel, and the SID Master 99's SID.  The values are what the CPU last wrote; the chip plays each write 40 ms later.
+**Window** > **Sound Explorer** (`⌥⇧⌘S`) shows the TMS9919 sound chip: three tone channels and a noise channel, the SID Master 99's SID, and the FORTi card's four chips.  The values are what the CPU last wrote; the chip plays each write 40 ms later.
 - **Channels**: For each tone, its period (hex), frequency and nearest note; for the noise channel, periodic or white noise and its shift rate (6991, 3496 or 1748 Hz, or tone 3's rate).  Then each channel's attenuation (`0` loudest, `F` off, 2 dB a step) and a level bar.  `◀` marks the channel of the latched register.  While paused, type a period or attenuation, or click a noise type or rate, to write it through the chip as a program would.
 - **M** and **S** mute or solo a channel in what you hear.  The chip, the scope's channel traces and saved states are unchanged, and they reset when TiMac quits.
 - **Scope**: Each channel's output over about 9 ms, starting from a rising edge so a steady tone stands still, and the mix of the channels you hear.  With the SID Master 99 on, a SID row shows the SID's output, centered on zero, from where it rises through zero, and scaled to its peak.  It freezes while paused.
 - **SID**: Shown only while the SID Master 99 is on.  The card's SID: whether the card is selected, and for each voice its frequency (hex, Hz and nearest note), pulse width, attack/decay and sustain/release (hover for their times), and control register (waveforms, gate, sync, ring, test).  Then the filter cutoff, resonance and routing, filter mode and volume, and voice 3's oscillator and envelope as the chip reads them back.  **M** and **S** mute or solo a voice: a muted voice's waveform is withheld, so it still drives sync and ring modulation.  While paused, type a value to write it through the card.
-- **Log**: Click **Record** to log each byte written to the chip (`>8400`) and the SID (`>5800`): the time since Record, the PC (**Edit** for a change made in this window), the byte, and what it set, for example `Tone 1 period >1AB (262.0 Hz, C4 +2¢)` or `SID Voice 1 control >41 (pulse, gate)`.  **Channel** shows one channel only, or **SID**.  The log keeps the last 10,000 writes.
+- **FORTi**: Shown only while the FORTi card is on.  Each chip's channels (period, frequency, attenuation, `◀` at its latched register), **M** and **S** for each channel, and each channel's output over the same 9 ms as **Scope**.  Chips 1 and 3 are on the left, 2 and 4 on the right.  While paused, type a period or attenuation to write it through that chip.
+- **Log**: Click **Record** to log each byte written to the chip (`>8400`), the SID (`>5800`) and the FORTi card's chips (`FORTi 1+3` names the chips a write reached): the time since Record, the PC (**Edit** for a change made in this window), the byte, and what it set, for example `Tone 1 period >1AB (262.0 Hz, C4 +2¢)` or `SID Voice 1 control >41 (pulse, gate)`.  **Channel** shows one channel only, or **SID**.  The log keeps the last 10,000 writes.
 
 ### Heat Map
 

@@ -16,6 +16,7 @@
 		3F8EBBFE50002A6FDBB2DCA0 /* MBXViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 73C75B286CC0CBB1DCD1008A /* MBXViewModel.swift */; };
 		2CFE2619BA2534115C2D953B /* SoundLog.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7938BDC12B85B2B876BAC60 /* SoundLog.swift */; };
 		BC51D0000000000000000B02 /* SIDMaster99.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC51D0000000000000000B01 /* SIDMaster99.swift */; };
+		BC51D0000000000000000F02 /* FORTi.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC51D0000000000000000F01 /* FORTi.swift */; };
 		3131F3E5FE74E64AB80AA3AF /* HorizonRAMDisk.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8543E2685397D0A881C20C98 /* HorizonRAMDisk.swift */; };
 		436CE6A38FE7509E570776F5 /* PCodeCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 549A05840E5BA9AD06B6B0AB /* PCodeCard.swift */; };
 		A8AD377D64BABC25185E96D8 /* MBXLinkLog.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E46E6543ED912FB81C6FCE2 /* MBXLinkLog.swift */; };
@@ -208,6 +209,7 @@
 		9DDAE70E881A7E0AFDACDAC6 /* BasicInterpreter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BasicInterpreter.swift; sourceTree = "<group>"; };
 		A7938BDC12B85B2B876BAC60 /* SoundLog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SoundLog.swift; sourceTree = "<group>"; };
 		BC51D0000000000000000B01 /* SIDMaster99.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SIDMaster99.swift; sourceTree = "<group>"; };
+		BC51D0000000000000000F01 /* FORTi.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FORTi.swift; sourceTree = "<group>"; };
 		B6AD7FF6CC57D28945CF81E5 /* HexEditCommands.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HexEditCommands.swift; sourceTree = "<group>"; };
 		BC00AC0230F0000000000002 /* MCPServer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MCPServer.swift; sourceTree = "<group>"; };
 		BC0371FB2C49FAFD00DA8006 /* TIPIDSR.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TIPIDSR.swift; sourceTree = "<group>"; };
@@ -412,6 +414,7 @@
 				73772640658126849D0F6403 /* CRULog.swift */,
 				A7938BDC12B85B2B876BAC60 /* SoundLog.swift */,
 				BC51D0000000000000000B01 /* SIDMaster99.swift */,
+				BC51D0000000000000000F01 /* FORTi.swift */,
 				53AB9E11BBA35DE3C348D95F /* HeatMap.swift */,
 				4FB7E6B70E2F856037B01EA6 /* SpeechLog.swift */,
 				BC6A086F30AC9B6900D20DA3 /* CartridgeBoards.swift */,
@@ -822,6 +825,7 @@
 				ECF76EB40EF458E50879EE3E /* CRULog.swift in Sources */,
 				2CFE2619BA2534115C2D953B /* SoundLog.swift in Sources */,
 				BC51D0000000000000000B02 /* SIDMaster99.swift in Sources */,
+				BC51D0000000000000000F02 /* FORTi.swift in Sources */,
 				A41B329F456137B00C4A8277 /* HeatMap.swift in Sources */,
 				8014E43814518AA6CF9951CC /* SpeechLog.swift in Sources */,
 				BCDA5D2730AD5DEC00646F21 /* DiskCatalogPanelPreview.swift in Sources */,

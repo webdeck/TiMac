@@ -24,6 +24,7 @@ struct SoundChannel: Equatable, Identifiable {
 enum SoundTab: String, CaseIterable, Identifiable {
     case scope = "Scope"
     case sid = "SID"
+    case forti = "FORTi"
     case log = "Log"
 
     var id: String { rawValue }
@@ -65,6 +66,17 @@ final class SoundViewModel: RefreshableViewModel {
     /// nil: every channel; `sidLogChannel`: the SID's writes
     var logChannel: Int? = nil
     static let sidLogChannel = 4
+    static let fortiLogChannel = 5
+
+    // The FORTi card: its chips 1-4 as the CPU last wrote them, and each channel's scope trace
+    private(set) var fortiEnabled = false
+    private(set) var fortiChannels: [[SoundChannel]] = (0..<4).map { _ in (0..<4).map { SoundChannel(id: $0, period: 0, attenuation: 15) } }
+    private(set) var fortiLatches = [0, 0, 0, 0]
+    /// [chip][channel], each `scopeTicks` long, triggered on a rising edge
+    private(set) var fortiTraces: [[[UInt16]]] = []
+    // Mute/solo per FORTi voice (chip * 4 + channel): output only, not saved
+    private(set) var fortiMuted = [Bool](repeating: false, count: 16)
+    private(set) var fortiSolo: Int? = nil
 
     // The SID Master 99: its registers as the CPU last wrote them
     private(set) var sidEnabled = false
@@ -100,6 +112,35 @@ final class SoundViewModel: RefreshableViewModel {
 
     private func applyOutputEnabled() {
         TMS9919Sound.shared.outputEnabled = (0..<4).map(isAudible)
+    }
+
+    func toggleFORTiMute(_ voice: Int) {
+        fortiMuted[voice].toggle()
+        applyFORTiOutputEnabled()
+    }
+
+    func toggleFORTiSolo(_ voice: Int) {
+        fortiSolo = (fortiSolo == voice) ? nil : voice
+        applyFORTiOutputEnabled()
+    }
+
+    func isFORTiAudible(_ voice: Int) -> Bool {
+        fortiSolo.map { $0 == voice } ?? !fortiMuted[voice]
+    }
+
+    private func applyFORTiOutputEnabled() {
+        for chip in 0..<4 {
+            TMS9919Sound.shared.setOutputEnabled((0..<4).map { isFORTiAudible(chip * 4 + $0) }, chip: chip + 1)
+        }
+    }
+
+    /// Writes a FORTi chip's (0-3) register through the chip; an unchanged value writes nothing.
+    func setFORTiRegister(_ chip: Int, _ register: Int, _ value: UInt16) {
+        let sound = TMS9919Sound.shared
+        guard fortiEnabled,
+              sound.shadowSnapshot(chip: chip + 1).registers[register] != value & TMS9919Sound.registerMask(register) else { return }
+        sound.writeRegister(register, value, chip: chip + 1)
+        refresh()
     }
 
     func toggleSIDMute(_ voice: Int) {
@@ -174,6 +215,9 @@ final class SoundViewModel: RefreshableViewModel {
         if (channel == Self.sidLogChannel) {
             return logEntries.filter { $0.chip == .sid }
         }
+        if (channel == Self.fortiLogChannel) {
+            return logEntries.filter { $0.chip == .forti }
+        }
         return logEntries.filter { $0.chip == .sound && $0.register / 2 == channel }
     }
 
@@ -186,6 +230,12 @@ final class SoundViewModel: RefreshableViewModel {
         update(\.sidEnabled, to: sid.isEnabled)
         if (!sid.isEnabled && selectedTab == .sid) {
             // The SID tab is hidden while the card is off
+            selectedTab = .scope
+            return
+        }
+        update(\.fortiEnabled, to: FORTi.shared.isEnabled)
+        if (!fortiEnabled && selectedTab == .forti) {
+            // The FORTi tab is hidden while the card is off
             selectedTab = .scope
             return
         }
@@ -208,6 +258,15 @@ final class SoundViewModel: RefreshableViewModel {
             let (oscillator, envelope) = sid.voice3Readback()
             update(\.sidOscillator3, to: oscillator)
             update(\.sidEnvelope3, to: envelope)
+        case .forti:
+            let sound = TMS9919Sound.shared
+            let shadows = (1...4).map { sound.shadowSnapshot(chip: $0) }
+            update(\.fortiChannels, to: shadows.map { shadow in
+                (0..<4).map { SoundChannel(id: $0, period: shadow.registers[$0 * 2], attenuation: shadow.registers[$0 * 2 + 1]) }
+            })
+            update(\.fortiLatches, to: shadows.map(\.latch))
+            update(\.fortiTraces, to: (1...4).map { sound.scopeSnapshot(chip: $0).channels.map(Self.triggered) })
+            update(\.fullScale, to: max(sound.scopeSnapshot().fullScale, 1))
         case .scope:
             let (samples, fullScale) = TMS9919Sound.shared.scopeSnapshot()
             let mix = (0..<samples[0].count).map { i in

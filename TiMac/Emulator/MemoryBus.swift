@@ -541,6 +541,7 @@ class MemoryBus {
     var vdp: VideoDisplayProcessor = VDP.current
     private var sound: TMS9919Sound = TMS9919Sound.shared
     private let sid = SIDMaster99.shared
+    private let forti = FORTi.shared
     private var speech: TMS5220Speech = TMS5220Speech.shared
     
     var gromAddress: UInt16 = UInt16(0x0000)
@@ -1223,6 +1224,9 @@ class MemoryBus {
             }
             if SoundLog.shared.isRecording {
                 SoundLog.shared.record(pc: instruction?.address, byte: value, register: register, value: newValue)
+            }
+            if forti.isEnabled {
+                forti.write(address, value, pc: instruction?.address)
             }
             break
         case 0x8800: // VDP Read

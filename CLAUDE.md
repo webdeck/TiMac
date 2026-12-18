@@ -10,6 +10,7 @@ A TI-99/4A home computer emulator for macOS, written in Swift and SwiftUI.
 | VDP | `VideoDisplayProcessor.swift`, `PICO9918VDP.swift`, `TMS9918AVDP.swift` | pico9918-core (TMS9918, TMS9918A, F18A, PICO9918, PICO9918 PRO) or the built-in Swift TMS9918A; see **VDP** below |
 | TMS9919 sound chip | `TMS9919Sound.swift` | Derived from MAME `sn76496.cpp` |
 | SID Master 99 | `SIDMaster99.swift`, `Packages/ReSIDfp` | A 6581/8580 SID at >5800, deselected by CRU >1000 and up, as MAME `peb/sidmaster.cpp`; the chip is libresidfp (GPL-2.0-or-later, submodule). See `docs/sid-master-99.md` |
+| FORTi sound card | `FORTi.swift`, `TMS9919Sound.swift` | Four more TMS9919s at >8402/>8404/>8408/>8410 (sums write several), stereo 1+3 left, 2+4 right, as MAME `peb/forti.cpp`. See `docs/forti.md` |
 | TMS5200/TMS6100 Speech Synthesizer | `TMS5220Speech.swift` | Ported from MAME `tms5220.cpp`, `tms5110r.hxx`, `tms6100.cpp` (BSD-3-Clause) |
 | TMS9901 CRU | `TMS9901CRU.swift` | Interrupts and timer match MAME `tms9901.cpp` |
 | Keyboard | `KeyboardMatrix.swift` | |
@@ -56,6 +57,7 @@ Details per area live in `docs/`. Read the file before working in that area, and
 | Interrupts (levels, INTREQ), 9901 timer, clock mode, IDLE, system reset | `docs/interrupts.md` |
 | Sound chip and speech output, mixing, speech ports, ROM bit order, FIFO | `docs/audio.md` |
 | SID Master 99 (selection, byte writes, reSIDfp package, voice mute) | `docs/sid-master-99.md` |
+| FORTi sound card (decoding, shared sound timeline, stereo) | `docs/forti.md` |
 | Settings tabs, SuperAMS sizes, `-Debug YES` flag | `docs/settings.md` |
 | Myarc, CorComp and Horizon memory cards (CRU maps, DSR patch, RAMBO, NVRAM file) | `docs/memory-cards.md` |
 | Breakpoints window, hooks, checks | `docs/breakpoints.md` |
@@ -66,7 +68,7 @@ Details per area live in `docs/`. Read the file before working in that area, and
 | TI BASIC Explorer (memory layout, the line-start hook at >1990/>19BA, Step Line/Over, BASIC line and variable write breakpoints) | `docs/basic-explorer.md` |
 | Saved states (`.tistate`, what's exact, media, PICO9918 limits) | `docs/save-state.md` |
 | Automation launch flag (background-clickable pickers, Automation menu) | `docs/automation.md` |
-| MCP server launch flag (`type`, `read_screen`, `state`, `peek`/`poke`, `open`, `open_window`/`close_window`, `remove_cartridge`, `save_state`/`load_state`, `pause`/`step`, `load_interrupt`, `screenshot`, `quit`, `wait_for_text`, `breakpoints`, `joystick`, `cru`, `sound` (with the SID), `heatmap`, `speech`, `grommy2`, `gramkracker`, `pcode`, `mbx`, `strangecart`, `ramdisk` tools) | `docs/mcp.md` |
+| MCP server launch flag (`type`, `read_screen`, `state`, `peek`/`poke`, `open`, `open_window`/`close_window`, `remove_cartridge`, `save_state`/`load_state`, `pause`/`step`, `load_interrupt`, `screenshot`, `quit`, `wait_for_text`, `breakpoints`, `joystick`, `cru`, `sound` (with the SID and FORTi), `heatmap`, `speech`, `grommy2`, `gramkracker`, `pcode`, `mbx`, `strangecart`, `ramdisk` tools) | `docs/mcp.md` |
 | Licenses of ported code, packages and bundled tools; what a release needs | `docs/licensing.md` |
 | Check for Updates (Sparkle), the appcast, making a release | `docs/updates.md` |
 | Help > Report a Bug (the zip, `LogRing` stdout/stderr capture, prefilled GitHub issue) | `docs/bug-reports.md` |

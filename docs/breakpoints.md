@@ -42,6 +42,7 @@ Every hook is `if Breakpoints.shared.isArmed { ... }`, one Bool load when nothin
 | VRAM read/write, VDP register | `MemoryBus.mappedRead`/`mappedWrite` at >8800/>8C00 |
 | Sound register write | `MemoryBus.mappedWrite` at >8400, after `TMS9919Sound.writeByte` decodes the byte |
 | SID register write | `SIDMaster99.write`, from `MemoryBus.writeWord` for >5800->5FFF while the card is on and selected (a word is two hits, low byte first) |
+| FORTi register write | `FORTi.write`, from `MemoryBus.mappedWrite` after the console chip's write, for >8400->87FF with A15 low and a chip bit set while the card is on; register and value as decoded by the lowest chip selected (raw value 25) |
 | Speech command | `MemoryBus.mappedWrite` at >9400, from the `SpeechWrite` that `TMS5220Speech.writeByte` returns (Speak External data bytes aren't commands) |
 | GROM read/write | `MemoryBus.readGROM`/`writeGROM` data accesses |
 | CRU read/write breakpoints | `TMS9900Instruction.cruBreakpoints` after SBO, SBZ, TB, LDCR and STCR, once per instruction |

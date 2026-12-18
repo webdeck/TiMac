@@ -2,8 +2,8 @@
 //  SoundLog.swift
 //  TiMac
 //
-//  The Sound Explorer's write log: one entry per byte written to the sound chip (>8400) or the
-//  SID Master 99's SID (>5800), or edited in the explorer, recorded only between Record and Stop, so the CPU thread pays one
+//  The Sound Explorer's write log: one entry per byte written to the sound chip (>8400) the
+//  SID Master 99's SID (>5800) or the FORTi card's chips, or edited in the explorer, recorded only between Record and Stop, so the CPU thread pays one
 //  Bool test otherwise. Also the decoding the explorer and the MCP `sound` tool share.
 //
 
@@ -16,6 +16,7 @@ final class SoundLog {
     enum Chip: String {
         case sound = "TMS9919"
         case sid = "SID"
+        case forti = "FORTi"
     }
 
     struct Entry: Equatable {
@@ -28,11 +29,16 @@ final class SoundLog {
         var register: Int
         var value: UInt16
         var chip: Chip = .sound
+        /// The FORTi chips written, bits 1-4 (`FORTi.chips(for:)`)
+        var fortiChips: UInt8 = 0
 
-        /// "Tone 1 period >1AB (261.7 Hz, C4)", "SID Voice 1 control >41 (pulse, gate)"
+        /// "Tone 1 period >1AB (261.7 Hz, C4)", "SID Voice 1 control >41 (pulse, gate)", "FORTi 1+3 Tone 1 period >1AB (...)"
         var writeText: String {
-            chip == .sid ? "SID " + SIDRegisters.describe(register: register, value: UInt8(truncatingIfNeeded: value))
-                         : SoundRegisters.describe(register: register, value: value)
+            switch chip {
+            case .sid: return "SID " + SIDRegisters.describe(register: register, value: UInt8(truncatingIfNeeded: value))
+            case .forti: return "FORTi \(FORTi.chipNames(fortiChips)) " + SoundRegisters.describe(register: register, value: value)
+            case .sound: return SoundRegisters.describe(register: register, value: value)
+            }
         }
     }
 
@@ -77,12 +83,12 @@ final class SoundLog {
         lock.withLock { sequence }
     }
 
-    func record(pc: UInt16?, byte: UInt8, register: Int, value: UInt16, chip: Chip = .sound) {
+    func record(pc: UInt16?, byte: UInt8, register: Int, value: UInt16, chip: Chip = .sound, fortiChips: UInt8 = 0) {
         lock.withLock {
             guard isRecording else { return }
             sequence += 1
             let time = Double(DispatchTime.now().uptimeNanoseconds &- startTime) / 1e6
-            let entry = Entry(sequence: sequence, time: time, pc: pc, byte: byte, register: register, value: value, chip: chip)
+            let entry = Entry(sequence: sequence, time: time, pc: pc, byte: byte, register: register, value: value, chip: chip, fortiChips: fortiChips)
             if (entries.count < Self.capacity) {
                 entries.append(entry)
             } else {

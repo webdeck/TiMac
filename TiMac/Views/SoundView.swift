@@ -22,12 +22,13 @@ struct SoundView: View {
             VStack(alignment: .leading, spacing: 12) {
                 SoundChannelStrip(model: model)
                 ExplorerTabs(selection: $model.selectedTab,
-                             tabs: SoundTab.allCases.filter { $0 != .sid || model.sidEnabled },
+                             tabs: SoundTab.allCases.filter { ($0 != .sid || model.sidEnabled) && ($0 != .forti || model.fortiEnabled) },
                              title: \.rawValue) { tab in
                     Group {
                         switch tab {
                         case .scope: SoundScopeTab(model: model)
                         case .sid: SoundSIDTab(model: model)
+                        case .forti: SoundFORTiTab(model: model)
                         case .log: SoundLogTab(model: model)
                         }
                     }
@@ -199,6 +200,87 @@ struct ScopeTrace<Sample: BinaryInteger>: View {
 }
 
 
+/// The FORTi card's four chips: each channel's registers as the CPU last wrote them, mute/solo,
+/// and its scope trace.
+private struct SoundFORTiTab: View {
+    let model: SoundViewModel
+
+    var body: some View {
+        let editable = model.fortiEnabled && !model.isRunning
+        VStack(alignment: .leading, spacing: 10) {
+            Text("FORTi chips 1 and 3 play on the left, 2 and 4 on the right. " +
+                 (model.isRunning ? "The registers as the CPU last wrote them; about 9 ms of each channel. Pause to edit." : "Edits write through the chip."))
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            // 16 rows: more than the window shows
+            ScrollView(.vertical) {
+            Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 4) {
+                GridRow {
+                    Text("Chip").bold()
+                    Text("Channel").bold()
+                    Text("").gridCellUnsizedAxes(.horizontal)
+                    Text("Period").bold()
+                    Text("Atten.").bold()
+                    Text("Output").bold()
+                }
+                ForEach(0..<4) { chip in
+                    ForEach(model.fortiChannels[chip]) { channel in
+                        let voice = chip * 4 + channel.id
+                        GridRow {
+                            Text(channel.id == 0 ? "\(chip + 1) (>84\(String(format: "%02X", 2 << chip)))" : "")
+                            HStack(spacing: 4) {
+                                Text(channel.name)
+                                    .foregroundStyle(model.isFORTiAudible(voice) ? .primary : .secondary)
+                                Text("◀")
+                                    .foregroundStyle(.secondary)
+                                    .opacity(model.fortiLatches[chip] / 2 == channel.id ? 1 : 0)
+                                    .help("Latched register \(model.fortiLatches[chip])")
+                            }
+                            HStack(spacing: 2) {
+                                Toggle("M", isOn: Binding(get: { model.fortiMuted[voice] }, set: { _ in model.toggleFORTiMute(voice) }))
+                                    .toggleStyle(.button)
+                                    .help("Mute FORTi chip \(chip + 1) \(channel.name) (output only)")
+                                Toggle("S", isOn: Binding(get: { model.fortiSolo == voice }, set: { _ in model.toggleFORTiSolo(voice) }))
+                                    .toggleStyle(.button)
+                                    .help("Solo FORTi chip \(chip + 1) \(channel.name) (output only)")
+                            }
+                            HStack(spacing: 2) {
+                                Text(">").fixedSize()
+                                if channel.isNoise {
+                                    HexField(value: Binding(get: { UInt8(channel.period) }, set: { model.setFORTiRegister(chip, 6, UInt16($0)) }),
+                                             isEditable: editable)
+                                    Text((channel.period & 4 != 0 ? "White " : "Periodic ") + SoundRegisters.noiseRateText(channel.period & 3))
+                                        .foregroundStyle(.secondary)
+                                        .frame(width: 130, alignment: .leading)
+                                } else {
+                                    HexField(value: Binding(get: { channel.period }, set: { model.setFORTiRegister(chip, channel.id * 2, $0) }),
+                                             isEditable: editable)
+                                    Text(String(format: "%.1f Hz", SoundRegisters.frequency(period: channel.period)))
+                                        .foregroundStyle(.secondary)
+                                        .frame(width: 130, alignment: .leading)
+                                }
+                            }
+                            HStack(spacing: 2) {
+                                Text(">").fixedSize()
+                                HexField(value: Binding(get: { UInt8(channel.attenuation) }, set: { model.setFORTiRegister(chip, channel.id * 2 + 1, min(UInt16($0), 15)) }),
+                                         isEditable: editable)
+                                Text(SoundRegisters.attenuationText(channel.attenuation))
+                                    .foregroundStyle(.secondary)
+                                    .frame(width: 56, alignment: .leading)
+                            }
+                            ScopeTrace(samples: model.fortiTraces.count == 4 ? model.fortiTraces[chip][channel.id] : [],
+                                       fullScale: Double(model.fullScale), height: 18)
+                                .frame(minWidth: 160)
+                        }
+                    }
+                }
+            }
+            }
+        }
+    }
+}
+
+
 /// The SID Master 99's SID: each voice's registers as the CPU last wrote them, mute/solo, the
 /// filter and volume, and voice 3's oscillator and envelope as the chip reads them back.
 private struct SoundSIDTab: View {
@@ -335,6 +417,7 @@ private struct SoundLogTab: View {
                     Text("All").tag(Int?.none)
                     ForEach(0..<4) { Text(SoundRegisters.channelNames[$0]).tag(Int?.some($0)) }
                     Text("SID").tag(Int?.some(SoundViewModel.sidLogChannel))
+                    Text("FORTi").tag(Int?.some(SoundViewModel.fortiLogChannel))
                 }
                 .fixedSize()
                 Spacer()
