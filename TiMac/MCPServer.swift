@@ -2121,7 +2121,8 @@ extension MCPTools {
     /// starts a modal loop (an alert, a sheet) doesn't hold the reply: `MCPServer.onMain` is served
     /// inside modal loops, and so is the alert tool.
     @MainActor private static func performSoon(closing: NSWindow? = nil, _ action: @escaping @MainActor () -> Void, reply: @escaping ([String: Any], Bool) -> Void, _ message: @escaping @MainActor () -> String) {
-        MCPServer.onMain { MainActor.assumeIsolated { action() } }
+        // Then the windows show what the action did (paused, nothing else refreshes them)
+        MCPServer.onMain { MainActor.assumeIsolated { action(); AppModel.shared.refreshAllModels(force: true) } }
         MCPServer.onMain(after: 0.3) {
             MainActor.assumeIsolated {
                 // The alert just answered can still be fading out
@@ -2586,7 +2587,14 @@ extension MCPTools {
             ],
         ],
         run: { arguments, reply in
-            MainActor.assumeIsolated {
+            // Fresh models first (paused, nothing else refreshes the windows), and a moment for
+            // SwiftUI to redraw them before their accessibility tree is read
+            MainActor.assumeIsolated { AppModel.shared.refreshAllModels(force: true) }
+            MCPServer.onMain(after: 0.05) { MainActor.assumeIsolated { uiRun(arguments, reply) } }
+        })
+
+    @MainActor private static func uiRun(_ arguments: [String: Any], _ reply: @escaping ([String: Any], Bool) -> Void) {
+            do {
                 let action = arguments["action"] as? String ?? "list"
                 if action == "windows" {
                     let lines = NSApp.windows.filter(\.isVisible).map { window in
@@ -2718,15 +2726,25 @@ extension MCPTools {
                               let field = backingView(element.object, in: window, NSTextField.self), field.isEditable {
                         // Typed through the field editor, so SwiftUI's binding hears it, then Return, as
                         // a person commits (onSubmit), and editing ends
-                        window.makeFirstResponder(field)
-                        if let editor = field.currentEditor() as? NSTextView {
+                        let submit = arguments["submit"] as? Bool ?? true
+                        if let commitField = field as? CommitTextField.Field {
+                            // Its own automation hook: sets and commits at once
+                            commitField.setAccessibilityValue(value)
+                        } else if window.makeFirstResponder(field), let editor = field.currentEditor() as? NSTextView {
                             editor.selectAll(nil)
                             editor.insertText(value, replacementRange: NSRange(location: 0, length: (editor.string as NSString).length))
-                            if arguments["submit"] as? Bool ?? true { editor.insertNewline(nil) }
+                            if submit { editor.insertNewline(nil) }
+                            window.makeFirstResponder(nil)
                         } else {
+                            // TiMac in the background: no key window, so no field editor. Send what an
+                            // edit ending with Return sends, which the field's delegate acts on.
                             field.stringValue = value
+                            field.delegate?.controlTextDidChange?(Notification(name: NSControl.textDidChangeNotification, object: field))
+                            if submit {
+                                field.delegate?.controlTextDidEndEditing?(Notification(name: NSControl.textDidEndEditingNotification, object: field,
+                                                                                       userInfo: ["NSTextMovement": NSTextMovement.return.rawValue]))
+                            }
                         }
-                        window.makeFirstResponder(nil)
                         reply(text("Set \(element.role) \"\(element.label)\" to \"\(value)\""), false)
                     } else if target.responds(to: #selector(NSAccessibilityProtocol.setAccessibilityValue(_:))) {
                         _ = target.perform(#selector(NSAccessibilityProtocol.setAccessibilityValue(_:)), with: value)
@@ -2738,5 +2756,5 @@ extension MCPTools {
                     reply(text("Unknown action \(action)"), true)
                 }
             }
-        })
+    }
 }

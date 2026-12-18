@@ -547,6 +547,8 @@ class KeyboardMatrix {
     private var lastScanColumn = 0
     /// Keyboard scan passes since launch (CPU thread writes, others read)
     private(set) var scanPassCount = 0
+    /// Uptime of the last system reset (power-up included), in nanoseconds (CPU thread writes, TextPaster reads)
+    var lastSystemReset: UInt64 = 0
     private var isScanningColumn0 = false
     private var scanSawKey = false
     // Hides every key once the TI has seen the pasted one, so the release is exact (main-thread

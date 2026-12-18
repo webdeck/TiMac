@@ -182,7 +182,11 @@ import Observation
             finish()
             return
         }
-        switch queue.removeFirst() {
+        let step = queue.removeFirst()
+        if waitsForPowerUp(before: step, generation: generation) {
+            return
+        }
+        switch step {
         case .wait(let milliseconds):
             after(milliseconds, generation: generation) { [self] in runNext(generation: generation) }
         case .ready:
@@ -205,6 +209,30 @@ import Observation
             heldKeys.removeAll { (stroke == nil) || ($0 == stroke) }
             after(Self.releaseTime, generation: generation) { [self] in runNext(generation: generation) }
         }
+    }
+
+    // After a reset the 4A's power-up code (GROM >0108) scans keyboard modes 5 to 1 back to back
+    // to clear the key buffers, and ignores what it finds: a key pasted then was seen there,
+    // released, and lost at the title screen. So the first key after a recent reset waits until
+    // the TI scans steadily, as {READY} does (at most 3 s from the reset). Not for typeKeys, whose
+    // software may never scan with KSCAN.
+    static let powerUpWait = 3000
+    private var handledReset: UInt64 = 0
+
+    private func waitsForPowerUp(before step: Step, generation: Int) -> Bool {
+        switch step {
+        case .key, .hold: break
+        default: return false
+        }
+        let reset = keyboard.lastSystemReset
+        guard (keyTime == nil) && (reset != handledReset) else { return false }
+        handledReset = reset
+        let elapsed = Int((DispatchTime.now().uptimeNanoseconds &- reset) / 1_000_000)
+        guard elapsed < Self.powerUpWait else { return false }
+        queue.insert(step, at: 0)
+        waitForReady(lastCount: keyboard.scanPassCount, steadyWindows: 0,
+                     waited: Self.readyTimeout - (Self.powerUpWait - elapsed), generation: generation)
+        return true
     }
 
     // {READY}: the TI scans the keyboard in every one of this many windows in a row

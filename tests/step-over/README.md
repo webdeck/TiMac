@@ -2,7 +2,7 @@
 
 A hand-assembled TMS9900 program with one call per return pattern Step Over must follow (`ReturnTracker`, see **Step Over** in `docs/breakpoints.md`). `make_call_load.py` holds the program, annotated, and prints the Extended BASIC lines that load it.
 
-Last run: 2026-12-01, all 12 cases and the breakpoint check passed.
+Last run: 2026-12-18 (test build, all through the MCP tools), all 12 cases and the breakpoint check passed.
 
 ## Cases
 
@@ -30,11 +30,11 @@ T11 relies on the console ROM's XOP 1 vector at >0044 (WP >FFD8, PC >FFF8, in ex
 1. Build the `TiMac` scheme and launch it with Extended BASIC:
    `open -g -a <built TiMac.app> carts/extended_basic.rpk --args -AutomationMenu YES`
 2. Type ` 2{READY}`, then the output of `python3 tests/step-over/make_call_load.py`, then `{READY}`, with the MCP `type` tool. These are immediate-mode lines, so no XB program sits in high memory where the XOP workspace (>FFD8–>FFFF) is.
-3. Open Window > CPU Explorer and pause. Set PC to `3000` and ST to `0000` (double-click the field, type, Return).
-4. Step 3 times (LWPI, LI, LIMI): Step Over stays disabled, then turns on with the BL at >300C next.
-5. Press Step Over once per case, T1 to T11, checking the PC in the table above and WP >3100. Before T12, Step once for the `LIMI 2`. T10 and T12 take about 0.1 s, so capture again if the CPU still shows running. If a case runs on with no stop, it failed; Pause.
-6. **Breakpoint during a step-over.** Set PC to `3060`, open Breakpoints, press + (PC breakpoint at >3060, starts off) and tick On. Close the window so the CPU Explorer can take Return, set PC to `300C`, and Step Over: it stops at >3060 (the subroutine's entry isn't skipped). Resume: it must not stop at >3010. It next stops at >3060 again from T4's nested BL at >3070.
-7. Remove the breakpoint (it's saved in Settings).
+3. `open_window` `cpuExplorer` and `pause`. Set PC to `3000` and ST to `0000` with `ui` `set` (`ui` `{"window":"cpuExplorer","filter":"TextField"}` lists the fields: ST, PC, WP).
+4. `ui` `press` Step 3 times (LWPI, LI, LIMI; `label` `Step`, `role` `Button`): Step Over stays `[disabled]`, then turns on with the BL at >300C next.
+5. `ui` `press` Step Over once per case, T1 to T11, checking the PC (`state` `lines` `["PC "]`) against the table above and WP >3100. Before T12, Step once for the `LIMI 2`. T10 and T12 take about 0.1 s, so capture again if the CPU still shows running. If a case runs on with no stop, it failed; Pause.
+6. **Breakpoint during a step-over.** Set PC to `3060`, `open_window` `breakpoints`, `ui` `press` Add (PC breakpoint at >3060, starts off) and press its row's CheckBox. Close the window, set PC to `300C`, and Step Over: it stops at >3060 (the subroutine's entry isn't skipped). Resume: it must not stop at >3010. It next stops at >3060 again from T4's nested BL at >3070.
+7. Remove the breakpoint (`ui` `select` its row, `press` Remove; it's saved in Settings).
 
 ## Not covered
 

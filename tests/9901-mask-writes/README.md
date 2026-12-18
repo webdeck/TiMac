@@ -11,7 +11,7 @@ Writes to CRU bits 1–15 set 9901 interrupt mask bits only. INT7–INT15 share 
 | >300E | `SBO 15` | INT15 mask on; the motor must stay off |
 | >3010 | `JMP $` | XB hangs here |
 
-Last run: 2026-12-02, passed.
+Last run: 2026-12-18 (test build, MCP tools: `open`, `menu`, `type`, `state`), passed.
 
 ## Steps
 

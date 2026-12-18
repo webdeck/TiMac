@@ -2,7 +2,7 @@
 
 Pasted keys from power-up, mainly on the TI-99/4: the title screen, the menu, and TI BASIC, with no waits (see **Pasting text** in `docs/input.md`). Before the fix, ` 1` at the title screen left the menu up (the `1` was held under a millisecond), and the menu sometimes picked another entry.
 
-Last run: 2026-12-02, all steps passed on the 99/4; step 6 passed on the 4A and 4QI.
+Last run: 2026-12-18 (test build, MCP `type`), all steps passed on the 99/4; step 6 passed on the 4A and 4QI, each typed as soon as the MCP server answered.
 
 ## Steps
 
@@ -28,9 +28,11 @@ Last run: 2026-12-02, all steps passed on the 99/4; step 6 passed on the 4A and 
    {READY}RUN
    ```
    Expected: the listing matches, and RUN prints the symbol line, then `1 ISJKMY CALL` to `3 ISJKMY CALL`, and `** DONE **`.
-6. Regression on the 4A and 4QI: relaunch with `-ConsoleModel ti99_4a` (then `ti99_4qi`) and type step 5's text, with these two lines instead:
+6. Regression on the 4A and 4QI: relaunch with `-ConsoleModel ti99_4a` (then `ti99_4qi`) and type step 5's text as soon as the MCP server answers, with these two lines instead:
    ```
    20 PRINT "A+B=(C*D)/E;<>?:!-$#'[]{{}_|`~\\"
    40 PRINT I;"ISJKMY CALL lower"
    ```
    Expected: the same output, with ``[]{}_|`~\\`` and lower case exact.
+
+   Typing this early checks the wait after a reset (**Right after a reset** in `docs/input.md`): before it, the 4A and 4QI stayed at the title screen.

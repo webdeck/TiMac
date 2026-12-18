@@ -559,6 +559,7 @@ final class TMS9900CPU: @unchecked Sendable {
         memory.sams.reset()
         if (systemReset) {
             memory.resetDSRs()
+            KeyboardMatrix.shared.lastSystemReset = DispatchTime.now().uptimeNanoseconds
         }
         setIsIdling(false)
         performBLWP(UInt16(0x0000))
