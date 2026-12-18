@@ -98,6 +98,7 @@ class TMS9919Sound {
         // Set up before the callback can first reach them
         _ = TMS5220Speech.shared
         _ = CassettePort.shared
+        _ = SIDMaster99.shared
 
         guard SDL_InitSubSystem(SDL_INIT_AUDIO) == 0 else {
             fatalError(getSDLError())
@@ -350,6 +351,7 @@ class TMS9919Sound {
         TMS5220Speech.shared.mixAudio(into: &mixBuffer, count: numSamples, outputRate: sampleFrequency)
         CassettePort.shared.mixAudio(into: &mixBuffer, count: numSamples, outputRate: Int(sampleFrequency))
         MBX.shared.mixAudio(into: &mixBuffer, count: numSamples, outputRate: sampleFrequency)
+        SIDMaster99.shared.mixAudio(into: &mixBuffer, count: numSamples, outputRate: sampleFrequency)
         mixBuffer.withUnsafeBytes { bytes in
             _ = memcpy(streamPtr, bytes.baseAddress, numSamples * MemoryLayout<Int16>.stride)
         }

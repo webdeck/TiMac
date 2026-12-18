@@ -41,6 +41,7 @@ Every hook is `if Breakpoints.shared.isArmed { ... }`, one Bool load when nothin
 | RAM write | `MemoryBus.writeByte` (after the read-before-write merge) / `writeWord`, before the scratchpad remap |
 | VRAM read/write, VDP register | `MemoryBus.mappedRead`/`mappedWrite` at >8800/>8C00 |
 | Sound register write | `MemoryBus.mappedWrite` at >8400, after `TMS9919Sound.writeByte` decodes the byte |
+| SID register write | `SIDMaster99.write`, from `MemoryBus.writeWord` for >5800->5FFF while the card is on and selected (a word is two hits, low byte first) |
 | Speech command | `MemoryBus.mappedWrite` at >9400, from the `SpeechWrite` that `TMS5220Speech.writeByte` returns (Speak External data bytes aren't commands) |
 | GROM read/write | `MemoryBus.readGROM`/`writeGROM` data accesses |
 | CRU read/write breakpoints | `TMS9900Instruction.cruBreakpoints` after SBO, SBZ, TB, LDCR and STCR, once per instruction |

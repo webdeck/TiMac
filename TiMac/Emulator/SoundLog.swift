@@ -2,8 +2,8 @@
 //  SoundLog.swift
 //  TiMac
 //
-//  The Sound Explorer's write log: one entry per byte written to the sound chip (>8400) or
-//  edited in the explorer, recorded only between Record and Stop, so the CPU thread pays one
+//  The Sound Explorer's write log: one entry per byte written to the sound chip (>8400) or the
+//  SID Master 99's SID (>5800), or edited in the explorer, recorded only between Record and Stop, so the CPU thread pays one
 //  Bool test otherwise. Also the decoding the explorer and the MCP `sound` tool share.
 //
 
@@ -12,6 +12,11 @@ import Foundation
 final class SoundLog {
     static let shared = SoundLog()
     static let capacity = 10_000
+
+    enum Chip: String {
+        case sound = "TMS9919"
+        case sid = "SID"
+    }
 
     struct Entry: Equatable {
         var sequence: Int
@@ -22,6 +27,13 @@ final class SoundLog {
         var byte: UInt8
         var register: Int
         var value: UInt16
+        var chip: Chip = .sound
+
+        /// "Tone 1 period >1AB (261.7 Hz, C4)", "SID Voice 1 control >41 (pulse, gate)"
+        var writeText: String {
+            chip == .sid ? "SID " + SIDRegisters.describe(register: register, value: UInt8(truncatingIfNeeded: value))
+                         : SoundRegisters.describe(register: register, value: value)
+        }
     }
 
     /// Read on the CPU thread without the lock: a stale value only records or skips one more write.
@@ -65,12 +77,12 @@ final class SoundLog {
         lock.withLock { sequence }
     }
 
-    func record(pc: UInt16?, byte: UInt8, register: Int, value: UInt16) {
+    func record(pc: UInt16?, byte: UInt8, register: Int, value: UInt16, chip: Chip = .sound) {
         lock.withLock {
             guard isRecording else { return }
             sequence += 1
             let time = Double(DispatchTime.now().uptimeNanoseconds &- startTime) / 1e6
-            let entry = Entry(sequence: sequence, time: time, pc: pc, byte: byte, register: register, value: value)
+            let entry = Entry(sequence: sequence, time: time, pc: pc, byte: byte, register: register, value: value, chip: chip)
             if (entries.count < Self.capacity) {
                 entries.append(entry)
             } else {
@@ -139,5 +151,101 @@ enum SoundRegisters {
         let hz = frequency(period: value)
         let note = note(hz).map { ", \($0)" } ?? ""
         return "\(channel) period >\(String(format: "%03X", value)) (\(String(format: "%.1f", hz)) Hz\(note))"
+    }
+}
+
+
+/// What the SID's registers mean (MOS 6581/8580 data sheet). Per voice (7 registers from 0, 7, 14):
+/// frequency low/high, pulse width low/high (12 bits), control, attack/decay, sustain/release.
+/// >15/>16: filter cutoff (11 bits), >17: resonance and routing, >18: filter mode and volume.
+enum SIDRegisters {
+    static let voiceRegisterNames = ["frequency low", "frequency high", "pulse width low", "pulse width high",
+                                     "control", "attack/decay", "sustain/release"]
+    static let globalRegisterNames = ["filter cutoff low", "filter cutoff high", "resonance/routing", "mode/volume",
+                                      "paddle X", "paddle Y", "oscillator 3", "envelope 3"]
+    // Milliseconds, from the data sheet (at 1 MHz)
+    static let attackTimes = ["2 ms", "8 ms", "16 ms", "24 ms", "38 ms", "56 ms", "68 ms", "80 ms",
+                              "100 ms", "250 ms", "500 ms", "800 ms", "1 s", "3 s", "5 s", "8 s"]
+    static let decayTimes = ["6 ms", "24 ms", "48 ms", "72 ms", "114 ms", "168 ms", "204 ms", "240 ms",
+                             "300 ms", "750 ms", "1.5 s", "2.4 s", "3 s", "9 s", "15 s", "24 s"]
+
+    static func name(_ register: Int) -> String {
+        register < 21 ? "Voice \(register / 7 + 1) \(voiceRegisterNames[register % 7])"
+                      : register < 29 ? globalRegisterNames[register - 21].prefix(1).uppercased() + globalRegisterNames[register - 21].dropFirst()
+                                      : "Unused >\(String(format: "%02X", register))"
+    }
+
+    /// A voice's oscillator frequency in Hz: f = Fn × clock / 2^24
+    static func frequency(_ registers: [UInt8], voice: Int) -> Double {
+        let fn = Int(registers[voice * 7]) | Int(registers[voice * 7 + 1]) << 8
+        return Double(fn) * SIDMaster99.clockFrequency / 16_777_216
+    }
+
+    /// Pulse width as a duty cycle, 0–100 %
+    static func pulseWidth(_ registers: [UInt8], voice: Int) -> Double {
+        let pw = Int(registers[voice * 7 + 2]) | Int(registers[voice * 7 + 3] & 0x0f) << 8
+        return Double(pw) / 40.95
+    }
+
+    /// "pulse+saw, gate, sync, ring" from a control register
+    static func controlText(_ control: UInt8) -> String {
+        var waves: [String] = []
+        if control & 0x10 != 0 { waves.append("triangle") }
+        if control & 0x20 != 0 { waves.append("saw") }
+        if control & 0x40 != 0 { waves.append("pulse") }
+        if control & 0x80 != 0 { waves.append("noise") }
+        var parts = [waves.isEmpty ? "no waveform" : waves.joined(separator: "+")]
+        if control & 0x01 != 0 { parts.append("gate") }
+        if control & 0x02 != 0 { parts.append("sync") }
+        if control & 0x04 != 0 { parts.append("ring") }
+        if control & 0x08 != 0 { parts.append("test") }
+        return parts.joined(separator: ", ")
+    }
+
+    static func attackDecayText(_ value: UInt8) -> String {
+        "attack \(attackTimes[Int(value >> 4)]), decay \(decayTimes[Int(value & 0x0f)])"
+    }
+
+    static func sustainReleaseText(_ value: UInt8) -> String {
+        "sustain \(value >> 4), release \(decayTimes[Int(value & 0x0f)])"
+    }
+
+    /// Filter cutoff register value, 0–2047
+    static func cutoff(_ registers: [UInt8]) -> Int {
+        Int(registers[0x15] & 0x07) | Int(registers[0x16]) << 3
+    }
+
+    static func routingText(_ value: UInt8) -> String {
+        let routed = (0..<4).filter { value & (1 << $0) != 0 }.map { $0 == 3 ? "ext" : "\($0 + 1)" }
+        return "resonance \(value >> 4), filters " + (routed.isEmpty ? "none" : routed.joined(separator: ", "))
+    }
+
+    static func modeVolumeText(_ value: UInt8) -> String {
+        var modes: [String] = []
+        if value & 0x10 != 0 { modes.append("low") }
+        if value & 0x20 != 0 { modes.append("band") }
+        if value & 0x40 != 0 { modes.append("high") }
+        let mode = modes.isEmpty ? "no filter output" : modes.joined(separator: "+") + " pass"
+        return mode + (value & 0x80 != 0 ? ", voice 3 off" : "") + ", volume \(value & 0x0f)"
+    }
+
+    /// "Voice 1 control >41 (pulse, gate)"; frequencies are described by the high byte's write, with both bytes.
+    static func describe(register: Int, value: UInt8, registers: [UInt8]? = nil) -> String {
+        let text = "\(name(register)) >\(String(format: "%02X", value))"
+        let detail: String?
+        switch (register < 21 ? register % 7 : register) {
+        case 4 where register < 21:  detail = controlText(value)
+        case 5 where register < 21:  detail = attackDecayText(value)
+        case 6 where register < 21:  detail = sustainReleaseText(value)
+        case 1 where register < 21:
+            detail = registers.map { regs in
+                let hz = frequency(regs, voice: register / 7)
+                return String(format: "%.1f Hz", hz) + (SoundRegisters.note(hz).map { ", \($0)" } ?? "")
+            }
+        case 0x17: detail = routingText(value)
+        case 0x18: detail = modeVolumeText(value)
+        default:   detail = nil
+        }
+        return detail.map { "\(text) (\($0))" } ?? text
     }
 }

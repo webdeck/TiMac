@@ -24,19 +24,10 @@ struct VDPView: View {
             VStack(alignment: .leading, spacing: 8) {
                 VDPHeader(model: model)
                 VDPLayerStrip(model: model)
-                TabView(selection: $model.selectedTab) {
-                    ForEach(model.tabs) { tab in
-                        VDPTabContent(model: model, tab: tab)
-                            .padding(12)
-                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                            .tabItem { Text(tab.rawValue) }
-                            .tag(tab)
-                    }
+                ExplorerTabs(selection: $model.selectedTab, tabs: model.tabs, title: \.rawValue) { tab in
+                    VDPTabContent(model: model, tab: tab)
+                        .padding(12)
                 }
-                .tabsBelowTitle()
-                // The tab bar keeps its width when tabs are added (on unlock), squeezing
-                // the labels; a new identity per tab set makes it measure again
-                .id(model.tabs)
             }
             .padding(20.0)
             .font(.body.monospaced())
@@ -50,14 +41,8 @@ private struct VDPTabContent: View {
     let tab: VDPTab
 
     var body: some View {
-        // AppKit's tab view keeps every tab it has shown, and a kept tab still re-rendered on
-        // each refresh while hidden: with all tabs visited, they cost more than the one on screen.
-        // A hidden tab still needs a view: with none, TabView drops the tab from its bar
-        if (model.selectedTab == tab) {
-            content
-        } else {
-            Color.clear
-        }
+        // ExplorerTabs builds only the selected tab
+        content
     }
 
     @ViewBuilder

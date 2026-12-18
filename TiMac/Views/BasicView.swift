@@ -30,29 +30,17 @@ struct BasicView: View {
                         BasicListing(model: model)
                             .frame(minWidth: 300, maxWidth: .infinity)
                             .layoutPriority(1)
-                        TabView(selection: $tab) {
-                            BasicVariables(model: model)
-                                .tabItem { Text("Variables") }
-                                .tag(0)
-                            BasicStack(model: model)
-                                .tabItem { Text("Stack") }
-                                .tag(1)
-                            BasicPointers(model: model)
-                                .tabItem { Text("Pointers") }
-                                .tag(2)
-                            BasicFiles(model: model)
-                                .tabItem { Text("Files") }
-                                .tag(3)
-                            if (model.isExtended) {
-                                BasicSprites(model: model)
-                                    .tabItem { Text("Sprites") }
-                                    .tag(4)
-                                BasicLinks(model: model)
-                                    .tabItem { Text("Links") }
-                                    .tag(5)
+                        ExplorerTabs(selection: $tab, tabs: Array(0..<(model.isExtended ? 6 : 4)),
+                                     title: { ["Variables", "Stack", "Pointers", "Files", "Sprites", "Links"][$0] }) { tab in
+                            switch tab {
+                            case 0: BasicVariables(model: model)
+                            case 1: BasicStack(model: model)
+                            case 2: BasicPointers(model: model)
+                            case 3: BasicFiles(model: model)
+                            case 4: BasicSprites(model: model)
+                            default: BasicLinks(model: model)
                             }
                         }
-                        .tabsBelowTitle()
                         .onChange(of: model.isExtended) { _, isExtended in
                             if (!isExtended && tab > 3) {
                                 tab = 0

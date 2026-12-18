@@ -3,7 +3,7 @@
 //  TiMac
 //
 //  The Sound Explorer: the TMS9919's registers as the CPU last wrote them, mute/solo,
-//  register edits, a scope of each channel's output, and the write log (SoundLog).
+//  register edits, a scope of each channel's output, the SID Master 99's SID, and the write log (SoundLog).
 //
 
 import Foundation
@@ -23,6 +23,7 @@ struct SoundChannel: Equatable, Identifiable {
 
 enum SoundTab: String, CaseIterable, Identifiable {
     case scope = "Scope"
+    case sid = "SID"
     case log = "Log"
 
     var id: String { rawValue }
@@ -34,6 +35,8 @@ enum SoundTab: String, CaseIterable, Identifiable {
 final class SoundViewModel: RefreshableViewModel {
     /// Ticks of the chip clock (about 223.7 kHz) the scope shows: about 9 ms
     static let scopeTicks = 2048
+    /// The SID's samples (48 kHz) over the same span
+    static let sidScopeSamples = 440
 
     private(set) var channels: [SoundChannel] = (0..<4).map { SoundChannel(id: $0, period: 0, attenuation: 15) }
     private(set) var latch = 0
@@ -50,13 +53,29 @@ final class SoundViewModel: RefreshableViewModel {
     private(set) var traces: [[UInt16]] = []
     /// The level of one channel at full volume
     private(set) var fullScale: UInt16 = 1
+    /// The SID's output over the same span, from a rising zero crossing; empty when the card is off
+    private(set) var sidTrace: [Int16] = []
+    /// The SID trace's top (and, negated, bottom): its peak, at least 1/16 of full scale so silence stays flat
+    private(set) var sidScale: Int = 2048
 
     // The log
     private(set) var isRecording = false
     private(set) var logEntries: [SoundLog.Entry] = []
     private(set) var logTotal = 0
-    /// nil: every channel
+    /// nil: every channel; `sidLogChannel`: the SID's writes
     var logChannel: Int? = nil
+    static let sidLogChannel = 4
+
+    // The SID Master 99: its registers as the CPU last wrote them
+    private(set) var sidEnabled = false
+    private(set) var sidSelected = true
+    private(set) var sidChip = SIDMaster99.Chip.mos6581
+    private(set) var sidRegisters = [UInt8](repeating: 0, count: SIDMaster99.registerCount)
+    private(set) var sidOscillator3: UInt8 = 0
+    private(set) var sidEnvelope3: UInt8 = 0
+    // Mute/solo per SID voice: output only, not saved
+    private(set) var sidMuted = [false, false, false]
+    private(set) var sidSolo: Int? = nil
     /// Find in the log
     @ObservationIgnored let logFinder = TextFinder()
 
@@ -81,6 +100,41 @@ final class SoundViewModel: RefreshableViewModel {
 
     private func applyOutputEnabled() {
         TMS9919Sound.shared.outputEnabled = (0..<4).map(isAudible)
+    }
+
+    func toggleSIDMute(_ voice: Int) {
+        sidMuted[voice].toggle()
+        SIDMaster99.shared.setVoiceEnabled((0..<3).map(isSIDAudible))
+    }
+
+    func toggleSIDSolo(_ voice: Int) {
+        sidSolo = (sidSolo == voice) ? nil : voice
+        SIDMaster99.shared.setVoiceEnabled((0..<3).map(isSIDAudible))
+    }
+
+    func isSIDAudible(_ voice: Int) -> Bool {
+        sidSolo.map { $0 == voice } ?? !sidMuted[voice]
+    }
+
+    /// Writes a SID register through the card, as a program would; an unchanged value writes nothing.
+    func setSIDRegister(_ register: Int, _ value: UInt8) {
+        let sid = SIDMaster99.shared
+        guard sid.isEnabled, sid.shadowSnapshot()[register] != value else { return }
+        sid.writeRegister(register, value)
+        refresh()
+    }
+
+    /// A voice's frequency (16 bits, low register first), pulse width (12 bits) or the filter cutoff (11 bits)
+    func setSIDWord(_ lowRegister: Int, _ value: UInt16) {
+        switch lowRegister {
+        case 0x15:
+            setSIDRegister(0x15, UInt8(value & 0x07))
+            setSIDRegister(0x16, UInt8((value >> 3) & 0xff))
+        default:
+            let value = lowRegister % 7 == 2 ? value & 0x0fff : value
+            setSIDRegister(lowRegister, UInt8(value & 0xff))
+            setSIDRegister(lowRegister + 1, UInt8(value >> 8))
+        }
     }
 
     /// Writes the register through the chip, as a program would; an unchanged value (a field
@@ -117,7 +171,10 @@ final class SoundViewModel: RefreshableViewModel {
 
     var filteredLogEntries: [SoundLog.Entry] {
         guard let channel = logChannel else { return logEntries }
-        return logEntries.filter { $0.register / 2 == channel }
+        if (channel == Self.sidLogChannel) {
+            return logEntries.filter { $0.chip == .sid }
+        }
+        return logEntries.filter { $0.chip == .sound && $0.register / 2 == channel }
     }
 
     func refresh() {
@@ -125,6 +182,15 @@ final class SoundViewModel: RefreshableViewModel {
         update(\.channels, to: (0..<4).map { SoundChannel(id: $0, period: registers[$0 * 2], attenuation: registers[$0 * 2 + 1]) })
         update(\.latch, to: latch)
         update(\.isRunning, to: TMS9900CPU.shared.isRunning)
+        let sid = SIDMaster99.shared
+        update(\.sidEnabled, to: sid.isEnabled)
+        if (!sid.isEnabled && selectedTab == .sid) {
+            // The SID tab is hidden while the card is off
+            selectedTab = .scope
+            return
+        }
+        update(\.sidSelected, to: sid.isSelected)
+        update(\.sidChip, to: sid.chip)
 
         let log = SoundLog.shared
         update(\.isRecording, to: log.isRecording)
@@ -137,6 +203,11 @@ final class SoundViewModel: RefreshableViewModel {
                 update(\.logEntries, to: entries)
                 update(\.logTotal, to: newTotal)
             }
+        case .sid:
+            update(\.sidRegisters, to: sid.shadowSnapshot())
+            let (oscillator, envelope) = sid.voice3Readback()
+            update(\.sidOscillator3, to: oscillator)
+            update(\.sidEnvelope3, to: envelope)
         case .scope:
             let (samples, fullScale) = TMS9919Sound.shared.scopeSnapshot()
             let mix = (0..<samples[0].count).map { i in
@@ -144,6 +215,10 @@ final class SoundViewModel: RefreshableViewModel {
             }
             update(\.traces, to: (samples + [mix]).map(Self.triggered))
             update(\.fullScale, to: max(fullScale, 1))
+            let sid = SIDMaster99.shared
+            let sidTrace = sid.isEnabled ? Self.triggered(sid.scopeSnapshot()) : []
+            update(\.sidTrace, to: sidTrace)
+            update(\.sidScale, to: max(2048, sidTrace.map { abs(Int($0)) }.max() ?? 0))
         }
     }
 
@@ -158,5 +233,17 @@ final class SoundViewModel: RefreshableViewModel {
             break
         }
         return Array(samples[start..<start + scopeTicks])
+    }
+
+    /// The last `sidScopeSamples` that start where the output rises through zero; the newest when none does.
+    static func triggered(_ samples: [Int16]) -> [Int16] {
+        let last = samples.count - sidScopeSamples
+        guard last > 0 else { return samples }
+        var start = last
+        for i in stride(from: last, to: 0, by: -1) where samples[i - 1] < 0 && samples[i] >= 0 {
+            start = i
+            break
+        }
+        return Array(samples[start..<start + sidScopeSamples])
     }
 }

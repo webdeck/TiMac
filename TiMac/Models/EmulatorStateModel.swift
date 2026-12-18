@@ -64,6 +64,8 @@ struct EmulatorSnapshot: Codable {
     var tipi: TIPIDSR.SavedState?
     /// The MBX, if it's plugged in (absent in older files)
     var mbx: MBXConsole.State?
+    /// The SID Master 99, if it's fitted (absent in older files)
+    var sid: SIDMaster99.SavedState?
 
     private struct Version: Decodable {
         var version: Int
@@ -187,7 +189,7 @@ final class EmulatorStateModel {
                 corcomp: [bus.corcomp, bus.corcompRevA].first(where: \.isEnabled)?.savedState,
                 myarcDDCC: bus.myarcDDCC.isEnabled ? bus.myarcDDCC.savedState : nil,
                 tipi: (bus.dsrMemory[TIPIDSR.cruAddress] as? TIPIDSR)?.savedState,
-                mbx: MBX.shared.savedState)
+                mbx: MBX.shared.savedState, sid: SIDMaster99.shared.savedState)
         }
         try snapshot.encoded().write(to: url, options: .atomic)
     }
@@ -371,6 +373,9 @@ final class EmulatorStateModel {
             }
             if let tipi = bus.dsrMemory[TIPIDSR.cruAddress] as? TIPIDSR, let state = snapshot.tipi {
                 tipi.restore(state)
+            }
+            if let state = snapshot.sid {
+                SIDMaster99.shared.restore(state)
             }
             if let state = snapshot.mbx {
                 MBX.shared.restore(state)

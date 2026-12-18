@@ -391,14 +391,29 @@ struct TiMacApp: App {
 }
 
 
-extension View {
-    /// Keeps an explorer's tabs inside its window. A TabView that fills the window otherwise moves
-    /// its tabs to the title bar, where they replace the title.
-    @ViewBuilder func tabsBelowTitle() -> some View {
-        if #available(macOS 15.0, *) {
-            tabViewStyle(.grouped)
-        } else {
-            self
+/// An explorer's tabs, as the Disk Explorer shows them: a segmented picker, whose selected tab
+/// takes the accent color (a grouped TabView's barely shows under Liquid Glass), over a box holding
+/// only the selected tab's content.
+struct ExplorerTabs<Tab: Hashable, Content: View>: View {
+    @SwiftUI.Binding var selection: Tab
+    let tabs: [Tab]
+    let title: (Tab) -> String
+    @ViewBuilder let content: (Tab) -> Content
+
+    var body: some View {
+        VStack(spacing: 8) {
+            Picker("", selection: $selection) {
+                ForEach(tabs, id: \.self) { tab in
+                    Text(title(tab)).tag(tab)
+                }
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .fixedSize()
+            .font(.body)
+            content(selection)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .background(.quinary, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
         }
     }
 }

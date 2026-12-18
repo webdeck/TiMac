@@ -36,6 +36,7 @@ enum BreakpointKind: Int, Codable, CaseIterable, Identifiable {
     case mbxRead
     case mbxWrite
     case mbxCommand
+    case sidRegisterWrite
 
     var id: Int { rawValue }
 
@@ -65,6 +66,7 @@ enum BreakpointKind: Int, Codable, CaseIterable, Identifiable {
         case .mbxRead:          return "MBX read"
         case .mbxWrite:         return "MBX write"
         case .mbxCommand:       return "MBX command"
+        case .sidRegisterWrite: return "SID register write"
         }
     }
 
@@ -73,7 +75,7 @@ enum BreakpointKind: Int, Codable, CaseIterable, Identifiable {
     var hasBank: Bool { self == .pc || self == .pcodePC || self == .memoryRead || self == .memoryWrite || self == .memoryReadWord || self == .memoryWriteWord }
 
     /// The address is a register number, shown in decimal after "#"
-    var isRegisterNumber: Bool { self == .vdpRegisterWrite || self == .soundRegisterWrite || self == .speechCommand || self == .mbxCommand }
+    var isRegisterNumber: Bool { self == .vdpRegisterWrite || self == .soundRegisterWrite || self == .speechCommand || self == .mbxCommand || self == .sidRegisterWrite }
 
     var isMBX: Bool { self == .mbxPC || self == .mbxRead || self == .mbxWrite || self == .mbxCommand }
 
@@ -93,6 +95,7 @@ enum BreakpointKind: Int, Codable, CaseIterable, Identifiable {
         case .cruRead, .cruWrite:   return 0x1ffe
         case .vdpRegisterWrite:     return 0x3f
         case .soundRegisterWrite:   return 0x07
+        case .sidRegisterWrite:     return 0x1f
         case .speechCommand:        return 0x07
         case .mbxCommand:           return UInt16(MBXLinkLog.commandNames.count - 1)
         case .interruptMask:        return 0
@@ -747,6 +750,12 @@ final class Breakpoints: @unchecked Sendable {
     func soundRegisterWrite(_ register: Int, _ value: UInt16) {
         match(.soundRegisterWrite, UInt16(register), value,
               "Wrote >\(String(value, radix: 16, uppercase: true)) to sound register \(register) (\(SoundRegisters.registerNames[register]))")
+    }
+
+    /// A write the SID Master 99 passes to its SID (>5800->5FFF while selected): register 0-31 and the byte.
+    func sidRegisterWrite(_ register: Int, _ value: UInt8) {
+        match(.sidRegisterWrite, UInt16(register), UInt16(value),
+              "Wrote >\(String(format: "%02X", value)) to SID register \(register) (\(SIDRegisters.name(register)))")
     }
 
     /// A command written to >9400 (code = bits 4-6): `value` is the VSM address for Speak, the

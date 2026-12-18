@@ -18,16 +18,10 @@ struct CRUView: View {
                 }
             }
 
-            TabView(selection: $model.selectedTab) {
-                ForEach(CRUTab.allCases) { tab in
-                    CRUTabContent(model: model, tab: tab)
-                        .padding(12)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                        .tabItem { Text(tab.rawValue) }
-                        .tag(tab)
-                }
+            ExplorerTabs(selection: $model.selectedTab, tabs: CRUTab.allCases, title: \.rawValue) { tab in
+                CRUTabContent(model: model, tab: tab)
+                    .padding(12)
             }
-            .tabsBelowTitle()
             .padding(20.0)
             .font(.body.monospaced())
         }
@@ -40,15 +34,10 @@ private struct CRUTabContent: View {
     let tab: CRUTab
 
     var body: some View {
-        // Only the tab on screen renders, as in the VDP Explorer
-        if (model.selectedTab == tab) {
-            switch tab {
-            case .tms9901: CRU9901Tab(snapshot: model.snapshot)
-            case .bits: CRUBitsTab(model: model)
-            case .log: CRULogTab(model: model)
-            }
-        } else {
-            Color.clear
+        switch tab {
+        case .tms9901: CRU9901Tab(snapshot: model.snapshot)
+        case .bits: CRUBitsTab(model: model)
+        case .log: CRULogTab(model: model)
         }
     }
 }

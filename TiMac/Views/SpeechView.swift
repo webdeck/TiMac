@@ -23,27 +23,16 @@ struct SpeechView: View {
                 if model.isPresent {
                     VStack(alignment: .leading, spacing: 12) {
                         SpeechStatusStrip(model: model)
-                        TabView(selection: $model.selectedTab) {
-                            ForEach(SpeechTab.allCases) { tab in
-                                Group {
-                                    // Only the tab on screen renders
-                                    if (model.selectedTab == tab) {
-                                        switch tab {
-                                        case .scope: SpeechScopeTab(model: model)
-                                        case .log: SpeechLogTab(model: model)
-                                        case .vocabulary: SpeechVocabularyTab(model: model)
-                                        }
-                                    } else {
-                                        Color.clear
-                                    }
+                        ExplorerTabs(selection: $model.selectedTab, tabs: SpeechTab.allCases, title: \.rawValue) { tab in
+                            Group {
+                                switch tab {
+                                case .scope: SpeechScopeTab(model: model)
+                                case .log: SpeechLogTab(model: model)
+                                case .vocabulary: SpeechVocabularyTab(model: model)
                                 }
-                                .padding(12)
-                                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                                .tabItem { Text(tab.rawValue) }
-                                .tag(tab)
                             }
+                            .padding(12)
                         }
-                        .tabsBelowTitle()
                     }
                 } else {
                     VStack(alignment: .leading, spacing: 8) {

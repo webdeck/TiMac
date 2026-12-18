@@ -446,6 +446,7 @@ final class TMS9900CPU: @unchecked Sendable {
         TMS9919Sound.shared.isMuted = muted
         TMS5220Speech.shared.isMuted = muted
         CassettePort.shared.isMuted = muted
+        SIDMaster99.shared.isMuted = muted
     }
 
     /// `count` Steps, with the UI refreshed once at the end (the MCP server's `step`)
@@ -548,6 +549,7 @@ final class TMS9900CPU: @unchecked Sendable {
             cru.reset()
             VDP.current.reset()
             TMS9919Sound.shared.reset()
+            SIDMaster99.shared.powerUp()
             MechatronicsMouse.shared.reset()
             MBX.shared.consoleReset()
             CassettePort.shared.reset()
@@ -868,6 +870,7 @@ final class TMS9900CPU: @unchecked Sendable {
     
     
     func readCRUBit(_ cruAddress: UInt16, instruction: TMS9900Instruction? = nil) -> Bool {
+        SIDMaster99.shared.cruAccess(cruAddress)
         return cru.readBit(cruAddress)
     }
     
@@ -875,6 +878,7 @@ final class TMS9900CPU: @unchecked Sendable {
         if (singleStepBoard && cruAddress == TMS9900CPU.singleStepCRUBit) {
             singleStepRequested = bit
         }
+        SIDMaster99.shared.cruAccess(cruAddress)
         cru.writeBit(cruAddress, bit)
     }
     

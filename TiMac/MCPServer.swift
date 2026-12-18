@@ -511,7 +511,7 @@ struct MCPTools {
             tab picks a tab: Settings' (Emulator, Video, Memory Exp, Disks, TIPI, FinalGROM99, StrangeCart, GRAM Kracker, Updates, ROMs; Debugging with -Debug YES), the VDP Explorer's (Registers, Enhanced, Palette, Status, GPU, Tables, Sprites, \
             VRAM, Memory, Config; F18A tabs only while unlocked, Config only on a PICO9918), the Disk \
             Explorer's (Catalog, Sectors, Track, Log), the CRU Explorer's (9901, Bits, Log) or the \
-            Sound Explorer's (soundExplorer: Scope, Log), the Speech Explorer's (speechExplorer: Scope, Log, Vocabulary), the MBX Explorer's (mbxExplorer: CPU, Speech, I/O, Memory, Log) \
+            Sound Explorer's (soundExplorer: Scope, SID, Log), the Speech Explorer's (speechExplorer: Scope, Log, Vocabulary), the MBX Explorer's (mbxExplorer: CPU, Speech, I/O, Memory, Log) \
             or the Heat Map's (heatMap: CPU, VRAM, GROM, Banked).
             """,
         inputSchema: [
@@ -727,14 +727,21 @@ struct MCPTools {
             running); the latched register. record starts the write log, stop, clear; log returns its last \
             entries (limit, default 100), one per byte written to >8400 or edited in the explorer. set \
             writes value (hex) to register 0-7 through the chip (0/2/4 tone periods, 1/3/5/7 attenuations, \
-            6 noise control), as the explorer's fields do.
+            6 noise control), as the explorer's fields do. With the SID Master 99 on (Settings > Emulator), \
+            state also shows the SID: chip, whether the card is selected, each voice's frequency, note, pulse \
+            width, waveform and ADSR, the filter, volume and voice 3's oscillator and envelope; the log holds \
+            its writes (>5800->5FFF) too; set with chip "sid" writes SID register 0-24 (>00->18). sid fits \
+            or removes the card (enabled) and picks its chip (sid_chip 6581 or 8580), as Settings does.
             """,
         inputSchema: [
             "type": "object",
             "properties": [
-                "action": ["type": "string", "enum": ["state", "record", "stop", "clear", "log", "set"]],
+                "action": ["type": "string", "enum": ["state", "record", "stop", "clear", "log", "set", "sid"]],
                 "limit": ["type": "integer", "description": "log: entries to return (default 100)"],
-                "register": ["type": "integer", "description": "set: register 0-7"],
+                "register": ["type": "integer", "description": "set: register 0-7, or 0-24 with chip sid"],
+                "enabled": ["type": "boolean", "description": "sid: fit (true) or remove (false) the SID Master 99"],
+                "sid_chip": ["type": "string", "enum": ["6581", "8580"], "description": "sid: the SID chip"],
+                "chip": ["type": "string", "enum": ["tms9919", "sid"], "description": "set: the chip (default tms9919)"],
                 "value": ["type": "string", "description": "set: hex value"],
             ],
         ],
@@ -755,9 +762,35 @@ struct MCPTools {
                 let (entries, total) = log.snapshot()
                 let lines = entries.suffix(limit).map {
                     "#\($0.sequence) \(String(format: "%.1f", $0.time)) ms \($0.pc.map { "PC >\($0.hex())" } ?? "edit") " +
-                    ">\($0.byte.hex()) \(SoundRegisters.describe(register: $0.register, value: $0.value))"
+                    ">\($0.byte.hex()) \($0.writeText)"
                 }
                 reply(text(([ "\(total) recorded, \(entries.count) kept\(log.isRecording ? ", recording" : "")" ] + lines).joined(separator: "\n")), false)
+            case "sid":
+                if let enabled = arguments["enabled"] as? Bool {
+                    UserDefaults.standard.set(enabled, forKey: SIDMaster99.enabledKey)
+                }
+                if let name = arguments["sid_chip"] as? String {
+                    guard let chip = SIDMaster99.Chip.allCases.first(where: { $0.title == name }) else {
+                        reply(text("sid_chip must be 6581 or 8580"), true)
+                        return
+                    }
+                    UserDefaults.standard.set(chip.rawValue, forKey: SIDMaster99.chipKey)
+                }
+                SIDMaster99.shared.reloadSettings()
+                reply(text(MainActor.assumeIsolated { sidStateText() }), false)
+            case "set" where arguments["chip"] as? String == "sid":
+                guard SIDMaster99.shared.isEnabled else {
+                    reply(text("The SID Master 99 is off (Settings > Emulator)"), true)
+                    return
+                }
+                guard let register = arguments["register"] as? Int, (0...0x18).contains(register),
+                      let value = hexArgument(arguments["value"]), value <= 0xff else {
+                    reply(text("set with chip sid needs register 0-24 and value (hex, 00-FF)"), true)
+                    return
+                }
+                SIDMaster99.shared.writeRegister(register, UInt8(value))
+                MainActor.assumeIsolated { AppModel.shared.refreshAllModels(force: true) }
+                reply(text("Set SID \(SIDRegisters.describe(register: register, value: UInt8(value), registers: SIDMaster99.shared.shadowSnapshot()))"), false)
             case "set":
                 guard let register = arguments["register"] as? Int, (0...7).contains(register),
                       let value = hexArgument(arguments["value"]) else {
@@ -771,7 +804,7 @@ struct MCPTools {
             case "state":
                 reply(text(MainActor.assumeIsolated { soundStateText() }), false)
             default:
-                reply(text("action must be state, record, stop, clear, log or set"), true)
+                reply(text("action must be state, record, stop, clear, log, set or sid"), true)
             }
         })
 
@@ -786,7 +819,29 @@ struct MCPTools {
                 "attenuation >\(String(registers[channel * 2 + 1], radix: 16, uppercase: true)) " +
                 "(\(SoundRegisters.attenuationText(registers[channel * 2 + 1])))\(output); scope peak \(String(format: "%.2f", peak))"
         }
-        return (lines + ["Latched register \(latch) (\(SoundRegisters.registerNames[latch]))"]).joined(separator: "\n")
+        return (lines + ["Latched register \(latch) (\(SoundRegisters.registerNames[latch]))", sidStateText()]).joined(separator: "\n")
+    }
+
+    @MainActor static func sidStateText() -> String {
+        let sid = SIDMaster99.shared
+        guard sid.isEnabled else { return "SID Master 99: off" }
+        let model = AppModel.shared.soundViewModel
+        let registers = sid.shadowSnapshot()
+        let (oscillator, envelope) = sid.voice3Readback()
+        var lines = ["SID Master 99: \(sid.chip.title), \(sid.isSelected ? "selected" : "deselected (CRU >1000 or above)")"]
+        for voice in 0..<3 {
+            let hz = SIDRegisters.frequency(registers, voice: voice)
+            let output = model.sidSolo.map { $0 == voice ? ", solo" : ", silenced by solo" } ?? (model.sidMuted[voice] ? ", muted" : "")
+            lines.append("SID voice \(voice + 1): " + String(format: "%.1f Hz", hz) +
+                         (SoundRegisters.note(hz).map { " (\($0))" } ?? "") +
+                         String(format: ", pulse width %.1f%%", SIDRegisters.pulseWidth(registers, voice: voice)) +
+                         "; \(SIDRegisters.controlText(registers[voice * 7 + 4])); " +
+                         "\(SIDRegisters.attackDecayText(registers[voice * 7 + 5])), \(SIDRegisters.sustainReleaseText(registers[voice * 7 + 6]))\(output)")
+        }
+        lines.append("SID filter: cutoff \(SIDRegisters.cutoff(registers)), \(SIDRegisters.routingText(registers[0x17])); " +
+                     SIDRegisters.modeVolumeText(registers[0x18]))
+        lines.append("SID voice 3 readback: oscillator >\(String(format: "%02X", oscillator)), envelope >\(String(format: "%02X", envelope))")
+        return lines.joined(separator: "\n")
     }
 
     static let heatMap = MCPTools(
@@ -1579,7 +1634,7 @@ struct MCPTools {
             A for any element of array A, or B(1,2); stops at the start of the line after the write; \
             "condition": any (default, even the same value), eq, ne, lt, le, gt, ge with "number" (or "text" \
             for eq/ne on a string), or range with "low", "high", "lowInclusive", "highInclusive"), 18 p-code PC (address of a p-code instruction; bank = the memory it is in: 0 CPU RAM, 1 VDP \
-            RAM, 2 P-Code GROM, 3 console GROM, none = any), 19 P-Code GROM read. checks: \
+            RAM, 2 P-Code GROM, 3 console GROM, none = any), 19 P-Code GROM read, 24 SID register write (the SID Master 99; address = register 0-31, value = the byte). checks: \
             numbers, as listed with their labels in the reply.
             """,
         inputSchema: [

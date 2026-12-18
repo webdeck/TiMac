@@ -8,6 +8,8 @@
 /FinalGROM99
 /Packages/PICO9918Core/.build
 /Packages/PICO9918Core/.swiftpm
+/Packages/ReSIDfp/.build
+/Packages/ReSIDfp/.swiftpm
 /build
 /saves
 /tipi

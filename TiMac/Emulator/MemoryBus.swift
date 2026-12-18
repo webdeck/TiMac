@@ -540,6 +540,7 @@ class MemoryBus {
     /// The VDP fitted (`VDP.select` changes it, on the CPU thread).
     var vdp: VideoDisplayProcessor = VDP.current
     private var sound: TMS9919Sound = TMS9919Sound.shared
+    private let sid = SIDMaster99.shared
     private var speech: TMS5220Speech = TMS5220Speech.shared
     
     var gromAddress: UInt16 = UInt16(0x0000)
@@ -927,6 +928,16 @@ class MemoryBus {
             return
         }
         if (addr >= UInt16(0x4000) && addr < UInt16(0x6000)) {
+            if (sid.isMapped(addr)) {
+                // The card sees each byte the multiplexer writes (odd, then even); a byte write's
+                // other byte is the read-before-write's, which it isn't given
+                if (!isByte) {
+                    sid.write(addr, UInt8(value & 0xff), pc: instruction?.address)
+                    sid.write(addr, UInt8(value >> 8), pc: instruction?.address)
+                } else {
+                    sid.write(addr, (address & 1) != 0 ? UInt8(value & 0xff) : UInt8(value >> 8), pc: instruction?.address)
+                }
+            }
             if (isSAMSMapperAddress(addr)) {
                 if (isDebug) {
                     MemoryBus.logger.info("MemoryBus: SAMS mapper register \(((addr >> 1) & 0x000f).hex()) = \(UInt8(value >> 8).hex()) \(instructionToString(instruction))")

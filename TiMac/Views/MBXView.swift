@@ -24,30 +24,17 @@ struct MBXView: View {
                 if (model.isPresent) {
                     VStack(alignment: .leading, spacing: 12) {
                         MBXStatusStrip(model: model)
-                        TabView(selection: $model.selectedTab) {
-                            ForEach(MBXTab.allCases) { tab in
-                                Group {
-                                    // Only the tab on screen renders
-                                    if (model.selectedTab == tab) {
-                                        switch tab {
-                                        case .cpu: MBXCPUTab(model: model).padding(12)
-                                        case .speech: MBXSpeechTab(model: model).padding(12)
-                                        case .io: MBXIOTab(model: model).padding(12)
-                                        case .memory: MemoryPoolView(model: memory, id: .mbxExplorer, title: "MBX")
-                                            // Its ZStack would center in the tab
-                                            .fixedSize(horizontal: false, vertical: true)
-                                        case .log: MBXLogTab(model: model).padding(12)
-                                        }
-                                    } else {
-                                        Color.clear
-                                    }
-                                }
-                                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                                .tabItem { Text(tab.rawValue) }
-                                .tag(tab)
+                        ExplorerTabs(selection: $model.selectedTab, tabs: MBXTab.allCases, title: \.rawValue) { tab in
+                            switch tab {
+                            case .cpu: MBXCPUTab(model: model).padding(12)
+                            case .speech: MBXSpeechTab(model: model).padding(12)
+                            case .io: MBXIOTab(model: model).padding(12)
+                            case .memory: MemoryPoolView(model: memory, id: .mbxExplorer, title: "MBX")
+                                // Its ZStack would center in the tab
+                                .fixedSize(horizontal: false, vertical: true)
+                            case .log: MBXLogTab(model: model).padding(12)
                             }
                         }
-                        .tabsBelowTitle()
                     }
                 } else {
                     VStack(alignment: .leading, spacing: 8) {

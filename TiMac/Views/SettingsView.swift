@@ -106,6 +106,8 @@ struct EmulatorSettingsView: View {
     @AppStorage(ConsoleModel.defaultsKey) var consoleModel = ConsoleModel.defaultModel
     @AppStorage(AppModel.explorerUpdatesPerSecondKey) var explorerUpdatesPerSecond = 20
     @AppStorage(PCodeCard.enabledKey) private var pcodeCardEnabled = false
+    @AppStorage(SIDMaster99.enabledKey) private var sidMasterEnabled = false
+    @AppStorage(SIDMaster99.chipKey) private var sidMasterChip = SIDMaster99.Chip.mos6581.rawValue
     @AppStorage(Grommy2.enabledKey) var grommy2Enabled = false
     @AppStorage(Grommy2.versionKey) var grommy2Version = Grommy2.Version.v0_7_91.rawValue
     @AppStorage(Grommy2.addressWiresKey) var grommy2AddressWires = false
@@ -265,7 +267,6 @@ struct EmulatorSettingsView: View {
                     Image(systemName: "speaker.wave.3.fill")
                 }
 
-
                 Toggle("Enable Speech Synthesizer", isOn: $speechEnabled)
                     .onChange(of: speechEnabled) { oldValue, newValue in
                         SettingsModel.setSpeechEnabled(newValue)
@@ -275,6 +276,31 @@ struct EmulatorSettingsView: View {
                     Text("No speech ROMs (ti99_speech.zip) in the BIOS folder")
                         .foregroundColor(.gray)
                 }
+
+                HStack {
+                    Toggle("SID Master 99", isOn: $sidMasterEnabled)
+                        .onChange(of: sidMasterEnabled) { _, newValue in
+                            SIDMaster99.shared.setEnabled(newValue)
+                        }
+                        .help("A MOS SID sound chip, written at >5800->5FFF")
+                    Picker("", selection: $sidMasterChip) {
+                        ForEach(SIDMaster99.Chip.allCases) { chip in
+                            Text(chip.title).tag(chip.rawValue)
+                        }
+                    }
+                    .automationPickerStyle()
+                    .labelsHidden()
+                    .fixedSize()
+                    .disabled(!sidMasterEnabled)
+                    .onChange(of: sidMasterChip) { _, newValue in
+                        SIDMaster99.shared.setChip(SIDMaster99.Chip(rawValue: newValue) ?? .mos6581)
+                    }
+                    .help("The SID chip fitted: the 6581's filter is darker and varies; the 8580's is cleaner")
+                }
+                Text("A SID sound chip card. It has no DSR: programs write its registers at >5800->5FFF. Any CRU access at >1000 or above (a disk or other card) deselects it and resets the SID until the next one below >1000.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
 
                 Toggle("Play Cassette Audio", isOn: $cassetteAudioEnabled)
                     .onChange(of: cassetteAudioEnabled) { oldValue, newValue in

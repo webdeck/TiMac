@@ -1,3 +1,6 @@
 [submodule "Packages/PICO9918Core/pico9918-core"]
 	path = Packages/PICO9918Core/pico9918-core
 	url = https://github.com/visrealm/pico9918-core.git
+[submodule "Packages/ReSIDfp/libresidfp"]
+	path = Packages/ReSIDfp/libresidfp
+	url = https://github.com/libsidplayfp/libresidfp.git

@@ -149,6 +149,7 @@ TiMac supports the following peripherals, configured in the **Settings** window 
 - [Grommy2](https://github.com/Speccery/StrangeCart-Doc/blob/main/grommy2/README.md) system GROM replacement, for [TePhOS 9t9](https://tephos.com) (see **Grommy2 and TePhOS 9t9**)
 - Miller's Graphics GRAM Kracker, with a cartridge in its slot (see **GRAM Kracker**)
 - TI P-Code card, which runs the UCSD p-System (see **P-Code Card**)
+- SID Master 99, a MOS 6581 or 8580 SID sound chip card (see **SID Master 99**)
 - Disk Controllers:
   - [TI Single Density Floppy Disk Controller](https://www.ninerpedia.org/wiki/Floppy_Disk_and_Hard_Disk_Controller_Cards#Single-Density_Floppy_Disk_Controller_Card)
   - CorComp Disk Controller (WD2793) and CorComp Disk Controller Rev A (WD1773), double density, DSK1–DSK4
@@ -202,6 +203,14 @@ The keyboard's joystick keys move the sticks.  On a game controller, the left th
 MBX cartridges need their full 16K ROM and the `mbx` board with its RAM in the `.rpk`.  One that hangs with a steady beep after you choose it from the menu is an incomplete copy.
 
 If your Mac's sound output also has a microphone (a USB headset, for example), macOS asks for the microphone the first time TiMac starts, even without an MBX, and TiMac waits for your answer.  If you don't use voice commands, choose **Don't Allow**: sound still works.  You can change it later in **System Settings** > **Privacy & Security** > **Microphone**.
+
+### SID Master 99
+
+The SID Master 99 (circuit by Marc Hull, board by Jim Fetzner, 2010) adds the Commodore 64's SID sound chip to the TI.  Turn it on with **SID Master 99** in the **Emulator** tab of **Settings**, and pick its chip: **6581** (the original, with its darker, less predictable filter) or **8580** (the later chip, with a cleaner filter).  Both take effect at once, without a reset.  The chip is emulated by [libresidfp](https://github.com/libsidplayfp/libresidfp), the reSIDfp engine from the libsidplayfp project.
+
+The card has no DSR.  Programs write the SID's registers at `>5800`–`>5836` (even addresses).  As on the real card, any CRU access at `>1000` or above (a disk controller, the TIPI or another card) switches it off and resets the SID, and the next CRU access below `>1000` (the console's keyboard scan, for example) switches it back on.  SID players and demos made for the card, such as SID PLAY:99 and the Rob Hubbard tunes on the FinalGROM99, play as on the hardware.
+
+The SID mixes in at the same level as the console's sound chip and follows the volume setting.  The **Sound Explorer**'s **SID** tab shows its registers and its **Scope** tab its output, and saved states keep its exact state.
 
 ### GRAM Kracker
 
@@ -387,6 +396,7 @@ The types of breakpoints are:
 - **P-Code GROM read**: When a byte is read from the P-Code card's own GROMs.  **GROM/GRAM read** covers only the console's GROM ports.
 - **Sound register write**: When a write to the sound chip changes a register in the provided register range (`#0`–`#7`: tone 1–3 periods at 0, 2 and 4, attenuations at 1, 3, 5 and 7, the noise control at 6) and its new value matches the optional value/mask.  A tone period's value is all 10 bits, so it matches once both of its bytes are written.
 - **Speech command**: When a command written to the speech synthesizer is in the provided range (`#1` Read Byte, `#3` Read and Branch, `#4` Load Address, `#5` Speak, `#6` Speak External, `#7` Reset) and its value matches the optional value/mask.  The value is the speech ROM address for Speak, the byte read for Read Byte, and the low 4 bits of the command for the others (the address nibble for Load Address).
+- **SID register write**: When the SID Master 99 passes a write to its SID in the provided register range (`#0`–`#24`: voice 1 at 0–6, voice 2 at 7–13, voice 3 at 14–20, then the filter and volume) and the byte matches the optional value/mask.  A word written to the card is two writes to the same register, low byte first.
 - **MBX PC at**: When the MBX's 6809 is about to run an instruction in the provided address range.  Value and mask do not apply.
 - **MBX read** and **MBX write**: When the MBX's 6809 reads or writes a byte that matches the provided address range and optional value/mask.  Fetching instructions does not count as a read.
 - **MBX command**: When the TI sends the MBX a command in the provided range (`#1`–`#28`; `docs/mbx.md` lists them).  Value and mask do not apply.
@@ -515,11 +525,12 @@ If the SuperAMS, the Myarc card, the CorComp card or the Horizon RAMdisk is enab
 
 ### Sound Explorer
 
-**Window** > **Sound Explorer** (`⌥⇧⌘S`) shows the TMS9919 sound chip: three tone channels and a noise channel.  The values are what the CPU last wrote; the chip plays each write 40 ms later.
+**Window** > **Sound Explorer** (`⌥⇧⌘S`) shows the TMS9919 sound chip: three tone channels and a noise channel, and the SID Master 99's SID.  The values are what the CPU last wrote; the chip plays each write 40 ms later.
 - **Channels**: For each tone, its period (hex), frequency and nearest note; for the noise channel, periodic or white noise and its shift rate (6991, 3496 or 1748 Hz, or tone 3's rate).  Then each channel's attenuation (`0` loudest, `F` off, 2 dB a step) and a level bar.  `◀` marks the channel of the latched register.  While paused, type a period or attenuation, or click a noise type or rate, to write it through the chip as a program would.
 - **M** and **S** mute or solo a channel in what you hear.  The chip, the scope's channel traces and saved states are unchanged, and they reset when TiMac quits.
-- **Scope**: Each channel's output over about 9 ms, starting from a rising edge so a steady tone stands still, and the mix of the channels you hear.  It freezes while paused.
-- **Log**: Click **Record** to log each byte written to the chip (`>8400`): the time since Record, the PC (**Edit** for a change made in this window), the byte, and what it set, for example `Tone 1 period >1AB (262.0 Hz, C4 +2¢)`.  **Channel** shows one channel only.  The log keeps the last 10,000 writes.
+- **Scope**: Each channel's output over about 9 ms, starting from a rising edge so a steady tone stands still, and the mix of the channels you hear.  With the SID Master 99 on, a SID row shows the SID's output, centered on zero, from where it rises through zero, and scaled to its peak.  It freezes while paused.
+- **SID**: Shown only while the SID Master 99 is on.  The card's SID: whether the card is selected, and for each voice its frequency (hex, Hz and nearest note), pulse width, attack/decay and sustain/release (hover for their times), and control register (waveforms, gate, sync, ring, test).  Then the filter cutoff, resonance and routing, filter mode and volume, and voice 3's oscillator and envelope as the chip reads them back.  **M** and **S** mute or solo a voice: a muted voice's waveform is withheld, so it still drives sync and ring modulation.  While paused, type a value to write it through the card.
+- **Log**: Click **Record** to log each byte written to the chip (`>8400`) and the SID (`>5800`): the time since Record, the PC (**Edit** for a change made in this window), the byte, and what it set, for example `Tone 1 period >1AB (262.0 Hz, C4 +2¢)` or `SID Voice 1 control >41 (pulse, gate)`.  **Channel** shows one channel only, or **SID**.  The log keeps the last 10,000 writes.
 
 ### Heat Map
 
@@ -614,7 +625,7 @@ TiMac builds on the work of many people and would not be possible without their 
 | `tipi.cpp` | `TIPIDSR.swift` | LGPL-2.1+ | Michael Zapf |
 | `gromport/gkracker.cpp` | `GRAMKracker.swift` | LGPL-2.1+ | Michael Zapf |
 
-TiMac also follows the behavior of MAME's `tms9901.cpp`, `samsmem.cpp`, `gromport/cartridges.cpp` and `ti99_4x.cpp` (Michael Zapf) without porting their code. The Gigacart support follows Jon Guidry's (hexbus) MAME pull request [16092](https://github.com/mamedev/mame/pull/16092), which also credits him with hardware observations and dump validation.
+TiMac also follows the behavior of MAME's `tms9901.cpp`, `samsmem.cpp`, `gromport/cartridges.cpp`, `ti99_4x.cpp` and `peb/sidmaster.cpp` (Michael Zapf) without porting their code. The Gigacart support follows Jon Guidry's (hexbus) MAME pull request [16092](https://github.com/mamedev/mame/pull/16092), which also credits him with hardware observations and dump validation.
 
 ## TI-99/4A hardware and software
 
@@ -635,6 +646,7 @@ TiMac also follows the behavior of MAME's `tms9901.cpp`, `samsmem.cpp`, `grompor
 | Library | License | Copyright |
 |---|---|---|
 | [pico9918-core](https://github.com/visrealm/pico9918) | MIT | Copyright (c) 2021-2026 Troy Schrapel |
+| [libresidfp](https://github.com/libsidplayfp/libresidfp) | GPL-2.0-or-later | Copyright 2011-2026 Leandro Nini, 2007-2010 Antti Lankila, 1999-2004 Dag Lem |
 | [Sparkle](https://sparkle-project.org) | MIT | Copyright (c) 2006-2013 Andy Matuschak and others |
 | [NWWebSocket](https://github.com/pusher/NWWebSocket) (also adapted in `TIPIWebSocketConnection.swift`) | MIT | Copyright (c) 2020 Pusher |
 | [Bitmap](https://github.com/dagronf/Bitmap) | MIT | Copyright (c) 2024 Darren Ford |
