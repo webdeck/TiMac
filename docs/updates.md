@@ -4,7 +4,7 @@ TiMac updates itself with [Sparkle 2](https://sparkle-project.org) (Swift packag
 
 ## In the app
 
-- **Settings > Updates:** Check for updates on launch (`updater.automaticallyChecksForUpdates`, which Sparkle saves; on by default through `SUEnableAutomaticChecks`, so Sparkle never asks). Checks run at most once a day (`SUScheduledCheckInterval` 86400). Also: Include beta versions (`UpdateIncludeBetas`, off), Check for Updates Now, the last check time and the running version and build.
+- **Settings > Updates:** Check for updates on launch (`updater.automaticallyChecksForUpdates`, which Sparkle saves; on by default through `SUEnableAutomaticChecks`, so Sparkle never asks; Info.plist reads it from the `TIMAC_UPDATE_CHECKS` build setting, `YES` except in the test build). Checks run at most once a day (`SUScheduledCheckInterval` 86400). Also: Include beta versions (`UpdateIncludeBetas`, off), Check for Updates Now, the last check time and the running version and build.
 - **TiMac > Check for Updates…** (`CheckForUpdatesButton`), disabled while a check runs.
 - **Automated runs:** with `-MCPServer YES` or `-AutomationMenu YES` the updater isn't started at launch, so no scheduled check opens a dialog. The first manual check starts it.
 - **Betas:** feed items with `<sparkle:channel>beta</sparkle:channel>` are offered only with Include beta versions on (`allowedChannels(for:)`).

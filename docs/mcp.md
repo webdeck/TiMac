@@ -3,8 +3,10 @@
 Launched with `-MCPServer YES`, the app serves MCP at `http://127.0.0.1:9950/mcp` (`-MCPPort N` changes the port; TIPI uses 9900 and 9901). Without the flag nothing listens. Code: `TiMac/MCPServer.swift`, started from `AppDelegate.applicationDidFinishLaunching`.
 
 ```bash
-open -g -a <built TiMac.app> --args -MCPServer YES
+open -g -a "$(tools/build-test-app.sh)" --args -MCPServer YES
 ```
+
+That command builds the test app first (see **Test build** in `docs/settings.md`), so testing doesn't touch the user's settings.
 
 It can be combined with `-AutomationMenu YES`. The repo's `.mcp.json` points Claude Code at it. Claude Code leaves a project's `.mcp.json` server pending until the user approves it once (`claude mcp list` shows "Pending approval"; run `claude` in the repo to approve). The app must be running before the session connects (or reconnect with `/mcp`). A headless run can load it without approval: `claude -p '…' --mcp-config .mcp.json --strict-mcp-config` (see `tests/mcp-server`).
 

@@ -58,7 +58,7 @@ Details per area live in `docs/`. Read the file before working in that area, and
 | Sound chip and speech output, mixing, speech ports, ROM bit order, FIFO | `docs/audio.md` |
 | SID Master 99 (selection, byte writes, reSIDfp package, voice mute) | `docs/sid-master-99.md` |
 | FORTi sound card (decoding, shared sound timeline, stereo) | `docs/forti.md` |
-| Settings tabs, SuperAMS sizes, `-Debug YES` flag | `docs/settings.md` |
+| Settings tabs, SuperAMS sizes, `-Debug YES` flag, the test build | `docs/settings.md` |
 | Myarc, CorComp and Horizon memory cards (CRU maps, DSR patch, RAMBO, NVRAM file) | `docs/memory-cards.md` |
 | Breakpoints window, hooks, checks | `docs/breakpoints.md` |
 | Heat Map (recording hooks, spaces, time range, minimap/detail) | `docs/heatmap.md` |
@@ -106,7 +106,7 @@ Details per area live in `docs/`. Read the file before working in that area, and
 
 ## Debugging the running app
 
-**Use the MCP server first.** Launch with `open -g -a <built TiMac.app> --args -MCPServer YES -AutomationMenu YES` (the automation flag lets `open` load files without confirmation alerts), then `open -g -a <built TiMac.app> carts` (or `disks`) once to grant the sandbox that folder. The repo's `.mcp.json` connects Claude Code; a headless run uses `claude -p '…' --mcp-config .mcp.json --strict-mcp-config --allowedTools mcp__timac`. Tools and details: `docs/mcp.md`.
+**Use the MCP server first, in the test build.** `tools/build-test-app.sh` builds "TiMac Test" (bundle ID `com.webdeck.TiMac.Test`, its own sandbox container, so test settings never touch the user's) into `build/test` and prints its path; test with that app, not the user's. Launch with `open -g -a <test TiMac.app> --args -MCPServer YES -AutomationMenu YES` (the automation flag lets `open` load files without confirmation alerts), then `open -g -a <test TiMac.app> carts` (or `disks`) once to grant the sandbox that folder. The repo's `.mcp.json` connects Claude Code; a headless run uses `claude -p '…' --mcp-config .mcp.json --strict-mcp-config --allowedTools mcp__timac`. Tools and details: `docs/mcp.md`.
 
 | To | Use | Instead of |
 |---|---|---|

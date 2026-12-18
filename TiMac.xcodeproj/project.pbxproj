@@ -910,7 +910,7 @@
 				);
 				MACOSX_DEPLOYMENT_TARGET = 14.6;
 				MARKETING_VERSION = 1.4;
-				PRODUCT_BUNDLE_IDENTIFIER = com.webdeck.TiMac.TIFilePreview;
+				PRODUCT_BUNDLE_IDENTIFIER = "com.webdeck.TiMac$(TIMAC_ID_SUFFIX).TIFilePreview";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
@@ -941,7 +941,7 @@
 				);
 				MACOSX_DEPLOYMENT_TARGET = 14.6;
 				MARKETING_VERSION = 1.4;
-				PRODUCT_BUNDLE_IDENTIFIER = com.webdeck.TiMac.TIFilePreview;
+				PRODUCT_BUNDLE_IDENTIFIER = "com.webdeck.TiMac$(TIMAC_ID_SUFFIX).TIFilePreview";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
@@ -1094,7 +1094,7 @@
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = TiMac/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = TiMac;
+				INFOPLIST_KEY_CFBundleDisplayName = "TiMac$(TIMAC_NAME_SUFFIX)";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.simulation-games";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Only the MBX's voice commands use the microphone. If you don't use them, choose Don't Allow: sound still works.";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright © 2026 WebDeck Software. Licensed under the GNU GPL v3 or later.";
@@ -1104,10 +1104,11 @@
 				);
 				MACOSX_DEPLOYMENT_TARGET = 14.6;
 				MARKETING_VERSION = 1.4;
-				PRODUCT_BUNDLE_IDENTIFIER = com.webdeck.TiMac;
+				PRODUCT_BUNDLE_IDENTIFIER = "com.webdeck.TiMac$(TIMAC_ID_SUFFIX)";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_VERSION = 5.0;
+				TIMAC_UPDATE_CHECKS = YES;
 			};
 			name = Debug;
 		};
@@ -1128,7 +1129,7 @@
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = TiMac/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = TiMac;
+				INFOPLIST_KEY_CFBundleDisplayName = "TiMac$(TIMAC_NAME_SUFFIX)";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.simulation-games";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Only the MBX's voice commands use the microphone. If you don't use them, choose Don't Allow: sound still works.";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright © 2026 WebDeck Software. Licensed under the GNU GPL v3 or later.";
@@ -1138,10 +1139,11 @@
 				);
 				MACOSX_DEPLOYMENT_TARGET = 14.6;
 				MARKETING_VERSION = 1.4;
-				PRODUCT_BUNDLE_IDENTIFIER = com.webdeck.TiMac;
+				PRODUCT_BUNDLE_IDENTIFIER = "com.webdeck.TiMac$(TIMAC_ID_SUFFIX)";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_VERSION = 5.0;
+				TIMAC_UPDATE_CHECKS = YES;
 			};
 			name = Release;
 		};
