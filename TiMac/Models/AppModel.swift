@@ -26,6 +26,7 @@ enum AppWindowId: String, CaseIterable {
     case soundExplorer = "soundExplorer"
     case speechExplorer = "speechExplorer"
     case serialExplorer = "serialExplorer"
+    case thermalPrinter = "thermalPrinter"
     case heatMap = "heatMap"
     case breakpoints = "breakpoints"
     case mbxKeypad = "mbxKeypad"
@@ -84,6 +85,8 @@ final class AppModel: NSObject {
         register(SpeechViewModel(), for: .speechExplorer)
     private(set) lazy var serialViewModel =
         register(SerialViewModel(), for: .serialExplorer)
+    private(set) lazy var thermalPrinterViewModel =
+        register(ThermalPrinterViewModel(), for: .thermalPrinter)
     private(set) lazy var soundViewModel =
         register(SoundViewModel(), for: .soundExplorer)
     private(set) lazy var gplViewModel =

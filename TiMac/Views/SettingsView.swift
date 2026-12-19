@@ -108,6 +108,7 @@ struct EmulatorSettingsView: View {
     @AppStorage(PCodeCard.enabledKey) private var pcodeCardEnabled = false
     @AppStorage(RS232Card.enabledKeys[0]) private var rs232Card1Enabled = false
     @AppStorage(RS232Card.enabledKeys[1]) private var rs232Card2Enabled = false
+    @AppStorage(ThermalPrinter.enabledKey) private var thermalPrinterEnabled = false
     @AppStorage(SIDMaster99.enabledKey) private var sidMasterEnabled = false
     @AppStorage(FORTi.enabledKey) private var fortiEnabled = false
     @AppStorage(SIDMaster99.chipKey) private var sidMasterChip = SIDMaster99.Chip.mos6581.rawValue
@@ -240,6 +241,16 @@ struct EmulatorSettingsView: View {
                 .help("TI RS232/PIO interface cards: card 1 has RS232/1, RS232/2 and PIO/1; card 2 has RS232/3, RS232/4 and PIO/2")
                 Text(RS232Card.hasROM ? "Connect their ports to files, pipes, serial devices, TCP or a printer in Window > Serial Explorer."
                                       : "The RS232/PIO card needs \(BIOSStore.ROMSet.rs232.zipName) in the ROMs folder.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                Toggle("Thermal Printer (>1800)", isOn: Binding(get: { thermalPrinterEnabled && ThermalPrinter.hasROM },
+                                                                set: { SettingsModel.switchThermalPrinter($0) }))
+                    .disabled(!ThermalPrinter.hasROM)
+                    .help("The TI Thermal Printer (PHP1900), a sidecar: LIST \"TP\", OPEN #1:\"TP\"")
+                Text(ThermalPrinter.hasROM ? "See the paper, feed it (or hold End) and choose where jobs go in Window > Thermal Printer."
+                                           : "The Thermal Printer needs \(BIOSStore.ROMSet.thermal.zipName) in the ROMs folder.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -614,7 +625,7 @@ struct BIOSSettingsView: View {
                         chooseFolder()
                     }
                 }
-                Text("MAME's ROM set zips. ti99_4a.zip is required; ti99_speech.zip, ti99_fdc.zip, ti99_ccdcc.zip, ti99_ccfdc.zip, ti99_ddcc1.zip, ti99_hfdc.zip, ti99_tipi.zip, ti99_gkracker.zip, ti99_myarcmem.zip, ti99_pcode.zip and ti99_rs232.zip add the speech synthesizer, the TI Disk Controller, the two CorComp cards, the Myarc Disk Controller, the HFDC, the TIPI, the GRAM Kracker loader, the Myarc memory card, the P-Code card and the RS232/PIO card. They can also come from ti99_complete.zip, which holds them all. The CorComp Memory Plus DSR isn't in MAME: put its 16K .bin (v3.1 or v2.42) in the folder, under any name. Each ROM is checked by its SHA1. Choosing a folder resets the console.")
+                Text("MAME's ROM set zips. ti99_4a.zip is required; ti99_speech.zip, ti99_fdc.zip, ti99_ccdcc.zip, ti99_ccfdc.zip, ti99_ddcc1.zip, ti99_hfdc.zip, ti99_tipi.zip, ti99_gkracker.zip, ti99_myarcmem.zip, ti99_pcode.zip, ti99_rs232.zip and ti99_thermal.zip add the speech synthesizer, the TI Disk Controller, the two CorComp cards, the Myarc Disk Controller, the HFDC, the TIPI, the GRAM Kracker loader, the Myarc memory card, the P-Code card, the RS232/PIO card and the Thermal Printer. They can also come from ti99_complete.zip, which holds them all. The CorComp Memory Plus DSR isn't in MAME: put its 16K .bin (v3.1 or v2.42) in the folder, under any name. Each ROM is checked by its SHA1. Choosing a folder resets the console.")
                     .foregroundColor(.gray)
                     .fixedSize(horizontal: false, vertical: true)
 

@@ -306,6 +306,15 @@ struct TiMacApp: App {
         .windowResizability(.contentSize)
         .keyboardShortcut("r", modifiers: [.command, .option, .shift])
 
+        Window("Thermal Printer", id: AppWindowId.thermalPrinter.rawValue) {
+            ThermalPrinterView()
+                .fixedWindowContentSize(width: 560, height: 640)
+                .onAppear {
+                    handleWindowOnAppear(.thermalPrinter)
+                }
+        }
+        .windowResizability(.contentSize)
+
         Window("VDP Explorer", id: AppWindowId.vdpExplorer.rawValue) {
             VDPView()
                 .fixedWindowContentSize(width: 980, height: 800)

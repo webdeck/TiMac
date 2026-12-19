@@ -23,7 +23,7 @@ final class BIOSStore {
 
     /// A MAME ROM set: one zip.
     enum ROMSet: CaseIterable {
-        case console, console4QI, console4, speech, tiFDC, corcomp, corcompRevA, myarcDDCC, hfdc, tipi, gkracker, myarcMem, corcompMem, pcode, mbx, rs232
+        case console, console4QI, console4, speech, tiFDC, corcomp, corcompRevA, myarcDDCC, hfdc, tipi, gkracker, myarcMem, corcompMem, pcode, mbx, rs232, thermal
 
         var zipName: String {
             switch self {
@@ -43,6 +43,7 @@ final class BIOSStore {
             case .pcode:   return "ti99_pcode.zip"
             case .mbx:     return "MBX .bin"
             case .rs232:   return "ti99_rs232.zip"
+            case .thermal: return "ti99_thermal.zip"
             }
         }
 
@@ -64,6 +65,7 @@ final class BIOSStore {
             case .pcode:   return "P-Code card"
             case .mbx:     return "Milton Bradley MBX"
             case .rs232:   return "RS232/PIO card"
+            case .thermal: return "Thermal Printer"
             }
         }
 
@@ -94,6 +96,7 @@ final class BIOSStore {
         case pcodeGROM0, pcodeGROM1, pcodeGROM2, pcodeGROM3, pcodeGROM4, pcodeGROM5, pcodeGROM6, pcodeGROM7
         case mbxROM
         case rs232DSR
+        case thermalDSR
 
         var set: ROMSet {
             switch self {
@@ -114,6 +117,7 @@ final class BIOSStore {
             case .pcodeGROM0, .pcodeGROM1, .pcodeGROM2, .pcodeGROM3, .pcodeGROM4, .pcodeGROM5, .pcodeGROM6, .pcodeGROM7: return .pcode
             case .mbxROM: return .mbx
             case .rs232DSR: return .rs232
+            case .thermalDSR: return .thermal
             }
         }
 
@@ -158,6 +162,7 @@ final class BIOSStore {
             case .pcodeGROM7: return "pcode_grom7.u22"
             case .mbxROM: return "mbx_MM52664MBX-N_ROM.bin"
             case .rs232DSR: return "rs232pio_dsr.u1"
+            case .thermalDSR: return "thermal.u12"
             }
         }
 
@@ -200,6 +205,7 @@ final class BIOSStore {
             case .pcodeGROM7: return ["2ea33d875f9c8e7c00df023a0d8d4461d50f0a87"]
             case .mbxROM: return ["c8f21678a77466c5988783df5ae89927f996611c"]   // not in MAME
             case .rs232DSR: return ["ee609a18a21f1a3ddab334e8798d5f2a0fcefa91"]
+            case .thermalDSR: return ["2f923e59a3a52b3645e8d26e11a697f320c6d4cb"]
             case .tipiDSR:
                 return ["4863d07e112fc8f70582bf3167496c74239743be",     // 2024 build (not in MAME)
                         "70950e647d5a5102695580064b0bf8d2703586d3",     // MAME tipidsr_2023.u2
@@ -517,7 +523,7 @@ final class BIOSStore {
     static func runFolderPanel() -> URL? {
         let panel = NSOpenPanel()
         panel.title = "Choose the TI-99/4A ROM Folder"
-        panel.message = "Choose the folder with MAME's TI-99/4A ROM sets: ti99_4a.zip, and optionally ti99_4qi.zip, ti99_4.zip, ti99_speech.zip, ti99_fdc.zip, ti99_hfdc.zip, ti99_tipi.zip, ti99_gkracker.zip, ti99_pcode.zip and ti99_rs232.zip, or ti99_complete.zip."
+        panel.message = "Choose the folder with MAME's TI-99/4A ROM sets: ti99_4a.zip, and optionally ti99_4qi.zip, ti99_4.zip, ti99_speech.zip, ti99_fdc.zip, ti99_hfdc.zip, ti99_tipi.zip, ti99_gkracker.zip, ti99_pcode.zip, ti99_rs232.zip and ti99_thermal.zip, or ti99_complete.zip."
         panel.prompt = "Choose"
         panel.canChooseDirectories = true
         panel.canChooseFiles = false

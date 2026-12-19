@@ -536,6 +536,8 @@ class MemoryBus {
     let pcodeCard = PCodeCard()
     /// RS232/PIO cards at >1300 and >1500
     let rs232Cards = [RS232Card(cardIndex: 0), RS232Card(cardIndex: 1)]
+    /// The Thermal Printer sidecar, at >1800 when on
+    let thermalPrinter = ThermalPrinter()
     
     private(set) var module: Module?
     
@@ -628,7 +630,7 @@ class MemoryBus {
     /// the disk controller (whose slots they never take: Settings refuses conflicts). Run it inside
     /// a system reset's `prepare`: the console finds the DSRs at power-up, and software sizes memory.
     func fitMemoryCards() {
-        for card in [myarcMemory, corcompMemory, horizon, pcodeCard] + rs232Cards as [DSRMemoryPool] where dsrMemory[card.cruAddress] === card {
+        for card in [myarcMemory, corcompMemory, horizon, pcodeCard] + rs232Cards + [thermalPrinter] as [DSRMemoryPool] where dsrMemory[card.cruAddress] === card {
             dsrMemory[card.cruAddress] = nil
         }
         let myarcSize = SettingsModel.getMyarcMemSize()
@@ -666,6 +668,10 @@ class MemoryBus {
             fit(card, SettingsModel.getRS232CardEnabled(card.cardIndex) && RS232Card.hasROM)
         }
         SerialPorts.cardFitted = rs232Cards.map(\.isEnabled)
+
+        thermalPrinter.loadDSR()
+        thermalPrinter.resetCard()
+        fit(thermalPrinter, SettingsModel.getThermalPrinterEnabled())
 
         mainMemory.cardRAM = myarcMemory.isEnabled ? myarcMemory : corcompMemory.isEnabled ? corcompMemory : ((horizon.isEnabled && horizon.has32K) ? horizon : nil)
         activeDSRMemory = nil
@@ -742,6 +748,7 @@ class MemoryBus {
         MBX.shared.advance(cycles: cycles)
         if (rs232Cards[0].isEnabled) { rs232Cards[0].advance(cycles: cycles) }
         if (rs232Cards[1].isEnabled) { rs232Cards[1].advance(cycles: cycles) }
+        if (thermalPrinter.isEnabled) { thermalPrinter.advance(cycles: cycles) }
         if (hfdc.isEnabled) {
             hfdc.advance(cycles: cycles)
         } else if (tiFDC.isEnabled) {
@@ -1095,6 +1102,7 @@ class MemoryBus {
         case is HorizonRAMDisk: return "Horizon RAMdisk"
         case is PCodeCard: return "P-Code card"
         case let card as RS232Card: return "RS232/PIO card \(card.cardIndex + 1)"
+        case is ThermalPrinter: return "Thermal Printer"
         default: return String(describing: type(of: dsr))
         }
     }
@@ -1482,6 +1490,8 @@ extension MemoryBus {
         var pcodeCard: PCodeCard.SavedState? = nil
         /// The RS232/PIO cards' chips and latches; nil for a card that was off (host connections aren't saved)
         var rs232Cards: [RS232Card.SavedState?]? = nil
+        /// The Thermal Printer's latches and paper stepper; nil when it was off (the paper isn't saved)
+        var thermalPrinter: ThermalPrinter.SavedState? = nil
     }
 
     private static func range(_ pool: MemoryPool, _ range: Range<Int>) -> Data {
@@ -1511,7 +1521,8 @@ extension MemoryBus {
                    corcompMemory: corcompMemory.isEnabled ? corcompMemory.savedState : nil,
                    horizon: horizon.isEnabled ? horizon.savedState : nil,
                    pcodeCard: pcodeCard.isEnabled ? pcodeCard.savedState : nil,
-                   rs232Cards: rs232Cards.map { $0.isEnabled ? $0.savedState : nil })
+                   rs232Cards: rs232Cards.map { $0.isEnabled ? $0.savedState : nil },
+                   thermalPrinter: thermalPrinter.isEnabled ? thermalPrinter.savedState : nil)
     }
 
     func restore(_ state: SavedState) {
@@ -1550,6 +1561,9 @@ extension MemoryBus {
         for (card, cardState) in zip(rs232Cards, state.rs232Cards ?? []) where card.isEnabled {
             if let cardState { card.restore(cardState) }
         }
+        if let printer = state.thermalPrinter, thermalPrinter.isEnabled {
+            thermalPrinter.restore(printer)
+        }
     }
 
     /// Which cards hold INTA*, for the 9901's restore
@@ -1558,6 +1572,7 @@ extension MemoryBus {
         if (hfdc.isEnabled && hfdc.irq) { sources |= 1 << TMS9901CRU.PeripheralInterruptSource.hfdc.rawValue }
         if (rs232Cards[0].isInterruptAsserted) { sources |= 1 << TMS9901CRU.PeripheralInterruptSource.rs232Card1.rawValue }
         if (rs232Cards[1].isInterruptAsserted) { sources |= 1 << TMS9901CRU.PeripheralInterruptSource.rs232Card2.rawValue }
+        if (thermalPrinter.isInterruptAsserted) { sources |= 1 << TMS9901CRU.PeripheralInterruptSource.thermalPrinter.rawValue }
         return sources
     }
 }

@@ -303,7 +303,8 @@ class SettingsModel {
                             samsEnabled: Bool = getSAMSEnabled(), myarcCRU: UInt16? = savedMyarcCRU(),
                             corcompCRU: UInt16? = savedCorCompCRU(), horizonCRU: UInt16? = savedHorizonCRU(),
                             pcodeCard: Bool = getPCodeCardEnabled(),
-                            rs232Cards: [Bool] = [getRS232CardEnabled(0), getRS232CardEnabled(1)]) -> String? {
+                            rs232Cards: [Bool] = [getRS232CardEnabled(0), getRS232CardEnabled(1)],
+                            thermalPrinter: Bool = getThermalPrinterEnabled()) -> String? {
         var cards: [(name: String, base: UInt16, place: String)] = [("TIPI", tipiCRU, "Settings > TIPI")]
         if (diskController != .none) { cards.append((diskController.title, 0x1100, "Settings > Disks")) }
         if (samsEnabled) { cards.append(("SuperAMS", 0x1e00, "Settings > Memory Exp")) }
@@ -314,6 +315,7 @@ class SettingsModel {
         for (i, on) in rs232Cards.enumerated() where on {
             cards.append(("RS232/PIO card \(i + 1)", RS232Card.cruBases[i], "Settings > Emulator"))
         }
+        if (thermalPrinter) { cards.append(("Thermal Printer", ThermalPrinter.cruBase, "Settings > Emulator")) }
         for (i, a) in cards.enumerated() {
             for b in cards[(i + 1)...] where b.base == a.base {
                 let fix = (a.place == b.place) ? "Change one of them in \(a.place)."
@@ -329,10 +331,11 @@ class SettingsModel {
                                              samsEnabled: Bool = getSAMSEnabled(), myarcCRU: UInt16? = savedMyarcCRU(),
                                              corcompCRU: UInt16? = savedCorCompCRU(), horizonCRU: UInt16? = savedHorizonCRU(),
                             pcodeCard: Bool = getPCodeCardEnabled(),
-                            rs232Cards: [Bool] = [getRS232CardEnabled(0), getRS232CardEnabled(1)]) -> Bool {
+                            rs232Cards: [Bool] = [getRS232CardEnabled(0), getRS232CardEnabled(1)],
+                            thermalPrinter: Bool = getThermalPrinterEnabled()) -> Bool {
         guard let conflict = cruConflict(tipiCRU: tipiCRU, diskController: diskController, samsEnabled: samsEnabled,
                                          myarcCRU: myarcCRU, corcompCRU: corcompCRU, horizonCRU: horizonCRU,
-                                         pcodeCard: pcodeCard, rs232Cards: rs232Cards) else { return false }
+                                         pcodeCard: pcodeCard, rs232Cards: rs232Cards, thermalPrinter: thermalPrinter) else { return false }
         let alert = NSAlert()
         alert.alertStyle = .critical
         alert.messageText = "CRU address conflict"
@@ -385,6 +388,27 @@ class SettingsModel {
             guard confirmResettingChange(newValue ? "Fit the RS232/PIO card at CRU >\(base)?"
                                                   : "Remove the RS232/PIO card at CRU >\(base)?") else { return }
             setRS232CardEnabled(card, newValue)
+        }
+    }
+
+    /// On only with the DSR ROM.
+    static func getThermalPrinterEnabled() -> Bool {
+        UserDefaults.standard.bool(forKey: ThermalPrinter.enabledKey) && ThermalPrinter.hasROM
+    }
+
+    /// Fits or removes the Thermal Printer, which resets the console (the DSR is found at power-up).
+    static func setThermalPrinterEnabled(_ newValue: Bool) {
+        UserDefaults.standard.set(newValue, forKey: ThermalPrinter.enabledKey)
+        TMS9900CPU.shared.resetSystem { MemoryBus.shared.fitMemoryCards() }
+    }
+
+    /// The switch in Settings: refuses a CRU conflict, then asks.
+    @MainActor static func switchThermalPrinter(_ newValue: Bool) {
+        DispatchQueue.main.async {
+            if newValue && reportCRUConflict(thermalPrinter: true) { return }
+            guard confirmResettingChange(newValue ? "Attach the Thermal Printer at CRU >1800?"
+                                                  : "Remove the Thermal Printer?") else { return }
+            setThermalPrinterEnabled(newValue)
         }
     }
 

@@ -76,23 +76,7 @@ final class PrinterEndpoint: SerialEndpoint {
         let pages = printer.endJob()
         bytesInJob = 0
         jobsPrinted += 1
-        let result: String
-        if let printerName {
-            result = "\(pages.count) page\(pages.count == 1 ? "" : "s") to \(printerName)"
-            DispatchQueue.main.async { Self.print(pages, on: printerName) }
-        } else if let pdfFolder {
-            let formatter = DateFormatter()
-            formatter.dateFormat = "yyyy-MM-dd HH.mm.ss"
-            var url = pdfFolder.appendingPathComponent("TiMac Print \(formatter.string(from: Date())).pdf")
-            var n = 2
-            while FileManager.default.fileExists(atPath: url.path) {
-                url = pdfFolder.appendingPathComponent("TiMac Print \(formatter.string(from: Date())) \(n).pdf")
-                n += 1
-            }
-            result = Self.writePDF(pages, to: url) ? url.path : "can't write \(url.lastPathComponent)"
-        } else {
-            result = "nowhere to print"
-        }
+        let result = Self.deliver(pages, printerName: printerName, pdfFolder: pdfFolder)
         lastResult = result
         return result
     }
@@ -109,8 +93,37 @@ final class PrinterEndpoint: SerialEndpoint {
 
     // MARK: Output
 
+    /// Sends a finished job's pages to the printer (no dialog) or a new PDF in the folder; returns
+    /// where they went. Also the Thermal Printer's.
+    static func deliver(_ pages: [CGImage], printerName: String?, pdfFolder: URL?) -> String {
+        if let printerName {
+            DispatchQueue.main.async { print(pages, on: printerName) }
+            return "\(pages.count) page\(pages.count == 1 ? "" : "s") to \(printerName)"
+        }
+        guard let pdfFolder else { return "nowhere to print" }
+        let formatter = DateFormatter()
+        formatter.dateFormat = "yyyy-MM-dd HH.mm.ss"
+        var url = pdfFolder.appendingPathComponent("TiMac Print \(formatter.string(from: Date())).pdf")
+        var n = 2
+        while FileManager.default.fileExists(atPath: url.path) {
+            url = pdfFolder.appendingPathComponent("TiMac Print \(formatter.string(from: Date())) \(n).pdf")
+            n += 1
+        }
+        return writePDF(pages, to: url) ? url.path : "can't write \(url.lastPathComponent)"
+    }
+
     /// US Letter in points
-    private static let pageRect = CGRect(x: 0, y: 0, width: 612, height: 792)
+    static let pageRect = CGRect(x: 0, y: 0, width: 612, height: 792)
+    /// Where pages are drawn: ½ in clear at the top and bottom, which most printers can't reach
+    static let printableRect = pageRect.insetBy(dx: 0, dy: 36)
+
+    /// `image` scaled to fit `printableRect` (in `bounds`), keeping its shape, centered
+    static func fitted(_ image: CGImage, in bounds: CGRect) -> CGRect {
+        let area = printableRect.offsetBy(dx: bounds.minX, dy: bounds.minY)
+        let scale = min(area.width / CGFloat(image.width), area.height / CGFloat(image.height))
+        let size = CGSize(width: CGFloat(image.width) * scale, height: CGFloat(image.height) * scale)
+        return CGRect(x: area.midX - size.width / 2, y: area.midY - size.height / 2, width: size.width, height: size.height)
+    }
 
     static func writePDF(_ pages: [CGImage], to url: URL) -> Bool {
         var box = pageRect
@@ -118,7 +131,7 @@ final class PrinterEndpoint: SerialEndpoint {
         for page in pages {
             context.beginPDFPage(nil)
             context.interpolationQuality = .none
-            context.draw(page, in: pageRect)
+            context.draw(page, in: fitted(page, in: pageRect))
             context.endPDFPage()
         }
         context.closePDF()
@@ -182,7 +195,7 @@ private final class PrinterPagesView: NSView {
             context.saveGState()
             context.translateBy(x: 0, y: rect.maxY)
             context.scaleBy(x: 1, y: -1)
-            context.draw(page, in: CGRect(origin: CGPoint(x: 0, y: 0), size: rect.size))
+            context.draw(page, in: PrinterEndpoint.fitted(page, in: CGRect(origin: .zero, size: rect.size)))
             context.restoreGState()
         }
     }

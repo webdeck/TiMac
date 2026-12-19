@@ -133,6 +133,11 @@ struct TiMacView: View {
         if (keyCode.isModifier && keyCode.baseModifier == .kVK_Command) {
             return event // let command keys be handled for menu options, etc...
         }
+        // End (fn-Right) is the Thermal Printer's paper-feed button, as in MAME; it isn't a TI key
+        if (keyCode == .kVK_End) && MemoryBus.shared.thermalPrinter.isEnabled {
+            if (!event.isARepeat) { MemoryBus.shared.thermalPrinter.pressFeed(event.type == .keyDown) }
+            return nil
+        }
         if (event.isARepeat) {
             return nil
         }

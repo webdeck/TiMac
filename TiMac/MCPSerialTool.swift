@@ -47,7 +47,7 @@ extension MCPTools {
     }
 
     /// A file named over MCP: absolute or in the automation folder.
-    private static func serialURL(_ value: Any?) -> URL? {
+    static func serialURL(_ value: Any?) -> URL? {
         guard let path = value as? String, !path.isEmpty else { return nil }
         return path.hasPrefix("/") ? URL(fileURLWithPath: path)
             : Automation.folder.map { $0.appendingPathComponent(path) } ?? URL(fileURLWithPath: path)

@@ -155,7 +155,7 @@ enum SerialConnections {
         try? connect(index, SerialConnection())
     }
 
-    private static func resolve(_ bookmark: Data?, _ path: String?) throws -> URL? {
+    static func resolve(_ bookmark: Data?, _ path: String?) throws -> URL? {
         guard let bookmark else { return nil }
         var stale = false
         do {

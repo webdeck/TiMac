@@ -152,6 +152,7 @@ TiMac supports the following peripherals, configured in the **Settings** window 
 - SID Master 99, a MOS 6581 or 8580 SID sound chip card (see **SID Master 99**)
 - FORTi sound card, four more TMS9919 sound chips in stereo (see **FORTi**)
 - Up to two TI RS232/PIO cards, with their serial and parallel ports connected to files, pipes, serial devices, TCP or an emulated Epson FX-80 printer (see **RS232/PIO Cards**)
+- The TI Thermal Printer, printing to a Mac printer or PDFs (see **Thermal Printer**)
 - Disk Controllers:
   - [TI Single Density Floppy Disk Controller](https://www.ninerpedia.org/wiki/Floppy_Disk_and_Hard_Disk_Controller_Cards#Single-Density_Floppy_Disk_Controller_Card)
   - CorComp Disk Controller (WD2793) and CorComp Disk Controller Rev A (WD1773), double density, DSK1–DSK4
@@ -197,9 +198,15 @@ Each port is connected to something on the Mac in **Window** > **Serial Explorer
 - **TCP connect** to a host and port, or **TCP listen** on a port for one client at a time (`nc localhost 2323`, or a telnet BBS).
 - **Null modem to port**: wires two of the TI's own ports together, such as `RS232/1` and `RS232/3`.
 - **Loopback plug**: what the TI sends comes back to it.
-- **Printer (Epson FX-80)**: an emulated dot-matrix printer, with its text styles and bit-image graphics.  A job ends when the TI sends nothing for some seconds (5 by default), or with **Print Now**.  Pages go to a Mac printer you choose, with no dialog, or to PDF files in a folder.
+- **Printer (Epson FX-80)**: an emulated dot-matrix printer, with its text styles and bit-image graphics.  A job ends when the TI sends nothing for some seconds (5 by default), or with **Print Now**.  Pages go to a Mac printer you choose, with no dialog, or to PDF files in a folder.  Each 11-inch page of the emulated paper is printed at 91% so it fits between ½ inch margins at the top and bottom, which most printers can't print on.
 
 Serial ports run at the rate the TI programs, so 9600 bps is about 1 KB a second.  The TI never misses a byte: one waits until the TI has read the one before.
+
+### Thermal Printer
+
+The TI Thermal Printer (PHP1900) is a sidecar on the console's side.  Attach it in the **Emulator** tab of **Settings**; it needs `ti99_thermal.zip` in your ROMs folder, and TiMac asks first, then resets the console.  The TI calls it `TP`: `LIST "TP"` prints a program, and `OPEN #1:"TP",OUTPUT` then `PRINT #1:` prints from one (the printer only takes `OUTPUT`; without it the TI reports I/O error 03).  Lines are 32 characters.  Some games print their own screen, such as A-Maze-Ing with **FCTN-P** after a game.
+
+**Window** > **Thermal Printer** shows the paper as it prints, at its printed size or zoomed 2× or 3×.  Hold **Paper Feed**, or hold **End** (fn-→) in the emulator window, to feed paper, as the button on the printer does.  A job ends when the TI prints nothing for some seconds (5 by default), or with **Print Now**; **Discard Job** throws it away.  Choose where jobs go with **Print to**: a Mac printer, with no dialog, or PDF files in a folder.  The roll is printed at its real size, 10 inches to a page, centered on Letter paper between ½ inch margins at the top and bottom.  Paper fed with nothing printed isn't printed.
 
 ### Milton Bradley MBX
 
@@ -259,6 +266,7 @@ The **Settings** window (`⌘,`) has these tabs:
   - **Single-step debugger board** (off by default): acts like the single-step hardware people added to their consoles.  While it's on, the Editor/Assembler's DEBUG program's `S` command steps one instruction, even in the console ROM; `E` still runs freely.  DEBUG turns the board on for one step through CRU >13C0, and the board sends LOAD after that instruction.  It does nothing for programs that don't use that CRU bit.  See **Editor/Assembler DEBUG**.
   - **GRAM Kracker**: fits the GRAM Kracker, with its five switches, and Clear, Save and Restore GRAM (see **GRAM Kracker**).
   - **RS232/PIO card 1 (>1300)** and **RS232/PIO card 2 (>1500)**: fit the RS232/PIO cards (see **RS232/PIO Cards**).
+  - **Thermal Printer (>1800)**: attaches the TI Thermal Printer (see **Thermal Printer**).
   - **P-Code card**: fits the P-Code card (see **P-Code Card**).
   - **Volume**, with a test beep.
   - **Enable Speech Synthesizer** and **Play Cassette Audio** (both on by default).
@@ -361,6 +369,7 @@ A list of every menu item.  Items that need a paused emulator, a cartridge, a di
 **Window**
 - **TI-99/4A** (`⌘E`): the emulator window.
 - **BASIC Explorer** (`⌥⇧⌘B`), **Breakpoints** (`⇧⌘B`), **CPU Explorer** (`⇧⌘E`), **CRU Explorer** (`⌥⇧⌘C`), **Disk Explorer** (`⇧⌘D`), **GPL Explorer** (`⌥⇧⌘E`), **GROM Explorer** (`⌥⇧⌘G`), **Heat Map** (`⇧⌘H`), **MBX Explorer** (`⌥⇧⌘K`), **MBX Keypad** (`⌥⌘K`), **Memory Explorer** (`⌥⇧⌘M`), **Module Explorer** (`⇧⌘M`), **p-Code Explorer** (`⇧⌘P`), **Serial Explorer** (`⌥⇧⌘R`), **Sound Explorer** (`⌥⇧⌘S`), **Speech Explorer** (`⌥⇧⌘P`) and **VDP Explorer** (`⇧⌘V`): see **Explorers** below.
+- **Thermal Printer**: the Thermal Printer's paper and where its jobs go (see **Thermal Printer**).
 
 **Emulator window title bar**
 
