@@ -2,7 +2,7 @@
 
 Needs `firmware-2024-12-31.bin` (github.com/Speccery/StrangeCart-Doc `firmware/`) in the ROMs folder, and for steps 5–6 `flash_image-bad-apple.bin` from the same repository. Launch with `-MCPServer YES -AutomationMenu YES`.
 
-1. `strangecart` `insert`, then `strangecart`: images 0–6 from the firmware, `*0 MM Strange`.
+1. Cartridges > Insert StrangeCart (`menu`; it clears the flash image, which the MCP `insert` keeps), then `strangecart`: images 0–6 from the firmware, `*0 MM Strange`.
 2. `type` `" {READY}"`: the menu lists TI BASIC, SELECT PARSEC, STRANGECART DIAG, EASY BUG, STRANGE MEM.
 3. `type` `"1{READY}"`, then `CALL CARTS`, `10 PRINT "HELLO SC"`, `SAVE SCD1.TEST`, `NEW`, `CALL SCDIR`, `OLD SCD1.TEST`, `LIST`: the cart list, `TEST 00 25`, and the line back.
 4. With the Grommy2 off (Settings > Emulator), `CALL GRAM(256)` then `PRINT 7*6`: 42. Pause, `peek` grom >2800 (>07), `poke` grom >2800 `EE` (patches the console GROM), `peek` again: still >07, so reads come from the GRAM copy. Poke >07 back. With the Grommy2 on, it answers >0000–>5FFF first and CALL GRAM changes nothing; BASIC keeps running.
@@ -23,3 +23,5 @@ More checks:
 - Force Command (banked, 128K) and Bad Apple (4.6 MB) start from the flash image.
 
 Tested 2026-12-07: all pass. Not yet tested: the Settings picker, Clear and Choose Folder… clicked by hand, and Insert with no images (the alert). `CALL DIR` is `* INCORRECT STATEMENT` with the 2024 firmware (it's `CALL SCDIR`).
+
+Run 2026-12-18 (TiMac Test build, MCP tools): steps 1–8, the GRAM writes, OLD SCD1.NOPE, DELETE, CALL CARTS(99), Force Command, Bad Apple and remove/relaunch passed; the system-GROM image (needs flash_creator) not run.

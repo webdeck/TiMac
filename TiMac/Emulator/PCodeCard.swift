@@ -251,6 +251,11 @@ struct PCodeLocation: Equatable {
         self.address = address
     }
 
+    init(memory: Memory, address: UInt16) {
+        self.memory = memory
+        self.address = address
+    }
+
     /// Reads bytes of that memory without side effects. Call it on a stopped CPU or under its lock.
     func reader() -> (Int) -> UInt8 {
         let bus = MemoryBus.shared

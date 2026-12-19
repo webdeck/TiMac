@@ -986,13 +986,18 @@ extension TMS9900CPU {
         var isIdling: Bool
         var isInterruptRequested: Bool
         var skipInterruptCheck: Bool
+        // The GPL and p-code instructions in progress, for the explorers; absent in older states
+        var gplPC: UInt16?
+        var pcodeMemory: Int?
+        var pcodeAddress: UInt16?
     }
 
     /// The registers while paused, where PC is the next instruction's address.
     var savedState: SavedState {
         lock.withLock {
             SavedState(pc: pc, wp: wp, st: st.getRawBits(), isIdling: isIdling,
-                       isInterruptRequested: isInterruptRequested, skipInterruptCheck: skipInterruptCheck)
+                       isInterruptRequested: isInterruptRequested, skipInterruptCheck: skipInterruptCheck,
+                       gplPC: gplPC, pcodeMemory: pcode?.memory.rawValue, pcodeAddress: pcode?.address)
         }
     }
 
@@ -1005,6 +1010,11 @@ extension TMS9900CPU {
             isIdling = state.isIdling
             isInterruptRequested = state.isInterruptRequested
             skipInterruptCheck = state.skipInterruptCheck
+            gplPC = state.gplPC
+            previousGPLPC = nil
+            pcode = state.pcodeMemory.flatMap(PCodeLocation.Memory.init(rawValue:)).flatMap { memory in
+                state.pcodeAddress.map { PCodeLocation(memory: memory, address: $0) } }
+            previousPCode = nil
             resetPending = false
             systemResetPending = false
             systemResetPreparation = nil

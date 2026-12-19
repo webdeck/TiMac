@@ -52,6 +52,9 @@ private struct DriveListView: View {
                     .onTapGesture {
                         model.selectedDrive = drive
                     }
+                    .accessibilityElement(children: .combine)
+                    .accessibilityAddTraits(.isButton)
+                    .accessibilityAction { model.selectedDrive = drive }
             }
             ForEach([RAMDiskDrive.Card.horizon, .myarc, .corcomp], id: \.self) { card in
                 let drives = model.ramDrives.filter { $0.card == card }
@@ -65,6 +68,9 @@ private struct DriveListView: View {
                             .onTapGesture {
                                 model.selectedDrive = drive
                             }
+                            .accessibilityElement(children: .combine)
+                            .accessibilityAddTraits(.isButton)
+                            .accessibilityAction { model.selectedDrive = drive }
                     }
                 }
             }

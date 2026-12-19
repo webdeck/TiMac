@@ -2,7 +2,7 @@
 
 Covers the TI BASIC Explorer's listing, variables, stack, pointers, open files (PABs), Step Line, Step Over, editing, the BASIC line and variable write breakpoints, and the MCP `state` line (`docs/basic-explorer.md`).
 
-Last run: 2026-12-06, all steps passed. Step 11 (the **Break on Write…** context menu) needs full-screen computer use: context menus can't be opened in the background, and the MCP `ui` and `menu` tools don't reach them. The line done return (step 6's note, step 8) and the running test (step 1) were also run on the 99/4: >19F6, NEXT's next line, the last line, and running false at the prompt and after BREAK. `tools/basic-reader-check/run.sh` checks the reader, the line start and line done searches, and every condition without the app.
+Last run: 2026-12-18. passed, except step 11 (context menu, full screen), the OPTION BASE tooltip, and "not active" in the DSR (not checked).
 
 In `type`, `{FCTN+4}` is CLEAR (BREAK). Typing waits for keyboard scans, so `resume` before a `type` when paused.
 

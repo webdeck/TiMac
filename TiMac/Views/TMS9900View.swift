@@ -111,15 +111,15 @@ private struct TMS9900RunButtons: View {
 
     var body: some View {
         if (model.isRunning) {
-            Button("Pause", systemImage: "pause.fill") {
+            Button {
                 model.pause()
-            }
+            } label: { RunButtonLabel(isPause: true) }
             .labelStyle(.iconOnly)
         }
         else {
-            Button("Play", systemImage: "play.fill") {
+            Button {
                 model.resume()
-            }
+            } label: { RunButtonLabel(isPause: false) }
             .labelStyle(.iconOnly)
         }
         Button("Step", systemImage: "forward.end.fill") {

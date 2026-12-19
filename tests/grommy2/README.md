@@ -2,7 +2,7 @@
 
 The emulated grommy2 runs the stock GROMs, the grommy2 config utility and the real TePhOS installer, and TePhOS boots from flash. See `docs/grommy2.md`. You supply the TePhOS release zip (tephos.com); none of it may be committed.
 
-Last run: 2026-12-07, passed (steps 1–11).
+Last run: 2026-12-18. steps 1–11 passed (TePhOS flashed from a stock bank 0).
 
 ## Setup
 
@@ -20,7 +20,7 @@ Last run: 2026-12-07, passed (steps 1–11).
 5. Quit, relaunch, `remove_cartridge`: the title reads TEXAS PHOENIX O/S V1.81.2506.02 (the flash persisted). A key opens the Micro-Manager.
 6. Tick A12/A13 wires, Emulator > Reset: the Micro-Manager lists 9T9BASIC, 9T9EDITASSEMBLER, 9T9WRITER. `grommy2` still shows mode 0 (reset keeps the board's state).
 7. GROM Explorer: the picker's Failsafe view shows `AA 02` at >0000 (stock GROM 0), banks 0–3 TePhOS. Tick /FAILSAFE, `grommy2 power_cycle`: stock title, `Mode 3 (failsafe)`. Untick, power cycle: TePhOS again.
-8. Pause, `save_state`, resume, `grommy2 power_cycle` (now mode 1), pause, `load_state`: `grommy2` shows mode 0 again and TePhOS's menu returns.
+8. Pause, `save_state`, then (still paused, since TePhOS sets mode 0 within 20 ms of booting) `grommy2 power_cycle` (now mode 1), `load_state`: `grommy2` shows mode 0 again and TePhOS's menu returns.
 9. Tick /BANK1. `pause`, then `grommy2 power_cycle` (paused, because TePhOS sets mode 0 within 20 ms of booting): `Mode 1 (grommy2 banking), bank 1, pages 3, 4, 5`. Resume, untick /BANK1.
 10. Settings: Grommy2 → On (Firmware 1.0.20) (no reset). From TePhOS's Micro-Manager, start GROMMY2 CONFIG (the FinalGROM99 still holds it): `VER 1.0.20`.
 11. In CONFIG press `P` (paging), `2` (mode 2), then `6`, `0C`, Enter (page #2 = the failsafe page). `grommy2 log`: banking mode >02, set pages >00 >01 >0C. `grommy2`: `Mode 2 (8K paging), pages 0, 1, failsafe`; `peek` GROM >4000 shows `AA 02`. Press `0` (mode 0) and set Grommy2 back to On (Firmware 0.7.91).

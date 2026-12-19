@@ -55,10 +55,10 @@ private struct PCodeRunButtons: View {
 
     var body: some View {
         if (model.isRunning) {
-            Button("Pause", systemImage: "pause.fill") { model.pause() }
+            Button { model.pause() } label: { RunButtonLabel(isPause: true) }
                 .labelStyle(.iconOnly)
         } else {
-            Button("Play", systemImage: "play.fill") { model.resume() }
+            Button { model.resume() } label: { RunButtonLabel(isPause: false) }
                 .labelStyle(.iconOnly)
         }
         Button("Step", systemImage: "forward.end.fill") { model.step() }

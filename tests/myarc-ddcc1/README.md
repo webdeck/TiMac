@@ -23,3 +23,5 @@ The Myarc DDCC-1 (`docs/disks.md`). Launch with `-MCPServer YES -AutomationMenu 
 ## 4. Saved state
 
 1. `pause`, `save_state myarc`, `resume`, `NEW`, `pause`, `load_state myarc`, `resume`, `OLD DSK2.PROG`, `RUN`. Expected: `GOT LINE  20`.
+
+Run 2026-12-18 (TiMac Test build, MCP tools): parts 1–4 passed.

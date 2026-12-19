@@ -2,7 +2,7 @@
 
 Window > CRU Explorer and the MCP `cru` tool (`docs/ui.md`, **CRU Explorer**). Reading console bits here must have no side effects: typing still works with the window open.
 
-Last run: 2026-12-05, passed.
+Last run: 2026-12-18. passed. A 10,000-row log made the app unresponsive for about 2 minutes (not investigated).
 
 ## Steps
 

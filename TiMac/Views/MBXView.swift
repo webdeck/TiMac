@@ -104,9 +104,9 @@ private struct MBXStatusStrip: View {
         HStack(spacing: 16) {
             HStack {
                 if (model.isRunning) {
-                    Button("Pause", systemImage: "pause.fill") { model.pause() }
+                    Button { model.pause() } label: { RunButtonLabel(isPause: true) }
                 } else {
-                    Button("Play", systemImage: "play.fill") { model.resume() }
+                    Button { model.resume() } label: { RunButtonLabel(isPause: false) }
                 }
                 Button("Step", systemImage: "forward.end.fill") { model.step() }
                     .disabled(model.isRunning)

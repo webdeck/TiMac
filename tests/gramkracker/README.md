@@ -2,7 +2,7 @@
 
 Needs `ti99_gkracker.zip` in the ROMs folder and `extended_basic.rpk` in `carts/`. Neither may be committed.
 
-Last run: 2026-12-10, passed (steps 1–15).
+Last run: 2026-12-18. steps 1–15 passed (step 15: FinalGROM 99 Alpiner with and without the GK, StrangeCart Parsec, a GROM Explorer row written into GRAM 0).
 
 ## Setup
 

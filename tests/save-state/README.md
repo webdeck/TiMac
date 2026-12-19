@@ -66,3 +66,5 @@ Each: save while it runs, `step` 1000, `remove_cartridge`, `load_state`, `step` 
 Done: 1–4, 2.3 (cold launch), 6, 7–11. 5 partly (console/VDP came back).
 
 Finder double-click itself wasn't checked: with the test build in a temporary folder, Finder says no app opens `.tistate`, because LaunchServices doesn't use apps there and other TiMac builds with the same bundle ID lack the type. `open -a <build> file.tistate` (the same open-document event) shows the confirmation, or the pause-first alert while running. The Open and Save panels open (filtered to `.tistate`; the Save name is the cartridge's), but run out of process, so background tools can't pick a file in them.
+
+Run 2026-12-18 (TiMac Test build, MCP tools): parts 1, 4, 5 (settings through the p-code card test) and 11 passed; the rest not rerun.

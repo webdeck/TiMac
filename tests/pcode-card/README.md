@@ -2,9 +2,9 @@
 
 Needs `ti99_pcode.zip` in the ROMs folder and TI p-System disks (EDT-FIL, COMPILER). Work on copies: compiling writes to them. None of these files is committed.
 
-Last run: 2026-12-15, steps 1-19 passed.
+Last run: 2026-12-18. steps 1–11 and 13–19 passed; step 12 (Quick Look) and step 9's tabs-as-8-spaces check not run.
 
-Launch with `-MCPServer YES -AutomationMenu YES -DiskController tiFDC -TIPICRUAddress 4608`, then `open -g -a <app> <folder with the copies>` and `open` EDT-FIL in DSK1 and COMPILER in DSK2.
+Launch with `-MCPServer YES -AutomationMenu YES -DiskController tiFDC -TIPICRUAddress 4608`, then `open -g -a <app> <folder with the copies>` and `open` EDT-FIL in DSK1 and COMPILER in DSK2. Keep `-TIPICRUAddress 4608` on every relaunch: with the TIPI at >1000 it answers DSK1 first and the p-System says it can't find SYSTEM.FILER. The p-System reads keys itself and drops fast ones: `type` with `key_ms` 150–300, a key at a time. Make step 9's edits with the card off (Disk Explorer).
 
 1. `tools/pcode-check/run.sh <images>`: `All checks passed`.
 2. `pcode` `set` `enabled: true`, or Settings > Emulator > P-Code card: `wait_for_text` `Command:`, then the welcome with the volume's name.

@@ -71,11 +71,11 @@ private struct BasicToolbar: View {
     var body: some View {
         HStack {
             if (model.isRunning) {
-                Button("Pause", systemImage: "pause.fill") { model.pause() }
+                Button { model.pause() } label: { RunButtonLabel(isPause: true) }
                     .labelStyle(.iconOnly)
                     .disabled(!model.isProgramRunning)
             } else {
-                Button("Play", systemImage: "play.fill") { model.resume() }
+                Button { model.resume() } label: { RunButtonLabel(isPause: false) }
                     .labelStyle(.iconOnly)
                     .disabled(!model.isProgramRunning)
                     .help("Play: resume the program; with no program running, use the CPU Explorer")

@@ -143,11 +143,10 @@ private struct SoundScopeTab: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(model.isRunning
-                 ? "Each channel's output, about 9 ms, from a rising edge. Mix leaves out muted channels"
-                   + (model.sidEnabled ? "; SID is the SID Master 99, scaled to its peak" : "") + ". Pause to edit."
-                 : "Paused: the last output before the pause. Edits write through the chip.")
-                .foregroundStyle(.secondary)
+            let running = "Each channel's output, about 9 ms, from a rising edge. Mix leaves out muted channels"
+                + (model.sidEnabled ? "; SID is the SID Master 99, scaled to its peak" : "") + ". Pause to edit."
+            SteadyCaption(text: model.isRunning ? running : "Paused: the last output before the pause. Edits write through the chip.",
+                          longest: running)
             ForEach(Array(model.traces.enumerated()), id: \.offset) { index, trace in
                 HStack(spacing: 8) {
                     Text(index < 4 ? SoundRegisters.channelNames[index] : "Mix")
@@ -208,10 +207,9 @@ private struct SoundFORTiTab: View {
     var body: some View {
         let editable = model.fortiEnabled && !model.isRunning
         VStack(alignment: .leading, spacing: 10) {
-            Text("FORTi chips 1 and 3 play on the left, 2 and 4 on the right. " +
-                 (model.isRunning ? "The registers as the CPU last wrote them; about 9 ms of each channel. Pause to edit." : "Edits write through the chip."))
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+            let stereo = "FORTi chips 1 and 3 play on the left, 2 and 4 on the right. "
+            let running = stereo + "The registers as the CPU last wrote them; about 9 ms of each channel. Pause to edit."
+            SteadyCaption(text: model.isRunning ? running : stereo + "Edits write through the chip.", longest: running)
             // 16 rows: more than the window shows
             ScrollView(.vertical) {
             Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 4) {
@@ -290,12 +288,11 @@ private struct SoundSIDTab: View {
         let regs = model.sidRegisters
         let editable = model.sidEnabled && !model.isRunning
         VStack(alignment: .leading, spacing: 10) {
-            Text(model.sidEnabled
-                 ? "SID Master 99, \(model.sidChip.title), \(model.sidSelected ? "selected" : "deselected (CRU >1000 or above)"). " +
-                   (model.isRunning ? "The registers as the CPU last wrote them. Pause to edit." : "Edits write through the card.")
-                 : "The SID Master 99 is off (Settings > Emulator).")
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+            let chip = "SID Master 99, \(model.sidChip.title), \(model.sidSelected ? "selected" : "deselected (CRU >1000 or above)"). "
+            let running = chip + "The registers as the CPU last wrote them. Pause to edit."
+            SteadyCaption(text: !model.sidEnabled ? "The SID Master 99 is off (Settings > Emulator)."
+                                : (model.isRunning ? running : chip + "Edits write through the card."),
+                          longest: running)
             Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 6) {
                 GridRow {
                     Text("Voice").bold()

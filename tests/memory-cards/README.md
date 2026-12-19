@@ -15,7 +15,7 @@ Needs `ti99_myarcmem.zip` in the ROMs folder, and for the CorComp its two DSR `.
 6. Myarc 128K at >1900: `cru set` >1902 = 1 (bank 1), `poke` >A000 = 1281; >1906 = 1 too (bank 5): >A000 still reads 1281 and `ramdisk state` says bank 1. Bank 2 (>1904) reads 0000. In XB, `CALL PART(32,64,32)` (total 96) is accepted, RD file write and read back prints `GOT SMALL CARD`, `CALL RDDIR` shows USED 2, AVAILABLE 252; `CALL PART(32,64,0)` is SYNTAX ERROR.
 7. RAM disk, in Extended BASIC: `CALL PART(32,400,0)` gives SYNTAX ERROR (sum isn't 480); `CALL PART(32,400,80)` is accepted. Then write `HELLO RAMDISK` to `RD.TEST` and read it back: prints `GOT HELLO RAMDISK`. `CALL RDDIR` lists TEST, 2 sectors, D/V 80.
 8. With `cru record` from >1000 to >10FE during `CALL RDDIR` and its key press: only the console's DSR scan (PC >0Axx) touches >1000.
-9. Keep RAM: `ramdisk set myarc_keep=true`, `quit`, relaunch, XB: `CALL RDDIR` still lists TEST and reading `RD.TEST` prints `READ HELLO RAMDISK`. `ramdisk clear card=myarc`: `CALL RDDIR` gives SYNTAX ERROR (no partition).
+9. Keep RAM: `ramdisk set myarc_keep=true` before writing `RD.TEST` in step 8 (turning keep on loads the saved RAM file at once, replacing what's in RAM), then `quit`, relaunch, XB: `CALL RDDIR` still lists TEST and reading `RD.TEST` prints `READ HELLO RAMDISK`. `ramdisk clear card=myarc`: `CALL RDDIR` gives SYNTAX ERROR (no partition).
 10. Settings > Memory Exp shows Myarc CRU Address >1000/>1900 and Keep RAM when off with Clear RAM….
 11. The "128K BYTE O.S." menu entry needs RAM at >6000, so it doesn't show with a ROM cartridge.
 12. Myarc XB II: insert `supersp2myxbii.rpk`, `XBII211.DSK` in DSK1, `CALL PART(128,384,0)` from TI XB first. Without the disk, choosing 3 shows `CAN'T FIND FILE "128KOS"`.
@@ -74,3 +74,5 @@ Move the TIPI off >1000 first (Settings > TIPI, >1300) for steps 1–8. `ramdisk
     - With the Horizon fitted at >1200, the console hangs at power-up (ROS 8.42c needs 32K, and the CorComp at >1400 turns its on later; `docs/memory-cards.md`). Horizon at >1600: boots, both cards' drives listed.
 
 Afterwards: `ramdisk set memory=32k horizon=false rambo=false horizon_cru=>1200 myarc_cru=>1000 myarc_keep=false corcomp_cru=>1000 corcomp_version=3.1 corcomp_keep=false chip_size=128 chip_count=16 ros_32k=false card_32k=false`, `ramdisk clear`, `ramdisk clear card=corcomp`; the TIPI back at >1000.
+
+Run 2026-12-18 (TiMac Test build, MCP tools): Myarc steps 1–15 passed (step 13: bank 1 read >2008, its saved content). Horizon steps 1–3 and 5–14 passed; step 4, step 13's sizes, Save/Restore RAM and step 14's 16×512K not run. CorComp steps 1–12 passed (step 3 took 84 s, step 4 168 s; 256K and Horizon >1200/>1600 variants too); v2.42 512K and SD.6 not run.

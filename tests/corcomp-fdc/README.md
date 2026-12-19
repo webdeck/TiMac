@@ -20,4 +20,6 @@ The CorComp cards (`docs/disks.md`). Launch with `-MCPServer YES -AutomationMenu
 
 ## 4. Warnings when switching
 
-1. With an HD disk inserted, choose the TI Disk Controller in Settings > Disks (without `-AutomationMenu`, which skips the alert). Expected: the reset alert lists the HD disk; then choose a CorComp card: it lists only HD disks, not DSDD ones.
+1. With an HD disk inserted, choose the TI Disk Controller in Settings > Disks (without `-AutomationMenu`, which skips the alert). Put the HD disk in DSK1–3: the TI controller has only three drives, so its alert lists only those. Expected: the reset alert lists the HD disk; then choose a CorComp card: it lists only HD disks, not DSDD ones.
+
+Run 2026-12-18 (TiMac Test build, MCP tools): parts 1–4 passed (Rev A through the alert only).

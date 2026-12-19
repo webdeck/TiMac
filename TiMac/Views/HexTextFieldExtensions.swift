@@ -790,3 +790,36 @@ extension NSResponder {
     /// A hex row's field editor has the keyboard (the Edit menu acts on the dump, not the text).
     var isHexRowEditor: Bool { self is HexRowFieldEditor }
 }
+
+
+/// The Play and Pause buttons' label: pause.fill is a point narrower and shorter than play.fill, so
+/// swapping them moved the buttons beside them and everything under the toolbar on pause and resume
+struct RunButtonLabel: View {
+    let isPause: Bool
+
+    var body: some View {
+        Label {
+            Text(isPause ? "Pause" : "Play")
+        } icon: {
+            Image(systemName: isPause ? "pause.fill" : "play.fill")
+                .frame(width: 13, height: 12)
+        }
+    }
+}
+
+
+/// Secondary text that changes on pause and resume, in the height of its longest wording, so
+/// what's below it doesn't move (the paused wording is a line shorter)
+struct SteadyCaption: View {
+    let text: String
+    let longest: String
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            Text(longest).hidden()
+            Text(text)
+        }
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+}

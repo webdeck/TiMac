@@ -21,3 +21,5 @@ Covers Help > Report a Bug… (`docs/bug-reports.md`).
 - `log.txt` has the `MCP: listening` and `Automation:` lines.
 - The restored screen shows `BUG HERE` under `RUN`.
 - The browser opens GitHub's new issue page with the title and body filled in (don't submit).
+
+Run 2026-12-18 (TiMac Test build, MCP tools): passed; the GitHub page opening not checked.

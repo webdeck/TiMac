@@ -2,7 +2,7 @@
 
 Window > Speech Explorer, the MCP `speech` tool and the speech command breakpoint (`docs/audio.md`, **Speech Explorer**; `docs/breakpoints.md`). Needs speech on in Settings > Emulator and `ti99_speech.zip` in the ROMs folder.
 
-Last run: 2026-12-05: steps 1-10 passed.
+Last run: 2026-12-18. steps 2–10 passed; mute not checked by ear.
 
 ## Steps
 

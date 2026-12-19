@@ -19,3 +19,5 @@ As `tests/mbx/README.md`, with `mbx_championship_baseball.rpk` inserted. `open_w
 9. In a game of Baseball, `record` with Ignore Idle Reports on: no new joystick or `Keypad: none` entries while nothing is touched. A key, a button, each stick direction (fully left included) and a knob turn are each logged. Turned off, the idle reports come back.
 
 Tested 2026-12-16: all steps.
+
+Run 2026-12-18 (TiMac Test build, MCP tools): steps 1–5 and 7 passed; step 6: kinds 20 (at >E655; >E079 wasn't reached on a power cycle) and 22 hit and opened the window, 21 and 23 didn't fire in the part of Baseball reached; step 8 (scope) not checked; step 9: idle reports hidden and back, key/stick/knob entries not checked.

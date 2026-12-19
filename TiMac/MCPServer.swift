@@ -2342,13 +2342,15 @@ extension MCPTools {
     // MARK: Window controls through the accessibility tree
 
     /// Visible windows by open_window's names (SwiftUI names a window after its scene id), else the
-    /// title, "settings", "alert", or "key" for the key window
+    /// title, "settings", "alert", "popover" (an open popover), or "key" for the key window
     @MainActor private static func uiWindow(_ name: String) -> NSWindow? {
         let windows = NSApp.windows.filter(\.isVisible)
         switch name.lowercased() {
         case "settings": return settingsWindow
         case "alert": return alertWindow()
         case "key": return NSApp.keyWindow
+        // A popover's window (NSPopover draws in an _NSPopoverWindow, untitled and without an id)
+        case "popover": return windows.last { String(describing: type(of: $0)).contains("Popover") }
         case "main", "emulator":
             return windows.first { ($0.identifier?.rawValue ?? "").hasPrefix(AppWindowId.emulator.rawValue) } ?? NSApp.mainWindow
         default:
@@ -2417,7 +2419,7 @@ extension MCPTools {
                     guard level < 6 else { return }
                     for child in ((ax(object, "accessibilityChildren") as? [Any]) ?? []).compactMap({ $0 as? NSObject }) {
                         let childRole = describe(ax(child, "accessibilityRole")).replacingOccurrences(of: "AX", with: "")
-                        if ["CheckBox", "Button", "TextField", "PopUpButton", "RadioButton", "MenuButton"].contains(childRole) {
+                        if ["CheckBox", "Button", "TextField", "PopUpButton", "RadioButton", "MenuButton", "Link"].contains(childRole) {
                             var childLabel = describe(ax(child, "accessibilityLabel"))
                             if childLabel.isEmpty { childLabel = describe(ax(child, "accessibilityTitle")) }
                             result.append(UIElement(object: child, depth: depth + 1, role: childRole, label: childLabel,
@@ -2440,7 +2442,7 @@ extension MCPTools {
             let isUseful = isShown && !role.isEmpty && (!role.hasPrefix("Group") || !label.isEmpty) && role != "Unknown"
             if isUseful {
                 // AppKit reports text views, scroll areas and the like as disabled whatever their state
-                let alwaysEnabled = ["Window", "Toolbar", "TextArea", "ScrollArea", "ScrollBar", "ValueIndicator"].contains { role.hasPrefix($0) }
+                let alwaysEnabled = ["Window", "Toolbar", "TextArea", "ScrollArea", "ScrollBar", "ValueIndicator", "SplitGroup", "Splitter", "Popover"].contains { role.hasPrefix($0) }
                 let isEnabled = alwaysEnabled || ((ax(object, "isAccessibilityEnabled") as? Bool) ?? true)
                 result.append(UIElement(object: object, depth: depth, role: role, label: label, value: value, isEnabled: isEnabled))
             }
@@ -2499,7 +2501,16 @@ extension MCPTools {
 
     /// The element's frame in the window, in points from its top left
     @MainActor private static func uiFrame(_ element: UIElement, in window: NSWindow) -> String {
-        guard let screen = (ax(element.object, "accessibilityFrame") as? NSValue)?.rectValue else { return "" }
+        var screen = (ax(element.object, "accessibilityFrame") as? NSValue)?.rectValue
+        // AppKit's table rows answer only the older attribute API
+        let legacyGet = Selector(("accessibilityAttributeValue:"))
+        if screen == nil, element.object.responds(to: legacyGet),
+           let position = (element.object.perform(legacyGet, with: "AXPosition")?.takeUnretainedValue() as? NSValue)?.pointValue,
+           let size = (element.object.perform(legacyGet, with: "AXSize")?.takeUnretainedValue() as? NSValue)?.sizeValue {
+            // In process, AXPosition is the frame's origin in AppKit's screen coordinates
+            screen = NSRect(origin: position, size: size)
+        }
+        guard let screen else { return "" }
         let frame = window.convertFromScreen(screen)
         let top = window.frame.height - frame.maxY
         return String(format: " @%.0f,%.0f %.0fx%.0f", frame.minX, top, frame.width, frame.height)
@@ -2563,18 +2574,19 @@ extension MCPTools {
             containing it; frames adds each one's frame (@x,y wxh, points from the window's top left), to \
             compare layouts paused and running; a table row is one line of its cells' text. press presses the element \
             (button, checkbox, radio button, tab, menu item) named by id or label (role narrows a label); \
-            select selects it (a table row). set types value into a text field and presses Return \
+            select selects it (a table row); expand and collapse open and close an outline row's \
+            children (its disclosure triangle). set types value into a text field and presses Return \
             (submit false skips it), replaces a text view's text, or picks \
             the item titled value in a pop-up button. screenshot draws the window offscreen at scale \
             of its size in points (default 0.5). focus makes the window key, for menu commands that act on the focused window, such as \
             Edit > Find; only while TiMac is the active app (a background app has no key window). \
-            window is an open_window name (cpuExplorer, settings, …), "alert", "key", or \
+            window is an open_window name (cpuExplorer, settings, …), "alert", "popover", "key", or \
             a window title. Ids are positions in the list: list again after the window changes.
             """,
         inputSchema: [
             "type": "object",
             "properties": [
-                "action": ["type": "string", "enum": ["windows", "list", "focus", "press", "select", "set", "screenshot"]],
+                "action": ["type": "string", "enum": ["windows", "list", "focus", "press", "select", "expand", "collapse", "set", "screenshot"]],
                 "window": ["type": "string", "description": "open_window name, \"alert\", \"key\" or a window title (default main)"],
                 "filter": ["type": "string", "description": "list: keep lines containing this (case ignored)"],
                 "frames": ["type": "boolean", "description": "list: add each element's frame, @x,y widthxheight in points from the window's top left"],
@@ -2598,7 +2610,7 @@ extension MCPTools {
                 let action = arguments["action"] as? String ?? "list"
                 if action == "windows" {
                     let lines = NSApp.windows.filter(\.isVisible).map { window in
-                        "\(window.identifier?.rawValue ?? "-")  \"\(window.title)\"\(window.isKeyWindow ? " [key]" : "")\(window == NSApp.modalWindow ? " [modal]" : "")\(window.attachedSheet != nil ? " [sheet open]" : "")"
+                        "\(window.identifier?.rawValue ?? (String(describing: type(of: window)).contains("Popover") ? "popover" : "-"))  \"\(window.title)\"\(window.isKeyWindow ? " [key]" : "")\(window == NSApp.modalWindow ? " [modal]" : "")\(window.attachedSheet != nil ? " [sheet open]" : "")"
                     }
                     reply(text(lines.joined(separator: "\n")), false)
                     return
@@ -2681,6 +2693,17 @@ extension MCPTools {
                         return
                     }
                     reply(text("Selected \(element.role) \"\(element.label)\""), false)
+                case "expand", "collapse":
+                    let legacyGet = Selector(("accessibilityAttributeValue:"))
+                    guard element.role.hasPrefix("Row"), target.responds(to: legacyGet),
+                          let index = (target.perform(legacyGet, with: "AXIndex")?.takeUnretainedValue() as? NSNumber)?.intValue,
+                          let outline = target.perform(legacyGet, with: "AXParent")?.takeUnretainedValue() as? NSOutlineView,
+                          let item = outline.item(atRow: index), outline.isExpandable(item) else {
+                        reply(text("\(element.role) \"\(element.label)\" isn't an outline row with children"), true)
+                        return
+                    }
+                    if action == "expand" { outline.animator().expandItem(item) } else { outline.animator().collapseItem(item) }
+                    reply(text("\(action == "expand" ? "Expanded" : "Collapsed") \(element.role) \"\(element.label)\""), false)
                 case "set":
                     guard let value = arguments["value"] as? String else {
                         reply(text("value is required"), true)
@@ -2727,9 +2750,9 @@ extension MCPTools {
                         // Typed through the field editor, so SwiftUI's binding hears it, then Return, as
                         // a person commits (onSubmit), and editing ends
                         let submit = arguments["submit"] as? Bool ?? true
-                        if let commitField = field as? CommitTextField.Field {
-                            // Its own automation hook: sets and commits at once
-                            commitField.setAccessibilityValue(value)
+                        if field is CommitTextField.Field || field is HexRowTextField {
+                            // Their own automation hook: sets and commits at once
+                            field.setAccessibilityValue(value)
                         } else if window.makeFirstResponder(field), let editor = field.currentEditor() as? NSTextView {
                             editor.selectAll(nil)
                             editor.insertText(value, replacementRange: NSRange(location: 0, length: (editor.string as NSString).length))

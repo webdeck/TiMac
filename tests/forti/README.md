@@ -23,3 +23,5 @@ Checks the FORTi card's decoding, stereo chips, Sound Explorer tab, breakpoint, 
 ## Notes
 
 `FORTHDEMO.dsk` (`6 LOAD`, `BPLAY`) plays only the console chip at >8400, so it checks that the card leaves ordinary sound alone.
+
+Run 2026-12-18 (TiMac Test build, MCP tools): setup and steps 1–9 passed; step 5's stereo (by ear) not checked.

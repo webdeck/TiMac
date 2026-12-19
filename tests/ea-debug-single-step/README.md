@@ -2,7 +2,7 @@
 
 Runs the Editor/Assembler disk's DEBUG program on a two-instruction loop, checks its `XOP 1` breakpoints, the LOAD break-in, and the single-step debugger board (`TMS9900CPU.singleStepBoard`, see `docs/interrupts.md`).
 
-Last run: 2026-12-11, after `S` became the step command. TI-99/4A: steps 1–11, 13 and 14 passed, plus `S` and `E` both running freely with the board off. 99/4QI and 99/4 (step 17): steps 4–10, 13 and 14 passed. Steps 12, 15 and 16 passed on the earlier run; that code is unchanged.
+Last run: 2026-12-18. passed on the 4A, 4QI and 99/4.
 
 ## Setup
 

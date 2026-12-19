@@ -38,3 +38,5 @@ Checks `GPLDisassembler` in the GROM Explorer and the Module Explorer, and TMS99
 2. Memory Explorer, CPU, type `FE80`: **→** goes to >FF00 and is disabled. SAMS Page, offset `0F80`: **→** goes to page >0001 offset >0080, **←** back to >0000:>0F80; at >0000:>0000 **←** is disabled.
 3. VDP Explorer > VRAM, type `3F80`: the start becomes >3F00, the last row is >3FF0 and **→** is disabled. With an F18A unlocked (GLASSWORK, see `CLAUDE.md`), Memory tab, type `FFF0`: the start becomes >FF00 and **→** is disabled.
 4. Module Explorer, ROM bank 0, Hex, >6000: **←** disabled. Type `7E40`: **→** goes to >7F00 and is disabled; **←** goes to >7E00.
+
+Run 2026-12-18 (TiMac Test build, MCP tools): passed, except the F18A Memory tab and the standalone build (not run).
