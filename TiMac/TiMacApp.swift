@@ -23,6 +23,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         TIPILocalServer.shared.update()
         MBX.shared.setAttached(JoystickPortDevice.current == .mbx)
         MCPServer.shared.start()
+        SerialConnections.restoreAll()
         _ = UpdaterModel.shared     // starts Sparkle's scheduled checks
     }
 
@@ -32,6 +33,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         MemoryBus.shared.horizon.saveNow()
         MemoryBus.shared.myarcMemory.saveNow()
         MemoryBus.shared.corcompMemory.saveNow()
+        // Ends printer jobs and closes files, pipes and devices
+        for port in SerialPorts.all { try? port.attach(nil) }
         // Close the audio device and join its thread: exiting while
         // it enqueues buffers can trip an AudioToolbox dispatch_sync assertion
         SDL_Quit()
@@ -292,6 +295,16 @@ struct TiMacApp: App {
         }
         .windowResizability(.contentSize)
         .keyboardShortcut("p", modifiers: [.command, .option, .shift])
+
+        Window("Serial Explorer", id: AppWindowId.serialExplorer.rawValue) {
+            SerialExplorerView()
+                .fixedWindowContentSize(width: 860, height: 680)
+                .onAppear {
+                    handleWindowOnAppear(.serialExplorer)
+                }
+        }
+        .windowResizability(.contentSize)
+        .keyboardShortcut("r", modifiers: [.command, .option, .shift])
 
         Window("VDP Explorer", id: AppWindowId.vdpExplorer.rawValue) {
             VDPView()

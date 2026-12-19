@@ -257,6 +257,27 @@ class TMS9901CRU {
         }
     }
     
+    /// Cards that drive the PEB's INTA* line, which is wired-OR: each sets only its own bit.
+    enum PeripheralInterruptSource: Int {
+        case hfdc = 0, rs232Card1 = 1, rs232Card2 = 2
+    }
+    private var peripheralInterruptSources: UInt8 = 0
+
+    /// INTA* is asserted while any card asserts it.
+    func setPeripheralInterrupt(_ source: PeripheralInterruptSource, asserted: Bool) {
+        let level = ConsoleCRUBit.peripheralInterrupt.rawValue
+        interruptLock.withLock {
+            let bit = UInt8(1) << UInt8(source.rawValue)
+            if (asserted) { peripheralInterruptSources |= bit } else { peripheralInterruptSources &= ~bit }
+            if (peripheralInterruptSources != 0) {
+                interruptLines |= (UInt16(1) << level)
+            } else {
+                interruptLines &= ~(UInt16(1) << level)
+            }
+            prioritizeInterrupts()
+        }
+    }
+
     /// INT1*-INT15* (bit n set = asserted), for the CRU Explorer
     var interruptLineBits: UInt16 {
         interruptLock.withLock { interruptLines }
@@ -722,6 +743,8 @@ extension TMS9901CRU {
             interruptLines = state.interruptLines
             interruptMask = state.interruptMask
             isTimerInterruptPending = state.isTimerInterruptPending
+            // The cards were restored first: rebuild which of them hold INTA*
+            peripheralInterruptSources = MemoryBus.shared.peripheralInterruptSources
             isInterruptRequested = ((state.interruptLines & state.interruptMask & 0xfffe) != 0)
             prioritizeInterrupts()
             TMS9900CPU.shared.setInterruptRequest(isInterruptRequested)

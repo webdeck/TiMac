@@ -534,6 +534,8 @@ class MemoryBus {
     let horizon = HorizonRAMDisk()
     /// The P-Code card, at >1F00 when on
     let pcodeCard = PCodeCard()
+    /// RS232/PIO cards at >1300 and >1500
+    let rs232Cards = [RS232Card(cardIndex: 0), RS232Card(cardIndex: 1)]
     
     private(set) var module: Module?
     
@@ -626,7 +628,7 @@ class MemoryBus {
     /// the disk controller (whose slots they never take: Settings refuses conflicts). Run it inside
     /// a system reset's `prepare`: the console finds the DSRs at power-up, and software sizes memory.
     func fitMemoryCards() {
-        for card in [myarcMemory, corcompMemory, horizon, pcodeCard] as [DSRMemoryPool] where dsrMemory[card.cruAddress] === card {
+        for card in [myarcMemory, corcompMemory, horizon, pcodeCard] + rs232Cards as [DSRMemoryPool] where dsrMemory[card.cruAddress] === card {
             dsrMemory[card.cruAddress] = nil
         }
         let myarcSize = SettingsModel.getMyarcMemSize()
@@ -657,6 +659,13 @@ class MemoryBus {
         pcodeCard.loadROMs()
         pcodeCard.resetCard()
         fit(pcodeCard, SettingsModel.getPCodeCardEnabled())
+
+        for card in rs232Cards {
+            card.loadDSR()
+            card.resetCard()
+            fit(card, SettingsModel.getRS232CardEnabled(card.cardIndex) && RS232Card.hasROM)
+        }
+        SerialPorts.cardFitted = rs232Cards.map(\.isEnabled)
 
         mainMemory.cardRAM = myarcMemory.isEnabled ? myarcMemory : corcompMemory.isEnabled ? corcompMemory : ((horizon.isEnabled && horizon.has32K) ? horizon : nil)
         activeDSRMemory = nil
@@ -731,6 +740,8 @@ class MemoryBus {
         }
         CassettePort.shared.advance(cycles: cycles)
         MBX.shared.advance(cycles: cycles)
+        if (rs232Cards[0].isEnabled) { rs232Cards[0].advance(cycles: cycles) }
+        if (rs232Cards[1].isEnabled) { rs232Cards[1].advance(cycles: cycles) }
         if (hfdc.isEnabled) {
             hfdc.advance(cycles: cycles)
         } else if (tiFDC.isEnabled) {
@@ -1083,6 +1094,7 @@ class MemoryBus {
         case let card as CorCompMemory: return "CorComp \(card.sizeInKB)K memory"
         case is HorizonRAMDisk: return "Horizon RAMdisk"
         case is PCodeCard: return "P-Code card"
+        case let card as RS232Card: return "RS232/PIO card \(card.cardIndex + 1)"
         default: return String(describing: type(of: dsr))
         }
     }
@@ -1468,6 +1480,8 @@ extension MemoryBus {
         var horizon: HorizonRAMDisk.SavedState? = nil
         /// The P-Code card's ROM bank and GROM address; nil when it was off
         var pcodeCard: PCodeCard.SavedState? = nil
+        /// The RS232/PIO cards' chips and latches; nil for a card that was off (host connections aren't saved)
+        var rs232Cards: [RS232Card.SavedState?]? = nil
     }
 
     private static func range(_ pool: MemoryPool, _ range: Range<Int>) -> Data {
@@ -1496,7 +1510,8 @@ extension MemoryBus {
                    myarcMemory: myarcMemory.isEnabled ? myarcMemory.savedState : nil,
                    corcompMemory: corcompMemory.isEnabled ? corcompMemory.savedState : nil,
                    horizon: horizon.isEnabled ? horizon.savedState : nil,
-                   pcodeCard: pcodeCard.isEnabled ? pcodeCard.savedState : nil)
+                   pcodeCard: pcodeCard.isEnabled ? pcodeCard.savedState : nil,
+                   rs232Cards: rs232Cards.map { $0.isEnabled ? $0.savedState : nil })
     }
 
     func restore(_ state: SavedState) {
@@ -1532,5 +1547,17 @@ extension MemoryBus {
         if let pcode = state.pcodeCard, pcodeCard.isEnabled {
             pcodeCard.restore(pcode)
         }
+        for (card, cardState) in zip(rs232Cards, state.rs232Cards ?? []) where card.isEnabled {
+            if let cardState { card.restore(cardState) }
+        }
+    }
+
+    /// Which cards hold INTA*, for the 9901's restore
+    var peripheralInterruptSources: UInt8 {
+        var sources: UInt8 = 0
+        if (hfdc.isEnabled && hfdc.irq) { sources |= 1 << TMS9901CRU.PeripheralInterruptSource.hfdc.rawValue }
+        if (rs232Cards[0].isInterruptAsserted) { sources |= 1 << TMS9901CRU.PeripheralInterruptSource.rs232Card1.rawValue }
+        if (rs232Cards[1].isInterruptAsserted) { sources |= 1 << TMS9901CRU.PeripheralInterruptSource.rs232Card2.rawValue }
+        return sources
     }
 }

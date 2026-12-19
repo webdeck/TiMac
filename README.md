@@ -151,6 +151,7 @@ TiMac supports the following peripherals, configured in the **Settings** window 
 - TI P-Code card, which runs the UCSD p-System (see **P-Code Card**)
 - SID Master 99, a MOS 6581 or 8580 SID sound chip card (see **SID Master 99**)
 - FORTi sound card, four more TMS9919 sound chips in stereo (see **FORTi**)
+- Up to two TI RS232/PIO cards, with their serial and parallel ports connected to files, pipes, serial devices, TCP or an emulated Epson FX-80 printer (see **RS232/PIO Cards**)
 - Disk Controllers:
   - [TI Single Density Floppy Disk Controller](https://www.ninerpedia.org/wiki/Floppy_Disk_and_Hard_Disk_Controller_Cards#Single-Density_Floppy_Disk_Controller_Card)
   - CorComp Disk Controller (WD2793) and CorComp Disk Controller Rev A (WD1773), double density, DSK1–DSK4
@@ -184,6 +185,21 @@ The P-Code card starts the UCSD p-System in place of the TI title screen, with i
 Insert your p-System disks before turning the card on, because the p-System looks for them as it starts.  That takes about half a minute, unless **Turbo Mode** is on.  **H(alt** returns to the TI title screen.
 
 The Disk Explorer and Quick Look list the files on p-System disks.  The Disk Explorer can also import, rename and delete them (see **Disk Explorer**).
+
+### RS232/PIO Cards
+
+Two TI RS232/PIO interface cards can be fitted, in the **Emulator** tab of **Settings**: card 1 at CRU >1300 has `RS232/1`, `RS232/2` and `PIO/1` (also called `RS232` and `PIO`); card 2 at >1500 has `RS232/3`, `RS232/4` and `PIO/2`.  They need `ti99_rs232.zip` in your ROMs folder.  The card's software numbers ports by the order it finds the cards, so with card 2 alone the TI calls its ports `RS232/1`, `RS232/2` and `PIO/1`, and so does TiMac.  TiMac asks first, then resets the console.
+
+Each port is connected to something on the Mac in **Window** > **Serial Explorer**.  Connections are remembered when TiMac quits, but aren't part of saved states.
+- **File**: what the TI sends is written to a file (appended to it, or replacing it when you connect).  An input file is read once, when you connect, and the TI receives it.
+- **Named pipe**: a FIFO the TI writes to, and one it reads from, for programs on the Mac (`cat RS232-1.out`, `echo HELLO > RS232-1.in`).  TiMac makes them if they don't exist.  Choose a pipe, then allow its folder.
+- **Serial device**: a USB serial adapter (`/dev/cu.*`), set to the baud rate, data bits, parity and stop bits the TI programs (pseudo-terminals such as `/dev/ttys001` can't be opened).  The TI's RTS drives the adapter's RTS; DTR is held on.  Turn on **Hardware handshake** to let the adapter's CTS hold the TI back when the other end isn't ready (leave it off with 3-wire cables, which leave CTS off).
+- **TCP connect** to a host and port, or **TCP listen** on a port for one client at a time (`nc localhost 2323`, or a telnet BBS).
+- **Null modem to port**: wires two of the TI's own ports together, such as `RS232/1` and `RS232/3`.
+- **Loopback plug**: what the TI sends comes back to it.
+- **Printer (Epson FX-80)**: an emulated dot-matrix printer, with its text styles and bit-image graphics.  A job ends when the TI sends nothing for some seconds (5 by default), or with **Print Now**.  Pages go to a Mac printer you choose, with no dialog, or to PDF files in a folder.
+
+Serial ports run at the rate the TI programs, so 9600 bps is about 1 KB a second.  The TI never misses a byte: one waits until the TI has read the one before.
 
 ### Milton Bradley MBX
 
@@ -242,6 +258,7 @@ The **Settings** window (`⌘,`) has these tabs:
   - **Grommy2**: fits the Grommy2 board, with its firmware version, wires and switches (see **Grommy2 and TePhOS 9t9**).
   - **Single-step debugger board** (off by default): acts like the single-step hardware people added to their consoles.  While it's on, the Editor/Assembler's DEBUG program's `S` command steps one instruction, even in the console ROM; `E` still runs freely.  DEBUG turns the board on for one step through CRU >13C0, and the board sends LOAD after that instruction.  It does nothing for programs that don't use that CRU bit.  See **Editor/Assembler DEBUG**.
   - **GRAM Kracker**: fits the GRAM Kracker, with its five switches, and Clear, Save and Restore GRAM (see **GRAM Kracker**).
+  - **RS232/PIO card 1 (>1300)** and **RS232/PIO card 2 (>1500)**: fit the RS232/PIO cards (see **RS232/PIO Cards**).
   - **P-Code card**: fits the P-Code card (see **P-Code Card**).
   - **Volume**, with a test beep.
   - **Enable Speech Synthesizer** and **Play Cassette Audio** (both on by default).
@@ -343,7 +360,7 @@ A list of every menu item.  Items that need a paused emulator, a cartridge, a di
 
 **Window**
 - **TI-99/4A** (`⌘E`): the emulator window.
-- **BASIC Explorer** (`⌥⇧⌘B`), **Breakpoints** (`⇧⌘B`), **CPU Explorer** (`⇧⌘E`), **CRU Explorer** (`⌥⇧⌘C`), **Disk Explorer** (`⇧⌘D`), **GPL Explorer** (`⌥⇧⌘E`), **GROM Explorer** (`⌥⇧⌘G`), **Heat Map** (`⇧⌘H`), **MBX Explorer** (`⌥⇧⌘K`), **MBX Keypad** (`⌥⌘K`), **Memory Explorer** (`⌥⇧⌘M`), **Module Explorer** (`⇧⌘M`), **p-Code Explorer** (`⇧⌘P`), **Sound Explorer** (`⌥⇧⌘S`), **Speech Explorer** (`⌥⇧⌘P`) and **VDP Explorer** (`⇧⌘V`): see **Explorers** below.
+- **BASIC Explorer** (`⌥⇧⌘B`), **Breakpoints** (`⇧⌘B`), **CPU Explorer** (`⇧⌘E`), **CRU Explorer** (`⌥⇧⌘C`), **Disk Explorer** (`⇧⌘D`), **GPL Explorer** (`⌥⇧⌘E`), **GROM Explorer** (`⌥⇧⌘G`), **Heat Map** (`⇧⌘H`), **MBX Explorer** (`⌥⇧⌘K`), **MBX Keypad** (`⌥⌘K`), **Memory Explorer** (`⌥⇧⌘M`), **Module Explorer** (`⇧⌘M`), **p-Code Explorer** (`⇧⌘P`), **Serial Explorer** (`⌥⇧⌘R`), **Sound Explorer** (`⌥⇧⌘S`), **Speech Explorer** (`⌥⇧⌘P`) and **VDP Explorer** (`⇧⌘V`): see **Explorers** below.
 
 **Emulator window title bar**
 
@@ -550,6 +567,14 @@ If the SuperAMS, the Myarc card, the CorComp card or the Horizon RAMdisk is enab
 - **Read**, **Write** and **Execute** turn each kind on or off.  **Count** shows how often a byte was used in the range (**Log scale** keeps one busy loop from hiding the rest); **Recency** shows how recently, fading out over the range.
 - **Range** is 1–60 seconds, or **Since reset**.  **Reset** clears everything, running or paused.
 - The map on the left is the whole space (for big banked spaces like SuperAMS, only the 4K blocks used so far).  Drag over rows to show them in detail on the right (up to 16K), or click to center on a point.  In the detail, each cell is a byte: hover for its counts, when it was last used and the PC that used it; click to open it in the Memory, VDP, GROM or Module Explorer (cartridge ROM), or the Memory Explorer's card or DSR source for banked spaces.
+
+### Serial Explorer
+
+**Window** > **Serial Explorer** (`⌥⇧⌘R`) shows one port of the RS232/PIO cards at a time; pick it with **Port**.  The top shows what the port is connected to, how many bytes have gone each way, and the format the TI set (for example `9615 7O1`: the TMS9902's nearest rate to 9600, 7 data bits, odd parity, 1 stop bit).  **Connect to** changes the connection (see **RS232/PIO Cards**): choose the kind and its files, device, host or printer, then click **Connect**.  **Disconnect** frees the port; a null modem's other port is freed too.
+- **Log**: the last 4,096 bytes, as hex and text.  **TX** is from the TI, **RX** is to the TI.  The TI's RS232 DSR echoes what it receives, so input shows up both ways.  **Pause**, **Clear**, and **Export…** (the last 64K bytes, as text).
+- **Terminal**: what the TI sent, as a terminal would show it.  Type a line and press Return to send it to the TI, ending with a carriage return.
+- **Registers**: the port's TMS9902 (control, rates, interval, buffers, error flags, RTS/CTS/DSR, interrupts, which register the next CRU write loads) or the PIO's latches and handshake lines.
+- **Printer**: the pages of the printer's current job, with **Print Now** and **Discard Job**.
 
 ### Speech Explorer
 

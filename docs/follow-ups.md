@@ -3,7 +3,6 @@
 - Add support for PGRAM(+) memory card
 - Add support for SNUG High-speed GPL card
 - Add support for TI Thermal Printer
-- Add support for RS232 card (up to 2 with different CRU bases)
 - Add support for Nouspikel IDE interface
 - Add support for Western Horizon Technologies SCSI host adapter
 - Add support for Nouspikel USB/Smaertmedia card

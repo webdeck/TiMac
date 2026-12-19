@@ -302,7 +302,8 @@ class SettingsModel {
     static func cruConflict(tipiCRU: UInt16 = getTIPICRUAddress(), diskController: DiskController = .saved,
                             samsEnabled: Bool = getSAMSEnabled(), myarcCRU: UInt16? = savedMyarcCRU(),
                             corcompCRU: UInt16? = savedCorCompCRU(), horizonCRU: UInt16? = savedHorizonCRU(),
-                            pcodeCard: Bool = getPCodeCardEnabled()) -> String? {
+                            pcodeCard: Bool = getPCodeCardEnabled(),
+                            rs232Cards: [Bool] = [getRS232CardEnabled(0), getRS232CardEnabled(1)]) -> String? {
         var cards: [(name: String, base: UInt16, place: String)] = [("TIPI", tipiCRU, "Settings > TIPI")]
         if (diskController != .none) { cards.append((diskController.title, 0x1100, "Settings > Disks")) }
         if (samsEnabled) { cards.append(("SuperAMS", 0x1e00, "Settings > Memory Exp")) }
@@ -310,6 +311,9 @@ class SettingsModel {
         if let base = corcompCRU { cards.append(("CorComp memory card", base, "Settings > Memory Exp")) }
         if let base = horizonCRU { cards.append(("Horizon RAMdisk", base, "Settings > Memory Exp")) }
         if (pcodeCard) { cards.append(("P-Code card", PCodeCard.cruBase, "Settings > Emulator")) }
+        for (i, on) in rs232Cards.enumerated() where on {
+            cards.append(("RS232/PIO card \(i + 1)", RS232Card.cruBases[i], "Settings > Emulator"))
+        }
         for (i, a) in cards.enumerated() {
             for b in cards[(i + 1)...] where b.base == a.base {
                 let fix = (a.place == b.place) ? "Change one of them in \(a.place)."
@@ -324,10 +328,11 @@ class SettingsModel {
     @MainActor static func reportCRUConflict(tipiCRU: UInt16 = getTIPICRUAddress(), diskController: DiskController = .saved,
                                              samsEnabled: Bool = getSAMSEnabled(), myarcCRU: UInt16? = savedMyarcCRU(),
                                              corcompCRU: UInt16? = savedCorCompCRU(), horizonCRU: UInt16? = savedHorizonCRU(),
-                            pcodeCard: Bool = getPCodeCardEnabled()) -> Bool {
+                            pcodeCard: Bool = getPCodeCardEnabled(),
+                            rs232Cards: [Bool] = [getRS232CardEnabled(0), getRS232CardEnabled(1)]) -> Bool {
         guard let conflict = cruConflict(tipiCRU: tipiCRU, diskController: diskController, samsEnabled: samsEnabled,
                                          myarcCRU: myarcCRU, corcompCRU: corcompCRU, horizonCRU: horizonCRU,
-                                         pcodeCard: pcodeCard) else { return false }
+                                         pcodeCard: pcodeCard, rs232Cards: rs232Cards) else { return false }
         let alert = NSAlert()
         alert.alertStyle = .critical
         alert.messageText = "CRU address conflict"
@@ -356,6 +361,30 @@ class SettingsModel {
             guard confirmResettingChange(newValue ? "Turn on the P-Code card? It starts the p-System."
                                                   : "Turn off the P-Code card?") else { return }
             setPCodeCardEnabled(newValue)
+        }
+    }
+
+    /// On only with the DSR ROM. `card` 0 is at >1300, 1 at >1500.
+    static func getRS232CardEnabled(_ card: Int) -> Bool {
+        UserDefaults.standard.bool(forKey: RS232Card.enabledKeys[card]) && RS232Card.hasROM
+    }
+
+    /// Fits or removes an RS232/PIO card, which resets the console (the DSR is found at power-up).
+    static func setRS232CardEnabled(_ card: Int, _ newValue: Bool) {
+        UserDefaults.standard.set(newValue, forKey: RS232Card.enabledKeys[card])
+        TMS9900CPU.shared.resetSystem { MemoryBus.shared.fitMemoryCards() }
+    }
+
+    /// The switch in Settings: refuses a CRU conflict, then asks.
+    @MainActor static func switchRS232Card(_ card: Int, _ newValue: Bool) {
+        DispatchQueue.main.async {
+            var cards = [getRS232CardEnabled(0), getRS232CardEnabled(1)]
+            cards[card] = newValue
+            if newValue && reportCRUConflict(rs232Cards: cards) { return }
+            let base = String(format: "%04X", RS232Card.cruBases[card])
+            guard confirmResettingChange(newValue ? "Fit the RS232/PIO card at CRU >\(base)?"
+                                                  : "Remove the RS232/PIO card at CRU >\(base)?") else { return }
+            setRS232CardEnabled(card, newValue)
         }
     }
 

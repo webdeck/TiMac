@@ -190,7 +190,7 @@ struct MCPTools {
     /// Replies with a content block (`text(_:)`, or an image) and whether it's an error
     let run: (_ arguments: [String: Any], _ reply: @escaping ([String: Any], Bool) -> Void) -> Void
 
-    static let all: [MCPTools] = [typeText, readScreen, state, peek, poke, open, saveState, loadState, openWindow, closeWindow, cru, sound, heatMap, speech, grommy2, gramKracker, pcode, ramDisk, strangeCart, removeCartridge, reset, pause, resume, step, loadInterrupt, screenshot, quit, waitForText, breakpoints, joystick, mbx, menu, pasteboard, alert, ui]
+    static let all: [MCPTools] = [typeText, readScreen, state, peek, poke, open, saveState, loadState, openWindow, closeWindow, cru, sound, heatMap, speech, grommy2, gramKracker, pcode, serial, ramDisk, strangeCart, removeCartridge, reset, pause, resume, step, loadInterrupt, screenshot, quit, waitForText, breakpoints, joystick, mbx, menu, pasteboard, alert, ui]
 
     static func text(_ text: String) -> [String: Any] { ["type": "text", "text": text] }
 
@@ -571,14 +571,14 @@ struct MCPTools {
             tab picks a tab: Settings' (Emulator, Video, Memory Exp, Disks, TIPI, FinalGROM99, StrangeCart, GRAM Kracker, Updates, ROMs; Debugging with -Debug YES), the VDP Explorer's (Registers, Enhanced, Palette, Status, GPU, Tables, Sprites, \
             VRAM, Memory, Config; F18A tabs only while unlocked, Config only on a PICO9918), the Disk \
             Explorer's (Catalog, Sectors, Track, Log), the CRU Explorer's (9901, Bits, Log) or the \
-            Sound Explorer's (soundExplorer: Scope, SID, FORTi, Log; SID and FORTi only while that card is on), the Speech Explorer's (speechExplorer: Scope, Log, Vocabulary), the MBX Explorer's (mbxExplorer: CPU, Speech, I/O, Memory, Log) \
+            Sound Explorer's (soundExplorer: Scope, SID, FORTi, Log; SID and FORTi only while that card is on), the Speech Explorer's (speechExplorer: Scope, Log, Vocabulary), the Serial Explorer's (serialExplorer: Log, Terminal, Registers, Printer), the MBX Explorer's (mbxExplorer: CPU, Speech, I/O, Memory, Log) \
             or the Heat Map's (heatMap: CPU, VRAM, GROM, Banked).
             """,
         inputSchema: [
             "type": "object",
             "properties": [
                 "window": ["type": "string", "enum": windowNames],
-                "tab": ["type": "string", "description": "Tab name (settings, vdpExplorer, diskExplorer, cruExplorer, soundExplorer, speechExplorer, mbxExplorer, heatMap only)"],
+                "tab": ["type": "string", "description": "Tab name (settings, vdpExplorer, diskExplorer, cruExplorer, soundExplorer, speechExplorer, serialExplorer, mbxExplorer, heatMap only)"],
             ],
             "required": ["window"],
         ],
@@ -634,13 +634,18 @@ struct MCPTools {
                             return "tab must be one of \(MBXTab.allCases.map(\.rawValue).joined(separator: ", "))"
                         }
                         app.mbxViewModel.selectedTab = match
+                    case .serialExplorer:
+                        guard let match = find(SerialTab.allCases) else {
+                            return "tab must be one of \(SerialTab.allCases.map(\.rawValue).joined(separator: ", "))"
+                        }
+                        app.serialViewModel.selectedTab = match
                     case .heatMap:
                         guard let match = find(HeatTab.allCases) else {
                             return "tab must be one of \(HeatTab.allCases.map(\.rawValue).joined(separator: ", "))"
                         }
                         app.heatMapViewModel.selectedTab = match
                     default:
-                        return "Only settings, vdpExplorer, diskExplorer, cruExplorer, soundExplorer, speechExplorer, mbxExplorer and heatMap have tabs"
+                        return "Only settings, vdpExplorer, diskExplorer, cruExplorer, soundExplorer, speechExplorer, serialExplorer, mbxExplorer and heatMap have tabs"
                     }
                 }
                 open(id)

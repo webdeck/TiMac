@@ -100,7 +100,7 @@ final class EmulatorStateModel {
         BIOSStore.folderBookmarkKey, "DiskPreviewFolderBookmarks", SettingsView.tabKey, "EmulatorWindowScale",
         SettingsModel.breakpoints, "Debug", "MCPServer", "MCPPort", "AutomationMenu",
     ]
-    private static let localPrefixes = ["NS", "Apple", "com.apple.", "com_apple_"]
+    private static let localPrefixes = ["NS", "Apple", "com.apple.", "com_apple_", SerialConnections.defaultsPrefix]
 
     /// The settings that are bookmarks of files in the drives and cartridge port
     static var mediaKeys: [String] {

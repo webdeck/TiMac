@@ -67,7 +67,7 @@ final class MyarcHFDC: DSRMemoryPool, HDC9234Host {
 
     private var selected = false
     private var seeSwitches = false
-    private var irq = false
+    private(set) var irq = false
     private var dip = false
     private let motorRunning = false     // never set in MAME; MON* reads as off
     private var motorOn = false
@@ -227,7 +227,7 @@ final class MyarcHFDC: DSRMemoryPool, HDC9234Host {
         }
         hdc.deviceReset()
         // The 9901 keeps latched lines across a reset, so drop INTA explicitly
-        TMS9901CRU.shared.setInterruptLine(level: ConsoleCRUBit.peripheralInterrupt.rawValue, asserted: false)
+        TMS9901CRU.shared.setPeripheralInterrupt(.hfdc, asserted: false)
     }
 
     private func deviceReset() {
@@ -614,7 +614,7 @@ final class MyarcHFDC: DSRMemoryPool, HDC9234Host {
     func hdcInterrupt(_ asserted: Bool) {
         irq = asserted
         // INTA* is the peripheral interrupt, INT1 on the 9901
-        TMS9901CRU.shared.setInterruptLine(level: ConsoleCRUBit.peripheralInterrupt.rawValue, asserted: asserted)
+        TMS9901CRU.shared.setPeripheralInterrupt(.hfdc, asserted: asserted)
     }
 
     func hdcDMARequest(_ asserted: Bool) {
