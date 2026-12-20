@@ -3,6 +3,20 @@
     <channel>
         <title>TiMac</title>
         <item>
+            <title>1.5.1</title>
+            <pubDate>Sat, 19 Dec 2026 16:12:09 -0800</pubDate>
+            <link>https://github.com/webdeck/TiMac</link>
+            <sparkle:version>8</sparkle:version>
+            <sparkle:shortVersionString>1.5.1</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>14.6</sparkle:minimumSystemVersion>
+            <description sparkle:format="markdown"><![CDATA[# TiMac 1.5.1
+
+- **Settings:** the Emulator tab scrolls when it's taller than the window. With Grommy2 on, its top and bottom rows were cut off.
+New in 1.5: the Thermal Printer, RS232/PIO cards, SID Master 99 and FORTi. See the [1.5 release notes](https://github.com/webdeck/TiMac/releases/tag/v1.5).
+]]></description>
+            <enclosure url="https://github.com/webdeck/TiMac/releases/download/v1.5.1/TiMac-1.5.1.dmg" length="67500341" type="application/octet-stream" sparkle:edSignature="xq6VhHKcMvxYpNrUh/etuhGq1DpssBd6VL4aYlIQCJSGj2GyfwOHFC4GRQlZwxR71xU6KjranzlYyhGgZSL0CQ=="/>
+        </item>
+        <item>
             <title>1.5</title>
             <pubDate>Sat, 19 Dec 2026 14:03:39 -0800</pubDate>
             <link>https://github.com/webdeck/TiMac</link>
@@ -39,21 +53,6 @@
 - **The Window menu is in alphabetical order.**
 ]]></description>
             <enclosure url="https://github.com/webdeck/TiMac/releases/download/v1.4/TiMac-1.4.dmg" length="66712837" type="application/octet-stream" sparkle:edSignature="s60nVMXGqw97gwPN4Vw0UKktyMlUslDz6zs2zxpKEC8EJKOIXuh/S/jSq8sLbh9IpHjpXaVPX9u8yY6PKv32Cw=="/>
-        </item>
-        <item>
-            <title>1.3.1</title>
-            <pubDate>Wed, 16 Dec 2026 17:07:12 -0800</pubDate>
-            <link>https://github.com/webdeck/TiMac</link>
-            <sparkle:version>5</sparkle:version>
-            <sparkle:shortVersionString>1.3.1</sparkle:shortVersionString>
-            <sparkle:minimumSystemVersion>14.6</sparkle:minimumSystemVersion>
-            <description sparkle:format="markdown"><![CDATA[# TiMac 1.3.1
-
-- **Microphone prompt:** it now says what the microphone is for. If your Mac's sound output also has a microphone (a USB headset, for example), macOS asks the first time TiMac starts, even without an MBX, and TiMac waits for your answer. Only the MBX's voice commands use the microphone. If you don't use them, choose **Don't Allow**: sound still works.
-
-New in 1.3: the Milton Bradley MBX. See the [1.3 release notes](https://github.com/webdeck/TiMac/releases/tag/v1.3).
-]]></description>
-            <enclosure url="https://github.com/webdeck/TiMac/releases/download/v1.3.1/TiMac-1.3.1.dmg" length="65668454" type="application/octet-stream" sparkle:edSignature="61RedVEToCAEzuL8MXpPQIGzprrqC3K2ttmcTgSQO2kaoNSAqF67MrJ7i3YX+j92QkJXLnmBJFVK17kLGgKNAQ=="/>
         </item>
     </channel>
 </rss>
