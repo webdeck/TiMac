@@ -297,6 +297,18 @@ class SettingsModel {
         return config.isEnabled ? config.cruBase : nil
     }
 
+    /// The IDE card's base, or nil when it isn't fitted.
+    static func savedIDECRU() -> UInt16? {
+        let config = NouspikelIDE.Configuration.saved
+        return config.isEnabled ? config.cruBase : nil
+    }
+    /// The IDE base to fit at: `preferred`, or the first free base (a TIPI at >1000 doesn't block
+    /// turning the card on).
+    static func freeIDECRU(preferred: UInt16) -> UInt16 {
+        let free = { (base: UInt16) in cruConflict(ideCRU: base) == nil }
+        return free(preferred) ? preferred : (tipiCRUChoices.first(where: free) ?? preferred)
+    }
+
     /// Why the cards can't all be fitted at their CRU bases, or nil. Two cards at one base would
     /// both answer it. The TIPI counts wherever it is set, enabled or not: it holds that slot.
     static func cruConflict(tipiCRU: UInt16 = getTIPICRUAddress(), diskController: DiskController = .saved,
@@ -304,7 +316,8 @@ class SettingsModel {
                             corcompCRU: UInt16? = savedCorCompCRU(), horizonCRU: UInt16? = savedHorizonCRU(),
                             pcodeCard: Bool = getPCodeCardEnabled(),
                             rs232Cards: [Bool] = [getRS232CardEnabled(0), getRS232CardEnabled(1)],
-                            thermalPrinter: Bool = getThermalPrinterEnabled()) -> String? {
+                            thermalPrinter: Bool = getThermalPrinterEnabled(),
+                            ideCRU: UInt16? = savedIDECRU()) -> String? {
         var cards: [(name: String, base: UInt16, place: String)] = [("TIPI", tipiCRU, "Settings > TIPI")]
         if (diskController != .none) { cards.append((diskController.title, 0x1100, "Settings > Disks")) }
         if (samsEnabled) { cards.append(("SuperAMS", 0x1e00, "Settings > Memory Exp")) }
@@ -316,6 +329,7 @@ class SettingsModel {
             cards.append(("RS232/PIO card \(i + 1)", RS232Card.cruBases[i], "Settings > Emulator"))
         }
         if (thermalPrinter) { cards.append(("Thermal Printer", ThermalPrinter.cruBase, "Settings > Emulator")) }
+        if let base = ideCRU { cards.append(("IDE card", base, "Settings > Disks")) }
         for (i, a) in cards.enumerated() {
             for b in cards[(i + 1)...] where b.base == a.base {
                 let fix = (a.place == b.place) ? "Change one of them in \(a.place)."
@@ -332,10 +346,12 @@ class SettingsModel {
                                              corcompCRU: UInt16? = savedCorCompCRU(), horizonCRU: UInt16? = savedHorizonCRU(),
                             pcodeCard: Bool = getPCodeCardEnabled(),
                             rs232Cards: [Bool] = [getRS232CardEnabled(0), getRS232CardEnabled(1)],
-                            thermalPrinter: Bool = getThermalPrinterEnabled()) -> Bool {
+                            thermalPrinter: Bool = getThermalPrinterEnabled(),
+                            ideCRU: UInt16? = savedIDECRU()) -> Bool {
         guard let conflict = cruConflict(tipiCRU: tipiCRU, diskController: diskController, samsEnabled: samsEnabled,
                                          myarcCRU: myarcCRU, corcompCRU: corcompCRU, horizonCRU: horizonCRU,
-                                         pcodeCard: pcodeCard, rs232Cards: rs232Cards, thermalPrinter: thermalPrinter) else { return false }
+                                         pcodeCard: pcodeCard, rs232Cards: rs232Cards, thermalPrinter: thermalPrinter,
+                                         ideCRU: ideCRU) else { return false }
         let alert = NSAlert()
         alert.alertStyle = .critical
         alert.messageText = "CRU address conflict"

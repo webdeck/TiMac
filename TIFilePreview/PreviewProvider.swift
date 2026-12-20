@@ -48,7 +48,14 @@ class PreviewProvider: QLPreviewProvider, QLPreviewingController {
 
     static func catalogHTML(url: URL) -> String {
         let body: String
-        if let catalog = TIDiskCatalog.read(url: url) {
+        // An IDE card drive: a 512-byte-sector CHD or a raw .hda, one catalog per partition
+        let ext = url.pathExtension.lowercased()
+        if (ext == "chd" || ext == "hda"), let volumes = TIDiskCatalog.readIDE(url: url) {
+            body = volumes.map { volume in
+                let heading = volume.partition == 0 ? "" : "Partition \(volume.partition)\n\n"
+                return escape(heading + (volume.catalog?.listing() ?? "No TI-99 file system found."))
+            }.joined(separator: "\n\n")
+        } else if let catalog = TIDiskCatalog.read(url: url) {
             body = escape(catalog.listing())
         } else {
             body = "No TI-99 file system found in \(escape(url.lastPathComponent))."

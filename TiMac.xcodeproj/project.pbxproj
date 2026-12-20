@@ -165,6 +165,10 @@
 		3ED50C97EED90467228FAC1B /* ThermalPrinterViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 33E0A62037C5F70DBC5FA07B /* ThermalPrinterViewModel.swift */; };
 		EB6737375A692BB106B698A2 /* SerialExplorerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 160E489665FE5FA4FC4ECC4B /* SerialExplorerView.swift */; };
 		6CB1E31CD33C30A227E88AD4 /* ThermalPrinterView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F8ADF475C22131E37D432B65 /* ThermalPrinterView.swift */; };
+		C0825CD0F64B5B2B95FCA896 /* NouspikelIDE.swift in Sources */ = {isa = PBXBuildFile; fileRef = 37545803E4BF6940C2EF7A84 /* NouspikelIDE.swift */; };
+		C07C7AE4111FD7113953CEA2 /* ATADrive.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A2C30BD320936022646C451 /* ATADrive.swift */; };
+		2B3AEEFFD27A3766DA47CF82 /* RTCChips.swift in Sources */ = {isa = PBXBuildFile; fileRef = 83F2B1238E0ABFD08834E13C /* RTCChips.swift */; };
+		75E81AA53048DE755547942B /* MCPIDETool.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6A812114ACE138527BEFEBEB /* MCPIDETool.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -341,6 +345,10 @@
 		33E0A62037C5F70DBC5FA07B /* ThermalPrinterViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ThermalPrinterViewModel.swift; sourceTree = "<group>"; };
 		160E489665FE5FA4FC4ECC4B /* SerialExplorerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SerialExplorerView.swift; sourceTree = "<group>"; };
 		F8ADF475C22131E37D432B65 /* ThermalPrinterView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ThermalPrinterView.swift; sourceTree = "<group>"; };
+		37545803E4BF6940C2EF7A84 /* NouspikelIDE.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NouspikelIDE.swift; sourceTree = "<group>"; };
+		7A2C30BD320936022646C451 /* ATADrive.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ATADrive.swift; sourceTree = "<group>"; };
+		83F2B1238E0ABFD08834E13C /* RTCChips.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RTCChips.swift; sourceTree = "<group>"; };
+		6A812114ACE138527BEFEBEB /* MCPIDETool.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MCPIDETool.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -432,6 +440,9 @@
 				BC6A086730AC8D2000D20DA3 /* GameControllerJoysticks.swift */,
 				BC6A086930AC95F800D20DA3 /* SAMSMemory.swift */,
 				8543E2685397D0A881C20C98 /* HorizonRAMDisk.swift */,
+				83F2B1238E0ABFD08834E13C /* RTCChips.swift */,
+				7A2C30BD320936022646C451 /* ATADrive.swift */,
+				37545803E4BF6940C2EF7A84 /* NouspikelIDE.swift */,
 				549A05840E5BA9AD06B6B0AB /* PCodeCard.swift */,
 				1E9FE5CCCF52BC9A5285365A /* EpsonFX80.swift */,
 				75A55ABCD859047D385893D8 /* SerialPrinter.swift */,
@@ -515,6 +526,7 @@
 				BC00AC0230F0000000000002 /* MCPServer.swift */,
 				493F24392DC1EF4916B8481D /* MCPSerialTool.swift */,
 				7A2625802753BECA27A1383C /* MCPThermalTool.swift */,
+				6A812114ACE138527BEFEBEB /* MCPIDETool.swift */,
 				BC9ADA052B5E31A80087E044 /* Views */,
 				BC9ADA062B5E31B20087E044 /* Models */,
 				BC55927E2B6F4E1200EDC0F8 /* Emulator */,
@@ -813,6 +825,7 @@
 				BC00AC0130F0000000000001 /* MCPServer.swift in Sources */,
 				FAEC24BF07C58336F4E4A0BA /* MCPSerialTool.swift in Sources */,
 				706ACFEA122313E500CBFC57 /* MCPThermalTool.swift in Sources */,
+				75E81AA53048DE755547942B /* MCPIDETool.swift in Sources */,
 				BC6A087430ACD65400D20DA3 /* FinalGROM99Board.swift in Sources */,
 				BC5592842B6F5D7C00EDC0F8 /* RefreshableViewModel.swift in Sources */,
 				BC93DB1630BB72CC005CC9EF /* TMS9900Disassembler.swift in Sources */,
@@ -862,6 +875,9 @@
 				1A6E10C8E0C09735E9D9D338 /* BasicViewModel.swift in Sources */,
 				BC6A086A30AC95F800D20DA3 /* SAMSMemory.swift in Sources */,
 				3131F3E5FE74E64AB80AA3AF /* HorizonRAMDisk.swift in Sources */,
+				2B3AEEFFD27A3766DA47CF82 /* RTCChips.swift in Sources */,
+				C07C7AE4111FD7113953CEA2 /* ATADrive.swift in Sources */,
+				C0825CD0F64B5B2B95FCA896 /* NouspikelIDE.swift in Sources */,
 				436CE6A38FE7509E570776F5 /* PCodeCard.swift in Sources */,
 				4BEA8DD8910A13F00C231151 /* EpsonFX80.swift in Sources */,
 				81031323F8FE971DA2B17181 /* SerialPrinter.swift in Sources */,

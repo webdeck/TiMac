@@ -48,12 +48,16 @@ enum DiskExplorerDrive: Hashable, Identifiable {
 /// A RAM disk on a memory card: a Horizon drive's sectors are its RAM from `offset`, 256 bytes
 /// each; the Myarc card places each one itself (`offset` unused).
 struct RAMDiskDrive: Equatable {
-    enum Card: String { case horizon = "Horizon RAMdisk", myarc = "Myarc RAM disk", corcomp = "CorComp Memory Plus" }
+    enum Card: String { case horizon = "Horizon RAMdisk", myarc = "Myarc RAM disk", corcomp = "CorComp Memory Plus", ide = "IDE card" }
     var card: Card
     var name: String
     var offset: Int
     var sectorCount: Int
     var volumeName: String
+    /// An IDE card volume (IDE1-IDE8), its lights and image file
+    var ideVolume: NouspikelIDE.Volume? = nil
+    var isReading = false
+    var isWriting = false
 
     /// A sector, read from the card (CPU lock held)
     func readSector(_ sector: Int) -> [UInt8]? {
@@ -62,6 +66,7 @@ struct RAMDiskDrive: Equatable {
         case .horizon: return MemoryBus.shared.horizon.readSector(at: offset + sector * 256)
         case .myarc: return MemoryBus.shared.myarcMemory.readRDSector(sector)
         case .corcomp: return MemoryBus.shared.corcompMemory.readRDSector(sector)
+        case .ide: return ideVolume.flatMap { MemoryBus.shared.ide.readSector($0, sector) }
         }
     }
 
@@ -72,6 +77,7 @@ struct RAMDiskDrive: Equatable {
         case .horizon: return MemoryBus.shared.horizon.writeSector(at: offset + sector * 256, data)
         case .myarc: return MemoryBus.shared.myarcMemory.writeRDSector(sector, data)
         case .corcomp: return MemoryBus.shared.corcompMemory.writeRDSector(sector, data)
+        case .ide: return ideVolume.map { MemoryBus.shared.ide.writeSector($0, sector, data) } ?? false
         }
     }
 
@@ -87,12 +93,26 @@ struct RAMDiskDrive: Equatable {
         if let rd = bus.corcompMemory.ramDisk {
             drives.append(RAMDiskDrive(card: .corcomp, name: "DSKR", offset: 0, sectorCount: rd.sectorCount, volumeName: rd.volumeName))
         }
+        let ide = bus.ide
+        if (ide.isEnabled) {
+            for volume in ide.volumes {
+                let vib = ide.readSector(volume, 0) ?? []
+                let name = IDEVolumeFormat.isVolume(vib: vib)
+                    ? String(decoding: vib[0..<10], as: UTF8.self).trimmingCharacters(in: .whitespaces) : "not a TI volume"
+                let activity = ide.driveActivity[volume.drive]
+                drives.append(RAMDiskDrive(card: .ide, name: "IDE\(volume.number)", offset: volume.start,
+                                           sectorCount: volume.count * 2, volumeName: name, ideVolume: volume,
+                                           isReading: ide.now - activity.lastRead < DiskExplorerViewModel.activityHold,
+                                           isWriting: ide.now - activity.lastWrite < DiskExplorerViewModel.activityHold))
+            }
+        }
         return drives
     }
 
     /// Changes when any card's RAM disk may have changed (CPU lock held)
     static var changeCount: Int {
         MemoryBus.shared.horizon.changeCount &+ MemoryBus.shared.myarcMemory.changeCount &+ MemoryBus.shared.corcompMemory.changeCount
+            &+ MemoryBus.shared.ide.diskWriteCount
     }
 }
 
@@ -115,8 +135,17 @@ enum DiskExplorerTab: String, CaseIterable, Identifiable {
     case sectors = "Sectors"
     case track = "Track"
     case log = "Log"
+    /// The IDE card's CRU bits, SRAM mapping and ATA task files; shown while the card is on
+    case ide = "IDE"
+    /// The IDE card's clock chip; shown while the card is on
+    case clock = "Clock"
 
     var id: String { return rawValue }
+
+    /// The tabs the picker shows: IDE and Clock only while the IDE card is on.
+    static func shown(ideEnabled: Bool) -> [DiskExplorerTab] {
+        return ideEnabled ? allCases : [.catalog, .sectors, .track, .log]
+    }
 }
 
 
@@ -545,7 +574,7 @@ final class DiskExplorerViewModel: RefreshableViewModel, HexEditable {
             trackCylinderCount = 0
             trackHeadCount = 0
             trackDump = nil
-            trackMessage = "A RAM disk has no tracks."
+            trackMessage = (ramDrive(selectedDrive.name)?.card == .ide) ? "An IDE drive's sectors have no tracks to show." : "A RAM disk has no tracks."
             selectedFieldID = nil
             updateFieldRows()
             updateRawRows()
@@ -707,7 +736,9 @@ final class DiskExplorerViewModel: RefreshableViewModel, HexEditable {
 
     func status(of drive: DiskExplorerDrive) -> DriveStatus {
         if case .ramDisk(let letter) = drive {
-            return DriveStatus(mediaName: ramDrive(letter).map { $0.volumeName.isEmpty ? "(no name)" : $0.volumeName })
+            let drive = ramDrive(letter)
+            return DriveStatus(isReading: drive?.isReading ?? false, isWriting: drive?.isWriting ?? false,
+                               mediaName: drive.map { $0.volumeName.isEmpty ? "(no name)" : $0.volumeName })
         }
         guard let index = DiskExplorerDrive.all.firstIndex(of: drive) else {
             return DriveStatus()
@@ -868,7 +899,7 @@ final class DiskExplorerViewModel: RefreshableViewModel, HexEditable {
             }
             reader = RAMDiskReader(drive: drive)
         }
-        let catalog = TIDiskCatalog.read(reader)
+        let catalog = catalogIfVolume(reader)
         update(\.canImportFiles, to: catalog != nil)
         update(\.catalogIsPSystem, to: catalog?.isPSystem ?? false)
         update(\.catalog, to: catalog?.listing() ?? "No TI-99 file system found")
@@ -921,7 +952,7 @@ final class DiskExplorerViewModel: RefreshableViewModel, HexEditable {
         let directories = rows.filter { $0.isDirectory }.count
         // Floppy directories are the Myarc HFDC's; the RAM disks' DSRs don't read them
         var isRAMDisk = false
-        if case .ramDisk = selectedDrive { isRAMDisk = true }
+        if case .ramDisk(let letter) = selectedDrive, ramDrive(letter)?.card != .ide { isRAMDisk = true }
         update(\.canCreateDirectory, to: canImportFiles && !catalogIsPSystem && !isRAMDisk && (catalogIsHardDisk ? directories < 114 : (path.isEmpty && directories < 3)))
     }
 
@@ -1000,7 +1031,7 @@ final class DiskExplorerViewModel: RefreshableViewModel, HexEditable {
                 problems.append("\(fileName): it can't be read.")
                 continue
             }
-            guard let reader = sectorReader(), let catalog = TIDiskCatalog.read(reader) else {
+            guard let reader = sectorReader(), let catalog = catalogIfVolume(reader) else {
                 problems.append("\(fileName): \(selectedDrive.name) has no TI file system.")
                 break
             }
@@ -1174,7 +1205,7 @@ final class DiskExplorerViewModel: RefreshableViewModel, HexEditable {
             Automation.show(alert)
             return nil
         }
-        guard let reader = sectorReader(), let catalog = TIDiskCatalog.read(reader), allowPSystem || !catalog.isPSystem else {
+        guard let reader = sectorReader(), let catalog = catalogIfVolume(reader), allowPSystem || !catalog.isPSystem else {
             Self.showProblem("\(selectedDrive.name) has no TI file system.", nil)
             return nil
         }
@@ -1284,7 +1315,7 @@ final class DiskExplorerViewModel: RefreshableViewModel, HexEditable {
             for member in members {
                 let fileName = member.file.name
                 // Reread after each write, as importFiles does, so the next file sees the allocation
-                guard let reader = sectorReader(), let catalog = TIDiskCatalog.read(reader),
+                guard let reader = sectorReader(), let catalog = catalogIfVolume(reader),
                       let directory = catalogPath.reduce(Optional(catalog.root), { dir, component in
                           dir?.subdirectories.first(where: { $0.name == component }) })?
                         .subdirectories.first(where: { $0.name == name }),
@@ -1546,6 +1577,8 @@ final class DiskExplorerViewModel: RefreshableViewModel, HexEditable {
     /// Whether the selected disk can be saved as a sector dump
     var canExportDisk: Bool {
         if case .hardDisk = selectedDrive { return false }
+        // An IDE volume is its image file (or part of it), up to 260 MB
+        if case .ramDisk(let letter) = selectedDrive, ramDrive(letter)?.card == .ide { return false }
         return sectorCount > 0
     }
 
@@ -1554,7 +1587,7 @@ final class DiskExplorerViewModel: RefreshableViewModel, HexEditable {
         switch (selectedDrive) {
         case .floppy(let index): return DiskDrivesModel.shared.floppyURL(index)
         case .hardDisk(let index): return DiskDrivesModel.shared.hardDiskURL(index)
-        case .ramDisk: return nil
+        case .ramDisk(let letter): return ramDrive(letter)?.ideVolume.flatMap { DiskDrivesModel.shared.ideURL($0.drive) }
         }
     }
 
@@ -1656,6 +1689,15 @@ private final class LiveFloppyReader: TISectorReader {
 
 
 /// Reads a RAM disk's sectors through the CPU lock, one at a time.
+/// The catalog, but none for an IDE volume the DSR wouldn't accept (a FAT drive, say), whose
+/// sector 0 would otherwise be read as a floppy's VIB
+private func catalogIfVolume(_ reader: TISectorReader) -> TIDiskCatalog? {
+    if let ram = reader as? RAMDiskReader, ram.drive.card == .ide, !IDEVolumeFormat.isVolume(vib: ram.readSector(0) ?? []) {
+        return nil
+    }
+    return TIDiskCatalog.read(reader)
+}
+
 private struct RAMDiskReader: TISectorReader {
     let drive: RAMDiskDrive
 

@@ -21,6 +21,7 @@ A TI-99/4A home computer emulator for macOS, written in Swift and SwiftUI.
 | SuperAMS (1, 2, 4 or 8 MB) | `SAMSMemory.swift` | Follows MAME `samsmem.cpp`; CRU >1E00, bit 0 = mapper registers at >4000, bit 1 = mapping mode. Over 1 MB, as Classic99 and js99er: see **Settings** |
 | Myarc MEXP-1 128K/512K, Horizon RAMdisk 4000B | `MyarcMemory.swift`, `HorizonRAMDisk.swift` | MAME `myarcmem.cpp`, `horizon.cpp` (LGPL-2.1+); see `docs/memory-cards.md` |
 | CorComp Memory Plus 256K/512K | `CorCompMemory.swift` | Not in MAME; inferred from its DSR (v3.1, v2.42) and board; see `docs/memory-cards.md` |
+| Nouspikel IDE card | `NouspikelIDE.swift`, `ATADrive.swift`, `RTCChips.swift`, `HFDC/IDEVolume.swift` | MAME `tn_ide.cpp` (LGPL-2.1+), `atahle.cpp`, `bq4847.cpp`, `bq48x2.cpp`, `rtc65271.cpp` (BSD-3-Clause); master/slave raw or CHD drives, 512K SRAM file, four clock chips. See `docs/ide.md` |
 | P-Code card (UCSD p-System) | `PCodeCard.swift` | MAME `pcode.cpp` (LGPL-2.1+); see `docs/pcode-card.md` |
 | RS232/PIO cards (up to two, >1300 and >1500) | `RS232Card.swift`, `TMS9902.swift`, `Serial/` | MAME `ti_rs232.cpp` (LGPL-2.1+) and `tms9902.cpp` (BSD-3-Clause); ports go to files, pipes, `/dev/cu.*`, TCP, null modem, loopback or an Epson FX-80 printer. See `docs/rs232.md` |
 | Thermal Printer (sidecar, >1800) | `ThermalPrinter.swift`, `ThermalPaper.swift` | MAME `sidecar/thermal.cpp` (LGPL-2.1+), its paper stepper from `steppers.cpp`/`bitmap_printer.cpp` (BSD-3-Clause); jobs go to a Mac printer or PDFs. See `docs/thermal-printer.md` |
@@ -65,6 +66,7 @@ Details per area live in `docs/`. Read the file before working in that area, and
 | Breakpoints window, hooks, checks | `docs/breakpoints.md` |
 | Heat Map (recording hooks, spaces, time range, minimap/detail) | `docs/heatmap.md` |
 | GPL Explorer (the interpreter's fetch at >0078, GPL Step/Step Over, GPL PC breakpoints) | `docs/gpl-explorer.md` |
+| Nouspikel IDE card (decoding, latches, ATA drives, clocks, SRAM file, volumes and partitions, Du2k/IDE DSR) | `docs/ide.md` |
 | P-Code card, p-System disks, p-code disassembler, p-Code Explorer | `docs/pcode-card.md` |
 | RS232/PIO cards, TMS9902, port connections, FX-80 printer, Serial Explorer | `docs/rs232.md` |
 | Thermal Printer (latches, heat monoflop, paper stepper, jobs, window, End key) | `docs/thermal-printer.md` |
@@ -72,7 +74,7 @@ Details per area live in `docs/`. Read the file before working in that area, and
 | TI BASIC Explorer (memory layout, the line-start hook at >1990/>19BA, Step Line/Over, BASIC line and variable write breakpoints) | `docs/basic-explorer.md` |
 | Saved states (`.tistate`, what's exact, media, PICO9918 limits) | `docs/save-state.md` |
 | Automation launch flag (background-clickable pickers, Automation menu) | `docs/automation.md` |
-| MCP server launch flag (`type`, `read_screen`, `state`, `peek`/`poke`, `open`, `open_window`/`close_window`, `ui`, `menu`, `alert`, `pasteboard`, `remove_cartridge`, `save_state`/`load_state`, `pause`/`step`, `load_interrupt`, `screenshot`, `quit`, `wait_for_text`, `breakpoints`, `joystick`, `cru`, `sound` (with the SID and FORTi), `heatmap`, `speech`, `grommy2`, `gramkracker`, `pcode`, `serial`, `thermal`, `mbx`, `strangecart`, `ramdisk` tools) | `docs/mcp.md` |
+| MCP server launch flag (`type`, `read_screen`, `state`, `peek`/`poke`, `open`, `open_window`/`close_window`, `ui`, `menu`, `alert`, `pasteboard`, `remove_cartridge`, `save_state`/`load_state`, `pause`/`step`, `load_interrupt`, `screenshot`, `quit`, `wait_for_text`, `breakpoints`, `joystick`, `cru`, `sound` (with the SID and FORTi), `heatmap`, `speech`, `grommy2`, `gramkracker`, `pcode`, `serial`, `thermal`, `mbx`, `strangecart`, `ramdisk`, `ide` tools) | `docs/mcp.md` |
 | Licenses of ported code, packages and bundled tools; what a release needs | `docs/licensing.md` |
 | Check for Updates (Sparkle), the appcast, making a release | `docs/updates.md` |
 | Help > Report a Bug (the zip, `LogRing` stdout/stderr capture, prefilled GitHub issue) | `docs/bug-reports.md` |
@@ -137,6 +139,7 @@ Details per area live in `docs/`. Read the file before working in that area, and
 | Attach the Thermal Printer, choose its output, feed paper, end or save a job | `thermal` (`state`, `set`, `feed`, `print`, `discard`, `pages`) | the Thermal Printer window |
 | Plug in the MBX, press its keys, speak to it, read its RAM | `mbx` (`state`, `set`, `press`, `stick`, `say`, `peek`, `power_cycle`) | Settings > Emulator, the MBX Keypad window |
 | Step the MBX's 6809, disassemble it, edit its RAM and registers, log the TI link | `mbx` (`registers`, `disassemble`, `step`, `step_over`, `poke`, `set_register`, `record`/`log`) | the MBX Explorer |
+| Fit the IDE card, pick its clock, insert its drives, make an image, clear or import its SRAM | `ide` (`state`, `set`, `new_image`, `clear_sram`, `import_sram`) | Settings > Disks |
 | Insert the StrangeCart, list or select its images | `strangecart` (`state`, `insert`, `select`) | Cartridges > Insert StrangeCart, Settings > StrangeCart |
 | Hold joystick directions | `joystick` | the Automation menu's Hold/Release |
 | Quit the app | `quit` (the app ignores `kill`'s SIGTERM) | `kill -9` |

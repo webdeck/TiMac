@@ -56,6 +56,7 @@ final class RecentFiles {
     enum Kind: String, CaseIterable {
         case floppy = "RecentFloppies"
         case hardDisk = "RecentHardDisks"
+        case ide = "RecentIDEDrives"
         case tape = "RecentTapes"
         case cartridge = "RecentCartridges"
         case state = "RecentStates"
@@ -137,12 +138,16 @@ final class DiskDrivesModel {
 
     @ObservationIgnored private var floppyURLs: [URL?] = Array(repeating: nil, count: MyarcHFDC.floppyCount)
     @ObservationIgnored private var hardDiskURLs: [URL?] = Array(repeating: nil, count: MyarcHFDC.hardDiskCount)
+    /// The IDE card's master and slave
+    private(set) var ideNames: [String?] = [nil, nil]
+    @ObservationIgnored private var ideURLs: [URL?] = [nil, nil]
 
     @ObservationIgnored private let writeQueue = DispatchQueue(label: "com.webdeck.TiMac.disk-writer", qos: .utility)
     @ObservationIgnored private var hfdc: MyarcHFDC { return MemoryBus.shared.hfdc }
 
     private static func floppyBookmarkKey(_ index: Int) -> String { return "HFDCFloppyBookmark\(index + 1)" }
     private static func hardDiskBookmarkKey(_ index: Int) -> String { return "HFDCHardDiskBookmark\(index + 1)" }
+    private static func ideBookmarkKey(_ index: Int) -> String { return "IDEBookmark\(index + 1)" }
 
     private static var floppyTypes: [UTType] {
         return DiskImageFormats.floppyExtensions.compactMap { UTType(filenameExtension: $0) }
@@ -180,6 +185,13 @@ final class DiskDrivesModel {
                 }
             }
         }
+        for index in 0..<2 {
+            if let url = Self.resolveBookmark(key: Self.ideBookmarkKey(index)) {
+                if (!insertIDE(index, url: url, showErrors: false)) {
+                    UserDefaults.standard.removeObject(forKey: Self.ideBookmarkKey(index))
+                }
+            }
+        }
     }
 
     /// Replaces every drive's image with the ones the settings name, after a saved state replaced
@@ -196,6 +208,11 @@ final class DiskDrivesModel {
         for index in 0..<MyarcHFDC.hardDiskCount {
             ejectHardDisk(index)
             defaults.set(hardDiskBookmarks[index], forKey: Self.hardDiskBookmarkKey(index))
+        }
+        let ideBookmarks = (0..<2).map { defaults.data(forKey: Self.ideBookmarkKey($0)) }
+        for index in 0..<2 {
+            ejectIDE(index)
+            defaults.set(ideBookmarks[index], forKey: Self.ideBookmarkKey(index))
         }
         insertFromBookmarks()
     }
@@ -544,6 +561,128 @@ final class DiskDrivesModel {
         hardDiskURLs[index] = nil
         hardDiskNames[index] = nil
         UserDefaults.standard.removeObject(forKey: Self.hardDiskBookmarkKey(index))
+    }
+
+
+    // MARK: IDE drives (the Nouspikel IDE card)
+
+    static let ideDriveNames = ["Master", "Slave"]
+    static let ideExtensions = ["img", "hda", "chd", "ide", "raw"]
+
+    func ideURL(_ index: Int) -> URL? { return ideURLs[index] }
+
+    func chooseIDE(_ index: Int) {
+        guard !NSApp.isShowingModal else { return }
+        let panel = NSOpenPanel()
+        panel.title = "Insert IDE \(Self.ideDriveNames[index]) Drive"
+        panel.prompt = "Insert"
+        panel.allowedContentTypes = Self.ideExtensions.compactMap { UTType(filenameExtension: $0) }
+        panel.allowsMultipleSelection = false
+        panel.canChooseDirectories = false
+        guard let url = Automation.run(panel).first else { return }
+        _ = insertIDE(index, url: url, showErrors: true)
+    }
+
+    /// Attaches a CHD (512-byte sectors) or raw image to the master (0) or slave (1).
+    @discardableResult
+    func insertIDE(_ index: Int, url: URL, showErrors: Bool) -> Bool {
+        let accessing = url.startAccessingSecurityScopedResource()
+        let image: ATAImage
+        do {
+            image = try openATAImage(url: url)
+        } catch {
+            if (accessing) { url.stopAccessingSecurityScopedResource() }
+            if (showErrors) {
+                Self.showError("Unable to insert IDE drive", "\(url.lastPathComponent): \(error.localizedDescription)")
+            } else {
+                print("DiskDrivesModel: Unable to restore \(url.lastPathComponent): \(error.localizedDescription)")
+            }
+            return false
+        }
+        let oldURL = ideURLs[index]
+        let drive = MemoryBus.shared.ide.drives[index]
+        TMS9900CPU.shared.performAtInstructionBoundary {
+            drive.attach(image, url: url)
+            if let oldURL = oldURL, oldURL != url {
+                oldURL.stopAccessingSecurityScopedResource()
+            }
+        }
+        ideURLs[index] = url
+        ideNames[index] = url.lastPathComponent + (image.isWritable ? "" : " (read-only)")
+        Self.saveBookmark(url, key: Self.ideBookmarkKey(index))
+        if (showErrors) {
+            RecentFiles.shared.note(url, kind: .ide)
+        }
+        return true
+    }
+
+    func ejectIDE(_ index: Int) {
+        guard let url = ideURLs[index] else { return }
+        let drive = MemoryBus.shared.ide.drives[index]
+        TMS9900CPU.shared.performAtInstructionBoundary {
+            drive.attach(nil, url: nil)
+            url.stopAccessingSecurityScopedResource()
+        }
+        ideURLs[index] = nil
+        ideNames[index] = nil
+        UserDefaults.standard.removeObject(forKey: Self.ideBookmarkKey(index))
+    }
+
+    /// Sizes for New IDE Image, in 512-byte sectors (Du2k's table; 260 MB is the DSR's most)
+    static let ideImageSizes: [(name: String, sectors: Int)] = [
+        ("16 MB", 0x8000), ("32 MB", 0x10000), ("64 MB", 0x20000), ("128 MB", 0x40000), ("260 MB", 0x7c000),
+    ]
+
+    /// Creates a raw IDE image, formatted as an empty IDE DSR volume, and offers to insert it.
+    func newIDEImage() {
+        guard !NSApp.isShowingModal else { return }
+        let panel = NSSavePanel()
+        panel.title = "New IDE Image"
+        panel.nameFieldStringValue = "Untitled.img"
+        if let type = UTType(filenameExtension: "img") {
+            panel.allowedContentTypes = [type]
+        }
+        let popup = NSPopUpButton(frame: .zero, pullsDown: false)
+        for size in Self.ideImageSizes {
+            popup.addItem(withTitle: size.name)
+        }
+        popup.selectItem(at: 1)
+        let name = NSTextField(string: "IDEDISK")
+        name.widthAnchor.constraint(equalToConstant: 110).isActive = true
+        let stack = NSStackView(views: [NSTextField(labelWithString: "Size:"), popup,
+                                        NSTextField(labelWithString: "Volume name:"), name])
+        stack.orientation = .horizontal
+        stack.edgeInsets = NSEdgeInsets(top: 8, left: 8, bottom: 8, right: 8)
+        panel.accessoryView = stack
+        guard let url = Automation.run(panel).first else { return }
+        let sectors = Self.ideImageSizes[max(0, popup.indexOfSelectedItem)].sectors
+        if let problem = Self.createIDEImage(url: url, sectors: sectors, volumeName: name.stringValue) {
+            Self.showError("Unable to create IDE image", "\(url.lastPathComponent): \(problem)")
+            return
+        }
+        let choice = Self.askDrive(message: "Insert \(url.lastPathComponent)?",
+                                   detail: "The new drive holds an empty volume, ready for the IDE DSR.",
+                                   drives: Self.ideDriveNames.map { "the IDE \($0)" })
+        if let index = choice {
+            insertIDE(index, url: url, showErrors: true)
+        }
+    }
+
+    /// Writes a raw image of `sectors` 512-byte sectors holding an empty volume; nil, or the problem.
+    nonisolated static func createIDEImage(url: URL, sectors: Int, volumeName: String) -> String? {
+        do {
+            try RawATAImage.create(url: url, sectors: sectors)
+            let image = try RawATAImage(url: url)
+            defer { image.close() }
+            IDEVolumeFormat.format(name: volumeName, tiSectors: sectors * 2) { sector, bytes in
+                var data = image.read(sector / 2) ?? [UInt8](repeating: 0, count: 512)
+                data.replaceSubrange((sector & 1) * 256..<(sector & 1) * 256 + 256, with: bytes)
+                image.write(sector / 2, data)
+            }
+            return nil
+        } catch {
+            return error.localizedDescription
+        }
     }
 
 

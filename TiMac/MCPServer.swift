@@ -190,7 +190,7 @@ struct MCPTools {
     /// Replies with a content block (`text(_:)`, or an image) and whether it's an error
     let run: (_ arguments: [String: Any], _ reply: @escaping ([String: Any], Bool) -> Void) -> Void
 
-    static let all: [MCPTools] = [typeText, readScreen, state, peek, poke, open, saveState, loadState, openWindow, closeWindow, cru, sound, heatMap, speech, grommy2, gramKracker, pcode, serial, thermal, ramDisk, strangeCart, removeCartridge, reset, pause, resume, step, loadInterrupt, screenshot, quit, waitForText, breakpoints, joystick, mbx, menu, pasteboard, alert, ui]
+    static let all: [MCPTools] = [typeText, readScreen, state, peek, poke, open, saveState, loadState, openWindow, closeWindow, cru, sound, heatMap, speech, grommy2, gramKracker, pcode, serial, thermal, ide, ramDisk, strangeCart, removeCartridge, reset, pause, resume, step, loadInterrupt, screenshot, quit, waitForText, breakpoints, joystick, mbx, menu, pasteboard, alert, ui]
 
     static func text(_ text: String) -> [String: Any] { ["type": "text", "text": text] }
 
@@ -570,7 +570,7 @@ struct MCPTools {
             breakpoints, mbxKeypad, about, settings; timingStats and slowOpcodeStats only with -Debug YES (else they close again). \
             tab picks a tab: Settings' (Emulator, Video, Memory Exp, Disks, TIPI, FinalGROM99, StrangeCart, GRAM Kracker, Updates, ROMs; Debugging with -Debug YES), the VDP Explorer's (Registers, Enhanced, Palette, Status, GPU, Tables, Sprites, \
             VRAM, Memory, Config; F18A tabs only while unlocked, Config only on a PICO9918), the Disk \
-            Explorer's (Catalog, Sectors, Track, Log), the CRU Explorer's (9901, Bits, Log) or the \
+            Explorer's (Catalog, Sectors, Track, Log; IDE and Clock while the IDE card is on), the CRU Explorer's (9901, Bits, Log) or the \
             Sound Explorer's (soundExplorer: Scope, SID, FORTi, Log; SID and FORTi only while that card is on), the Speech Explorer's (speechExplorer: Scope, Log, Vocabulary), the Serial Explorer's (serialExplorer: Log, Terminal, Registers, Printer), the MBX Explorer's (mbxExplorer: CPU, Speech, I/O, Memory, Log) \
             or the Heat Map's (heatMap: CPU, VRAM, GROM, Banked).
             """,
@@ -1164,7 +1164,7 @@ struct MCPTools {
         })
 
     /// A CRU base given as >1200, 0x1200 or the number 4608.
-    private static func cruBase(_ value: Any?) -> UInt16? {
+    static func cruBase(_ value: Any?) -> UInt16? {
         if let n = value as? Int { return UInt16(truncatingIfNeeded: n) }
         guard var text = value as? String else { return nil }
         if text.hasPrefix(">") { text.removeFirst() } else if text.lowercased().hasPrefix("0x") { text.removeFirst(2) }

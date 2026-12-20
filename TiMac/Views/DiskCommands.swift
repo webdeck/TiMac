@@ -11,6 +11,7 @@ import SwiftUI
 struct DiskCommands: Commands {
     private let disks = DiskDrivesModel.shared
     @AppStorage(DiskController.defaultsKey) private var diskController = DiskController.saved
+    @AppStorage(NouspikelIDE.enabledKey) private var ideEnabled = false
 
     var body: some Commands {
         CommandMenu("Disks") {
@@ -74,6 +75,33 @@ struct DiskCommands: Commands {
                 }
             }
             .disabled(diskController == .none)
+
+            if (ideEnabled) {
+                Divider()
+                ForEach(0..<2, id: \.self) { index in
+                    Menu("IDE \(DiskDrivesModel.ideDriveNames[index])") {
+                        Text(disks.ideNames[index] ?? "No drive")
+                        Divider()
+                        Button("Insert IDE Drive…") {
+                            disks.chooseIDE(index)
+                        }
+                        RecentFilesMenu(title: "Insert Recent", kind: .ide) { url in
+                            disks.insertIDE(index, url: url, showErrors: true)
+                        }
+                        Button("Eject") {
+                            disks.ejectIDE(index)
+                        }
+                        .disabled(disks.ideNames[index] == nil)
+                        Button("Show in Finder") {
+                            DiskDrivesModel.revealInFinder(disks.ideURL(index))
+                        }
+                        .disabled(disks.ideNames[index] == nil)
+                    }
+                }
+                Button("New IDE Image…") {
+                    disks.newIDEImage()
+                }
+            }
         }
     }
 }
@@ -132,7 +160,8 @@ extension RecentFiles {
 }
 
 
-/// Drive icons with activity dots in the emulator window's title bar: DSK1-4, then WDS1-3.
+/// Drive icons with activity dots in the emulator window's title bar: DSK1-4, then WDS1-3, then
+/// the IDE card's master and slave.
 ///
 /// Each drive is dimmed with no disk, plain when idle, red while writing and green while
 /// reading. The Disks menu's title can't show those colors (the menu bar draws a
@@ -190,6 +219,15 @@ final class DiskMenuLights: NSObject, NSMenuDelegate {
                 newLights.append(DriveLights(isFloppy: false, isInserted: disks.hardDiskNames[i] != nil,
                                              isReading: now - activity.lastRead < hold,
                                              isWriting: now - activity.lastWrite < hold))
+            }
+        }
+        let ide = MemoryBus.shared.ide
+        if (ide.isEnabled) {
+            for i in 0..<2 {
+                let activity = ide.driveActivity[i]
+                newLights.append(DriveLights(isFloppy: false, isInserted: disks.ideNames[i] != nil,
+                                             isReading: ide.now - activity.lastRead < hold,
+                                             isWriting: ide.now - activity.lastWrite < hold))
             }
         }
 
@@ -279,6 +317,18 @@ final class DiskMenuLights: NSObject, NSMenuDelegate {
                                    },
                                    eject: { disks.ejectHardDisk(index) },
                                    reveal: { DiskDrivesModel.revealInFinder(disks.hardDiskURL(index)) }))
+        }
+        if (MemoryBus.shared.ide.isEnabled) {
+            menu.addItem(.separator())
+            for index in 0..<2 {
+                menu.addItem(driveItem("IDE \(DiskDrivesModel.ideDriveNames[index])", media: disks.ideNames[index], enabled: true,
+                                       insertTitle: "Insert IDE Drive…", insert: { disks.chooseIDE(index) },
+                                       recent: RecentFiles.shared.menuItem("Insert Recent", kind: .ide) {
+                                           disks.insertIDE(index, url: $0, showErrors: true)
+                                       },
+                                       eject: { disks.ejectIDE(index) },
+                                       reveal: { DiskDrivesModel.revealInFinder(disks.ideURL(index)) }))
+            }
         }
         menu.addItem(.separator())
         menu.addItem(ClosureMenuItem("Show Disk Explorer") { [weak self] in

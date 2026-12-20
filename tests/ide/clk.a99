@@ -1,0 +1,56 @@
+* Clock chip check for the Nouspikel IDE card at CRU >1000.
+* Sets 2026-12-20 11:30:00 on the RTC-65271 and the bq4842, then loops
+* copying RTC registers 0-13 to >2000 and the bq4842's top 16 bytes to >2010.
+       AORG >A000
+       DEF  START
+START  LWPI >20E0
+       LIMI 0
+       LI   R12,>1000
+       SBO  0              card on
+* bq4842: page 15 at >5000 (select with bit 2, writes protected by bit 5)
+       SBZ  1
+       SBO  5
+       SBO  2
+       CLR  @>401E         page = >1E / 2 = 15
+       SBZ  2
+       SBZ  5
+       LI   R0,>8000       control: W
+       MOVB R0,@>5FF8
+       LI   R0,>2600
+       MOVB R0,@>5FFF      year
+       LI   R0,>1200
+       MOVB R0,@>5FFE      month
+       LI   R0,>2000
+       MOVB R0,@>5FFD      date
+       LI   R0,>1100
+       MOVB R0,@>5FFB      hours
+       LI   R0,>3000
+       MOVB R0,@>5FFA      minutes
+       CLR  R0
+       MOVB R0,@>5FF9      seconds
+       MOVB R0,@>5FF8      control: run
+* RTC-65271: registers mapped at >4000 with bit 1 on
+       SBO  1
+       LI   R1,RTCSET
+RS     MOVB *R1+,@>4020    index
+       MOVB *R1+,@>4030    data
+       CI   R1,RTCEND
+       JL   RS
+LOOP   LI   R1,>2000
+       CLR  R2
+LP1    MOVB R2,@>4020
+       MOVB @>4030,*R1+
+       AI   R2,>0100
+       CI   R2,>0E00
+       JL   LP1
+       SBZ  1
+       LI   R2,>5FF0
+LP2    MOVB *R2+,*R1+
+       CI   R2,>6000
+       JL   LP2
+       SBO  1
+       JMP  LOOP
+* index, value pairs: B=SET+24h (BCD), the time, then B=24h
+RTCSET BYTE 11,>82,9,>26,8,>12,7,>20,4,>11,2,>30,0,>00,11,>02
+RTCEND
+       END

@@ -146,6 +146,7 @@ TiMac supports the following peripherals, configured in the **Settings** window 
   - Myarc Memory Expansion MEXP-1 (128K or 512K, with its RAM disk DSR)
   - CorComp Memory Plus (256K or 512K, with its RAM disk DSR, v3.1 or v2.42)
   - Horizon RAMdisk 4000B, with RAMBO and its RAM kept between launches
+- Thierry Nouspikel's IDE card, with two hard disks and a clock, for Fred Kaal's IDE DSR (see **IDE Card**)
 - [Grommy2](https://github.com/Speccery/StrangeCart-Doc/blob/main/grommy2/README.md) system GROM replacement, for [TePhOS 9t9](https://tephos.com) (see **Grommy2 and TePhOS 9t9**)
 - Miller's Graphics GRAM Kracker, with a cartridge in its slot (see **GRAM Kracker**)
 - TI P-Code card, which runs the UCSD p-System (see **P-Code Card**)
@@ -257,6 +258,20 @@ Turn it on with **Cartridges > Enable GRAM Kracker** or in the **GRAM Kracker** 
 
 A cartridge in the slot wins wherever it has a GROM or ROM, as on the real GRAM Kracker, so remove it (Cartridges > Remove Cartridge) before **Init Module Space** or **Load Module**: with a ROM cartridge in the slot, the loader's RAM check reads the cartridge's ROM and stops with **Write protect active**.  **Clear GRAM…** erases everything back to the self-test menu a new GRAM Kracker shows.  **Save GRAM…** writes the GRAM and both RAM banks to a file (the 80K `gkracker.nvram` format MAME uses), and **Restore GRAM…** (or **Cartridges > Restore Recent GRAM**) loads one back and resets the console.  The Quick Look extension previews a saved GRAM file: select it in the Finder and press the space bar to see what each GRAM and RAM bank holds (the programs, DSRs and subprograms in its header).  The GROM Explorer edits GRAM, and saved states keep its contents.
 
+### IDE Card
+
+Thierry Nouspikel's IDE card holds two IDE hard disks (master and slave), 512K of battery-backed SRAM for its DSR, and a clock chip.  TiMac runs Fred Kaal's IDE DSR (v18 tested), which gives devices `IDE1`–`IDE8`, `CALL` subprograms such as `IDEDIR`, `IDEST`, `IDETD` and `IDESC` in Extended BASIC, and DSK1 emulation; his Du2k utility initializes and partitions the disks, Dm2k copies files, and CopyFat copies V9T9 files and disk images from a FAT16 or FAT32 drive (a raw image made on the Mac).  **The DSR and utilities are not included with TiMac.**
+
+Turn the card on in the **IDE card** group of **Settings > Disks**.  Its CRU address is `>1000` by default (`>1200` or another free one when the TIPI holds `>1000`), and the clock chip is a bq4847 (the default), bq4852, bq4842 or RTC-65271; the DSR drives the bq4847 and bq4852.  Changing the card resets the console; TiMac asks first.  The clock keeps time from the Mac's clock plus whatever the TI sets, so it runs while TiMac is quit.
+
+The card has no ROM: the DSR is loaded into the SRAM once, from Editor/Assembler option 5 with `DSK1.IDELOAD` from its disk.  Choose where its files are, type the card's CRU digit, and the loader probes the clock, loads the pages and sets the DSR options.  The SRAM is saved on your Mac and kept between launches, as the card's battery would.  **Import SRAM…** loads an SRAM image, and **Clear SRAM…** erases it.
+
+Each drive is a raw image (`.img` or `.hda`, 512-byte sectors) or a MAME CHD with 512-byte sectors.  Insert and eject them in the settings, from the **Disks** menu (**IDE Master** and **IDE Slave**), or with the title bar's drive icons, which show the IDE drives' reads and writes after the other drives.  **New IDE Image…** creates a raw image of 16, 32, 64, 128 or 260 MB that already holds an empty volume, ready for `SAVE IDE1.NAME`.  A drive with a Du2k partition table (up to 8 partitions on the two drives) is one `IDE` device per partition, numbered from the master's first partition.
+
+The Disk Explorer lists each IDE device under **IDE card**, with its catalog and sectors and the ATA commands in its log, and adds **IDE** and **Clock** tabs while the card is on (see **Disk Explorer**).  Saved states keep the card, its SRAM and its drives' registers.
+
+The Quick Look extension previews IDE drives saved as `.hda` or `.chd`: select one in the Finder and press the space bar to see each partition's catalog.  It doesn't preview `.img` files, because macOS treats them as Mac disk images.
+
 ## Settings
 
 The **Settings** window (`⌘,`) has these tabs:
@@ -277,7 +292,7 @@ The **Settings** window (`⌘,`) has these tabs:
 - **Memory Exp**:
   - **Memory Expansion**: None, 32k (the default), a 1, 2, 4 or 8 MB SuperAMS, or a Myarc 128K or 512K card at CRU >1000 or >1900 (if the TIPI is at >1000, the card goes at >1900; needs `ti99_myarcmem.zip` in the ROMs folder; its DSR is adjusted for the address you pick).  **Keep RAM when off** saves the card's RAM, and so its RAM disk, to a file between launches, like the later card that had its own external power supply; Clear RAM… erases it.  From Extended BASIC, partition the card before using the `RD` device: `CALL PART(32,400,80)` on the 512K card (32K for BASIC, a 400K RAM disk, 80K print spooler; the three must add up to 480), or for example `CALL PART(32,64,32)` on the 128K card (adding up to 96).  Myarc Extended BASIC II (its 128K O.S. from a SuperSpace cartridge and the `128KOS` disk) needs the card at >1000.  Or a CorComp 256K or 512K card at CRU >1000 or >1400 (the second card, DSK6), with its DSR v3.1 or v2.42: needs the DSR's `.bin` file in the ROMs folder (note that these roms are separate, and are not part of the MAME `ti99_complete.zip` ROM collection.)  Its RAM disk is DSKR (and DSK5, or another number with `DELETE "SD.n"`): 224K on the 256K card, 480K on the 512K.  `CALL RAMGR` (v3.1) or `CALL RMGR` (v2.42) in TI BASIC runs its manager.  It also has **Keep RAM when off** and **Clear RAM…**.  Changing it resets the console; TiMac asks first.
   - **Horizon RAMdisk 4000B**: CRU address, RAM chips (128K or 512K, 0–32 of them), ROS size (8K or 32K), an optional 32K expansion on the card (with Memory Expansion None), and RAMBO (maps Horizon pages at >6000–7FFF).  Its RAM is saved to a file and kept between launches; Clear, Save and Restore RAM buttons.  Its ROS 8 needs a 32K expansion that is already on when the Horizon powers up, or the console hangs at the title screen.  The 32k choice and the Myarc card are on from the start; the CorComp card turns its RAM on only during its own power-up, which goes in CRU order.  So with both the CorComp card and the Horizon, give the Horizon a higher CRU address than the CorComp: with the CorComp at >1000, the Horizon's default >1200 works; with the CorComp at >1400 (when the TIPI has >1000), set the Horizon to >1600 or higher.
-- **Disks**: the disk controller: None, TI Disk Controller, CorComp Disk Controller, CorComp Disk Controller Rev A, Myarc Disk Controller or Myarc HFDC (see **Disks**). With a CorComp card, each drive's head step (15, 10, 6 or 3 ms; the card's DIP switches). With the Myarc Disk Controller, its chip (WD1770 or WD1772; resets the console), the Turbo switch and each drive's head step (6 ms, or 20 ms on the WD1770 and 2 ms on the WD1772).
+- **Disks**: the disk controller: None, TI Disk Controller, CorComp Disk Controller, CorComp Disk Controller Rev A, Myarc Disk Controller or Myarc HFDC (see **Disks**). With a CorComp card, each drive's head step (15, 10, 6 or 3 ms; the card's DIP switches). With the Myarc Disk Controller, its chip (WD1770 or WD1772; resets the console), the Turbo switch and each drive's head step (6 ms, or 20 ms on the WD1770 and 2 ms on the WD1772).  The **IDE card** group fits the Nouspikel IDE card (see **IDE Card**).
 - **TIPI** (see **TIPI**), **FinalGROM99** (see **FinalGROM99**), **Updates** (see **Updates**).
 - **ROMs**: the folder with the ROM images, and which ROM sets were found in it (see **Installation**).
 
@@ -376,7 +391,7 @@ A list of every menu item.  Items that need a paused emulator, a cartridge, a di
 The right side of the emulator window's title bar has icons that show what the tape decks, disk drives and TIPI are doing.  Click an icon for a menu.  The icons are only in the emulator window.  The **Disks** and **Tapes** menus have the same controls, except the cassette slider.
 
 - **Cassettes** (CS1 and CS2): green while playing, red while recording, plain when stopped, and dimmed with no tape.  The reels turn while the tape moves.  The menu has the same items as the **Tapes** menu, plus a slider per deck that shows the tape's position.  Drag it to move through the tape; you hear the tape as you go.
-- **Disk drives**, the same drives as the **Disks** menu: each drive is green while it reads, red while it writes, plain when idle, and dimmed with no disk.  The menu lists each drive's disk, with **Insert Disk…** (or **Insert Hard Disk…**), **Insert Recent**, **Eject** and **Show in Finder**, and **Show Disk Explorer** at the bottom.
+- **Disk drives**, the same drives as the **Disks** menu: each drive is green while it reads, red while it writes, plain when idle, and dimmed with no disk.  The menu lists each drive's disk, with **Insert Disk…** (or **Insert Hard Disk…**), **Insert Recent**, **Eject** and **Show in Finder**, and **Show Disk Explorer** at the bottom.  With the IDE card on, its master and slave drives come last.
 - **TIPI**: shown only while the TIPI is turned on.  The up arrow flashes red as the TI sends to the TIPI, and the down arrow green as it receives.  The icon is dimmed while TiMac isn't connected to the TIPI.  The menu shows the connection state (and why it failed, if it did), the TIPI's address, and **Open TIPI Web Page**.
 
 ## Explorers
@@ -545,6 +560,10 @@ When the emulator is paused, the catalog can also change the disk:
 
 RAM disks on memory cards are listed below the drives: under **Horizon RAMdisk**, the drives its ROS 8 has set up with its CFG program, by drive name (`DSK5`, …); under **Myarc RAM disk**, `RD` once `CALL PART` has made it; under **CorComp Memory Plus**, `DSKR`.  Their catalog and sectors work as for a floppy, including the changes above while paused (except New Directory), and they are read again as the TI writes to them.  They have no tracks or log.
 
+With the IDE card on, its devices are listed under **IDE card**: `IDE1`, `IDE2`, … with their volume names, one per drive or per partition.  Their catalog, sectors and changes while paused work as for a hard disk, and the log shows the ATA commands (**IDE master** or **IDE slave**).  Two more tabs show the card:
+- **IDE**: its CRU bits, the SRAM page, whether the SRAM holds a DSR, the interrupt lines and the volumes, and each drive's image and ATA registers (status bits, error, sector count and number, cylinder, device/head, the last command).
+- **Clock**: the clock chip, its time, and its registers as the TI would read them.
+
 ### GROM Explorer
 
 `⌥⇧⌘G` opens this window.  It shows a 256-byte window of GROM memory.  The data is displayed as side-by-side hex and ASCII, or GPL code disassembly.  The starting address can be edited at any time.  With the Grommy2 fitted, a picker shows `>0000`–`>5FFF` as the console reads it, or any of the board's banks, its GRAM or its recovery GROM, with its mode and banks above.  The arrow buttons move 256 bytes back or forward, staying within the 8K GROM shown.  In disassembly, they continue from the line after the last one shown, and go back to the previous starting address.
@@ -662,6 +681,10 @@ TiMac builds on the work of many people and would not be possible without their 
 | `myarcfdc.cpp` | `MyarcDiskController.swift` | LGPL-2.1+ | Michael Zapf |
 | `myarcmem.cpp` | `MyarcMemory.swift` | LGPL-2.1+ | Michael Zapf |
 | `horizon.cpp` | `HorizonRAMDisk.swift` | LGPL-2.1+ | Michael Zapf |
+| `tn_ide.cpp` | `NouspikelIDE.swift` | LGPL-2.1+ | Michael Zapf |
+| `bq4847.cpp`, `bq48x2.cpp` | `RTCChips.swift` | BSD-3-Clause | Michael Zapf |
+| `rtc65271.cpp` | `RTCChips.swift` | BSD-3-Clause | Raphael Nabet, R. Belmont |
+| `atahle.cpp`, `atastorage.cpp` | `ATADrive.swift` | BSD-3-Clause | smf |
 | `pcode.cpp` | `PCodeCard.swift` | LGPL-2.1+ | Michael Zapf |
 | `hfdc.cpp` | `MyarcHFDC.swift` | LGPL-2.1+ | Michael Zapf |
 | `ti99_dsk.cpp` | `TI99DiskFormats.swift` | LGPL-2.1+ | Michael Zapf |

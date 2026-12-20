@@ -262,6 +262,7 @@ class TMS9901CRU {
         case hfdc = 0, rs232Card1 = 1, rs232Card2 = 2
         /// Not a PEB card: the Thermal Printer's paper-feed button, on the I/O port's EXTINT*
         case thermalPrinter = 3
+        case ide = 4
     }
     private var peripheralInterruptSources: UInt8 = 0
 

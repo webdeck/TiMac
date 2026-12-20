@@ -31,6 +31,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         TIPILocalServer.shared.stop()
         GRAMKracker.shared.saveNow()
         MemoryBus.shared.horizon.saveNow()
+        MemoryBus.shared.ide.saveNow()
         MemoryBus.shared.myarcMemory.saveNow()
         MemoryBus.shared.corcompMemory.saveNow()
         // Ends printer jobs and closes files, pipes and devices

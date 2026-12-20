@@ -14,7 +14,7 @@ import Foundation
 /// chip bank through two 74LS259 latches. Options: an 8K or 32K ROS, a 32K expansion on the card,
 /// and RAMBO (bit 15 maps four pages at >6000->7FFF, over the cartridge). RAM and ROS are kept in
 /// a file in MAME's nvram layout (RAM, then ROS).
-final class HorizonRAMDisk: DSRMemoryPool, ExpansionRAM, PagedCardRAM {
+final class HorizonRAMDisk: DSRMemoryPool, ExpansionRAM, PagedCardRAM, RAMBOCard {
     static let defaultCRUBase: UInt16 = 0x1200
     static let chipSizesInKB = [128, 512]
     static let chipCounts = Array(stride(from: 0, through: 32, by: 4))
@@ -212,6 +212,12 @@ final class HorizonRAMDisk: DSRMemoryPool, ExpansionRAM, PagedCardRAM {
     var isRAMBOMapped: Bool { isEnabled && isRAMBOOn }
 
     func ramboByte(_ index: Int) -> UInt8 { ram[index] }
+
+    func ramboRead(_ address: UInt16) -> UInt8? { ramboAddress(address).map { ram[$0] } }
+
+    func ramboWrite(_ address: UInt16, _ value: UInt8) {
+        if let index = ramboAddress(address) { setRAMBOByte(index, value) }
+    }
 
     func setRAMBOByte(_ index: Int, _ value: UInt8) {
         ram[index] = value

@@ -56,7 +56,7 @@ private struct DriveListView: View {
                     .accessibilityAddTraits(.isButton)
                     .accessibilityAction { model.selectedDrive = drive }
             }
-            ForEach([RAMDiskDrive.Card.horizon, .myarc, .corcomp], id: \.self) { card in
+            ForEach([RAMDiskDrive.Card.ide, .horizon, .myarc, .corcomp], id: \.self) { card in
                 let drives = model.ramDrives.filter { $0.card == card }
                 if (!drives.isEmpty) {
                     Text(card.rawValue).bold().padding(.top, 4)
@@ -143,6 +143,12 @@ private struct ActivityLight: View {
 /// The selected disk: its catalog, logical sectors, physical tracks, or the controllers' commands.
 private struct DiskTabsView: View {
     @Bindable var model: DiskExplorerViewModel
+    @AppStorage(NouspikelIDE.enabledKey) private var ideEnabled = false
+
+    /// The tab on screen: Catalog while IDE or Clock is chosen with the card off.
+    private var tab: DiskExplorerTab {
+        return DiskExplorerTab.shown(ideEnabled: ideEnabled).contains(model.tab) ? model.tab : .catalog
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -159,13 +165,13 @@ private struct DiskTabsView: View {
             }
             HStack {
                 Picker("", selection: $model.tab) {
-                    ForEach(DiskExplorerTab.allCases) { tab in
+                    ForEach(DiskExplorerTab.shown(ideEnabled: ideEnabled)) { tab in
                         Text(tab.rawValue).tag(tab)
                     }
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
-                .frame(width: 340)
+                .frame(width: ideEnabled ? 460 : 340)
                 Spacer()
                 Button("Show in Finder") {
                     model.revealDisk()
@@ -179,7 +185,7 @@ private struct DiskTabsView: View {
                 .help("Save the floppy or RAM disk as a V9T9 sector dump")
             }
 
-            switch (model.tab) {
+            switch (tab) {
             case .catalog:
                 CatalogView(model: model)
             case .sectors:
@@ -188,7 +194,128 @@ private struct DiskTabsView: View {
                 TrackView(model: model)
             case .log:
                 CommandLogView(model: model)
+            case .ide:
+                IDECardTabView()
+            case .clock:
+                IDEClockTabView()
             }
+        }
+    }
+}
+
+
+/// Label and value rows in a grid, the values monospaced and selectable.
+private struct StateRows: View {
+    let rows: [(String, String)]
+
+    var body: some View {
+        Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 12, verticalSpacing: 4) {
+            ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
+                GridRow {
+                    Text(row.0).foregroundStyle(.secondary).gridColumnAlignment(.trailing)
+                    Text(verbatim: row.1).monospaced().textSelection(.enabled)
+                }
+            }
+        }
+    }
+}
+
+
+/// The IDE card: its CRU bits, SRAM mapping, interrupt, and each drive's task file. Read only, so it
+/// keeps its layout paused or running; refreshed four times a second.
+private struct IDECardTabView: View {
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 0.25)) { _ in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    let (card, drives) = Self.snapshot()
+                    GroupBox("Card") {
+                        StateRows(rows: card).frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    ForEach(Array(drives.enumerated()), id: \.offset) { index, rows in
+                        GroupBox(DiskDrivesModel.ideDriveNames[index]) {
+                            StateRows(rows: rows).frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                    }
+                }
+                .padding(.vertical, 4)
+            }
+        }
+    }
+
+    private static func hex(_ value: UInt8) -> String { String(format: ">%02X", Int(value)) }
+
+    static func snapshot() -> ([(String, String)], [[(String, String)]]) {
+        let ide = MemoryBus.shared.ide
+        guard ide.isEnabled else {
+            return ([("State", "Not fitted: reset the console after turning it on")], [])
+        }
+        return TMS9900CPU.shared.synchronized {
+            var card: [(String, String)] = [("CRU base", String(format: ">%04X", Int(ide.cruAddress) * 2))]
+            for bit in 0..<8 {
+                card.append(("Bit \(bit)", "\((ide.latch >> UInt8(bit)) & 1)  \(NouspikelIDE.bitNames[bit])"))
+            }
+            card.append(("SRAM page", String(format: ">%02X (>%05X)", ide.page, ide.page << 13)))
+            card.append(("SRAM", ide.hasDSR ? "holds a DSR" : "empty"))
+            card.append(("IDE interrupt", ide.ideInterrupt ? "INTRQ" : "none"))
+            card.append(("INTA", ide.isInterruptAsserted ? "asserted" : "clear"))
+            let volumes = ide.volumes.map { "IDE\($0.number) \(DiskDrivesModel.ideDriveNames[$0.drive]) partition \($0.partition)" }
+            card.append(("Volumes", volumes.isEmpty ? "none" : volumes.joined(separator: ", ")))
+            let drives = ide.drives.map { drive -> [(String, String)] in
+                guard let image = drive.image else { return [("Image", "none")] }
+                return [
+                    ("Image", (drive.url?.lastPathComponent ?? "") + (image.isWritable ? "" : " (read-only)")),
+                    ("Sectors", "\(image.sectorCount) (\(image.cylinders)/\(image.heads)/\(image.sectorsPerTrack))"),
+                    ("Status", hex(drive.status) + "  " + statusBits(drive.status)),
+                    ("Error", hex(drive.error)),
+                    ("Sector count", hex(drive.sectorCount)),
+                    ("Sector number", hex(drive.sectorNumber)),
+                    ("Cylinder", String(format: ">%02X%02X", Int(drive.cylinderHigh), Int(drive.cylinderLow))),
+                    ("Device/head", hex(drive.deviceHead) + ((drive.deviceHead & 0x40) != 0 ? "  LBA" : "  CHS")),
+                    ("Device control", hex(drive.deviceControl)),
+                    ("Last command", hex(drive.command) + "  " + drive.commandName),
+                    ("INTRQ", drive.irq ? "on" : "off"),
+                ]
+            }
+            return (card, drives)
+        }
+    }
+
+    private static func statusBits(_ status: UInt8) -> String {
+        let names = ["ERR", "IDX", "CORR", "DRQ", "DSC", "DWF", "DRDY", "BSY"]
+        return (0..<8).reversed().filter { (status >> UInt8($0)) & 1 != 0 }.map { names[$0] }.joined(separator: " ")
+    }
+}
+
+
+/// The IDE card's clock chip: its time and registers as the TI would read them.
+private struct IDEClockTabView: View {
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 0.25)) { _ in
+            ScrollView {
+                GroupBox("Clock") {
+                    StateRows(rows: Self.snapshot()).frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .padding(.vertical, 4)
+            }
+        }
+    }
+
+    static func snapshot() -> [(String, String)] {
+        let ide = MemoryBus.shared.ide
+        guard ide.isEnabled else {
+            return [("State", "Not fitted: reset the console after turning it on")]
+        }
+        return TMS9900CPU.shared.synchronized {
+            let formatter = DateFormatter()
+            formatter.dateFormat = "EEE yyyy-MM-dd HH:mm:ss"
+            var rows = [("Chip", ide.clockChip.name), ("Time", formatter.string(from: ide.clockDate))]
+            let registers = ide.clockRegisters
+            for start in stride(from: 0, to: registers.count, by: 8) {
+                let line = registers[start..<min(start + 8, registers.count)].map { String(format: "%02X", Int($0)) }.joined(separator: " ")
+                rows.append((String(format: "Registers >%02X", start), line))
+            }
+            return rows
         }
     }
 }

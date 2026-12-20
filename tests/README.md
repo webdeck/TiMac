@@ -17,6 +17,7 @@ In-app tests, run by hand or with the computer-use tools against a built TiMac (
 | `myarc-ddcc1/` | Myarc Disk Controller: WD1770 and WD1772 saves on SSSD to 80-track DSDD, HD warning and failure, head step switches, saved state (`docs/disks.md`) |
 | `ea-debug-single-step/` | E/A DEBUG: XOP 1 breakpoints, LOAD break-in, the single-step debugger board (`docs/interrupts.md`) |
 | `heatmap/` | Heat Map window and MCP `heatmap`: recording only while open, layers, spaces, range, reset, click to explorer (`docs/heatmap.md`) |
+| `ide/` | Nouspikel IDE card: DSR v18 load and clock probe, files, clock, SRAM kept, settings, menus, explorer tabs, bq4852, Du2k partitions, CHD, saved state (`docs/ide.md`) |
 | `step-over/` | CPU Explorer Step Over: BL return tracking, BLWP/XOP, interrupts, breakpoints (`docs/breakpoints.md`) |
 | `pcode-card/` | P-Code card: boot, Filer, Pascal, every controller, saved state, p-Code Explorer, p-System catalogs, CRU conflicts (`docs/pcode-card.md`) |
 | `mbx/` | Milton Bradley MBX: TI link, keypad, joysticks, speech, recognition, saved state (`docs/mbx.md`) |

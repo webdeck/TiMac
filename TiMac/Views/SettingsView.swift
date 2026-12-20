@@ -1302,6 +1302,8 @@ struct DiskSettingsView: View {
                     .fixedSize(horizontal: false, vertical: true)
 
                 Spacer().frame(height: 10)
+                IDESettingsGroup()
+                Spacer().frame(height: 10)
 
                 Text("Insert and eject disk images from the Disks menu. Floppy images can be V9T9 sector dumps (.dsk), PC99 track dumps (.dsk, .tdf), or HFE flux images (.hfe); hard disks are uncompressed MAME CHD images (.chd). Each floppy drive takes the type its image needs: 40-track 5.25\", 80-track 5.25\", or 3.5\" high density.")
                     .font(.caption)
@@ -1312,6 +1314,112 @@ struct DiskSettingsView: View {
             })
 
             Spacer()
+        }
+    }
+}
+
+
+/// The Nouspikel IDE card: on/off, CRU base, clock chip (each resets the console), its two drives and its SRAM.
+struct IDESettingsGroup: View {
+    @AppStorage(NouspikelIDE.enabledKey) var enabled = false
+    @AppStorage(NouspikelIDE.cruBaseKey) var cruBase = Int(NouspikelIDE.defaultCRUBase)
+    @AppStorage(NouspikelIDE.clockKey) var clock = NouspikelIDE.ClockChip.bq4847.rawValue
+    private var disks: DiskDrivesModel { DiskDrivesModel.shared }
+
+    private func resetting<T: Equatable>(_ value: Binding<T>, _ question: @escaping (T) -> String,
+                                         conflicts: ((T) -> Bool)? = nil) -> Binding<T> {
+        Binding(get: { value.wrappedValue }, set: { newValue in
+            guard newValue != value.wrappedValue else { return }
+            DispatchQueue.main.async {
+                if let conflicts, conflicts(newValue) { return }
+                guard SettingsModel.confirmResettingChange(question(newValue)) else { return }
+                value.wrappedValue = newValue
+                TMS9900CPU.shared.resetSystem { MemoryBus.shared.fitMemoryCards() }
+            }
+        })
+    }
+
+    /// Turning the card on moves it to a free base first (a TIPI at >1000)
+    private var enabledSelection: Binding<Bool> {
+        Binding(get: { enabled }, set: { newValue in
+            guard newValue != enabled else { return }
+            DispatchQueue.main.async {
+                let base = newValue ? SettingsModel.freeIDECRU(preferred: UInt16(cruBase)) : UInt16(cruBase)
+                if newValue && SettingsModel.reportCRUConflict(ideCRU: base) { return }
+                guard SettingsModel.confirmResettingChange(newValue ? String(format: "Fit the IDE card at CRU >%04X?", Int(base))
+                                                                    : "Remove the IDE card?") else { return }
+                cruBase = Int(base)
+                enabled = newValue
+                TMS9900CPU.shared.resetSystem { MemoryBus.shared.fitMemoryCards() }
+            }
+        })
+    }
+
+    var body: some View {
+        Picker("IDE card:", selection: enabledSelection) {
+            Text("Off").tag(false)
+            Text("Nouspikel IDE").tag(true)
+        }
+        .automationPickerStyle()
+        .fixedSize()
+        .help("Thierry Nouspikel's IDE card: two drives (IDE1–IDE8 with partitions), a clock, and 512K of battery-backed SRAM that holds its DSR. Load the DSR with its loader (IDELOAD); the SRAM is kept between launches.")
+        if enabled {
+            Picker("CRU Address:", selection: resetting($cruBase, { String(format: "Move the IDE card to CRU >%04X?", $0) },
+                                                        conflicts: { SettingsModel.reportCRUConflict(ideCRU: UInt16($0)) })) {
+                ForEach(SettingsModel.tipiCRUChoices, id: \.self) { Text(String(format: ">%04X", Int($0))).tag(Int($0)) }
+            }
+            .automationPickerStyle()
+            .fixedSize()
+            Picker("Clock chip:", selection: resetting($clock, { "Change the IDE card's clock to the \(NouspikelIDE.ClockChip(rawValue: $0)?.name ?? "")?" })) {
+                ForEach(NouspikelIDE.ClockChip.allCases) { Text($0.name).tag($0.rawValue) }
+            }
+            .automationPickerStyle()
+            .fixedSize()
+            .help("IDE DSR v18 uses the bq4847 or the bq4852. The bq4842 and bq4852 hold the SRAM themselves (128K or 512K).")
+            ForEach(0..<2, id: \.self) { index in
+                HStack {
+                    Text("\(DiskDrivesModel.ideDriveNames[index]):")
+                    Text(disks.ideNames[index] ?? "Empty")
+                        .foregroundStyle(disks.ideNames[index] == nil ? .secondary : .primary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                        .frame(maxWidth: 220, alignment: .leading)
+                    Button("Choose…") { disks.chooseIDE(index) }
+                    Button("Eject") { disks.ejectIDE(index) }
+                        .disabled(disks.ideNames[index] == nil)
+                }
+            }
+            HStack {
+                Button("New IDE Image…") { disks.newIDEImage() }
+                Button("Import SRAM…") { importSRAM() }
+                Button("Clear SRAM…") { clearSRAM() }
+            }
+            Text("Drives are raw images (.img, .hda) or MAME CHDs with 512-byte sectors; the DSR reads them at power-up, so reset after changing one. New IDE Image makes an empty volume, ready to use.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private func importSRAM() {
+        guard !NSApp.isShowingModal else { return }
+        let panel = NSOpenPanel()
+        panel.title = "Import IDE Card SRAM"
+        panel.prompt = "Import"
+        guard let url = Automation.run(panel).first, let data = try? Data(contentsOf: url) else { return }
+        guard SettingsModel.confirmResettingChange("Replace the IDE card's SRAM with \(url.lastPathComponent)?") else { return }
+        TMS9900CPU.shared.resetSystem {
+            MemoryBus.shared.ide.load(data.prefix(NouspikelIDE.sramSize))
+            MemoryBus.shared.fitMemoryCards()
+        }
+        Automation.report("Imported IDE SRAM \(url.lastPathComponent)")
+    }
+
+    private func clearSRAM() {
+        guard SettingsModel.confirmResettingChange("Erase the IDE card's SRAM (its DSR)?") else { return }
+        TMS9900CPU.shared.resetSystem {
+            MemoryBus.shared.ide.clear()
+            MemoryBus.shared.fitMemoryCards()
         }
     }
 }

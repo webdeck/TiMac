@@ -181,6 +181,23 @@
 				<string>public.data</string>
 			</array>
 			<key>UTTypeDescription</key>
+			<string>IDE Hard Disk Image</string>
+			<key>UTTypeIdentifier</key>
+			<string>com.webdeck.timac.ide-image</string>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>hda</string>
+				</array>
+			</dict>
+		</dict>
+		<dict>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.data</string>
+			</array>
+			<key>UTTypeDescription</key>
 			<string>GRAM Kracker GRAM</string>
 			<key>UTTypeIdentifier</key>
 			<string>com.webdeck.timac.gram-kracker</string>

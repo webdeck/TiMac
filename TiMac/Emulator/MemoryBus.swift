@@ -297,6 +297,14 @@ class GromMemoryPool: OverlayedModuleMemoryPool {
 
 /// RAM a card supplies at >2000->3FFF and >A000->FFFF in place of the 32K expansion
 /// (`MainMemoryPool.cardRAM`).
+/// A card that can map RAM over the cartridge at >6000->7FFF.
+protocol RAMBOCard: AnyObject {
+    var isRAMBOMapped: Bool { get }
+    /// The byte at `address` (>6000->7FFF), or nil when the card doesn't answer there
+    func ramboRead(_ address: UInt16) -> UInt8?
+    func ramboWrite(_ address: UInt16, _ value: UInt8)
+}
+
 protocol ExpansionRAM: AnyObject {
     func expansionByte(_ address: UInt16) -> UInt8
     func setExpansionByte(_ address: UInt16, _ value: UInt8)
@@ -349,8 +357,8 @@ class MainMemoryPool: OverlayedModuleMemoryPool {
     let sams: SAMSMemory
     /// Otherwise a card that does (the Myarc card, the Horizon's 32K), or nil for the console's 32K
     var cardRAM: ExpansionRAM? = nil
-    /// The Horizon, whose RAMBO mode maps RAM over the cartridge at >6000->7FFF
-    var horizon: HorizonRAMDisk? = nil
+    /// Cards whose RAMBO mode maps RAM over the cartridge at >6000->7FFF (the Horizon, the IDE card)
+    var ramboCards: [RAMBOCard] = []
     
     init(sams: SAMSMemory) {
         self.sams = sams
@@ -392,16 +400,14 @@ class MainMemoryPool: OverlayedModuleMemoryPool {
     /// A write at >6000->7FFF also reaches RAMBO pages, as MAME puts it on the bus for both.
     @inline(__always)
     private func ramboWrite(_ address: UInt16, _ value: UInt8) {
-        if let h = horizon, let index = h.ramboAddress(address) {
-            h.setRAMBOByte(index, value)
-        }
+        for card in ramboCards { card.ramboWrite(address, value) }
     }
     
     override func getByte(_ address: UInt16) -> UInt8 {
         if (address >= 0x6000 && address < 0x8000) {
             // RAMBO pages drive the bus after the cartridge port (MAME's datamux order)
-            if let h = horizon, let index = h.ramboAddress(address) {
-                return h.ramboByte(index)
+            for card in ramboCards {
+                if let value = card.ramboRead(address) { return value }
             }
             if let m = module, m.decodesRom {
                 return m.getRomByte(address)
@@ -424,7 +430,7 @@ class MainMemoryPool: OverlayedModuleMemoryPool {
     
     override func getWord(_ address: UInt16) -> UInt16 {
         if (address >= 0x6000 && address < 0x8000) {
-            if GRAMKracker.shared.isEnabled && module?.decodesRom != true || horizon?.isRAMBOMapped == true {
+            if GRAMKracker.shared.isEnabled && module?.decodesRom != true || ramboCards.contains(where: \.isRAMBOMapped) {
                 let a = address & 0xfffe
                 return UInt16(getByte(a)) << 8 | UInt16(getByte(a + 1))
             }
@@ -532,6 +538,8 @@ class MemoryBus {
     let myarcMemory = MyarcMemory()
     let corcompMemory = CorCompMemory()
     let horizon = HorizonRAMDisk()
+    /// The Nouspikel IDE card, at its CRU base
+    let ide = NouspikelIDE()
     /// The P-Code card, at >1F00 when on
     let pcodeCard = PCodeCard()
     /// RS232/PIO cards at >1300 and >1500
@@ -579,7 +587,7 @@ class MemoryBus {
         self.corcomp = CorCompDiskController(hfdc: hfdc, revA: false)
         self.corcompRevA = CorCompDiskController(hfdc: hfdc, revA: true)
         self.myarcDDCC = MyarcDiskController(hfdc: hfdc)
-        mainMemory.horizon = horizon
+        mainMemory.ramboCards = [horizon, ide]
 
         loadDSRs()
         fitMemoryCards()
@@ -630,7 +638,7 @@ class MemoryBus {
     /// the disk controller (whose slots they never take: Settings refuses conflicts). Run it inside
     /// a system reset's `prepare`: the console finds the DSRs at power-up, and software sizes memory.
     func fitMemoryCards() {
-        for card in [myarcMemory, corcompMemory, horizon, pcodeCard] + rs232Cards + [thermalPrinter] as [DSRMemoryPool] where dsrMemory[card.cruAddress] === card {
+        for card in [myarcMemory, corcompMemory, horizon, ide, pcodeCard] + rs232Cards + [thermalPrinter] as [DSRMemoryPool] where dsrMemory[card.cruAddress] === card {
             dsrMemory[card.cruAddress] = nil
         }
         let myarcSize = SettingsModel.getMyarcMemSize()
@@ -657,6 +665,12 @@ class MemoryBus {
                           dsr32K: config.dsr32K, opt32K: config.opt32K, rambo: config.rambo)
         horizon.resetCard()
         fit(horizon, config.isEnabled)
+
+        let ideConfig = NouspikelIDE.Configuration.saved
+        ide.cruAddress = ideConfig.cruBase / 2
+        ide.configure(clockChip: ideConfig.clockChip)
+        ide.resetCard()
+        fit(ide, ideConfig.isEnabled)
 
         pcodeCard.loadROMs()
         pcodeCard.resetCard()
@@ -749,6 +763,7 @@ class MemoryBus {
         if (rs232Cards[0].isEnabled) { rs232Cards[0].advance(cycles: cycles) }
         if (rs232Cards[1].isEnabled) { rs232Cards[1].advance(cycles: cycles) }
         if (thermalPrinter.isEnabled) { thermalPrinter.advance(cycles: cycles) }
+        if (ide.isEnabled) { ide.advance(cycles: cycles) }
         if (hfdc.isEnabled) {
             hfdc.advance(cycles: cycles)
         } else if (tiFDC.isEnabled) {
@@ -1100,6 +1115,7 @@ class MemoryBus {
         case let card as MyarcMemory: return "Myarc \(card.sizeInKB)K memory"
         case let card as CorCompMemory: return "CorComp \(card.sizeInKB)K memory"
         case is HorizonRAMDisk: return "Horizon RAMdisk"
+        case is NouspikelIDE: return "IDE card"
         case is PCodeCard: return "P-Code card"
         case let card as RS232Card: return "RS232/PIO card \(card.cardIndex + 1)"
         case is ThermalPrinter: return "Thermal Printer"
@@ -1407,6 +1423,8 @@ extension MemoryBus {
             return has32kExpansion || sams.isEnabled || mainMemory.cardRAM != nil
         case 0x4000..<0x6000:
             // The Horizon's ROS and page are RAM (other cards' RAM sits beside registers)
+            // The IDE card's SRAM (not its registers, which reach the drive and clock)
+            if let ide = activeDSRMemory as? NouspikelIDE { return ide.heatOffset(address - DSRMemoryPool.dsrMemoryOffset) != nil }
             guard let horizon = activeDSRMemory as? HorizonRAMDisk else { return false }
             return horizon.isWritable(address - DSRMemoryPool.dsrMemoryOffset)
         default:
@@ -1492,6 +1510,8 @@ extension MemoryBus {
         var rs232Cards: [RS232Card.SavedState?]? = nil
         /// The Thermal Printer's latches and paper stepper; nil when it was off (the paper isn't saved)
         var thermalPrinter: ThermalPrinter.SavedState? = nil
+        /// The IDE card's latches, SRAM, clocks and drive registers; nil when it was off (the drives' images aren't saved)
+        var ide: NouspikelIDE.SavedState? = nil
     }
 
     private static func range(_ pool: MemoryPool, _ range: Range<Int>) -> Data {
@@ -1522,7 +1542,8 @@ extension MemoryBus {
                    horizon: horizon.isEnabled ? horizon.savedState : nil,
                    pcodeCard: pcodeCard.isEnabled ? pcodeCard.savedState : nil,
                    rs232Cards: rs232Cards.map { $0.isEnabled ? $0.savedState : nil },
-                   thermalPrinter: thermalPrinter.isEnabled ? thermalPrinter.savedState : nil)
+                   thermalPrinter: thermalPrinter.isEnabled ? thermalPrinter.savedState : nil,
+                   ide: ide.isEnabled ? ide.savedState : nil)
     }
 
     func restore(_ state: SavedState) {
@@ -1555,6 +1576,9 @@ extension MemoryBus {
         if let horizonState = state.horizon, horizon.isEnabled {
             horizon.restore(horizonState)
         }
+        if let ideState = state.ide, ide.isEnabled {
+            ide.restore(ideState)
+        }
         if let pcode = state.pcodeCard, pcodeCard.isEnabled {
             pcodeCard.restore(pcode)
         }
@@ -1573,6 +1597,7 @@ extension MemoryBus {
         if (rs232Cards[0].isInterruptAsserted) { sources |= 1 << TMS9901CRU.PeripheralInterruptSource.rs232Card1.rawValue }
         if (rs232Cards[1].isInterruptAsserted) { sources |= 1 << TMS9901CRU.PeripheralInterruptSource.rs232Card2.rawValue }
         if (thermalPrinter.isInterruptAsserted) { sources |= 1 << TMS9901CRU.PeripheralInterruptSource.thermalPrinter.rawValue }
+        if (ide.isEnabled && ide.isInterruptAsserted) { sources |= 1 << TMS9901CRU.PeripheralInterruptSource.ide.rawValue }
         return sources
     }
 }
