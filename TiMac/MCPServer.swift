@@ -246,14 +246,14 @@ struct MCPTools {
     static let readScreen = MCPTools(
         name: "read_screen",
         description: """
-            Returns the TI screen as text, one line per row (24 rows of 32 columns, or 40 in Text mode), \
+            Returns the TI screen as text, one line per row (24 rows of 32 columns, or 40 or 80 in the text modes; 30 rows on an F18A set to them), \
             from the VDP name table. The >60 character offset TI BASIC and Extended BASIC use is detected. Characters outside \
             printable ASCII show as ·. Bitmap and multicolor screens show their name table, which may \
             not be text. rows limits the reply to some rows, such as "20-24" or "1" (counted from 1).
             """,
         inputSchema: [
             "type": "object",
-            "properties": ["rows": ["type": "string", "description": "Rows to return, counted from 1: \"20-24\" or \"3\" (default all 24)"]],
+            "properties": ["rows": ["type": "string", "description": "Rows to return, counted from 1: \"20-24\" or \"3\" (default all)"]],
         ],
         run: { arguments, reply in
             let lines = screenText().components(separatedBy: "\n")
@@ -568,7 +568,7 @@ struct MCPTools {
             Opens (or brings forward) an app window, as the Window menu does: main (the emulator), \
             cpuExplorer, cruExplorer, gplExplorer, pcodeExplorer, mbxExplorer, basicExplorer, vdpExplorer, memoryExplorer, gromExplorer, diskExplorer, moduleExplorer, soundExplorer, speechExplorer, heatMap, \
             breakpoints, mbxKeypad, about, settings; timingStats and slowOpcodeStats only with -Debug YES (else they close again). \
-            tab picks a tab: Settings' (Emulator, Video, Memory Exp, Disks, TIPI, FinalGROM99, StrangeCart, GRAM Kracker, Updates, ROMs; Debugging with -Debug YES), the VDP Explorer's (Registers, Enhanced, Palette, Status, GPU, Tables, Sprites, \
+            tab picks a tab: Settings' (Emulator, Joysticks, Video, Memory Exp, Disks, TIPI, FinalGROM99, StrangeCart, GRAM Kracker, Updates, ROMs; Debugging with -Debug YES), the VDP Explorer's (Registers, Enhanced, Palette, Status, GPU, Tables, Sprites, \
             VRAM, Memory, Config; F18A tabs only while unlocked, Config only on a PICO9918), the Disk \
             Explorer's (Catalog, Sectors, Track, Log; IDE and Clock while the IDE card is on), the CRU Explorer's (9901, Bits, Log) or the \
             Sound Explorer's (soundExplorer: Scope, SID, FORTi, Log; SID and FORTi only while that card is on), the Speech Explorer's (speechExplorer: Scope, Log, Vocabulary), the Serial Explorer's (serialExplorer: Log, Terminal, Registers, Printer), the MBX Explorer's (mbxExplorer: CPU, Speech, I/O, Memory, Log) \
@@ -1904,7 +1904,7 @@ struct MCPTools {
     static let mbx = MCPTools(
         name: "mbx",
         description: """
-            The Milton Bradley MBX on the joystick port (Settings > Emulator). action state (default): whether it's plugged \
+            The Milton Bradley MBX on the joystick port (Settings > Joysticks). action state (default): whether it's plugged \
             in, its self-test result, and what its speech chip is doing. set with enabled plugs it in or takes it out. press \
             clicks a keypad key, or holds it for seconds (it stays down until the game's next keypad report, up to about a second): key is a top row name (\(MBX.topRow.joined(separator: ", "))) or its code, row * 8 + \
             column from the top left (0-63). stick sets joystick number's knob (0 to 1) and buttons (held: trigger, 1, 2, 3); \
@@ -2075,29 +2075,8 @@ struct MCPTools {
             }
         })
 
-    /// The name table as text. TI BASIC and Extended BASIC store characters >60 higher; the offset
-    /// that leaves more printable characters wins (BASIC's blank is >80, which only the offset makes
-    /// a space). Their edge character (31) fills the margins and shows as a space, the cursor (30) as _.
     static func screenText() -> String {
-        let vdp = VDP.current
-        let registers = vdp.registers
-        let vram = Array(vdp.vram.bytes)
-        let isTextMode = (registers[1] & 0x10) != 0
-        let columns = isTextMode ? 40 : 32
-        let base = Int(registers[2] & 0x0F) * 0x400
-        let names = (0..<(columns * 24)).map { vram[(base + $0) & (vram.count - 1)] }
-        func isPrintable(_ byte: UInt8) -> Bool { (0x20...0x7E).contains(byte) }
-        let offset: UInt8 = names.filter { isPrintable($0 &- 0x60) }.count > names.filter(isPrintable).count ? 0x60 : 0
-        let rows = (0..<24).map { row -> String in
-            let line = String(names[(row * columns)..<((row + 1) * columns)].map { byte -> Character in
-                let character = byte &- offset
-                if (offset != 0) && (character == 31) { return " " }
-                if (offset != 0) && (character == 30) { return "_" }
-                return isPrintable(character) ? Character(UnicodeScalar(character)) : "·"
-            })
-            return line.replacingOccurrences(of: "\\s+$", with: "", options: .regularExpression)
-        }
-        return rows.joined(separator: "\n")
+        VDP.current.screenText()
     }
 }
 

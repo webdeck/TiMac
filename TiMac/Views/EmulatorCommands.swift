@@ -13,12 +13,17 @@ struct EmulatorCommands: Commands {
 
     private let windowScale = EmulatorWindowScale.shared
     private let paster = TextPaster.shared
+    private let recorder = MovieRecorder.shared
     @AppStorage(SettingsModel.cpuTurboMode) private var cpuTurboMode = false
     @AppStorage(GRAMKracker.enabledKey) private var gramKrackerEnabled = false
 
     var body: some Commands {
         CommandGroup(after: .pasteboard) {
             Divider()
+            Button("Copy Screen Text") {
+                ScreenCapture.copyText()
+            }
+            .keyboardShortcut("c", modifiers: [.command, .control])
             if (paster.isPasting) {
                 Button("Stop Pasting") {
                     paster.stop()
@@ -47,6 +52,15 @@ struct EmulatorCommands: Commands {
             }
             .keyboardShortcut("f", modifiers: [.command, .control])
             .disabled(!windowScale.hasWindow)
+            Divider()
+            Button("Save Screenshot…") {
+                ScreenCapture.saveWithPanel()
+            }
+            .keyboardShortcut("p", modifiers: [.command, .option])
+            Button(recorder.isRecording ? "Stop Recording" : "Record Movie…") {
+                if (recorder.isRecording) { recorder.stop() } else { recorder.startWithPanel() }
+            }
+            .keyboardShortcut("r", modifiers: [.command, .option])
             Divider()
         }
         CommandMenu("Emulator") {

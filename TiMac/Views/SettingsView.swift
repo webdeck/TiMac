@@ -11,7 +11,7 @@ struct SettingsView: View {
     /// The tabs' names, also their tags; MCP `open_window` sets the selection through the same key
     static let tabKey = "SettingsTab"
     static var tabs: [String] {
-        ["Emulator", "Video", "Memory Exp", "Disks", "TIPI", "FinalGROM99", "StrangeCart", "GRAM Kracker", "Updates", "ROMs"] + (SettingsModel.isDebugEnabled ? ["Debugging"] : [])
+        ["Emulator", "Joysticks", "Video", "Memory Exp", "Disks", "TIPI", "FinalGROM99", "StrangeCart", "GRAM Kracker", "Updates", "ROMs"] + (SettingsModel.isDebugEnabled ? ["Debugging"] : [])
     }
     @AppStorage(tabKey) private var tab = "Emulator"
     @AppStorage(ConsoleModel.defaultsKey) private var consoleModel = ConsoleModel.defaultModel
@@ -24,6 +24,12 @@ struct SettingsView: View {
                     Text("Emulator")
                 }
                 .tag("Emulator")
+            JoystickSettingsView()
+                .tabItem {
+                    Image("TabJoysticks")  // a line drawing of the TI's joysticks
+                    Text("Joysticks")
+                }
+                .tag("Joysticks")
             VideoSettingsView()
                 .tabItem {
                     Image(systemName: "tv")
@@ -89,7 +95,7 @@ struct SettingsView: View {
         }
         .onAppear { if tab == "BIOS" { tab = "ROMs" } }   // the tab was called BIOS before
         // Wide enough for every tab in the toolbar: the overflow menu shows hidden tabs disabled
-        .frame(width: SettingsModel.isDebugEnabled ? 750 : 670, height: Automation.isEnabled ? nil : 650)  // the Emulator tab scrolls past this; radio groups need more room
+        .frame(width: SettingsModel.isDebugEnabled ? 830 : 750, height: Automation.isEnabled ? nil : 690)  // the Emulator tab scrolls past this; radio groups need more room
         .padding(EdgeInsets(top: 20, leading: 15, bottom: 20, trailing: 15))
     }
 }
@@ -98,8 +104,6 @@ struct SettingsView: View {
 struct EmulatorSettingsView: View {
     @AppStorage(SettingsModel.speechEnabled) var speechEnabled = true
     @AppStorage(SettingsModel.cassetteAudioEnabled) var cassetteAudioEnabled = true
-    @State private var joystickPort = JoystickPortDevice.current
-    @AppStorage(TMS9901CRU.alphaLockBlocksJoystickUpKey) var alphaLockBlocksJoystickUp = false
     @AppStorage(TMS9900CPU.singleStepBoardKey) var singleStepBoard = false
     @AppStorage(SettingsModel.masterVolume) var masterVolume = 1.0
     @AppStorage(SettingsModel.appearance) var appearance = SettingsModel.Appearance.auto
@@ -350,31 +354,6 @@ struct EmulatorSettingsView: View {
                 Divider()
                     .padding(.vertical, 6)
 
-                Picker("Joystick Port:", selection: $joystickPort) {
-                    ForEach(JoystickPortDevice.allCases.filter { $0 != .mbx || MBX.hasROM }, id: \.self) {
-                        Text($0.title).tag($0)
-                    }
-                }
-                .pickerStyle(.radioGroup)
-                .horizontalRadioGroupLayout()
-                .fixedSize()
-                .onChange(of: joystickPort) { oldValue, newValue in
-                    JoystickPortDevice.select(newValue)
-                }
-                .onAppear { joystickPort = .current }
-
-                // Only the TI-99/4A has the bug; other consoles show it off and keep the saved choice
-                let hasAlphaLockBug = (consoleModel.isAvailable ? consoleModel : .ti99_4a) == .ti99_4a
-                Toggle("Alpha Lock Blocks Joystick Up (as on hardware)",
-                       isOn: hasAlphaLockBug ? $alphaLockBlocksJoystickUp : .constant(false))
-                    .disabled(!hasAlphaLockBug)
-                    .onChange(of: alphaLockBlocksJoystickUp) { oldValue, newValue in
-                        TMS9901CRU.shared.alphaLockBlocksJoystickUp = newValue
-                    }
-
-                Divider()
-                    .padding(.vertical, 6)
-
                 HStack(alignment: .top) {
                     Text("Appearance:")
                     AppearanceSelector(selection: $appearance)
@@ -576,6 +555,314 @@ struct GRAMKrackerSettingsView: View {
 
     private func restoreGRAM() {
         CartridgeModel.shared.restoreGRAMWithPanel()
+    }
+}
+
+
+/// What's on the joystick port, and the Mac keys and controller buttons that work the TI's joysticks
+struct JoystickSettingsView: View {
+    @State private var joystickPort = JoystickPortDevice.current
+    @AppStorage(TMS9901CRU.alphaLockBlocksJoystickUpKey) private var alphaLockBlocksJoystickUp = false
+    @AppStorage(ConsoleModel.defaultsKey) private var consoleModel = ConsoleModel.defaultModel
+    @State private var keyCodes = KeyboardMatrix.shared.joystickKeyCodes
+    @State private var actions = JoystickPortDevice.current == .mbx
+        ? GameControllerJoysticks.shared.mbxButtonActions : GameControllerJoysticks.shared.buttonActions
+
+    // The MBX's buttons have their own choices, shown while it's on the joystick port
+    private var isMBX: Bool { joystickPort == .mbx }
+    private var actionsPath: ReferenceWritableKeyPath<GameControllerJoysticks, [GameControllerJoysticks.ButtonAction]> {
+        isMBX ? \.mbxButtonActions : \.buttonActions
+    }
+    private var defaultActions: [GameControllerJoysticks.ButtonAction] {
+        isMBX ? GameControllerJoysticks.defaultMBXButtonActions : GameControllerJoysticks.defaultButtonActions
+    }
+
+    // Up, down, left, right, fire
+    private static let rows = [4, 3, 1, 2, 0]
+
+    var body: some View {
+        HStack(alignment: .top) {
+            VStack(alignment: .leading, spacing: 8) {
+                Picker("Joystick Port:", selection: $joystickPort) {
+                    ForEach(JoystickPortDevice.allCases.filter { $0 != .mbx || MBX.hasROM }, id: \.self) {
+                        Text($0.title).tag($0)
+                    }
+                }
+                .pickerStyle(.radioGroup)
+                .horizontalRadioGroupLayout()
+                .fixedSize()
+                .onChange(of: joystickPort) { oldValue, newValue in
+                    JoystickPortDevice.select(newValue)
+                    KeyRecorder.shared.stop()
+                    actions = GameControllerJoysticks.shared[keyPath: actionsPath]
+                }
+                .onAppear { joystickPort = .current }
+
+                // Only the TI-99/4A has the bug; other consoles show it off and keep the saved choice
+                let hasAlphaLockBug = (consoleModel.isAvailable ? consoleModel : .ti99_4a) == .ti99_4a
+                Toggle("Alpha Lock Blocks Joystick Up (as on hardware)",
+                       isOn: hasAlphaLockBug ? $alphaLockBlocksJoystickUp : .constant(false))
+                    .disabled(!hasAlphaLockBug)
+                    .onChange(of: alphaLockBlocksJoystickUp) { oldValue, newValue in
+                        TMS9901CRU.shared.alphaLockBlocksJoystickUp = newValue
+                    }
+
+                Divider()
+                    .padding(.vertical, 2)
+
+                Text("Keyboard").bold()
+                Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 4) {
+                    GridRow {
+                        Text("")
+                        ForEach(0..<GameControllerJoysticks.joystickCount, id: \.self) { Text("Joystick \($0 + 1)") }
+                    }
+                    ForEach(Self.rows, id: \.self) { row in
+                        GridRow {
+                            Text(GameControllerJoysticks.rowNames[row])
+                            ForEach(0..<GameControllerJoysticks.joystickCount, id: \.self) { stick in
+                                HStack(spacing: 4) {
+                                    ForEach(0..<KeyboardMatrix.joystickKeysPerLine, id: \.self) { index in
+                                        keyButton(stick: stick, row: row, index: index)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                Text("Click a key, then press the new one. Delete clears it, and Escape cancels.")
+                    .foregroundColor(.gray)
+
+                Divider()
+                    .padding(.vertical, 2)
+
+                Text(isMBX ? "Game Controllers with the MBX" : "Game Controllers").bold()
+                ControllerDiagram { button in
+                    VStack(spacing: 2) {
+                        HStack(spacing: 4) {
+                            Text(ControllerDiagram<EmptyView>.marks[button])
+                                .fontWeight(.medium)
+                                .accessibilityHidden(true)
+                            actionPicker(button)
+                        }
+                        if case .key(let code) = actions[button] {
+                            KeyRecorderButton(id: "button\(button)", label: "\(GameControllerJoysticks.buttonNames[button]) key", code: Int(code)) {
+                                setAction($0 == KeyboardMatrix.noKey ? .none : .key(CGKeyCode($0)), button)
+                            }
+                        }
+                    }
+                    .controlSize(.small)
+                }
+                Text("The d-pad and left thumbstick always steer." + (isMBX ? " The right thumbstick is the knob." : ""))
+                    .foregroundColor(.gray)
+
+                Button("Restore Defaults") {
+                    KeyRecorder.shared.stop()
+                    KeyboardMatrix.shared.setJoystickKeyCodes(KeyboardMatrix.defaultJoystickKeyCodes)
+                    GameControllerJoysticks.shared[keyPath: actionsPath] = defaultActions
+                    keyCodes = KeyboardMatrix.shared.joystickKeyCodes
+                    actions = defaultActions
+                }
+                .disabled((keyCodes == KeyboardMatrix.defaultJoystickKeyCodes) && (actions == defaultActions))
+                Spacer()
+            }
+            Spacer()
+        }
+        .onDisappear { KeyRecorder.shared.stop() }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification)) { _ in
+            KeyRecorder.shared.stop()
+        }
+    }
+
+    private func keyButton(stick: Int, row: Int, index: Int) -> some View {
+        let slot = KeyboardMatrix.joystickKeySlot(stick: stick, row: row, index: index)
+        return KeyRecorderButton(id: "key\(slot)", label: "Joystick \(stick + 1) \(GameControllerJoysticks.rowNames[row]) key \(index + 1)",
+                                 code: keyCodes[slot]) {
+            KeyboardMatrix.shared.setJoystickKey($0, slot: slot)
+            keyCodes = KeyboardMatrix.shared.joystickKeyCodes
+        }
+    }
+
+    private func actionPicker(_ button: Int) -> some View {
+        // The picker's Key choice starts as the space bar
+        let selection = Binding(get: { () -> Int in
+            if case .key = actions[button] { return 1000 }
+            return actions[button].saved
+        }, set: { choice in
+            setAction(choice == 1000 ? .key(.kVK_Space) : .init(saved: choice), button)
+        })
+        return Picker(GameControllerJoysticks.buttonNames[button], selection: selection) {
+            if (isMBX) {
+                ForEach(GameControllerJoysticks.mbxButtonNames.indices, id: \.self) { Text(GameControllerJoysticks.mbxButtonNames[$0]).tag($0) }
+            } else {
+                ForEach([0, 4, 3, 1, 2], id: \.self) { Text(GameControllerJoysticks.rowNames[$0]).tag($0) }
+            }
+            Text("Key").tag(1000)
+            Text("Nothing").tag(-1)
+        }
+        .labelsHidden()
+        .frame(width: 84)   // no automationPickerStyle: radio groups don't fit the drawing (MCP's `ui` `set` picks an item)
+    }
+
+    private func setAction(_ action: GameControllerJoysticks.ButtonAction, _ button: Int) {
+        GameControllerJoysticks.shared[keyPath: actionsPath][button] = action
+        actions = GameControllerJoysticks.shared[keyPath: actionsPath]
+    }
+}
+
+
+/// A game controller's outline, with each button's control where the button is
+private struct ControllerDiagram<Control: View>: View {
+    /// Xbox and PlayStation marks, in the order of `GameControllerJoysticks.buttonNames`
+    static var marks: [String] { ["A ✕", "B ○", "X □", "Y △", "L1", "R1", "L2", "R2"] }
+    @ViewBuilder let control: (Int) -> Control
+
+    private static var centers: [CGPoint] {
+        [CGPoint(x: 368, y: 190), CGPoint(x: 430, y: 138), CGPoint(x: 306, y: 138), CGPoint(x: 368, y: 86),
+         CGPoint(x: 189, y: 24), CGPoint(x: 331, y: 24), CGPoint(x: 65, y: 24), CGPoint(x: 455, y: 24)]
+    }
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            Self.outline
+                .stroke(.secondary, style: StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round))
+                .accessibilityHidden(true)
+            ForEach(Self.centers.indices, id: \.self) { button in
+                control(button)
+                    .position(Self.centers[button])
+            }
+        }
+        .frame(width: 520, height: 314)
+    }
+
+    private static var outline: Path {
+        var path = Path()
+        // Shoulders and triggers
+        for center in centers[4...] {
+            path.addRoundedRect(in: CGRect(x: center.x - 59, y: 1, width: 118, height: 46), cornerSize: CGSize(width: 10, height: 10))
+        }
+        // Body and grips, left half mirrored from the right
+        path.move(to: CGPoint(x: 120, y: 52))
+        path.addLine(to: CGPoint(x: 400, y: 52))
+        path.addCurve(to: CGPoint(x: 492, y: 122), control1: CGPoint(x: 450, y: 52), control2: CGPoint(x: 482, y: 76))
+        path.addCurve(to: CGPoint(x: 516, y: 280), control1: CGPoint(x: 508, y: 180), control2: CGPoint(x: 522, y: 235))
+        path.addCurve(to: CGPoint(x: 450, y: 286), control1: CGPoint(x: 510, y: 314), control2: CGPoint(x: 474, y: 316))
+        path.addCurve(to: CGPoint(x: 380, y: 240), control1: CGPoint(x: 428, y: 256), control2: CGPoint(x: 412, y: 240))
+        path.addLine(to: CGPoint(x: 140, y: 240))
+        path.addCurve(to: CGPoint(x: 70, y: 286), control1: CGPoint(x: 108, y: 240), control2: CGPoint(x: 92, y: 256))
+        path.addCurve(to: CGPoint(x: 4, y: 280), control1: CGPoint(x: 46, y: 316), control2: CGPoint(x: 10, y: 314))
+        path.addCurve(to: CGPoint(x: 28, y: 122), control1: CGPoint(x: -2, y: 235), control2: CGPoint(x: 12, y: 180))
+        path.addCurve(to: CGPoint(x: 120, y: 52), control1: CGPoint(x: 38, y: 76), control2: CGPoint(x: 70, y: 52))
+        path.closeSubpath()
+        // Left thumbstick
+        path.addEllipse(in: CGRect(x: 80, y: 86, width: 64, height: 64))
+        path.addEllipse(in: CGRect(x: 92, y: 98, width: 40, height: 40))
+        // D-pad
+        let (x, y, arm, half) = (CGFloat(200), CGFloat(184), CGFloat(34), CGFloat(11))
+        path.addLines([(-half, -arm), (half, -arm), (half, -half), (arm, -half), (arm, half), (half, half),
+                       (half, arm), (-half, arm), (-half, half), (-arm, half), (-arm, -half), (-half, -half)].map { CGPoint(x: x + $0.0, y: y + $0.1) })
+        path.closeSubpath()
+        return path
+    }
+}
+
+
+/// Waits for one key press for the KeyRecorderButton that was clicked
+@MainActor
+@Observable
+final class KeyRecorder {
+    static let shared = KeyRecorder()
+
+    private(set) var recordingID: String?
+    @ObservationIgnored private var monitor: Any?
+
+    func start(_ id: String, onRecord: @escaping (Int) -> Void) {
+        stop()
+        recordingID = id
+        monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .flagsChanged]) { [weak self] event in
+            guard let self, !event.modifierFlags.contains(.command) else { return event }
+            let code = CGKeyCode(event.keyCode)
+            if (event.type == .flagsChanged) {
+                // Shift, Control and Option, when they go down
+                let flags: [CGKeyCode: NSEvent.ModifierFlags] = [.kVK_Shift: .shift, .kVK_Control: .control, .kVK_Option: .option]
+                guard let base = code.baseModifier, let flag = flags[base], event.modifierFlags.contains(flag) else { return event }
+                stop()
+                onRecord(Int(base))
+                return nil
+            }
+            stop()
+            switch code {
+            case .kVK_Escape: break
+            case .kVK_Delete: onRecord(KeyboardMatrix.noKey)
+            default:          onRecord(Int(code))
+            }
+            return nil
+        }
+    }
+
+    func stop() {
+        recordingID = nil
+        monitor.map(NSEvent.removeMonitor)
+        monitor = nil
+    }
+
+    /// The key's name on the Mac's keyboard layout
+    static func name(_ code: Int) -> String {
+        let key = CGKeyCode(code)
+        switch key {
+        case .kVK_Space:   return "Space"
+        case .kVK_Return:  return "Return"
+        case .kVK_Tab:     return "Tab"
+        case .kVK_Escape:  return "Escape"
+        case .kVK_Delete:  return "Delete"
+        case .kVK_Shift:   return "Shift"
+        case .kVK_Control: return "Control"
+        case .kVK_Option:  return "Option"
+        case .kVK_ANSI_KeypadEnter: return "Keypad Enter"
+        case .kVK_ANSI_KeypadClear: return "Keypad Clear"
+        case .kVK_ForwardDelete:    return "Forward Delete"
+        case .kVK_Home:             return "Home"
+        case .kVK_End:              return "End"
+        case .kVK_PageUp:           return "Page Up"
+        case .kVK_PageDown:         return "Page Down"
+        default: break
+        }
+        let event = CGEvent(keyboardEventSource: nil, virtualKey: key, keyDown: true)
+        event?.flags = []
+        guard let scalar = event.flatMap({ NSEvent(cgEvent: $0) })?.charactersIgnoringModifiers?.unicodeScalars.first else {
+            return "Key \(code)"
+        }
+        switch Int(scalar.value) {
+        case NSUpArrowFunctionKey:    return "↑"
+        case NSDownArrowFunctionKey:  return "↓"
+        case NSLeftArrowFunctionKey:  return "←"
+        case NSRightArrowFunctionKey: return "→"
+        case NSF1FunctionKey...NSF35FunctionKey: return "F\(Int(scalar.value) - NSF1FunctionKey + 1)"
+        default: break
+        }
+        let isKeypad = (CGKeyCode.kVK_ANSI_KeypadDecimal...(.kVK_ANSI_Keypad9)).contains(key)
+        return (isKeypad ? "Keypad " : "") + String(scalar).uppercased()
+    }
+}
+
+
+/// Shows a key; a click records the next key pressed in its place
+private struct KeyRecorderButton: View {
+    let id: String
+    let label: String
+    let code: Int
+    let onRecord: (Int) -> Void
+
+    var body: some View {
+        let recorder = KeyRecorder.shared
+        let isRecording = recorder.recordingID == id
+        let name = code == KeyboardMatrix.noKey ? "None" : KeyRecorder.name(code)
+        Button {
+            if (isRecording) { recorder.stop() } else { recorder.start(id, onRecord: onRecord) }
+        } label: {
+            Text(isRecording ? "Press a key" : (code == KeyboardMatrix.noKey ? "–" : name))
+                .frame(width: 96)
+        }
+        .accessibilityLabel("\(label): \(isRecording ? "press a key" : name)")
     }
 }
 

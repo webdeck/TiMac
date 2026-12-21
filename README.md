@@ -95,7 +95,7 @@ The **Edit** menu has a **Paste to TI Keyboard** menu item (`⌥⇧⌘V`, or `�
 
 TiMac emulates both TI joysticks.  The first two game controllers connected to your Mac are joysticks 1 and 2: the d-pad or left thumbstick moves, and any face button, shoulder button or trigger fires.
 
-You can also use the Mac keyboard, as on the TI's split keyboard:
+You can also use the Mac keyboard.  These are the default keys, as on the TI's split keyboard:
 
 | | Up | Left | Right | Down | Fire |
 | --- | --- | --- | --- | --- | --- |
@@ -104,9 +104,14 @@ You can also use the Mac keyboard, as on the TI's split keyboard:
 
 While a program reads a joystick, its keys act only as that joystick; otherwise they type as normal.
 
-On a real TI-99/4A, `ALPHA LOCK` down blocks joystick up.  Turn on **Alpha Lock Blocks Joystick Up** in the **Emulator** tab of the **Settings** window to emulate this.
+To change the keys and buttons, open the **Joysticks** tab of the **Settings** window:
+- **Keyboard**: each direction and fire can have two Mac keys, including the numeric keypad, function keys, `Shift`, `Control` and `Option`.  Click a key, then press the new one.  `Delete` clears it, and `Escape` cancels (so neither can be a joystick key).  A key works only one direction or fire button, so choosing it again moves it.
+- **Game Controllers**: each face button, shoulder button and trigger can fire, move the joystick, press a key (for example `P` to pause, or `1` to pick from a menu) or do nothing.  The choices apply to both controllers.  The d-pad and left thumbstick always move the joystick.  While the MBX is on the joystick port, the tab shows separate choices for it: the trigger, buttons 1–3, a key or nothing.
+- **Restore Defaults** puts back the original keys, and the buttons shown.
 
-To use the [Mechatronics Mouse](https://www.ninermame.org/using/mouse/mecmouse) instead of the joysticks, set **Joystick Port** to **Mechatronics Mouse** in the **Emulator** tab of the **Settings** window.  Click the emulator screen to capture the Mac's pointer for the mouse.  Press `Escape`, or switch to another window or app, to release it.
+On a real TI-99/4A, `ALPHA LOCK` down blocks joystick up.  Turn on **Alpha Lock Blocks Joystick Up** in the **Joysticks** tab of the **Settings** window to emulate this.
+
+To use the [Mechatronics Mouse](https://www.ninermame.org/using/mouse/mecmouse) instead of the joysticks, set **Joystick Port** to **Mechatronics Mouse** in the **Joysticks** tab of the **Settings** window.  Click the emulator screen to capture the Mac's pointer for the mouse.  Press `Escape`, or switch to another window or app, to release it.
 
 ## Disks
 
@@ -213,7 +218,7 @@ The TI Thermal Printer (PHP1900) is a sidecar on the console's side.  Attach it 
 
 The MBX adds a keypad, analog joysticks, speech and voice recognition to the games made for it.  To use it:
 1. Put `mbx_MM52664MBX-N_ROM.bin` in your ROMs folder
-2. Set **Joystick Port** to **MBX** in the **Emulator** tab of **Settings**.  The MBX says "Ready"
+2. Set **Joystick Port** to **MBX** in the **Joysticks** tab of **Settings**.  The MBX says "Ready"
 3. Open **Window** > **MBX Keypad** (`⌥⌘K`)
 
 In the **MBX Keypad** window:
@@ -223,7 +228,7 @@ In the **MBX Keypad** window:
 - **Use the Mac's microphone as the headset** is for voice commands.  macOS asks for permission the first time.  Use headphones, so the game doesn't hear itself.
 - **Power Cycle** turns the MBX off and on, which clears its trained words.
 
-The keyboard's joystick keys move the sticks.  On a game controller, the left thumbstick is the stick, the right thumbstick the knob (it points where you push, and stays there when you let go), `A`, the shoulders and the triggers the trigger, and `X`, `Y` and `B` buttons 1, 2 and 3.
+The keyboard's joystick keys move the sticks.  On a game controller, the left thumbstick is the stick, the right thumbstick the knob (it points where you push, and stays there when you let go), `A`, the shoulders and the triggers the trigger, and `X`, `Y` and `B` buttons 1, 2 and 3.  To change what the buttons do, open the **Joysticks** tab of **Settings** while the MBX is on the joystick port.
 
 MBX cartridges need their full 16K ROM and the `mbx` board with its RAM in the `.rpk`.  One that hangs with a steady beep after you choose it from the menu is an incomplete copy.
 
@@ -285,9 +290,9 @@ The **Settings** window (`⌘,`) has these tabs:
   - **P-Code card**: fits the P-Code card (see **P-Code Card**).
   - **Volume**, with a test beep.
   - **Enable Speech Synthesizer** and **Play Cassette Audio** (both on by default).
-  - **Joystick Port** and **Alpha Lock Blocks Joystick Up** (see **Joysticks and Mouse** and **Milton Bradley MBX**).
   - **Appearance**: Light, Dark or Auto (follows macOS).
   - **Explorer Windows Update**: how often the **Explorer** windows refresh while the emulator runs (see **Explorers**).
+- **Joysticks**: **Joystick Port** and **Alpha Lock Blocks Joystick Up**, and the Mac keys and game controller buttons that work the joysticks (see **Joysticks and Mouse** and **Milton Bradley MBX**).
 - **Video**: the video display processor and the refresh rate (see **Video Display Processors**).
 - **Memory Exp**:
   - **Memory Expansion**: None, 32k (the default), a 1, 2, 4 or 8 MB SuperAMS, or a Myarc 128K or 512K card at CRU >1000 or >1900 (if the TIPI is at >1000, the card goes at >1900; needs `ti99_myarcmem.zip` in the ROMs folder; its DSR is adjusted for the address you pick).  **Keep RAM when off** saves the card's RAM, and so its RAM disk, to a file between launches, like the later card that had its own external power supply; Clear RAM… erases it.  From Extended BASIC, partition the card before using the `RD` device: `CALL PART(32,400,80)` on the 512K card (32K for BASIC, a 400K RAM disk, 80K print spooler; the three must add up to 480), or for example `CALL PART(32,64,32)` on the 128K card (adding up to 96).  Myarc Extended BASIC II (its 128K O.S. from a SuperSpace cartridge and the `128KOS` disk) needs the card at >1000.  Or a CorComp 256K or 512K card at CRU >1000 or >1400 (the second card, DSK6), with its DSR v3.1 or v2.42: needs the DSR's `.bin` file in the ROMs folder (note that these roms are separate, and are not part of the MAME `ti99_complete.zip` ROM collection.)  Its RAM disk is DSKR (and DSK5, or another number with `DELETE "SD.n"`): 224K on the 256K card, 480K on the 512K.  `CALL RAMGR` (v3.1) or `CALL RMGR` (v2.42) in TI BASIC runs its manager.  It also has **Keep RAM when off** and **Clear RAM…**.  Changing it resets the console; TiMac asks first.
@@ -339,12 +344,15 @@ A list of every menu item.  Items that need a paused emulator, a cartridge, a di
 - **Settings…** (`⌘,`)
 
 **Edit**
+- **Copy Screen Text** (`⌃⌘C`): copies the characters on the TI screen to the clipboard, one line per row, in the 32, 40 and 80 column modes.  Graphics characters are copied as `·`.  Bitmap and multicolor screens have no text to copy.
 - **Paste to TI Keyboard** (`⌥⇧⌘V`, or `⌘V` when the emulator window has focus): types the clipboard's text on the TI keyboard (see **Keyboard**).
 - **Stop Pasting** (`⌘.`): shown while pasting; stops typing the rest.
 
 **View**
 - **Screen Size 1×**, **2×**, **4×** (`⌥⌘1`, `⌥⌘2`, `⌥⌘4`): the emulator window's size.  Sizes that don't fit on your screen are greyed out.
 - **Enter Full Screen** / **Exit Full Screen** (`⌃⌘F`)
+- **Save Screenshot…** (`⌥⌘P`): saves the TI screen and its border as a 552×480 `PNG`, as it was when you chose the command.
+- **Record Movie…** (`⌥⌘R`): asks for a file, then records the TI screen, its border and the sound to an `MP4` movie (552×480, 60 or 50 frames a second) until you choose **Stop Recording** or click the red button in the title bar.  The sound is recorded at the volume you hear, so a silent TiMac records a silent movie.  Pausing the emulator doesn't pause the recording, and quitting TiMac finishes the movie.
 
 **Emulator**
 - **Pause** / **Resume** (`⌘P`): stops or restarts the emulated CPU.  Sound is muted while paused.

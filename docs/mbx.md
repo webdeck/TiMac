@@ -65,7 +65,7 @@ Off by default, so macOS doesn't ask for permission until it's turned on (keypad
 
 ## Controllers
 
-`GameControllerJoysticks.moveMBXStick`: left thumbstick = stick, right thumbstick = knob (the direction it points, kept when released: the knob's range is a full turn, and Superfly faces down at 0 and 1, left at ¼, up at ½, right at ¾), A, shoulders and triggers = trigger, X, Y, B = buttons 1, 2, 3. The keyboard's joystick keys and the d-pad move the stick fully. The MBX samples them all the time, so `makeInput` reads them with `peek`; otherwise `KeyboardMatrix` takes it for software scanning the joysticks and E/S/D/X, Q, I/J/K/M, Y and the arrows never type. So with the MBX attached those keys always do both.
+`GameControllerJoysticks.moveMBXStick`: left thumbstick = stick, right thumbstick = knob (the direction it points, kept when released: the knob's range is a full turn, and Superfly faces down at 0 and 1, left at ¼, up at ½, right at ¾), and by default A, shoulders and triggers = trigger, X, Y, B = buttons 1, 2, 3 (`mbxButtonActions`, Settings > Joysticks; a button can also press a Mac key). The keyboard's joystick keys and the d-pad move the stick fully. The MBX samples them all the time, so `makeInput` reads them with `peek`; otherwise `KeyboardMatrix` takes it for software scanning the joysticks and E/S/D/X, Q, I/J/K/M, Y and the arrows never type. So with the MBX attached those keys always do both.
 
 ## Cartridges
 

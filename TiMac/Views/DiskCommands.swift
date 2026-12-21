@@ -552,7 +552,8 @@ enum TitlebarLights {
 
     static func attach(to window: NSWindow) {
         guard !window.titlebarAccessoryViewControllers.contains(where: { $0.identifier == identifier }) else { return }
-        let stack = NSStackView(views: [TapeMenuLights.shared.light.button,
+        let stack = NSStackView(views: [MovieRecorder.shared.button,
+                                        TapeMenuLights.shared.light.button,
                                         DiskMenuLights.shared.light.button,
                                         TIPIMenuLight.shared.light.button])
         stack.orientation = .horizontal

@@ -28,6 +28,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        MovieRecorder.shared.finishBeforeQuitting()
         TIPILocalServer.shared.stop()
         GRAMKracker.shared.saveNow()
         MemoryBus.shared.horizon.saveNow()

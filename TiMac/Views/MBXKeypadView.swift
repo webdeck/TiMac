@@ -53,7 +53,7 @@ struct MBXKeypadView: View {
         .disabled(!isPluggedIn || !MBX.hasROM)
         .overlay {
             if (!isPluggedIn || !MBX.hasROM) {
-                Text(MBX.hasROM ? "Plug in the MBX in Settings > Emulator." : "The MBX's ROM isn't in the ROMs folder.")
+                Text(MBX.hasROM ? "Plug in the MBX in Settings > Joysticks." : "The MBX's ROM isn't in the ROMs folder.")
                     .padding()
                     .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8))
             }

@@ -532,6 +532,7 @@ class TMS9919Sound {
                     out[2*sample+1] = mixBuffer[sample]
                 }
             }
+            MovieWriter.addAudio(out, frames: numSamples, time: playTime - Double(numSamples) * 1e9 / Double(sampleFrequency))
         }
         if (numSamples * frameBytes < Int(length)) {
             memset(streamPtr + numSamples * frameBytes, 0, Int(length) - numSamples * frameBytes)

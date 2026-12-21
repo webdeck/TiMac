@@ -95,10 +95,10 @@ final class EmulatorStateModel {
 
     static let stateType = UTType(exportedAs: "com.webdeck.timac.state", conformingTo: .data)
 
-    /// Settings that aren't saved or restored: the Mac's folders and the windows' places
+    /// Settings that aren't saved or restored: the Mac's folders, the windows' places and the joystick controls
     private static let localKeys: Set<String> = [
         BIOSStore.folderBookmarkKey, "DiskPreviewFolderBookmarks", SettingsView.tabKey, "EmulatorWindowScale",
-        SettingsModel.breakpoints, "Debug", "MCPServer", "MCPPort", "AutomationMenu",
+        SettingsModel.breakpoints, KeyboardMatrix.joystickKeysKey, GameControllerJoysticks.buttonActionsKey, GameControllerJoysticks.mbxButtonActionsKey, "Debug", "MCPServer", "MCPPort", "AutomationMenu",
     ]
     private static let localPrefixes = ["NS", "Apple", "com.apple.", "com_apple_", SerialConnections.defaultsPrefix]
 
@@ -145,7 +145,7 @@ final class EmulatorStateModel {
 
     /// The cartridge's name: the FinalGROM 99's running image as its menu named it, rather than
     /// the card's own name
-    private static func cartridgeTitle() -> String? {
+    static func cartridgeTitle() -> String? {
         let image = (CartridgeModel.shared.loadedModule?.board as? FinalGROM99Board).flatMap { $0.isImageLoaded ? $0.loadedImageName : nil }
         return image ?? CartridgeModel.shared.loadedModuleName
     }

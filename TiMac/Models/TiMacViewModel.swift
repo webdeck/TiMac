@@ -5,7 +5,9 @@
 //  Created by Mike Riccio on 2/3/24.
 //
 
+import AVFoundation
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// Presents the VDP's most recent frame. The VDP renders on the emulator thread and
 /// publishes a finished `CGImage`; this model only wraps it, so the main thread does
@@ -100,6 +102,356 @@ final class TiMacViewModel: RefreshableViewModel {
 }
 
 
+/// Edit > Copy Screen Text and View > Save Screenshot…
+@MainActor
+enum ScreenCapture {
+    /// Copies the screen's characters, without the blank rows above and below them.
+    static func copyText() {
+        guard !NSApp.isShowingModal else { return }
+        guard VDP.current.showsText else {
+            show("The screen can't be copied as text", "The program is showing graphics rather than characters. Use View > Save Screenshot… instead.")
+            return
+        }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(VDP.current.screenText().trimmingCharacters(in: .newlines), forType: .string)
+    }
+
+    /// Asks for a file and saves the screen as it was when the command was chosen.
+    static func saveWithPanel() {
+        guard !NSApp.isShowingModal, let png = png() else { return }
+        let panel = NSSavePanel()
+        panel.title = "Save Screenshot"
+        panel.prompt = "Save"
+        panel.nameFieldStringValue = fileName("png")
+        panel.allowedContentTypes = [.png]
+        guard let url = Automation.run(panel).first else { return }
+        do {
+            try png.write(to: url)
+        } catch {
+            show("Unable to save the screenshot", "\(url.lastPathComponent): \(error.localizedDescription)")
+        }
+    }
+
+    /// The cartridge's name and the time, for a save panel
+    static func fileName(_ pathExtension: String) -> String {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd 'at' HH.mm.ss"
+        let name = (EmulatorStateModel.cartridgeTitle() ?? "TI-99 4A")
+            .replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-")
+        return "\(name) \(formatter.string(from: Date())).\(pathExtension)"
+    }
+
+    nonisolated static let size = CGSize(width: EmulatorWindowScale.baseWidth * 2, height: EmulatorWindowScale.baseHeight * 2)
+
+    private static func png() -> Data? {
+        guard let frame = VDP.current.latestFrame(ifNewerThan: -1),
+              let context = CGContext(data: nil, width: Int(size.width), height: Int(size.height), bitsPerComponent: 8, bytesPerRow: 0,
+                                      space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                      bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return nil }
+        draw(frame, in: context)
+        return context.makeImage().flatMap { NSBitmapImageRep(cgImage: $0).representation(using: .png, properties: [:]) }
+    }
+
+    /// The picture and its border as the emulator window shows them at 2×, so pixels are square
+    /// in every mode (80 columns has half-width pixels).
+    nonisolated static func draw(_ frame: VDPFrame, in context: CGContext) {
+        let full = CGRect(origin: .zero, size: size)
+        context.interpolationQuality = .none
+        if !frame.includesBorder,
+           let border = TMS9918AVDP.shared.getBlankScreenBitmap(colorNumber: frame.backgroundColorNumber)
+            .image?.cgImage(forProposedRect: nil, context: nil, hints: nil) {
+            context.draw(border, in: full)
+        }
+        if !frame.isScreenBlanked, let image = frame.image {
+            context.draw(image, in: frame.includesBorder ? full : full.insetBy(dx: (full.width - 512) / 2, dy: (full.height - 384) / 2))
+        }
+    }
+
+    static func show(_ message: String, _ detail: String) {
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = message
+        alert.informativeText = detail
+        Automation.show(alert)
+    }
+}
+
+
+/// View > Record Movie…: the TI screen and sound, in an H.264 movie
+@MainActor
+@Observable
+final class MovieRecorder: NSObject {
+    static let shared = MovieRecorder()
+
+    private(set) var isRecording = false
+    @ObservationIgnored private var writer: MovieWriter?
+
+    /// In the emulator window's title bar while recording; a click stops it
+    @ObservationIgnored private(set) lazy var button: NSButton = {
+        let button = NSButton(image: NSImage(systemSymbolName: "record.circle", accessibilityDescription: "Stop recording")!,
+                              target: self, action: #selector(stop))
+        button.isBordered = false
+        button.contentTintColor = .systemRed
+        button.toolTip = "Recording a movie. Click to stop."
+        button.isHidden = true
+        return button
+    }()
+
+    /// Asks for a file, then records until Stop Recording.
+    func startWithPanel() {
+        guard !isRecording, !NSApp.isShowingModal else { return }
+        let panel = NSSavePanel()
+        panel.title = "Record Movie"
+        panel.prompt = "Record"
+        panel.nameFieldStringValue = ScreenCapture.fileName("mp4")
+        panel.allowedContentTypes = [.mpeg4Movie]
+        guard let url = Automation.run(panel).first else { return }
+        do {
+            // The panel has asked about replacing it; AVAssetWriter won't
+            if FileManager.default.fileExists(atPath: url.path) {
+                try FileManager.default.removeItem(at: url)
+            }
+            writer = try MovieWriter(url: url) { [weak self] in self?.stop() }
+            setRecording(true)
+        } catch {
+            ScreenCapture.show("Unable to record the movie", "\(url.lastPathComponent): \(error.localizedDescription)")
+        }
+    }
+
+    @objc func stop() {
+        guard let writer else { return }
+        self.writer = nil
+        setRecording(false)
+        writer.finish { error in
+            guard let error else { return }
+            DispatchQueue.main.async {
+                ScreenCapture.show("Unable to record the movie", "\(writer.url.lastPathComponent): \(error.localizedDescription)")
+            }
+        }
+    }
+
+    /// The movie can't be played until it's finished, so quitting waits for that.
+    func finishBeforeQuitting() {
+        guard let writer else { return }
+        self.writer = nil
+        let done = DispatchSemaphore(value: 0)
+        writer.finish { _ in done.signal() }
+        _ = done.wait(timeout: .now() + 10)
+    }
+
+    private func setRecording(_ recording: Bool) {
+        isRecording = recording
+        button.isHidden = !recording
+        TitlebarLights.fit()
+    }
+}
+
+
+/// Writes one movie. Its times are host times since it began: a frame's when it's seen, and a
+/// sound's when the CPU wrote it, so they line up although sound plays 40 ms behind. Everything
+/// but `addAudio` runs on `queue`.
+final class MovieWriter {
+    // The one recording, for the audio callback
+    private static let currentLock = NSLock()
+    private static var current: MovieWriter?
+
+    let url: URL
+    private let queue = DispatchQueue(label: "MovieWriter", qos: .userInitiated)
+    private let startTime = DispatchTime.now().uptimeNanoseconds
+    private let onFailure: () -> Void
+
+    private let writer: AVAssetWriter
+    private let video: AVAssetWriterInput
+    private let pixels: AVAssetWriterInputPixelBufferAdaptor
+    private var timer: DispatchSourceTimer?
+    private var frameCounter = -1
+    private var frameTime = -1.0            // seconds, of the last frame written
+
+    // Sound arrives at the audio device's 1.79 MHz
+    private static let outputRate = 48_000.0
+    private static let batchFrames = 65_536 // 37 ms
+    private let audio: AVAssetWriterInput
+    private let converter: AVAudioConverter
+    private var batch: AVAudioPCMBuffer
+    private var framesIn = 0
+    private var framesOut = 0
+
+    /// Starts recording. `onFailure` is called on the main queue if writing fails (a full disk).
+    init(url: URL, onFailure: @escaping () -> Void) throws {
+        self.url = url
+        self.onFailure = onFailure
+        writer = try AVAssetWriter(outputURL: url, fileType: .mp4)
+        let size = ScreenCapture.size
+        video = AVAssetWriterInput(mediaType: .video, outputSettings: [
+            AVVideoCodecKey: AVVideoCodecType.h264,
+            AVVideoWidthKey: Int(size.width),
+            AVVideoHeightKey: Int(size.height),
+            AVVideoColorPropertiesKey: [AVVideoColorPrimariesKey: AVVideoColorPrimaries_ITU_R_709_2,
+                                        AVVideoTransferFunctionKey: AVVideoTransferFunction_ITU_R_709_2,
+                                        AVVideoYCbCrMatrixKey: AVVideoYCbCrMatrix_ITU_R_709_2],
+            AVVideoCompressionPropertiesKey: [AVVideoAverageBitRateKey: 4_000_000],
+        ])
+        video.expectsMediaDataInRealTime = true
+        pixels = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: video, sourcePixelBufferAttributes: [
+            kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
+            kCVPixelBufferWidthKey as String: Int(size.width),
+            kCVPixelBufferHeightKey as String: Int(size.height),
+        ])
+        audio = AVAssetWriterInput(mediaType: .audio, outputSettings: [
+            AVFormatIDKey: kAudioFormatMPEG4AAC,
+            AVSampleRateKey: Self.outputRate,
+            AVNumberOfChannelsKey: 2,
+            AVEncoderBitRateKey: 160_000,
+        ])
+        audio.expectsMediaDataInRealTime = true
+        guard let input = AVAudioFormat(commonFormat: .pcmFormatInt16, sampleRate: Double(Int(TMS9919Sound.sampleFrequency)),
+                                        channels: 2, interleaved: true),
+              let output = AVAudioFormat(commonFormat: .pcmFormatInt16, sampleRate: Self.outputRate, channels: 2, interleaved: true),
+              let converter = AVAudioConverter(from: input, to: output),
+              let batch = AVAudioPCMBuffer(pcmFormat: input, frameCapacity: AVAudioFrameCount(Self.batchFrames)) else {
+            throw CocoaError(.featureUnsupported)
+        }
+        self.converter = converter
+        self.batch = batch
+        writer.add(video)
+        writer.add(audio)
+        guard writer.startWriting() else { throw writer.error ?? CocoaError(.fileWriteUnknown) }
+        writer.startSession(atSourceTime: .zero)
+
+        let timer = DispatchSource.makeTimerSource(flags: .strict, queue: queue)
+        timer.schedule(deadline: .now(), repeating: .milliseconds(4), leeway: .milliseconds(1))
+        timer.setEventHandler { [unowned self] in addFrame() }
+        self.timer = timer
+        timer.resume()
+        Self.currentLock.withLock { Self.current = self }
+    }
+
+    private var now: Double { Double(DispatchTime.now().uptimeNanoseconds - startTime) / 1e9 }
+
+    func finish(_ completion: @escaping (Error?) -> Void) {
+        Self.currentLock.withLock { Self.current = nil }
+        queue.async { [self] in
+            timer?.cancel()
+            timer = nil
+            guard writer.status == .writing else { return completion(writer.error) }
+            // The last picture lasts until now, also if the emulator was paused
+            let end = now
+            if let frame = VDP.current.latestFrame(ifNewerThan: -1), end > frameTime {
+                append(frame, at: end)
+            }
+            convertBatch()
+            video.markAsFinished()
+            audio.markAsFinished()
+            writer.finishWriting { [self] in completion(writer.status == .completed ? nil : writer.error) }
+        }
+    }
+
+    // MARK: Video
+
+    private func addFrame() {
+        if (writer.status == .failed) {
+            timer?.cancel()
+            DispatchQueue.main.async(execute: onFailure)
+            return
+        }
+        guard let frame = VDP.current.latestFrame(ifNewerThan: frameCounter) else { return }
+        // Evenly spaced by frame count, so the polling's jitter doesn't show; from the clock
+        // at first, and after a pause or missed frames
+        let duration = Double(VDPRenderClock.frameNanoseconds) / 1e9
+        let now = self.now
+        var time = frameTime + Double(frame.counter - frameCounter) * duration
+        if (frameTime < 0) {
+            time = 0
+        } else if (abs(time - now) > 1.5 * duration) || (time <= frameTime) {
+            time = max(now, frameTime + duration / 2)
+        }
+        frameCounter = frame.counter
+        append(frame, at: time)
+    }
+
+    private func append(_ frame: VDPFrame, at time: Double) {
+        guard video.isReadyForMoreMediaData, let pool = pixels.pixelBufferPool else { return }
+        var pixelBuffer: CVPixelBuffer?
+        CVPixelBufferPoolCreatePixelBuffer(nil, pool, &pixelBuffer)
+        guard let pixelBuffer else { return }
+        CVPixelBufferLockBaseAddress(pixelBuffer, [])
+        if let context = CGContext(data: CVPixelBufferGetBaseAddress(pixelBuffer), width: CVPixelBufferGetWidth(pixelBuffer),
+                                   height: CVPixelBufferGetHeight(pixelBuffer), bitsPerComponent: 8,
+                                   bytesPerRow: CVPixelBufferGetBytesPerRow(pixelBuffer), space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                   bitmapInfo: CGBitmapInfo.byteOrder32Little.rawValue | CGImageAlphaInfo.noneSkipFirst.rawValue) {
+            ScreenCapture.draw(frame, in: context)
+        }
+        CVPixelBufferUnlockBaseAddress(pixelBuffer, [])
+        if pixels.append(pixelBuffer, withPresentationTime: CMTime(seconds: time, preferredTimescale: 60_000)) {
+            frameTime = time
+        }
+    }
+
+    // MARK: Sound
+
+    /// The audio callback's stereo samples, and the host time (ns) of the first
+    static func addAudio(_ samples: UnsafePointer<Int16>, frames: Int, time: Double) {
+        guard let writer = currentLock.withLock({ current }) else { return }
+        let data = Data(bytes: samples, count: frames * 4)
+        writer.queue.async { writer.addAudio(data, frames: frames, time: time) }
+    }
+
+    private func addAudio(_ data: Data, frames: Int, time: Double) {
+        guard writer.status == .writing else { return }
+        // Follows the sound's own times: silence fills a stall, and what overlaps is dropped
+        let rate = converter.inputFormat.sampleRate
+        var gap = Int((time - Double(startTime)) * rate / 1e9) - framesIn
+        let tolerance = Int(rate / 100)
+        guard gap > -tolerance, framesIn > 0 || gap >= 0 else { return }
+        if (gap > tolerance) {
+            while (gap > 0) {
+                let count = min(gap, Self.batchFrames)
+                addToBatch(Data(count: count * 4), frames: count)
+                gap -= count
+            }
+        }
+        addToBatch(data, frames: frames)
+    }
+
+    private func addToBatch(_ data: Data, frames: Int) {
+        if (Int(batch.frameLength) + frames > Self.batchFrames) {
+            convertBatch()
+        }
+        data.withUnsafeBytes { raw in
+            let target = batch.int16ChannelData![0] + Int(batch.frameLength) * 2
+            target.update(from: raw.bindMemory(to: Int16.self).baseAddress!, count: frames * 2)
+        }
+        batch.frameLength += AVAudioFrameCount(frames)
+        framesIn += frames
+    }
+
+    private func convertBatch() {
+        guard batch.frameLength > 0 else { return }
+        defer { batch.frameLength = 0 }
+        let capacity = AVAudioFrameCount(Double(batch.frameLength) * Self.outputRate / converter.inputFormat.sampleRate) + 64
+        guard let output = AVAudioPCMBuffer(pcmFormat: converter.outputFormat, frameCapacity: capacity) else { return }
+        var isUsed = false
+        converter.convert(to: output, error: nil) { [batch] _, status in
+            status.pointee = isUsed ? .noDataNow : .haveData
+            defer { isUsed = true }
+            return isUsed ? nil : batch
+        }
+        guard output.frameLength > 0 else { return }
+        let time = CMTime(value: CMTimeValue(framesOut), timescale: CMTimeScale(Self.outputRate))
+        framesOut += Int(output.frameLength)
+        var sample: CMSampleBuffer?
+        CMAudioSampleBufferCreateWithPacketDescriptions(allocator: nil, dataBuffer: nil, dataReady: false, makeDataReadyCallback: nil, refcon: nil,
+                                                        formatDescription: output.format.formatDescription, sampleCount: CMItemCount(output.frameLength),
+                                                        presentationTimeStamp: time, packetDescriptions: nil, sampleBufferOut: &sample)
+        guard let sample, CMSampleBufferSetDataBufferFromAudioBufferList(sample, blockBufferAllocator: nil, blockBufferMemoryAllocator: nil,
+                                                                        flags: 0, bufferList: output.audioBufferList) == noErr,
+              audio.isReadyForMoreMediaData else { return }
+        audio.append(sample)
+    }
+}
+
+
 /// The emulator window's size: 1x, 2x or 4x the TI's 256x192 screen, border included.
 ///
 /// The chosen scale is saved in UserDefaults. A scale is offered only if the window
@@ -113,9 +465,9 @@ final class EmulatorWindowScale {
 
     static let scales = [1, 2, 4]
     /// TI screen plus a 10-pixel border on each side, in TI pixels.
-    static let baseWidth: CGFloat = 256 + 20
+    nonisolated static let baseWidth: CGFloat = 256 + 20
     /// The F18A's 30 rows (240 lines) fit; 192-line screens get 24 lines of border above and below.
-    static let baseHeight: CGFloat = 240
+    nonisolated static let baseHeight: CGFloat = 240
 
     private static let defaultsKey = "EmulatorWindowScale"
 

@@ -23,7 +23,7 @@ Checks Settings > TIPI > **Send the Mac Mouse to the TIPI** end to end: the Mac 
 3. Hold the left button: `0 0 9` lines print while it is held (right gives 10, middle 12; a click shorter than one loop is missed, as on a Pi).
 4. Press Escape: the pointer comes back, nothing more prints.
 5. With joystick 1 held left (MCP `joystick`), `CALL JOYST(1,X,Y)` gives X = -4: the joysticks still work.
-6. Settings > Emulator > Joystick Port > Mechatronics Mouse, `RUN` again: steps 1–3 still print.
+6. Settings > Joysticks > Joystick Port > Mechatronics Mouse, `RUN` again: steps 1–3 still print.
 7. Turn the TIPI mouse off with Joysticks on the port: a click on the screen doesn't capture the pointer.
 
 Tested 2026-12-10: all steps (right, middle and positive right/down motion checked by hand).

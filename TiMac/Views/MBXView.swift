@@ -40,7 +40,7 @@ struct MBXView: View {
                     VStack(alignment: .leading, spacing: 8) {
                         Text("No MBX").font(.title2)
                         Text(model.hasROM
-                             ? "Choose the Milton Bradley MBX for the joystick port in Settings > Emulator."
+                             ? "Choose the Milton Bradley MBX for the joystick port in Settings > Joysticks."
                              : "Add mbx_MM52664MBX-N_ROM.bin to the ROMs folder (Settings > ROMs).")
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)

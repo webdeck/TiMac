@@ -168,6 +168,43 @@ protocol VideoDisplayProcessor: AnyObject {
 
 
 extension VideoDisplayProcessor {
+    /// False in the bitmap and multicolor modes, whose name table isn't text.
+    var showsText: Bool {
+        // A TMS9918 doesn't decode M3
+        let isBitmap = ((registers[0] & 0x02) != 0) && (VDP.currentType != .tms9918)
+        return !isBitmap && (is80Columns || ((registers[1] & 0x08) == 0))
+    }
+
+    /// Only the F18A-class chips decode M4, locked or not.
+    private var is80Columns: Bool {
+        ((registers[0] & 0x04) != 0) && [.f18a, .pico9918, .pico9918Pro].contains(VDP.currentType)
+    }
+
+    /// The name table as text. TI BASIC and Extended BASIC store characters >60 higher; the offset
+    /// that leaves more printable characters wins (BASIC's blank is >80, which only the offset makes
+    /// a space). Their edge character (31) fills the margins and shows as a space, the cursor (30) as _.
+    func screenText() -> String {
+        let registers = self.registers
+        let vram = Array(self.vram.bytes)
+        let columns = is80Columns ? 80 : ((registers[1] & 0x10) != 0 ? 40 : 32)
+        let rowCount = ((f18aState?.registers[49] ?? 0) & 0x40) != 0 ? 30 : 24
+        // A locked chip masks the 80-column table's address to 4K steps
+        let base = Int(registers[2] & (is80Columns && !isUnlocked ? 0x0C : 0x0F)) * 0x400
+        let names = (0..<(columns * rowCount)).map { vram[(base + $0) & (vram.count - 1)] }
+        func isPrintable(_ byte: UInt8) -> Bool { (0x20...0x7E).contains(byte) }
+        let offset: UInt8 = names.filter { isPrintable($0 &- 0x60) }.count > names.filter(isPrintable).count ? 0x60 : 0
+        let rows = (0..<rowCount).map { row -> String in
+            let line = String(names[(row * columns)..<((row + 1) * columns)].map { byte -> Character in
+                let character = byte &- offset
+                if (offset != 0) && (character == 31) { return " " }
+                if (offset != 0) && (character == 30) { return "_" }
+                return isPrintable(character) ? Character(UnicodeScalar(character)) : "·"
+            })
+            return line.replacingOccurrences(of: "\\s+$", with: "", options: .regularExpression)
+        }
+        return rows.joined(separator: "\n")
+    }
+
     /// The built-in VDP's `vram` is its memory
     func liveVRAM() -> [UInt8] {
         Array(vram.bytes.prefix(0x4000))

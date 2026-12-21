@@ -605,7 +605,7 @@ class TMS9901CRU {
     
     static let alphaLockBlocksJoystickUpKey = "AlphaLockBlocksJoystickUp"
 
-    /// Settings > Emulator. Read on the CPU thread without a lock, as the mouse setting is.
+    /// Settings > Joysticks. Read on the CPU thread without a lock, as the mouse setting is.
     var alphaLockBlocksJoystickUp = UserDefaults.standard.bool(forKey: TMS9901CRU.alphaLockBlocksJoystickUpKey)
 
     private func readKeyboardRow(_ row: Int, peek: Bool = false) -> Bool {
