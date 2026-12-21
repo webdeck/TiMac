@@ -11,7 +11,7 @@
 - **Movies** (`MovieRecorder`, `MovieWriter` in `TiMacViewModel.swift`). View > Record Movie… (⌥⌘R) writes H.264 and AAC through `AVAssetWriter`, drawing each frame as a screenshot. All times are host times since the start:
   - **Frames:** polled every 4 ms with `latestFrame`, then spaced by the frame counter so polling jitter doesn't show. A pause leaves a gap, and the last frame is written again when recording stops, so the picture holds.
   - **Sound:** `TMS9919Sound.audioCallback` hands over each buffer (1.79 MHz) with `playTime`, the host time of the CPU's writes, not of the playback 40 ms later. `AVAudioConverter` makes it 48 kHz. Silence fills a jump in `playTime` over 10 ms.
-  - Quitting waits up to 10 s for the movie to be finished; an unfinished MP4 can't be played.
+  - Quitting waits up to 10 s for the movie to be finished. `movieFragmentInterval` (2 s) keeps an unfinished one playable up to its last fragment: without it, a movie that filled the disk couldn't be opened. Tested on a 6 MB disk image with 200 KB free: recording stops, an alert says Disk Full, and the movie plays.
   - Tested 2026-12-21 with `CALL SCREEN(16):: CALL SOUND(500,440,0)` in a loop: each tone starts 0–20 ms after its color change, over 35 s with a 4 s pause in it, at 440 Hz; frames 16.67 ms apart.
 - **Refresh driver.** `AppModel` (`@MainActor`) drives all UI refresh from a `CADisplayLink` on the main run loop. The refresh is synchronous: no Tasks fan out per model.
   - The emulator window refreshes every tick.

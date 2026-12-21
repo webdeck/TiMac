@@ -352,7 +352,7 @@ A list of every menu item.  Items that need a paused emulator, a cartridge, a di
 - **Screen Size 1×**, **2×**, **4×** (`⌥⌘1`, `⌥⌘2`, `⌥⌘4`): the emulator window's size.  Sizes that don't fit on your screen are greyed out.
 - **Enter Full Screen** / **Exit Full Screen** (`⌃⌘F`)
 - **Save Screenshot…** (`⌥⌘P`): saves the TI screen and its border as a 552×480 `PNG`, as it was when you chose the command.
-- **Record Movie…** (`⌥⌘R`): asks for a file, then records the TI screen, its border and the sound to an `MP4` movie (552×480, 60 or 50 frames a second) until you choose **Stop Recording** or click the red button in the title bar.  The sound is recorded at the volume you hear, so a silent TiMac records a silent movie.  Pausing the emulator doesn't pause the recording, and quitting TiMac finishes the movie.
+- **Record Movie…** (`⌥⌘R`): asks for a file, then records the TI screen, its border and the sound to an `MP4` movie (552×480, 60 or 50 frames a second) until you choose **Stop Recording** or click the red button in the title bar.  The sound is recorded at the volume you hear, so a silent TiMac records a silent movie.  Pausing the emulator doesn't pause the recording, and quitting TiMac finishes the movie.  If the disk fills up, recording stops and the movie keeps what was recorded, up to the last few seconds.
 
 **Emulator**
 - **Pause** / **Resume** (`⌘P`): stops or restarts the emulated CPU.  Sound is muted while paused.

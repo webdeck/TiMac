@@ -226,7 +226,7 @@ final class MovieRecorder: NSObject {
         writer.finish { error in
             guard let error else { return }
             DispatchQueue.main.async {
-                ScreenCapture.show("Unable to record the movie", "\(writer.url.lastPathComponent): \(error.localizedDescription)")
+                ScreenCapture.show("The recording stopped early", "\(writer.url.lastPathComponent): \(error.localizedDescription). The movie ends up to a few seconds before that.")
             }
         }
     }
@@ -316,6 +316,8 @@ final class MovieWriter {
         self.batch = batch
         writer.add(video)
         writer.add(audio)
+        // Keeps what was recorded so far playable after a full disk or a crash
+        writer.movieFragmentInterval = CMTime(seconds: 2, preferredTimescale: 600)
         guard writer.startWriting() else { throw writer.error ?? CocoaError(.fileWriteUnknown) }
         writer.startSession(atSourceTime: .zero)
 
