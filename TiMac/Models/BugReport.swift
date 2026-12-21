@@ -173,13 +173,48 @@ enum BugReport {
         return reportText(description)
     }
 
-    /// Every setting but bookmarks (file locations), one per line
+    /// Every stored setting, one per line. File bookmarks and paths show only that they're set, or the file's name.
     private static func settingsText() -> String {
         let domain = UserDefaults.standard.persistentDomain(forName: Bundle.main.bundleIdentifier ?? "com.webdeck.TiMac") ?? [:]
-        return domain.filter { !($0.value is Data) && !$0.key.hasPrefix("NS") }
+        return "Settings not listed are at their defaults.\n\n" + domain.filter { !$0.key.hasPrefix("NS") }
             .sorted { $0.key < $1.key }
-            .map { "\($0.key) = \($0.value)" }
+            .map { "\($0.key) = \(settingText($0.key, $0.value))" }
             .joined(separator: "\n") + "\n"
+    }
+
+    private static func settingText(_ key: String, _ value: Any) -> String {
+        if let index = KeyboardMatrix.keyMapKeys.firstIndex(of: key), let map = KeyMap(saved: value, fortyKey: index == 1) {
+            return keyMapText(map, fortyKey: index == 1)
+        }
+        guard !key.contains("Bookmark") else { return "set" }
+        guard let data = value as? Data else { return "\(withoutLocations(value))" }
+        // Breakpoints, serial connections, the thermal printer's output…
+        guard let json = try? JSONSerialization.jsonObject(with: data, options: .fragmentsAllowed),
+              let text = try? JSONSerialization.data(withJSONObject: withoutLocations(json), options: [.fragmentsAllowed, .sortedKeys, .withoutEscapingSlashes]) else {
+            return "\(data.count) bytes"
+        }
+        return String(decoding: text, as: UTF8.self)
+    }
+
+    private static func withoutLocations(_ json: Any) -> Any {
+        if let object = json as? [String: Any] {
+            return Dictionary(uniqueKeysWithValues: object.map { key, value in
+                (key, key.localizedCaseInsensitiveContains("bookmark") ? "set" : withoutLocations(value))
+            })
+        }
+        if let array = json as? [Any] { return array.map(withoutLocations) }
+        if let string = json as? String, string.hasPrefix("/") { return URL(fileURLWithPath: string).lastPathComponent }
+        return json
+    }
+
+    /// The Mac keys that differ from the built-in map
+    private static func keyMapText(_ map: KeyMap, fortyKey: Bool) -> String {
+        let layout = TIKeyboardLayout(fortyKey: fortyKey)
+        let standard = KeyboardMatrix.defaultKeyMap(fortyKey: fortyKey).keys
+        return Set(map.keys.keys).union(standard.keys).filter { map.keys[$0] != standard[$0] }
+            .sorted { $0.rawValue < $1.rawValue }
+            .map { "\(KeyRecorder.name($0.rawValue)) = \(map.keys[$0].map(layout.name) ?? "nothing")" }
+            .joined(separator: ", ")
     }
 
     /// The last 64 KB of each swift-log file (~/Library/Logs in the container) written since this launch

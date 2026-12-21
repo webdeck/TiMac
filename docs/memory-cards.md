@@ -8,7 +8,7 @@ Three PEB memory cards, besides the TI 32K and the SuperAMS (`SAMSMemory.swift`)
 | Horizon RAMdisk 4000B | `TiMac/Emulator/HorizonRAMDisk.swift` | MAME `horizon.cpp` (LGPL-2.1+, Michael Zapf) |
 | CorComp Memory Plus, 256K or 512K | `TiMac/Emulator/CorCompMemory.swift` | Nothing: inferred from its DSR and board (below) |
 
-All are `DSRMemoryPool`s fitted by `MemoryBus.fitMemoryCards()`. That runs at start-up, after `moveTIPI` and `selectDiskController`, and after any change in Settings > Memory Exp or MCP `ramdisk set`; every change resets the console. `fit` refuses a CRU slot already held by an enabled card or the TIPI, and logs a warning. `SettingsModel.cruConflict` checks the TIPI, the disk controller (>1100), the SuperAMS (>1E00), the Myarc, the CorComp and the Horizon before saving, and says which one to move.
+All are `DSRMemoryPool`s fitted by `MemoryBus.fitMemoryCards()`. That runs at start-up, after `moveTIPI` and `selectDiskController`, and after any change in Settings > Memory or MCP `ramdisk set`; every change resets the console. `fit` refuses a CRU slot already held by an enabled card or the TIPI, and logs a warning. `SettingsModel.cruConflict` checks the TIPI, the disk controller (>1100), the SuperAMS (>1E00), the Myarc, the CorComp and the Horizon before saving, and says which one to move.
 
 ## RAM above the console
 
@@ -57,7 +57,7 @@ No schematic, emulator or published map exists. The model comes from the user's 
 
 ## Horizon RAMdisk 4000B
 
-- Settings > Memory Exp, Horizon group. Keys: `HorizonEnabled`, `HorizonCRUBase` (default >1200), `HorizonChipSize` (128 or 512 KB chips), `HorizonChipCount` (0–32 in fours, default 16), `HorizonDSR32K` (ROS 8K or 32K), `Horizon32K` (on-card 32K, only with Memory Expansion None), `HorizonRAMBO`. Only the 4000B; no 1000/2000/3000, Phoenix, Geneve mode or hide switch.
+- Settings > Memory, Horizon group. Keys: `HorizonEnabled`, `HorizonCRUBase` (default >1200), `HorizonChipSize` (128 or 512 KB chips), `HorizonChipCount` (0–32 in fours, default 16), `HorizonDSR32K` (ROS 8K or 32K), `Horizon32K` (on-card 32K, only with Memory Expansion None), `HorizonRAMBO`. Only the 4000B; no 1000/2000/3000, Phoenix, Geneve mode or hide switch.
 - CRU: two 74LS259 latches, bits 0–7 and 8–15 (`writeCRUBit`, names in `cruBitName`). Bit 0 maps the card at >4000: >4000–57FF the ROS, >5800–5FFF a 2K page. Page and bank come from the other latch bits as MAME `get_address_prefix` (128Kx8 and 512Kx8 layouts). Bit 15 (q7 of latch 2) enables RAMBO.
 - **RAMBO** (with the option on and q7 set; bit 0 isn't needed, as in MAME): >6000–7FFF maps four 2K-page groups, page `(page & ~3) | a3a4` with A3/A4 swapped (+0, +2, +1, +3). Overlap follows MAME's datamux: reads come from the Horizon, over any cartridge, GRAM Kracker, FinalGROM 99 or StrangeCart; writes go to the Horizon *and* the cartridge/GRAM Kracker, so bank latches still see them (`MainMemoryPool.ramboWrite`). The IDE card's RAMBO (CRU bit 4) goes through the same `RAMBOCard` list (`MainMemoryPool.ramboCards`, `docs/ide.md`).
 - On-card 32K: its own 32K, sections as MAME `horizon.cpp`; part of the NVRAM file.

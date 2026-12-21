@@ -320,10 +320,10 @@ class SettingsModel {
                             ideCRU: UInt16? = savedIDECRU()) -> String? {
         var cards: [(name: String, base: UInt16, place: String)] = [("TIPI", tipiCRU, "Settings > TIPI")]
         if (diskController != .none) { cards.append((diskController.title, 0x1100, "Settings > Disks")) }
-        if (samsEnabled) { cards.append(("SuperAMS", 0x1e00, "Settings > Memory Exp")) }
-        if let base = myarcCRU { cards.append(("Myarc memory card", base, "Settings > Memory Exp")) }
-        if let base = corcompCRU { cards.append(("CorComp memory card", base, "Settings > Memory Exp")) }
-        if let base = horizonCRU { cards.append(("Horizon RAMdisk", base, "Settings > Memory Exp")) }
+        if (samsEnabled) { cards.append(("SuperAMS", 0x1e00, "Settings > Memory")) }
+        if let base = myarcCRU { cards.append(("Myarc memory card", base, "Settings > Memory")) }
+        if let base = corcompCRU { cards.append(("CorComp memory card", base, "Settings > Memory")) }
+        if let base = horizonCRU { cards.append(("Horizon RAMdisk", base, "Settings > Memory")) }
         if (pcodeCard) { cards.append(("P-Code card", PCodeCard.cruBase, "Settings > Emulator")) }
         for (i, on) in rs232Cards.enumerated() where on {
             cards.append(("RS232/PIO card \(i + 1)", RS232Card.cruBases[i], "Settings > Emulator"))

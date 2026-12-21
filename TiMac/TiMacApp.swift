@@ -384,6 +384,9 @@ struct TiMacApp: App {
         Settings {
             SettingsView()
         }
+        // The content has a fixed width and a flexible height
+        .windowResizability(.contentSize)
+        .defaultSize(width: 780, height: 730)
     }
     
     

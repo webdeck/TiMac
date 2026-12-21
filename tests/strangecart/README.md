@@ -7,7 +7,7 @@ Needs `firmware-2024-12-31.bin` (github.com/Speccery/StrangeCart-Doc `firmware/`
 3. `type` `"1{READY}"`, then `CALL CARTS`, `10 PRINT "HELLO SC"`, `SAVE SCD1.TEST`, `NEW`, `CALL SCDIR`, `OLD SCD1.TEST`, `LIST`: the cart list, `TEST 00 25`, and the line back.
 4. With the Grommy2 off (Settings > Emulator), `CALL GRAM(256)` then `PRINT 7*6`: 42. Pause, `peek` grom >2800 (>07), `poke` grom >2800 `EE` (patches the console GROM), `peek` again: still >07, so reads come from the GRAM copy. Poke >07 back. With the Grommy2 on, it answers >0000–>5FFF first and CALL GRAM changes nothing; BASIC keeps running.
 5. `CALL CARTS(3)`: the console resets; the menu offers GROMMY2 CONFIG; `strangecart` shows `*3`.
-6. Settings > StrangeCart > Choose… the flash image (File names in the Automation panel): images 7–18 follow. Select 11 (Extended BASIC): `2{READY}`, a program with `PRINT` and `CALL SOUND` runs. Select 12 (Zaxxon): the game's screen after `2`.
+6. Settings > Cartridges, StrangeCart > Choose… the flash image (File names in the Automation panel): images 7–18 follow. Select 11 (Extended BASIC): `2{READY}`, a program with `PRINT` and `CALL SOUND` runs. Select 12 (Zaxxon): the game's screen after `2`.
 7. In image 0's TI BASIC, `CALL LOAD(28928,42)`; select image 3, quit, relaunch, select image 0: `peek` >7100 shows >2A. Likewise select image 1 (RAM at >6000), pause, set >6020 to `5A A5` in the Module Explorer, resume, select 3, relaunch, select 1: `peek` >6020 shows `5A A5`.
 8. `save_state` with image 11, select another, `load_state`: image 11 again. Quit and relaunch: the StrangeCart and image 11 come back.
 

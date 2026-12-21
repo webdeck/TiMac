@@ -8,6 +8,7 @@ In-app tests, run by hand or with the computer-use tools against a built TiMac (
 | `bug-report/` | Help > Report a Bug…: required fields, zip contents, SHA-1, home folder redacted, state reloads (`docs/bug-reports.md`) |
 | `breakpoints-export-import/` | Breakpoints window Export… and Import…: round trip, replace, bad file (`docs/breakpoints.md`) |
 | `gpl-disassembly/` | GPL disassembly in the GROM Explorer and the Module Explorer's GROM banks; TMS9900 for ROM banks; the disassembly arrows (`docs/ui.md`) |
+| `keyboard-settings/` | Settings > Keyboard: key map, ALPHA LOCK, Paper Feed; the Cartridges tab and the resizable Settings window (`docs/input.md`) |
 | `mcp-server/` | The `-MCPServer` flag: protocol replies, `type`, `read_screen`, `state` (`docs/mcp.md`) |
 | `paste-994/` | Pasted keys from power-up: the TI-99/4's title screen, menu and TI BASIC, and a 4A/4QI regression (`docs/input.md`) |
 | `updates/` | Sparkle update from 1.0 to a beta through a local feed: betas hidden by default, install and relaunch (`docs/updates.md`) |

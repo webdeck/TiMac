@@ -18,7 +18,7 @@
 | `state.tistate` | The whole machine (unless the checkbox is off). It refers to media by path, like any saved state |
 | `screen.png` | The latest frame |
 | `emulator.txt` | `AutomationStateView.stateText` (the MCP `state` text) |
-| `settings.txt` | Every setting but bookmarks and `NS…` keys |
+| `settings.txt` | Every stored setting but `NS…` keys (one not listed is at its default). Bookmarks show only `set`, paths (recent files, serial connections, printer output) only the file's name, and the key maps only the Mac keys that differ from the default |
 | `log.txt` | The last 2000 lines of stdout and stderr (`LogRing`, below) |
 | `disk-commands.txt` | `DiskCommandLog`, when not empty |
 | `logs/` | The last 64 KB of each swift-log file in the container's `Library/Logs` written since launch |

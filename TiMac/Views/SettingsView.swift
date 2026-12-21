@@ -11,7 +11,7 @@ struct SettingsView: View {
     /// The tabs' names, also their tags; MCP `open_window` sets the selection through the same key
     static let tabKey = "SettingsTab"
     static var tabs: [String] {
-        ["Emulator", "Joysticks", "Video", "Memory Exp", "Disks", "TIPI", "FinalGROM99", "StrangeCart", "GRAM Kracker", "Updates", "ROMs"] + (SettingsModel.isDebugEnabled ? ["Debugging"] : [])
+        ["Emulator", "Keyboard", "Joysticks", "Video", "Memory", "Disks", "TIPI", "Cartridges", "Updates", "ROMs"] + (SettingsModel.isDebugEnabled ? ["Debugging"] : [])
     }
     @AppStorage(tabKey) private var tab = "Emulator"
     @AppStorage(ConsoleModel.defaultsKey) private var consoleModel = ConsoleModel.defaultModel
@@ -19,66 +19,70 @@ struct SettingsView: View {
     var body: some View {
         TabView(selection: $tab) {
             EmulatorSettingsView()
+                .settingsPage()
                 .tabItem {
                     Image(consoleModel == .ti99_4 ? "TabConsole4" : "TabConsole4A")  // line drawings of the console
                     Text("Emulator")
                 }
                 .tag("Emulator")
+            KeyboardSettingsView()
+                .settingsPage()
+                .tabItem {
+                    Image(systemName: "keyboard")
+                    Text("Keyboard")
+                }
+                .tag("Keyboard")
             JoystickSettingsView()
+                .settingsPage()
                 .tabItem {
                     Image("TabJoysticks")  // a line drawing of the TI's joysticks
                     Text("Joysticks")
                 }
                 .tag("Joysticks")
             VideoSettingsView()
+                .settingsPage()
                 .tabItem {
                     Image(systemName: "tv")
                     Text("Video")
                 }
                 .tag("Video")
             MemoryExpansionSettingsView()
+                .settingsPage()
                 .tabItem {
                     Image("TabMemoryExp")  // a line drawing of a 16-pin DRAM chip
-                    Text("Memory Exp")
+                    Text("Memory")
                 }
-                .tag("Memory Exp")
+                .tag("Memory")
             DiskSettingsView()
+                .settingsPage()
                 .tabItem {
                     Image(systemName: "internaldrive")
                     Text("Disks")
                 }
                 .tag("Disks")
             TIPISettingsView()
+                .settingsPage()
                 .tabItem {
                     Image(systemName: "externaldrive.connected.to.line.below")
                     Text("TIPI")
                 }
                 .tag("TIPI")
-            FinalGROM99SettingsView()
+            CartridgesSettingsView()
+                .settingsPage()
                 .tabItem {
-                    Image("TabFinalGROM99")
-                    Text("FinalGROM99")
+                    Image("TabCartridges")  // a line drawing of a TI cartridge
+                    Text("Cartridges")
                 }
-                .tag("FinalGROM99")
-            StrangeCartSettingsView()
-                .tabItem {
-                    Image("TabStrangeCart")
-                    Text("StrangeCart")
-                }
-                .tag("StrangeCart")
-            GRAMKrackerSettingsView()
-                .tabItem {
-                    Image("TabGRAMKracker")
-                    Text("GRAM Kracker")
-                }
-                .tag("GRAM Kracker")
+                .tag("Cartridges")
             UpdatesSettingsView()
+                .settingsPage()
                 .tabItem {
                     Image(systemName: "arrow.triangle.2.circlepath")
                     Text("Updates")
                 }
                 .tag("Updates")
             BIOSSettingsView()
+                .settingsPage()
                 .tabItem {
                     Image(systemName: "memorychip")
                     Text("ROMs")
@@ -86,6 +90,7 @@ struct SettingsView: View {
                 .tag("ROMs")
             if SettingsModel.isDebugEnabled {
                 DebugSettingsView()
+                    .settingsPage()
                     .tabItem {
                         Image(systemName: "ant.circle")
                         Text("Debugging")
@@ -93,10 +98,56 @@ struct SettingsView: View {
                     .tag("Debugging")
             }
         }
-        .onAppear { if tab == "BIOS" { tab = "ROMs" } }   // the tab was called BIOS before
+        .onAppear {
+            // Tabs' earlier names
+            let renamed = ["BIOS": "ROMs", "Memory Exp": "Memory", "FinalGROM99": "Cartridges", "StrangeCart": "Cartridges", "GRAM Kracker": "Cartridges"]
+            renamed[tab].map { tab = $0 }
+        }
         // Wide enough for every tab in the toolbar: the overflow menu shows hidden tabs disabled
-        .frame(width: SettingsModel.isDebugEnabled ? 830 : 750, height: Automation.isEnabled ? nil : 690)  // the Emulator tab scrolls past this; radio groups need more room
+        .frame(width: SettingsModel.isDebugEnabled ? 830 : 750)
+        .frame(minHeight: 300, idealHeight: 690, maxHeight: .infinity)
         .padding(EdgeInsets(top: 20, leading: 15, bottom: 20, trailing: 15))
+        .background(ResizableWindow())
+    }
+}
+
+/// SwiftUI's Settings window can't be resized, whatever its content allows
+private struct ResizableWindow: NSViewRepresentable {
+    final class View: NSView {
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            window?.styleMask.insert(.resizable)
+        }
+    }
+
+    func makeNSView(context: Context) -> View { View() }
+    func updateNSView(_ view: View, context: Context) { }
+}
+
+private extension View {
+    /// A tab's content at the top left, with a scroll bar when the window is too short for it
+    func settingsPage() -> some View {
+        ScrollView {
+            frame(maxWidth: .infinity, alignment: .topLeading)
+                .padding(.trailing, 12)     // clear of the scroll bar
+        }
+    }
+}
+
+
+/// The cartridge devices: the FinalGROM 99, the StrangeCart and the GRAM Kracker
+struct CartridgesSettingsView: View {
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("FinalGROM99").font(.headline)
+            FinalGROM99SettingsView()
+            Divider()
+            Text("StrangeCart").font(.headline)
+            StrangeCartSettingsView()
+            Divider()
+            Text("GRAM Kracker").font(.headline)
+            GRAMKrackerSettingsView()
+        }
     }
 }
 
@@ -216,8 +267,6 @@ struct EmulatorSettingsView: View {
     }
 
     var body: some View {
-        // Scrolls when Grommy2's rows and ROM captions make the tab taller than the window
-        ScrollView {
         HStack(alignment: .top) {
             VStack(alignment: .leading, content: {
                 Picker("Console:", selection: consoleSelection) {
@@ -381,7 +430,6 @@ struct EmulatorSettingsView: View {
             })
 
             Spacer()
-        }
         }
     }
 }
@@ -775,21 +823,39 @@ final class KeyRecorder {
     private(set) var recordingID: String?
     @ObservationIgnored private var monitor: Any?
 
-    func start(_ id: String, onRecord: @escaping (Int) -> Void) {
+    /// With `allowsCombinations`, any key can be recorded, Delete and Escape too, with the modifiers held (as a
+    /// MacKey); a modifier is recorded alone when it goes up.
+    func start(_ id: String, allowsCombinations: Bool = false, onRecord: @escaping (Int) -> Void) {
         stop()
         recordingID = id
+        var heldModifier: CGKeyCode?
         monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .flagsChanged]) { [weak self] event in
             guard let self, !event.modifierFlags.contains(.command) else { return event }
             let code = CGKeyCode(event.keyCode)
             if (event.type == .flagsChanged) {
                 // Shift, Control and Option, when they go down
                 let flags: [CGKeyCode: NSEvent.ModifierFlags] = [.kVK_Shift: .shift, .kVK_Control: .control, .kVK_Option: .option]
-                guard let base = code.baseModifier, let flag = flags[base], event.modifierFlags.contains(flag) else { return event }
+                guard let base = code.baseModifier, let flag = flags[base] else { return event }
+                if (allowsCombinations) {
+                    if (event.modifierFlags.contains(flag)) {
+                        heldModifier = base
+                        return nil
+                    }
+                    guard heldModifier == base else { return nil }
+                } else if !event.modifierFlags.contains(flag) {
+                    return event
+                }
                 stop()
                 onRecord(Int(base))
                 return nil
             }
             stop()
+            if (allowsCombinations) {
+                let flags = event.modifierFlags
+                onRecord(MacKey(code, (flags.contains(.shift) ? MacKey.shift : 0) | (flags.contains(.control) ? MacKey.control : 0)
+                                | (flags.contains(.option) ? MacKey.option : 0)).rawValue)
+                return nil
+            }
             switch code {
             case .kVK_Escape: break
             case .kVK_Delete: onRecord(KeyboardMatrix.noKey)
@@ -805,9 +871,16 @@ final class KeyRecorder {
         monitor = nil
     }
 
-    /// The key's name on the Mac's keyboard layout
+    static func modifierSymbols(_ code: Int) -> String {
+        (code & MacKey.control != 0 ? "⌃" : "") + (code & MacKey.option != 0 ? "⌥" : "") + (code & MacKey.shift != 0 ? "⇧" : "")
+    }
+
+    /// The key's name on the Mac's keyboard layout, after its modifiers' symbols (code is a key code or a MacKey)
     static func name(_ code: Int) -> String {
-        let key = CGKeyCode(code)
+        modifierSymbols(code) + keyName(MacKey(rawValue: code).code)
+    }
+
+    private static func keyName(_ key: CGKeyCode) -> String {
         switch key {
         case .kVK_Space:   return "Space"
         case .kVK_Return:  return "Return"
@@ -829,7 +902,7 @@ final class KeyRecorder {
         let event = CGEvent(keyboardEventSource: nil, virtualKey: key, keyDown: true)
         event?.flags = []
         guard let scalar = event.flatMap({ NSEvent(cgEvent: $0) })?.charactersIgnoringModifiers?.unicodeScalars.first else {
-            return "Key \(code)"
+            return "Key \(key)"
         }
         switch Int(scalar.value) {
         case NSUpArrowFunctionKey:    return "↑"
@@ -846,10 +919,11 @@ final class KeyRecorder {
 
 
 /// Shows a key; a click records the next key pressed in its place
-private struct KeyRecorderButton: View {
+struct KeyRecorderButton: View {
     let id: String
     let label: String
     let code: Int
+    var allowsCombinations = false
     let onRecord: (Int) -> Void
 
     var body: some View {
@@ -857,7 +931,7 @@ private struct KeyRecorderButton: View {
         let isRecording = recorder.recordingID == id
         let name = code == KeyboardMatrix.noKey ? "None" : KeyRecorder.name(code)
         Button {
-            if (isRecording) { recorder.stop() } else { recorder.start(id, onRecord: onRecord) }
+            if (isRecording) { recorder.stop() } else { recorder.start(id, allowsCombinations: allowsCombinations, onRecord: onRecord) }
         } label: {
             Text(isRecording ? "Press a key" : (code == KeyboardMatrix.noKey ? "–" : name))
                 .frame(width: 96)

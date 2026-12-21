@@ -28,7 +28,7 @@ The TI Thermal Printer is a sidecar on the console's I/O port. TiMac's model is 
   - The paper row is `stepPosition / 8` (MAME's ratio 1/8).
   - MAME also nudges the carriage stepper so its page view updates; the thermal printer has no carriage, so TiMac leaves it out.
 - **Feed button:** asserts INT1 through `TMS9901CRU.setPeripheralInterrupt(.thermalPrinter, …)`. INT1 is wired-OR with the HFDC and the RS232 cards; MAME's EXTINT* reaches the same INT1. The DSR's interrupt routine advances the paper while the button is held.
-  - The window's button and the End key go through `pressFeed(_:)`, which holds a tap at least 0.15 s so the routine sees it.
+  - The window's button and the paper-feed key (End, or as chosen in Settings > Keyboard; `TIKey.paperFeed`, pressed by `KeyboardMatrix`) go through `pressFeed(_:)`, which holds a tap at least 0.15 s so the routine sees it.
   - MCP's `feed` sets `feedRequested` for its own duration.
   - The CPU thread applies `feedRequested` in `advance`, so the interrupt changes on the CPU thread.
 - **Reset:** clears U4, U5 and the monoflop (MAME's `clear_latches`); the column latches follow the monoflop.

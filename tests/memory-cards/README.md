@@ -4,7 +4,7 @@ Needs `ti99_myarcmem.zip` in the ROMs folder, and for the CorComp its two DSR `.
 
 ## Myarc
 
-1. With the TIPI at >1000 and the Myarc base saved as >1000, choose Myarc 512K in Settings > Memory Exp (or `ramdisk set memory=myarc512` without `myarc_cru`).
+1. With the TIPI at >1000 and the Myarc base saved as >1000, choose Myarc 512K in Settings > Memory (or `ramdisk set memory=myarc512` without `myarc_cru`).
    - Expected: accepted at >1900 (the free choice); Settings shows the CRU picker on >1900. `ramdisk set memory=myarc512 myarc_cru=>1000` is refused: "The TIPI and the Myarc … would both be at CRU >1000".
 2. `ramdisk set memory=myarc512 myarc_cru=>1900`.
    - `ramdisk state`: "Myarc 512K at CRU >1900, bank 0". `cru state` lists the card at >1900 with bit names. `myarc_cru=>1200` is refused.
@@ -16,7 +16,7 @@ Needs `ti99_myarcmem.zip` in the ROMs folder, and for the CorComp its two DSR `.
 7. RAM disk, in Extended BASIC: `CALL PART(32,400,0)` gives SYNTAX ERROR (sum isn't 480); `CALL PART(32,400,80)` is accepted. Then write `HELLO RAMDISK` to `RD.TEST` and read it back: prints `GOT HELLO RAMDISK`. `CALL RDDIR` lists TEST, 2 sectors, D/V 80.
 8. With `cru record` from >1000 to >10FE during `CALL RDDIR` and its key press: only the console's DSR scan (PC >0Axx) touches >1000.
 9. Keep RAM: `ramdisk set myarc_keep=true` before writing `RD.TEST` in step 8 (turning keep on loads the saved RAM file at once, replacing what's in RAM), then `quit`, relaunch, XB: `CALL RDDIR` still lists TEST and reading `RD.TEST` prints `READ HELLO RAMDISK`. `ramdisk clear card=myarc`: `CALL RDDIR` gives SYNTAX ERROR (no partition).
-10. Settings > Memory Exp shows Myarc CRU Address >1000/>1900 and Keep RAM when off with Clear RAM….
+10. Settings > Memory shows Myarc CRU Address >1000/>1900 and Keep RAM when off with Clear RAM….
 11. The "128K BYTE O.S." menu entry needs RAM at >6000, so it doesn't show with a ROM cartridge.
 12. Myarc XB II: insert `supersp2myxbii.rpk`, `XBII211.DSK` in DSK1, `CALL PART(128,384,0)` from TI XB first. Without the disk, choosing 3 shows `CAN'T FIND FILE "128KOS"`.
     - At >1900: the menu shows "3 FOR 128K BYTE O.S.", it loads, then crashes (PC >007E). Expected: `128KOS` hardcodes CRU >1000.
@@ -26,7 +26,7 @@ Needs `ti99_myarcmem.zip` in the ROMs folder, and for the CorComp its two DSR `.
     - Myarc 128K: `CALL PART(32,64,32)`, the same 100 records: View Contents ends at ROW100 (bank 1 to bank 2), the drive shows 255 sectors. With RD selected, `CALL PART(32,32,64)`: the heading changes to 127 sectors and the catalog empties.
 13. Save state: Myarc 512K at >1900, bank 2 (>1904 = 1), `poke` >A000 = C0DE, `save_state`; write 1111 to bank 1 and 2222 to bank 2, select bank 0; `load_state`. Expected: `ramdisk state` says bank 2, >A000 = C0DE, bank 1 reads 0000.
 14. A `.tistate` saved by the previous build (no card fields) loads and runs on (XB answers `PRINT 6*7`).
-15. Missing ROM: choose a ROMs folder without `ti99_myarcmem.zip`. Settings > ROMs shows it Not found; Memory Exp greys out Myarc 128K/512K with "The Myarc card needs ti99_myarcmem.zip in the ROMs folder."; `ramdisk state` adds "(no DSR ROM)".
+15. Missing ROM: choose a ROMs folder without `ti99_myarcmem.zip`. Settings > ROMs shows it Not found; Memory greys out Myarc 128K/512K with "The Myarc card needs ti99_myarcmem.zip in the ROMs folder."; `ramdisk state` adds "(no DSR ROM)".
 
 ## Horizon
 
@@ -64,7 +64,7 @@ Move the TIPI off >1000 first (Settings > TIPI, >1300) for steps 1–8. `ramdisk
 6. Pause, `save_state`, resume, `ramdisk clear card=corcomp`, pause, `load_state`, resume: reading `DSK5.XBFILE` still works.
 7. `quit`, relaunch: XB `RUN "DSKR.PROG"` prints GOT CORCOMP 512K V3.1.
 8. `cru state names=true`: the card at >1000 with "DSR ROM", "RAM on", "second row" and page names. Memory Explorer: a CorComp Page tab (CorComp: 512K, blocks >2000 and >A000).
-9. TIPI back at >1000, memory 32k, then choose CorComp 512K in Settings > Memory Exp: the CRU Address moves to >1400 (DSK6). Picking >1000 is refused with "The TIPI and the CorComp memory card would both be at CRU >1000". XB: write and read `DSK6.SECOND`.
+9. TIPI back at >1000, memory 32k, then choose CorComp 512K in Settings > Memory: the CRU Address moves to >1400 (DSK6). Picking >1000 is refused with "The TIPI and the CorComp memory card would both be at CRU >1000". XB: write and read `DSK6.SECOND`.
 10. v2.42 at >1400: `CALL RMGR` says DSK0 and Ram Tests doesn't start (the manager looks for the card at >1000 only; `docs/memory-cards.md`). TI BASIC writing `DSKR.T` and reading `DSK6.T` works.
 11. Move the v3.1 file out of the ROMs folder and relaunch: CorComp DSR shows v2.42 selected and v3.1 disabled; `ramdisk state` says DSR v2.42. Move the v2.42 file out too: the CorComp choices are disabled with "The CorComp card needs its DSR (v3.1 or v2.42, a 16K .bin) in the ROMs folder.", `ramdisk state` adds "(no DSR ROM)", and the ROMs tab lists "CorComp Memory Plus .bin" as Not found. Put both back.
 

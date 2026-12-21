@@ -13,7 +13,7 @@ A TI-99/4A home computer emulator for macOS, written in Swift and SwiftUI.
 | FORTi sound card | `FORTi.swift`, `TMS9919Sound.swift` | Four more TMS9919s at >8402/>8404/>8408/>8410 (sums write several), stereo 1+3 left, 2+4 right, as MAME `peb/forti.cpp`. See `docs/forti.md` |
 | TMS5200/TMS6100 Speech Synthesizer | `TMS5220Speech.swift` | Ported from MAME `tms5220.cpp`, `tms5110r.hxx`, `tms6100.cpp` (BSD-3-Clause) |
 | TMS9901 CRU | `TMS9901CRU.swift` | Interrupts and timer match MAME `tms9901.cpp` |
-| Keyboard | `KeyboardMatrix.swift` | |
+| Keyboard | `KeyboardMatrix.swift`, `KeyMap.swift` | Mac keys are remappable (Settings > Keyboard); see `docs/input.md` |
 | Joysticks | `GameControllerJoysticks.swift` | Game controllers via the GameController framework |
 | Mechatronics mouse | `MechatronicsMouse.swift` | From MAME `mecmouse.cpp`, with the adapter's flip-flop instead of MAME's axis swap; see **Joysticks** |
 | Cassette decks CS1/CS2 | `Cassette.swift`, `CassettePort.swift` | From MAME `cassette.cpp`, `cassimg.cpp`, `wavfile.cpp` (BSD-3-Clause); wired as `ti99_4x.cpp`. See `docs/cassette.md` |
@@ -37,6 +37,7 @@ A TI-99/4A home computer emulator for macOS, written in Swift and SwiftUI.
 | FinalGROM 99 cartridge | `FinalGROM99Board.swift` | Ports the cartridge's CPLD (`vhdl/src/basic.vhdl`) and microcontroller (`avr/loader.c`) from github.com/endlos99/finalgrom99, plus the 2.0 beta's prepared `.GCR`/`.GCS` images (github.com/hexbus/finalgrom99 `beta1`) |
 
 - **Reference:** MAME is the behavior reference. Before treating odd game behavior as an emulator bug, compare against MAME. For example, in Parsec FCTN-= does nothing until the ship crashes; MAME does the same.
+- **Finding TI-99 material:** https://arcadeshopper.com/ti99db/ is a search engine for TI-99 documents, disk images, cartridges and more. Try it first for manuals, data sheets and test software. Images found there must not be committed (see **Rules that apply everywhere**).
 
 ## Docs (read the one a task touches)
 
@@ -55,7 +56,7 @@ Details per area live in `docs/`. Read the file before working in that area, and
 | Cassette tapes (CS1/CS2, `.wav`, Tapes menu, title bar cassettes) | `docs/cassette.md` |
 | TIPI connection, `tools/tipi-to-chd.py` | `docs/tipi.md` |
 | Console models (4A/4QI/99/4), VDPs, pico9918-core, F18A | `docs/console-vdp.md` |
-| Pasting text, keyboard input, key pacing, joysticks, mechatronics mouse | `docs/input.md` |
+| Pasting text, keyboard input, key map, ALPHA LOCK, key pacing, joysticks, mechatronics mouse | `docs/input.md` |
 | UI refresh, view models, window size, full screen, memory edits, CRU Explorer | `docs/ui.md` |
 | Interrupts (levels, INTREQ), 9901 timer, clock mode, IDLE, system reset | `docs/interrupts.md` |
 | Sound chip and speech output, mixing, speech ports, ROM bit order, FIFO | `docs/audio.md` |
@@ -133,14 +134,14 @@ Details per area live in `docs/`. Read the file before working in that area, and
 | Read sound chip registers, log sound writes | `sound` (`state`, `record`/`log`, `set`) | the Sound Explorer |
 | Read speech status and frames, log speech commands, say a ROM word | `speech` (`state`, `record`/`log`, `words`, `speak`) | the Speech Explorer |
 | Read Grommy2 mode and banks, log its commands, power cycle it | `grommy2` (`state`, `record`/`log`, `power_cycle`) | Settings > Emulator |
-| Fit the GRAM Kracker, flip its switches, save or restore its GRAM | `gramkracker` (`state`, `fit`, `set`, `clear`, `save`, `restore`) | Settings > GRAM Kracker |
+| Fit the GRAM Kracker, flip its switches, save or restore its GRAM | `gramkracker` (`state`, `fit`, `set`, `clear`, `save`, `restore`) | Settings > Cartridges |
 | Switch the P-Code card, read its state, step p-code | `pcode` (`state`, `step`, `step_over`, `set`) | Settings > Emulator, the p-Code Explorer |
 | Fit the RS232/PIO cards, connect a port, send bytes to the TI, read its traffic, end a printer job | `serial` (`state`, `set`, `connect`, `send`, `log`, `printer`) | the Serial Explorer |
 | Attach the Thermal Printer, choose its output, feed paper, end or save a job | `thermal` (`state`, `set`, `feed`, `print`, `discard`, `pages`) | the Thermal Printer window |
 | Plug in the MBX, press its keys, speak to it, read its RAM | `mbx` (`state`, `set`, `press`, `stick`, `say`, `peek`, `power_cycle`) | Settings > Joysticks, the MBX Keypad window |
 | Step the MBX's 6809, disassemble it, edit its RAM and registers, log the TI link | `mbx` (`registers`, `disassemble`, `step`, `step_over`, `poke`, `set_register`, `record`/`log`) | the MBX Explorer |
 | Fit the IDE card, pick its clock, insert its drives, make an image, clear or import its SRAM | `ide` (`state`, `set`, `new_image`, `clear_sram`, `import_sram`) | Settings > Disks |
-| Insert the StrangeCart, list or select its images | `strangecart` (`state`, `insert`, `select`) | Cartridges > Insert StrangeCart, Settings > StrangeCart |
+| Insert the StrangeCart, list or select its images | `strangecart` (`state`, `insert`, `select`) | Cartridges > Insert StrangeCart, Settings > Cartridges |
 | Hold joystick directions | `joystick` | the Automation menu's Hold/Release |
 | Quit the app | `quit` (the app ignores `kill`'s SIGTERM) | `kill -9` |
 | Read a window's controls, press, select (table rows), type into a field, pick a pop-up item | `ui` (`list` with `filter`, `press`, `select`, `set`; `frames` for paused/running row sizes) | computer-use screenshots and clicks, `app_ax_find` |

@@ -122,8 +122,10 @@
 		BCBABF3B2B6AAFB40023DA5D /* TMS9900Status.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCBABF3A2B6AAFB40023DA5D /* TMS9900Status.swift */; };
 		BCBABF3F2B6B1BA90023DA5D /* TiMacView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCBABF3E2B6B1BA90023DA5D /* TiMacView.swift */; };
 		BCBABF412B6B2CB00023DA5D /* KeyboardMatrix.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCBABF402B6B2CB00023DA5D /* KeyboardMatrix.swift */; };
+		005C119278EF73627957CE43 /* KeyMap.swift in Sources */ = {isa = PBXBuildFile; fileRef = A4B0987234D37EE645168704 /* KeyMap.swift */; };
 		BCBABF432B6B4B7B0023DA5D /* TMS9901CRU.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCBABF422B6B4B7B0023DA5D /* TMS9901CRU.swift */; };
 		BCC2644D2C51F56B0045A334 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCC2644C2C51F56B0045A334 /* SettingsView.swift */; };
+		0433FC111E80EAA707D3C0A8 /* KeyboardSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 497CE955D588882D9053EBCC /* KeyboardSettingsView.swift */; };
 		BCC2644F2C51FD1C0045A334 /* SettingsModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCC2644E2C51FD1C0045A334 /* SettingsModel.swift */; };
 		BCC44B1F2B703E90009665E0 /* MemoryPoolViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCC44B1E2B703E90009665E0 /* MemoryPoolViewModel.swift */; };
 		BCC44B212B705F96009665E0 /* TMS9918AVDP.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCC44B202B705F96009665E0 /* TMS9918AVDP.swift */; };
@@ -304,8 +306,10 @@
 		BCBABF3A2B6AAFB40023DA5D /* TMS9900Status.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TMS9900Status.swift; sourceTree = "<group>"; };
 		BCBABF3E2B6B1BA90023DA5D /* TiMacView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TiMacView.swift; sourceTree = "<group>"; };
 		BCBABF402B6B2CB00023DA5D /* KeyboardMatrix.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardMatrix.swift; sourceTree = "<group>"; };
+		A4B0987234D37EE645168704 /* KeyMap.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyMap.swift; sourceTree = "<group>"; };
 		BCBABF422B6B4B7B0023DA5D /* TMS9901CRU.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TMS9901CRU.swift; sourceTree = "<group>"; };
 		BCC2644C2C51F56B0045A334 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
+		497CE955D588882D9053EBCC /* KeyboardSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardSettingsView.swift; sourceTree = "<group>"; };
 		BCC2644E2C51FD1C0045A334 /* SettingsModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsModel.swift; sourceTree = "<group>"; };
 		BCC44B1E2B703E90009665E0 /* MemoryPoolViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MemoryPoolViewModel.swift; sourceTree = "<group>"; };
 		BCC44B202B705F96009665E0 /* TMS9918AVDP.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TMS9918AVDP.swift; sourceTree = "<group>"; };
@@ -435,6 +439,7 @@
 				BCCA55E70000000100C0FFEE /* CassettePort.swift */,
 				BCCA55E70000000000C0FFEE /* Cassette.swift */,
 				BCBABF402B6B2CB00023DA5D /* KeyboardMatrix.swift */,
+				A4B0987234D37EE645168704 /* KeyMap.swift */,
 				BC0371FB2C49FAFD00DA8006 /* TIPIDSR.swift */,
 				BC35BEFA30ABF0930070BB83 /* TMS5220Speech.swift */,
 				BC6A086730AC8D2000D20DA3 /* GameControllerJoysticks.swift */,
@@ -570,6 +575,7 @@
 				BC069C762C3B1C89006698CE /* SlowOpcodeStatsView.swift */,
 				BC9ADA192B5E3D590087E044 /* MemoryPoolView.swift */,
 				BCC2644C2C51F56B0045A334 /* SettingsView.swift */,
+				497CE955D588882D9053EBCC /* KeyboardSettingsView.swift */,
 				BC1386B92C5305E40070BF73 /* EmulatorCommands.swift */,
 				BC07ABCB2B623A5B00BF8AA9 /* HexTextFieldExtensions.swift */,
 				B6AD7FF6CC57D28945CF81E5 /* HexEditCommands.swift */,
@@ -821,6 +827,7 @@
 				BCFCFBA63334E10FCC034710 /* EmulatorStateModel.swift in Sources */,
 				BC5592822B6F5C7F00EDC0F8 /* TiMacViewModel.swift in Sources */,
 				BCC2644D2C51F56B0045A334 /* SettingsView.swift in Sources */,
+				0433FC111E80EAA707D3C0A8 /* KeyboardSettingsView.swift in Sources */,
 				BC9AD9F72B5E31930087E044 /* TiMacApp.swift in Sources */,
 				BC00AC0130F0000000000001 /* MCPServer.swift in Sources */,
 				FAEC24BF07C58336F4E4A0BA /* MCPSerialTool.swift in Sources */,
@@ -927,6 +934,7 @@
 				BCB06E000000000000000004 /* BugReportView.swift in Sources */,
 				BCB06E000000000000000002 /* BugReport.swift in Sources */,
 				BCBABF412B6B2CB00023DA5D /* KeyboardMatrix.swift in Sources */,
+				005C119278EF73627957CE43 /* KeyMap.swift in Sources */,
 				BC99B3EC30B13388003EE9BE /* CartridgeBank.swift in Sources */,
 				BC069C732C3AFD53006698CE /* Timing.swift in Sources */,
 				BC59F6FE30AD5A1900622E48 /* HFDCSectorAccess.swift in Sources */,

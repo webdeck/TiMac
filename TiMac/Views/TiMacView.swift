@@ -59,6 +59,7 @@ struct TiMacView: View {
         .frame(width: windowScale.contentSize.width, height: windowScale.contentSize.height)
         .navigationTitle(model.consoleTitle)
         .onAppear{
+            keyboard.setCapsLock(NSEvent.modifierFlags.contains(.capsLock))
             NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
                 return self.handleKeyEvent(event: event)
             }
@@ -96,7 +97,7 @@ struct TiMacView: View {
             }
             NotificationCenter.default.addObserver(forName: NSWindow.didBecomeKeyNotification, object: nil, queue: .main) { notification in
                 if ((notification.object as? NSWindow)?.windowNumber == self.windowNumber) {
-                    self.keyboard.setAlphaLock(NSEvent.modifierFlags.contains(.capsLock))
+                    self.keyboard.setCapsLock(NSEvent.modifierFlags.contains(.capsLock))
                     // Mouse motion events reach the window only when it asks for them
                     (notification.object as? NSWindow)?.acceptsMouseMovedEvents = true
                 }
@@ -133,11 +134,6 @@ struct TiMacView: View {
         if (keyCode.isModifier && keyCode.baseModifier == .kVK_Command) {
             return event // let command keys be handled for menu options, etc...
         }
-        // End (fn-Right) is the Thermal Printer's paper-feed button, as in MAME; it isn't a TI key
-        if (keyCode == .kVK_End) && MemoryBus.shared.thermalPrinter.isEnabled {
-            if (!event.isARepeat) { MemoryBus.shared.thermalPrinter.pressFeed(event.type == .keyDown) }
-            return nil
-        }
         if (event.isARepeat) {
             return nil
         }
@@ -164,10 +160,14 @@ struct TiMacView: View {
                 if (modifier == .kVK_Command) {
                     return event // let command keys be handled for menu options, etc...
                 }
-                // The modifier flags cover both left and right keys. Caps Lock's flag is its
-                // latched state, which matches the TI's mechanically latching Alpha Lock key.
+                // Caps Lock's flag is its latched state, as the TI's Alpha Lock key latches mechanically
+                if (modifier == .kVK_CapsLock) {
+                    keyboard.setCapsLock(event.modifierFlags.contains(.capsLock))
+                    return nil
+                }
+                // The modifier flags cover both left and right keys
                 if let flag = Self.modifierFlag(for: modifier),
-                   keyboard.applyKeyEvent(keyCode: modifier, isPressed: event.modifierFlags.contains(flag), modifierFlags: event.modifierFlags, isModifier: (modifier != .kVK_CapsLock)) {
+                   keyboard.applyKeyEvent(keyCode: modifier, isPressed: event.modifierFlags.contains(flag), modifierFlags: event.modifierFlags, isModifier: true) {
                     return nil
                 }
             }
@@ -181,7 +181,6 @@ struct TiMacView: View {
         case .kVK_Shift:    return .shift
         case .kVK_Option:   return .option
         case .kVK_Control:  return .control
-        case .kVK_CapsLock: return .capsLock
         case .kVK_Function: return .function
         default:            return nil
         }

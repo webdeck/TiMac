@@ -1,0 +1,243 @@
+//
+//  KeyboardSettingsView.swift
+//  TiMac
+//
+
+import SwiftUI
+
+/// ALPHA LOCK's relation to Caps Lock, and the Mac keys that press each key of the selected console's keyboard
+struct KeyboardSettingsView: View {
+    @AppStorage(ConsoleModel.defaultsKey) private var consoleModel = ConsoleModel.defaultModel
+    @AppStorage(KeyboardMatrix.alphaLockOppositeKey) private var alphaLockOpposite = false
+    @State private var maps = [false, true].map { KeyboardMatrix.shared.macKeyMap(fortyKey: $0) }
+    @State private var selectedLayer = TIKey.Layer.alone
+    @State private var editing: String?     // the picture's key with the popover open
+    @State private var message: String?
+
+    private static let keySize = CGSize(width: 58, height: 52)
+    private static let rowOffsets = [0.0, 0.5, 0.75, 0.25, 1.25]   // in key widths
+    private static let paperFeedID = "paperFeed"
+
+    private var isFortyKey: Bool { (consoleModel.isAvailable ? consoleModel : .ti99_4a) == .ti99_4 }
+    private var layout: TIKeyboardLayout { TIKeyboardLayout(fortyKey: isFortyKey) }
+    private var map: KeyMap { maps[isFortyKey ? 1 : 0] }
+    private var layer: TIKey.Layer { layout.layers.contains(selectedLayer) ? selectedLayer : .alone }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Picker("ALPHA LOCK:", selection: $alphaLockOpposite) {
+                Text("Same as Caps Lock").tag(false)
+                Text("Opposite of Caps Lock").tag(true)
+            }
+            .pickerStyle(.radioGroup)
+            .horizontalRadioGroupLayout()
+            .fixedSize()
+            .disabled(isFortyKey)
+            .help(isFortyKey ? "The TI-99/4 has no ALPHA LOCK" : "Opposite: ALPHA LOCK is down while Caps Lock is off")
+            .onChange(of: alphaLockOpposite) {
+                KeyboardMatrix.shared.setCapsLock(NSEvent.modifierFlags.contains(.capsLock))
+            }
+
+            Divider()
+                .padding(.vertical, 2)
+
+            Text(isFortyKey ? "TI-99/4 Keyboard" : "TI-99/4A Keyboard").bold()
+            Picker("Show:", selection: Binding(get: { layer }, set: { selectedLayer = $0 })) {
+                ForEach(layout.layers, id: \.self) { Text($0.title).tag($0) }
+            }
+            .pickerStyle(.segmented)
+            .fixedSize()
+
+            VStack(alignment: .leading, spacing: 4) {
+                ForEach(layout.rows.indices, id: \.self) { row in
+                    HStack(spacing: 4) {
+                        ForEach(layout.rows[row].indices, id: \.self) { column in
+                            keyView(layout.rows[row][column], id: "\(row).\(column)")
+                        }
+                    }
+                    .padding(.leading, Self.rowOffsets[row] * (Self.keySize.width + 4))
+                }
+            }
+
+            HStack {
+                Text("Thermal Printer:")
+                Button("Paper Feed: " + (map.macKeys(for: .paperFeed).map { KeyRecorder.name($0.rawValue) }.joined(separator: ", ").nonEmpty ?? "None")) {
+                    toggle(Self.paperFeedID)
+                }
+                .popover(isPresented: isEditing(Self.paperFeedID), arrowEdge: .bottom) { popover(.paperFeed) }
+            }
+            .padding(.top, 4)
+
+            // Always there, so nothing moves when it's filled in
+            Text(message ?? " ")
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityHidden(message == nil)
+
+            Text("Click a TI key to choose the Mac keys that press it, with or without Shift, Control and Option. Gray combinations work by themselves: the Mac keys for the TI's modifier and key, together. Pasting always uses the original keys.")
+                .foregroundColor(.gray)
+                .fixedSize(horizontal: false, vertical: true)
+
+            Button("Restore Defaults") {
+                setMap(KeyboardMatrix.defaultKeyMap(fortyKey: isFortyKey))
+                message = nil
+            }
+            .disabled(map == KeyboardMatrix.defaultKeyMap(fortyKey: isFortyKey))
+        }
+        .onChange(of: consoleModel) {
+            editing = nil
+            message = nil
+        }
+        .onChange(of: editing) { KeyRecorder.shared.stop() }
+        .onDisappear {
+            KeyRecorder.shared.stop()
+            message = nil
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification)) { _ in
+            KeyRecorder.shared.stop()
+        }
+    }
+
+    // MARK: - The picture
+
+    @ViewBuilder private func keyView(_ key: TIKeyboardLayout.Key, id: String) -> some View {
+        let tiKey = key.tiKey(layer)
+        // The TI's modifiers and ALPHA LOCK are the same in every layer
+        let isShifted = (layer != .alone) && !key.isModifier && !key.isAlphaLock
+        let legend = isShifted ? key.legends[layer] : key.label
+        let assigned = key.isAlphaLock ? [] : map.macKeys(for: tiKey)
+        let automatic = isShifted ? automaticKeys(tiKey) : []
+        let shown = key.isAlphaLock ? (alphaLockOpposite ? "not ⇪" : "⇪") : (assigned.isEmpty ? automatic : assigned.map { Self.shortName($0) }).joined(separator: " ")
+        let name = key.isAlphaLock ? "ALPHA LOCK" : layout.name(tiKey)
+        Button { toggle(id) } label: {
+            VStack(spacing: 1) {
+                Text(isShifted ? key.label : " ")
+                    .font(.system(size: 9))
+                    .foregroundStyle(.secondary)
+                Text(legend ?? " ")
+                    .fontWeight(.medium)
+                Text(shown.isEmpty ? "–" : shown)
+                    .font(.system(size: 11))
+                    .foregroundStyle(assigned.isEmpty && !key.isAlphaLock ? AnyShapeStyle(.secondary) : AnyShapeStyle(Color.accentColor))
+            }
+            .lineLimit(1)
+            .minimumScaleFactor(0.6)
+            .padding(.horizontal, 3)
+            .frame(width: Self.keySize.width * key.width + 4 * (key.width - 1), height: Self.keySize.height)
+            .background(RoundedRectangle(cornerRadius: 6).fill(Color(nsColor: .controlBackgroundColor)))
+            .overlay(RoundedRectangle(cornerRadius: 6).stroke(editing == id ? Color.accentColor : Color.secondary.opacity(0.5)))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(key.isAlphaLock)
+        .accessibilityLabel("\(name): \(key.isAlphaLock ? "follows Caps Lock" : (assigned.map { KeyRecorder.name($0.rawValue) } + automatic).joined(separator: ", ").nonEmpty ?? "None")")
+        .popover(isPresented: isEditing(id), arrowEdge: .bottom) { popover(tiKey) }
+    }
+
+    private func popover(_ tiKey: TIKey) -> some View {
+        let assigned = map.macKeys(for: tiKey)
+        let automatic = automaticKeys(tiKey)
+        return VStack(alignment: .leading, spacing: 6) {
+            Text(layout.name(tiKey)).bold()
+            ForEach(0..<KeyMap.keysPerTIKey, id: \.self) { index in
+                let mac = index < assigned.count ? assigned[index] : nil
+                HStack {
+                    KeyRecorderButton(id: "tiKey\(index)", label: "\(layout.name(tiKey)) key \(index + 1)", code: mac?.rawValue ?? KeyboardMatrix.noKey,
+                                      allowsCombinations: true) {
+                        assign(MacKey(rawValue: $0), to: tiKey, replacing: mac)
+                    }
+                    Button {
+                        mac.map { clear($0, from: tiKey) }
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                    }
+                    .buttonStyle(.borderless)
+                    .disabled(mac == nil)
+                    .accessibilityLabel("Clear \(layout.name(tiKey)) key \(index + 1)")
+                }
+            }
+            if !automatic.isEmpty {
+                Text("Also: " + automatic.joined(separator: ", "))
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .padding()
+    }
+
+    private func toggle(_ id: String) { editing = (editing == id) ? nil : id }
+
+    private func isEditing(_ id: String) -> Binding<Bool> {
+        Binding(get: { editing == id }, set: { if !$0 && (editing == id) { editing = nil } })
+    }
+
+    /// Symbols for the keys whose names don't fit the picture
+    private static func shortName(_ mac: MacKey) -> String {
+        let symbols: [CGKeyCode: String] = [.kVK_Return: "↩", .kVK_Tab: "⇥", .kVK_Escape: "⎋", .kVK_Delete: "⌫", .kVK_ForwardDelete: "⌦", .kVK_Home: "↖",
+                                            .kVK_End: "↘", .kVK_PageUp: "⇞", .kVK_PageDown: "⇟", .kVK_ANSI_KeypadEnter: "⌤", .kVK_ANSI_KeypadClear: "⌧"]
+        return symbols[mac.code].map { KeyRecorder.modifierSymbols(mac.rawValue) + $0 }
+            ?? KeyRecorder.name(mac.rawValue).replacingOccurrences(of: "Keypad ", with: "KP")
+    }
+
+    // MARK: - The map
+
+    private func setMap(_ map: KeyMap) {
+        KeyboardMatrix.shared.setMacKeyMap(map, fortyKey: isFortyKey)
+        maps[isFortyKey ? 1 : 0] = map
+    }
+
+    /// What works without an entry: the Mac keys for the TI's modifier, with those for the key alone
+    private func automaticKeys(_ tiKey: TIKey) -> [String] {
+        guard tiKey != .paperFeed, let cell = TIKey.modifierCell(tiKey.layer, fortyKey: isFortyKey) else { return [] }
+        return map.macKeys(for: TIKey(cell.row, cell.col)).flatMap { modifier in
+            map.macKeys(for: TIKey(tiKey.cell.row, tiKey.cell.col)).compactMap { key -> String? in
+                guard let bit = MacKey.modifiers.first(where: { $0.key == modifier.code })?.bit else {
+                    return "\(Self.shortName(modifier))+\(Self.shortName(key))"
+                }
+                guard key.modifierBits == 0, map.keys[MacKey(key.code, bit)] == nil else { return nil }
+                return Self.shortName(MacKey(key.code, bit))
+            }
+        }
+    }
+
+    /// What a Mac key does now, by its own entry or as a modifier and a key
+    private func currentKey(_ mac: MacKey) -> TIKey? {
+        if let key = map.keys[mac] { return key }
+        guard let modifier = MacKey.modifiers.first(where: { $0.bit == mac.modifierBits }), let held = map.keys[MacKey(modifier.key)],
+              let key = map.keys[MacKey(mac.code)], key.layer == .alone, key != .paperFeed else { return nil }
+        return layout.layers.first { TIKey.modifierCell($0, fortyKey: isFortyKey) == held.cell }.map { TIKey(key.cell.row, key.cell.col, $0) }
+    }
+
+    private func assign(_ mac: MacKey, to tiKey: TIKey, replacing old: MacKey?) {
+        let previous = currentKey(mac)
+        guard map.keys[mac] != tiKey else { return }
+        var new = map
+        old.map { new.keys[$0] = nil }
+        new.keys[mac] = tiKey
+        setMap(new)
+        guard let previous, previous != tiKey else {
+            message = nil
+            return
+        }
+        tell("\(KeyRecorder.name(mac.rawValue)) moved from \(layout.name(previous)) to \(layout.name(tiKey))." + withoutKeys(previous))
+    }
+
+    private func clear(_ mac: MacKey, from tiKey: TIKey) {
+        var new = map
+        new.keys[mac] = nil
+        setMap(new)
+        let note = withoutKeys(tiKey)
+        if note.isEmpty { message = nil } else { tell(String(note.dropFirst())) }
+    }
+
+    private func withoutKeys(_ tiKey: TIKey) -> String {
+        map.macKeys(for: tiKey).isEmpty && automaticKeys(tiKey).isEmpty ? " \(layout.name(tiKey)) has no Mac key now." : ""
+    }
+
+    private func tell(_ text: String) {
+        message = text
+        AccessibilityNotification.Announcement(text).post()
+    }
+}
+
+private extension String {
+    var nonEmpty: String? { isEmpty ? nil : self }
+}

@@ -568,7 +568,7 @@ struct MCPTools {
             Opens (or brings forward) an app window, as the Window menu does: main (the emulator), \
             cpuExplorer, cruExplorer, gplExplorer, pcodeExplorer, mbxExplorer, basicExplorer, vdpExplorer, memoryExplorer, gromExplorer, diskExplorer, moduleExplorer, soundExplorer, speechExplorer, heatMap, \
             breakpoints, mbxKeypad, about, settings; timingStats and slowOpcodeStats only with -Debug YES (else they close again). \
-            tab picks a tab: Settings' (Emulator, Joysticks, Video, Memory Exp, Disks, TIPI, FinalGROM99, StrangeCart, GRAM Kracker, Updates, ROMs; Debugging with -Debug YES), the VDP Explorer's (Registers, Enhanced, Palette, Status, GPU, Tables, Sprites, \
+            tab picks a tab: Settings' (Emulator, Keyboard, Joysticks, Video, Memory, Disks, TIPI, Cartridges, Updates, ROMs; Debugging with -Debug YES), the VDP Explorer's (Registers, Enhanced, Palette, Status, GPU, Tables, Sprites, \
             VRAM, Memory, Config; F18A tabs only while unlocked, Config only on a PICO9918), the Disk \
             Explorer's (Catalog, Sectors, Track, Log; IDE and Clock while the IDE card is on), the CRU Explorer's (9901, Bits, Log) or the \
             Sound Explorer's (soundExplorer: Scope, SID, FORTi, Log; SID and FORTi only while that card is on), the Speech Explorer's (speechExplorer: Scope, Log, Vocabulary), the Serial Explorer's (serialExplorer: Log, Terminal, Registers, Printer), the MBX Explorer's (mbxExplorer: CPU, Speech, I/O, Memory, Log) \
@@ -1089,7 +1089,7 @@ struct MCPTools {
     static let gramKracker = MCPTools(
         name: "gramkracker",
         description: """
-            The GRAM Kracker in the cartridge port (Settings > GRAM Kracker); an inserted cartridge sits in its slot. \
+            The GRAM Kracker in the cartridge port (Settings > Cartridges); an inserted cartridge sits in its slot. \
             action state (default): whether it's fitted, its five switches, the W/P page, whether the loader ROM was \
             found. fit with enabled true or false plugs it in or removes it (resets the console). set changes switch \
             (1-5) to value (1: 0 GK Off, 1 Normal; 2: 0 GRAM 0, 1 Op Sys; 3: 0 GRAM 1-2, 1 TI BASIC; 4: 0 Bank 1, \
@@ -1246,7 +1246,7 @@ struct MCPTools {
     static let ramDisk = MCPTools(
         name: "ramdisk",
         description: """
-            The memory expansion and the RAM disk cards (Settings > Memory Exp). action state (default): the memory \
+            The memory expansion and the RAM disk cards (Settings > Memory). action state (default): the memory \
             expansion (none, 32k, a SuperAMS, the Myarc or CorComp card with its CRU base and page) and the Horizon 4000B \
             (fitted or not, CRU base, size, bank and page, ROS on, RAMBO). set changes any of: memory (none, 32k, \
             sams1, sams2, sams4, sams8, myarc128, myarc512, corcomp256, corcomp512), myarc_cru (>1000 or >1900), myarc_keep (keep its RAM in a file), \
@@ -1439,7 +1439,7 @@ struct MCPTools {
     static let strangeCart = MCPTools(
         name: "strangecart",
         description: """
-            The StrangeCart cartridge (Cartridges > Insert StrangeCart, or Settings > StrangeCart). action state (default): whether it's \
+            The StrangeCart cartridge (Cartridges > Insert StrangeCart, or Settings > Cartridges). action state (default): whether it's \
             inserted, its images (firmware ones first, then the flash image's) and the selected one, the ROM bank, \
             the SCD1 folder. insert puts it in the cartridge port without asking (resets the console). select \
             picks image index, as CALL CARTS(n) does (resets the console).

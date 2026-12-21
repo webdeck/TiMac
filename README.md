@@ -89,6 +89,16 @@ From TI BASIC with image 0: `CALL CARTS` lists the images and `CALL CARTS(n)` sw
 
 When the main emulator window (**Window** > **TI-99/4A**, `⌘E`) has focus, your Mac's keyboard will send equivalent key presses on the TI keyboard.  The Mac's `Option` key acts as the TI `FCTN` key.  The Mac's arrow keys act as the TI `FCTN` arrow keys.  Similarly, punctuation symbols on the keyboard will map to their TI `FCTN` or `SHIFT` equivalents automatically.  The Mac `Caps Lock` key will map to the TI `ALPHA LOCK` key.
 
+To change any of this, open the **Keyboard** tab of the **Settings** window:
+- **ALPHA LOCK**: **Same as Caps Lock** (the default) or **Opposite of Caps Lock**, so that `ALPHA LOCK` is down while `Caps Lock` is off.
+- The picture is the keyboard of the console you're emulating.  **Show** switches it between what the keys type **Alone** and with `SHIFT`, `FCTN` or `CTRL`, with the Mac keys that type it.  Click a TI key to give it one or two Mac keys: click a box, then press the Mac key, with or without `Shift`, `Control` and `Option`.  For example, `F9` can be `FCTN-9` (BACK), or `⌥5` can be `[`.  The **x** beside a box clears it.
+- A Mac key presses only one TI key, so choosing it again moves it, and a message says where it was.
+- Combinations in gray work by themselves: with `Option` as `FCTN`, `⌥2` is `FCTN-2` (INS).
+- **Paper Feed**: the Mac keys that work the Thermal Printer's paper-feed button (`End` by default) while the printer is on.
+- **Restore Defaults** puts back the original keys for the keyboard shown.  The TI-99/4, which has no `FCTN`, `CTRL` or `ALPHA LOCK`, keeps its own set of keys.
+
+Keys that work the joysticks are set in the **Joysticks** tab, and can be TI keys too.  Pasting always uses the original keys, whatever you choose here.  `ALPHA LOCK` makes pasted lower case into upper case, as it does typed text.
+
 The **Edit** menu has a **Paste to TI Keyboard** menu item (`⌥⇧⌘V`, or `⌘V` when the emulator window has focus) that allows you to paste text into the emulator as if you typed the keys.  While pasting, it becomes **Stop Pasting** (`⌘.`).  The emulator will run in **Turbo Mode** while pasting, where it runs as fast as your computer will let it.  (You can turn Turbo Mode on or off at any time with **Emulator > Turbo Mode**, but typically you should leave it turned off and let TiMac run at the same speed as the hardware it is emulating.)
 
 ## Joysticks and Mouse
@@ -212,7 +222,7 @@ Serial ports run at the rate the TI programs, so 9600 bps is about 1 KB a second
 
 The TI Thermal Printer (PHP1900) is a sidecar on the console's side.  Attach it in the **Emulator** tab of **Settings**; it needs `ti99_thermal.zip` in your ROMs folder, and TiMac asks first, then resets the console.  The TI calls it `TP`: `LIST "TP"` prints a program, and `OPEN #1:"TP",OUTPUT` then `PRINT #1:` prints from one (the printer only takes `OUTPUT`; without it the TI reports I/O error 03).  Lines are 32 characters.  Some games print their own screen, such as A-Maze-Ing with **FCTN-P** after a game.
 
-**Window** > **Thermal Printer** shows the paper as it prints, at its printed size or zoomed 2× or 3×.  Hold **Paper Feed**, or hold **End** (fn-→) in the emulator window, to feed paper, as the button on the printer does.  A job ends when the TI prints nothing for some seconds (5 by default), or with **Print Now**; **Discard Job** throws it away.  Choose where jobs go with **Print to**: a Mac printer, with no dialog, or PDF files in a folder.  The roll is printed at its real size, 10 inches to a page, centered on Letter paper between ½ inch margins at the top and bottom.  Paper fed with nothing printed isn't printed.
+**Window** > **Thermal Printer** shows the paper as it prints, at its printed size or zoomed 2× or 3×.  Hold **Paper Feed**, or hold **End** (fn-→; you can change it in **Settings** > **Keyboard**) in the emulator window, to feed paper, as the button on the printer does.  A job ends when the TI prints nothing for some seconds (5 by default), or with **Print Now**; **Discard Job** throws it away.  Choose where jobs go with **Print to**: a Mac printer, with no dialog, or PDF files in a folder.  The roll is printed at its real size, 10 inches to a page, centered on Letter paper between ½ inch margins at the top and bottom.  Paper fed with nothing printed isn't printed.
 
 ### Milton Bradley MBX
 
@@ -254,7 +264,7 @@ FORTi music written in TI Forth reads its disk with sector calls.  A TIPI at CRU
 
 The GRAM Kracker by Miller's Graphics plugs into the cartridge port and has its own slot for a cartridge.  It holds 64K of GRAM that can stand in for every GROM (the console's GROMs 0–2 and a cartridge's GROMs 3–7), two 8K RAM banks at `>6000`, and a loader that copies cartridges and the console's GROMs to and from disk.
 
-Turn it on with **Cartridges > Enable GRAM Kracker** or in the **GRAM Kracker** tab of the **Settings** window.  While it's in, the **Cartridges** menu also has its switches and GRAM items.  Turning it on or off resets the console; any inserted cartridge stays in its slot.  The loader comes from MAME's `ti99_gkracker.zip` (`gkracker.bin`) in your ROMs folder; without it, the GRAM Kracker works with the loader switched off.  Its contents are saved on your Mac and survive quitting, in MAME's 80K format.  The five switches change at once, as on the real thing:
+Turn it on with **Cartridges > Enable GRAM Kracker** or in the **Cartridges** tab of the **Settings** window.  While it's in, the **Cartridges** menu also has its switches and GRAM items.  Turning it on or off resets the console; any inserted cartridge stays in its slot.  The loader comes from MAME's `ti99_gkracker.zip` (`gkracker.bin`) in your ROMs folder; without it, the GRAM Kracker works with the loader switched off.  Its contents are saved on your Mac and survive quitting, in MAME's 80K format.  The five switches change at once, as on the real thing:
 - **Switch 1**: **GK Off** hides GRAM 3–7 and the RAM banks; **Normal** shows them.
 - **Switch 2**: **GRAM 0** replaces console GROM 0; **Op Sys** keeps the console's.
 - **Switch 3**: **GRAM 1–2** replaces console GROMs 1 and 2; **TI BASIC** keeps the console's.
@@ -284,7 +294,6 @@ The **Settings** window (`⌘,`) has these tabs:
   - **Console**: TI-99/4, TI-99/4A or TI-99/4QI (see **Consoles**).
   - **Grommy2**: fits the Grommy2 board, with its firmware version, wires and switches (see **Grommy2 and TePhOS 9t9**).
   - **Single-step debugger board** (off by default): acts like the single-step hardware people added to their consoles.  While it's on, the Editor/Assembler's DEBUG program's `S` command steps one instruction, even in the console ROM; `E` still runs freely.  DEBUG turns the board on for one step through CRU >13C0, and the board sends LOAD after that instruction.  It does nothing for programs that don't use that CRU bit.  See **Editor/Assembler DEBUG**.
-  - **GRAM Kracker**: fits the GRAM Kracker, with its five switches, and Clear, Save and Restore GRAM (see **GRAM Kracker**).
   - **RS232/PIO card 1 (>1300)** and **RS232/PIO card 2 (>1500)**: fit the RS232/PIO cards (see **RS232/PIO Cards**).
   - **Thermal Printer (>1800)**: attaches the TI Thermal Printer (see **Thermal Printer**).
   - **P-Code card**: fits the P-Code card (see **P-Code Card**).
@@ -292,13 +301,16 @@ The **Settings** window (`⌘,`) has these tabs:
   - **Enable Speech Synthesizer** and **Play Cassette Audio** (both on by default).
   - **Appearance**: Light, Dark or Auto (follows macOS).
   - **Explorer Windows Update**: how often the **Explorer** windows refresh while the emulator runs (see **Explorers**).
+- **Keyboard**: how `ALPHA LOCK` follows `Caps Lock`, and which Mac keys press each TI key (see **Keyboard**).
 - **Joysticks**: **Joystick Port** and **Alpha Lock Blocks Joystick Up**, and the Mac keys and game controller buttons that work the joysticks (see **Joysticks and Mouse** and **Milton Bradley MBX**).
 - **Video**: the video display processor and the refresh rate (see **Video Display Processors**).
-- **Memory Exp**:
+- **Memory**:
   - **Memory Expansion**: None, 32k (the default), a 1, 2, 4 or 8 MB SuperAMS, or a Myarc 128K or 512K card at CRU >1000 or >1900 (if the TIPI is at >1000, the card goes at >1900; needs `ti99_myarcmem.zip` in the ROMs folder; its DSR is adjusted for the address you pick).  **Keep RAM when off** saves the card's RAM, and so its RAM disk, to a file between launches, like the later card that had its own external power supply; Clear RAM… erases it.  From Extended BASIC, partition the card before using the `RD` device: `CALL PART(32,400,80)` on the 512K card (32K for BASIC, a 400K RAM disk, 80K print spooler; the three must add up to 480), or for example `CALL PART(32,64,32)` on the 128K card (adding up to 96).  Myarc Extended BASIC II (its 128K O.S. from a SuperSpace cartridge and the `128KOS` disk) needs the card at >1000.  Or a CorComp 256K or 512K card at CRU >1000 or >1400 (the second card, DSK6), with its DSR v3.1 or v2.42: needs the DSR's `.bin` file in the ROMs folder (note that these roms are separate, and are not part of the MAME `ti99_complete.zip` ROM collection.)  Its RAM disk is DSKR (and DSK5, or another number with `DELETE "SD.n"`): 224K on the 256K card, 480K on the 512K.  `CALL RAMGR` (v3.1) or `CALL RMGR` (v2.42) in TI BASIC runs its manager.  It also has **Keep RAM when off** and **Clear RAM…**.  Changing it resets the console; TiMac asks first.
   - **Horizon RAMdisk 4000B**: CRU address, RAM chips (128K or 512K, 0–32 of them), ROS size (8K or 32K), an optional 32K expansion on the card (with Memory Expansion None), and RAMBO (maps Horizon pages at >6000–7FFF).  Its RAM is saved to a file and kept between launches; Clear, Save and Restore RAM buttons.  Its ROS 8 needs a 32K expansion that is already on when the Horizon powers up, or the console hangs at the title screen.  The 32k choice and the Myarc card are on from the start; the CorComp card turns its RAM on only during its own power-up, which goes in CRU order.  So with both the CorComp card and the Horizon, give the Horizon a higher CRU address than the CorComp: with the CorComp at >1000, the Horizon's default >1200 works; with the CorComp at >1400 (when the TIPI has >1000), set the Horizon to >1600 or higher.
 - **Disks**: the disk controller: None, TI Disk Controller, CorComp Disk Controller, CorComp Disk Controller Rev A, Myarc Disk Controller or Myarc HFDC (see **Disks**). With a CorComp card, each drive's head step (15, 10, 6 or 3 ms; the card's DIP switches). With the Myarc Disk Controller, its chip (WD1770 or WD1772; resets the console), the Turbo switch and each drive's head step (6 ms, or 20 ms on the WD1770 and 2 ms on the WD1772).  The **IDE card** group fits the Nouspikel IDE card (see **IDE Card**).
-- **TIPI** (see **TIPI**), **FinalGROM99** (see **FinalGROM99**), **Updates** (see **Updates**).
+- **TIPI** (see **TIPI**).
+- **Cartridges**: the **FinalGROM99**'s modules folder, the **StrangeCart**'s image, flash image and SCD1 folder, and the **GRAM Kracker**, with its five switches, and Clear, Save and Restore GRAM (see their sections).
+- **Updates** (see **Updates**).
 - **ROMs**: the folder with the ROM images, and which ROM sets were found in it (see **Installation**).
 
 ## Saved States

@@ -232,11 +232,117 @@ class KeyboardMatrix {
     }
 
     private init() {
+        keyMaps = [false, true].map { KeyMap(saved: UserDefaults.standard.object(forKey: Self.keyMapKey($0)), fortyKey: $0) ?? Self.defaultKeyMap(fortyKey: $0) }
         joystickKeyCodes = Self.savedJoystickKeyCodes()
-        joystickKeys = Self.joystickKeys(from: joystickKeyCodes)
+        joystickKeys = Self.joystickKeys(from: joystickKeyCodes, keyMaps: keyMaps)
     }
     
     
+    // MARK: - The Mac keyboard's map (Settings > Keyboard)
+
+    static let keyMapKeys = ["KeyboardMap", "KeyboardMap994"]
+    static func keyMapKey(_ fortyKey: Bool) -> String { keyMapKeys[fortyKey ? 1 : 0] }
+
+    static func defaultKeyMap(fortyKey: Bool) -> KeyMap {
+        fortyKey ? KeyMap(plain: keyMatrixMap994, shifted: keyShiftMatrixMap994, fortyKey: true)
+                 : KeyMap(plain: keyMatrixMap, shifted: keyShiftMatrixMap, fortyKey: false)
+    }
+
+    /// For the TI-99/4A's keyboard and the TI-99/4's. Main thread.
+    private var keyMaps: [KeyMap]
+
+    func macKeyMap(fortyKey: Bool) -> KeyMap { keyMaps[fortyKey ? 1 : 0] }
+
+    func setMacKeyMap(_ map: KeyMap, fortyKey: Bool) {
+        releaseAllKeys()
+        keyMaps[fortyKey ? 1 : 0] = map
+        let keys = Self.joystickKeys(from: joystickKeyCodes, keyMaps: keyMaps)
+        TMS9900CPU.shared.synchronized { joystickKeys = keys }
+        if (map == Self.defaultKeyMap(fortyKey: fortyKey)) {
+            UserDefaults.standard.removeObject(forKey: Self.keyMapKey(fortyKey))
+        } else {
+            UserDefaults.standard.set(map.saved, forKey: Self.keyMapKey(fortyKey))
+        }
+    }
+
+    private struct HeldKey {
+        let mac: MacKey
+        let ti: TIKey
+        var isKeyDelayed = false    // the 99/4's SHIFT is down, and the key follows
+    }
+    // The Mac keys that are down, and the matrix cells they hold
+    private var heldKeys: [CGKeyCode: HeldKey] = [:]
+    private var heldCells: [KeyboardMatrixLocation] = []
+
+    /// A Mac key going down or up. The entry found when it went down is the one released, whatever
+    /// the modifiers are by then. Returns false if it's no TI key.
+    private func setMacKeyPressed(keyCode: CGKeyCode, isPressed: Bool, modifierFlags: NSEvent.ModifierFlags) -> Bool {
+        let joystickKey = joystickKeys.firstIndex { $0.code == keyCode }
+        if let joystickKey {
+            matrix[joystickKeys[joystickKey].row][6 + joystickKeys[joystickKey].stick] = isPressed
+            if (!isPressed) {
+                joystickKeyPressTime[joystickKey] = 0
+            }
+        }
+        guard isPressed else {
+            guard let held = heldKeys.removeValue(forKey: keyCode) else { return joystickKey != nil }
+            if (held.ti == .paperFeed) { MemoryBus.shared.thermalPrinter.pressFeed(false) }
+            updateHeldCells()
+            return true
+        }
+        guard heldKeys[keyCode] == nil else { return true }
+        let fortyKey = Console.current.hasFortyKeyKeyboard
+        let found = macKeyMap(fortyKey: fortyKey).lookup(keyCode, modifiers: Self.modifierBits(modifierFlags))
+        if (found?.ti == .paperFeed) {
+            guard MemoryBus.shared.thermalPrinter.isEnabled else { return joystickKey != nil }
+            MemoryBus.shared.thermalPrinter.pressFeed(true)
+        } else if let joystickKey, (found?.mac.modifierBits ?? 0) == 0 {
+            // Its own cells are read through joystickKeyPressTime
+            isJoystickKeyPasted[joystickKey] = false
+            joystickKeyPressTime[joystickKey] = max(DispatchTime.now().uptimeNanoseconds, 1)
+            return true
+        }
+        guard let found else { return false }
+        var held = HeldKey(mac: found.mac, ti: found.ti)
+        // The 99/4's KSCAN reads SHIFT before the key's column, so the key follows it (as setFortyKeyCombo)
+        held.isKeyDelayed = fortyKey && (found.ti.layer == .shift) && !heldCells.contains(Self.shift994)
+        heldKeys[keyCode] = held
+        updateHeldCells()
+        if (held.isKeyDelayed) {
+            let epoch = pacingEpoch
+            DispatchQueue.main.asyncAfter(deadline: .now() + .nanoseconds(Int(Self.fortyKeyComboDelayNanoseconds))) { [self] in
+                guard epoch == pacingEpoch, heldKeys[keyCode]?.mac == found.mac else { return }
+                heldKeys[keyCode]?.isKeyDelayed = false
+                updateHeldCells()
+            }
+        }
+        return true
+    }
+
+    /// Presses the held keys' cells. A Mac modifier that's part of a held key's entry isn't a TI key meanwhile.
+    private func updateHeldCells() {
+        let fortyKey = Console.current.hasFortyKeyKeyboard
+        let usedModifiers = heldKeys.values.reduce(0) { $0 | $1.mac.modifierBits }
+        var modifierCells: [KeyboardMatrixLocation] = []
+        var keyCells: [KeyboardMatrixLocation] = []
+        for (code, held) in heldKeys where !MacKey.modifiers.contains(where: { ($0.key == code) && (usedModifiers & $0.bit != 0) }) {
+            let cells = held.ti.cells(fortyKey: fortyKey)
+            modifierCells += cells.dropLast()
+            if (!held.isKeyDelayed) { keyCells += cells.suffix(1) }
+        }
+        let cells = modifierCells + keyCells
+        // Keys go up before modifiers, and down after them
+        for loc in heldCells.reversed() where !cells.contains(loc) { matrix[loc.row][loc.col] = false }
+        for loc in cells where !heldCells.contains(loc) { matrix[loc.row][loc.col] = true }
+        heldCells = cells
+    }
+
+    private static func modifierBits(_ flags: NSEvent.ModifierFlags) -> Int {
+        (flags.contains(.shift) ? MacKey.shift : 0) | (flags.contains(.control) ? MacKey.control : 0) | (flags.contains(.option) ? MacKey.option : 0)
+    }
+
+    // MARK: - TextPaster's keys, on the built-in map
+
     // Returns false if key is not part of the emulated keyboard
     func setKeyPressed(keyCode: CGKeyCode, isPressed: Bool, modifierFlags: NSEvent.ModifierFlags) -> Bool {
         let joystickKey = joystickKeys.firstIndex { $0.code == keyCode }
@@ -274,6 +380,7 @@ class KeyboardMatrix {
         }
         
         if let joystickKey {
+            isJoystickKeyPasted[joystickKey] = true
             joystickKeyPressTime[joystickKey] = isPressed ? max(DispatchTime.now().uptimeNanoseconds, 1) : 0
             return true
         }
@@ -323,9 +430,11 @@ class KeyboardMatrix {
     /// a burst of events is typed one key at a time and in order. Ordinary typing isn't delayed.
     /// Returns false if the key isn't part of the emulated keyboard.
     func applyKeyEvent(keyCode: CGKeyCode, isPressed: Bool, modifierFlags: NSEvent.ModifierFlags, isModifier: Bool = false) -> Bool {
-        let isMapped = (keyMap[keyCode] != nil) || joystickKeys.contains { $0.code == keyCode } || (modifierFlags.contains(.shift) && (keyShiftMap[keyCode] != nil))
+        // A release goes with its press, which may have been found with modifiers that are up now
+        let isMapped = (!isPressed && (keyPressStart[keyCode] != nil)) || joystickKeys.contains { $0.code == keyCode }
+            || (macKeyMap(fortyKey: Console.current.hasFortyKeyKeyboard).lookup(keyCode, modifiers: Self.modifierBits(modifierFlags)) != nil)
         guard isMapped else {
-            return setKeyPressed(keyCode: keyCode, isPressed: isPressed, modifierFlags: modifierFlags)
+            return setMacKeyPressed(keyCode: keyCode, isPressed: isPressed, modifierFlags: modifierFlags)
         }
         let now = DispatchTime.now().uptimeNanoseconds
         var time: UInt64
@@ -333,7 +442,7 @@ class KeyboardMatrix {
             time = max(now, nextPressTime, keyAvailable[keyCode] ?? 0)
             keyPressStart[keyCode] = time
         } else {
-            time = max(now, (keyPressStart[keyCode] ?? 0) + Self.minimumHoldNanoseconds)
+            time = max(now, (keyPressStart.removeValue(forKey: keyCode) ?? 0) + Self.minimumHoldNanoseconds)
             if (isModifier) && (latestReleaseTime > now) {
                 time = max(time, latestReleaseTime + Self.modifierReleaseLagNanoseconds)
             }
@@ -345,12 +454,12 @@ class KeyboardMatrix {
             keyAvailable[keyCode] = time + Self.minimumGapNanoseconds
         }
         if (time <= now) {
-            return setKeyPressed(keyCode: keyCode, isPressed: isPressed, modifierFlags: modifierFlags)
+            return setMacKeyPressed(keyCode: keyCode, isPressed: isPressed, modifierFlags: modifierFlags)
         }
         let epoch = pacingEpoch
         DispatchQueue.main.asyncAfter(deadline: DispatchTime(uptimeNanoseconds: time)) { [self] in
             guard epoch == pacingEpoch else { return }
-            _ = setKeyPressed(keyCode: keyCode, isPressed: isPressed, modifierFlags: modifierFlags)
+            _ = setMacKeyPressed(keyCode: keyCode, isPressed: isPressed, modifierFlags: modifierFlags)
         }
         return true
     }
@@ -387,7 +496,8 @@ class KeyboardMatrix {
         }
     }
     
-    // Alpha Lock latches mechanically, like Caps Lock, so it follows Caps Lock's on/off state
+    // Alpha Lock latches mechanically, like Caps Lock, so it follows Caps Lock's on/off state, or its opposite
+    static let alphaLockOppositeKey = "AlphaLockOppositeCapsLock"
     private static let alphaLock = KeyboardMatrixLocation(row: 4, col: 8)
 
     // Releases every held key, e.g. when the window loses focus and the key-up events would go
@@ -396,6 +506,9 @@ class KeyboardMatrix {
     func releaseAllKeys() {
         lastShiftedKey = nil
         pacingEpoch += 1
+        if heldKeys.values.contains(where: { $0.ti == .paperFeed }) { MemoryBus.shared.thermalPrinter.pressFeed(false) }
+        heldKeys.removeAll()
+        heldCells.removeAll()
         keyPressStart.removeAll()
         keyAvailable.removeAll()
         nextPressTime = 0
@@ -410,6 +523,11 @@ class KeyboardMatrix {
                 matrix[row][col] = false
             }
         }
+    }
+
+    /// Caps Lock's state, from the Mac (or the setting changed)
+    func setCapsLock(_ isOn: Bool) {
+        setAlphaLock(isOn != UserDefaults.standard.bool(forKey: Self.alphaLockOppositeKey))
     }
 
     func setAlphaLock(_ isLocked: Bool) {
@@ -442,18 +560,21 @@ class KeyboardMatrix {
         let code: CGKeyCode
         let stick: Int      // 0 or 1
         let row: Int
-        let cells: [KeyboardMatrixLocation]     // the key's own cells, none for a key the TI doesn't have
-        let cells994: [KeyboardMatrixLocation]
+        // The key's own cells on the 4A's keyboard and the 99/4's, none for a key the TI doesn't have
+        let cells: [[KeyboardMatrixLocation]]
+        let pasteCells: [[KeyboardMatrixLocation]]  // the same on the built-in map
     }
     // One per slot in use. Replaced only between CPU instructions, since the CPU thread reads it
     private var joystickKeys: [JoystickKey]
 
-    private static func joystickKeys(from codes: [Int]) -> [JoystickKey] {
+    private static func joystickKeys(from codes: [Int], keyMaps: [KeyMap]) -> [JoystickKey] {
         codes.enumerated().compactMap { slot, code in
             guard code != noKey else { return nil }
             let (stick, row) = (slot / joystickKeysPerLine).quotientAndRemainder(dividingBy: GameControllerJoysticks.rowNames.count)
             let key = CGKeyCode(code)
-            return JoystickKey(code: key, stick: stick, row: row, cells: keyMatrixMap[key] ?? [], cells994: keyMatrixMap994[key] ?? [])
+            return JoystickKey(code: key, stick: stick, row: row,
+                               cells: [false, true].map { keyMaps[$0 ? 1 : 0].keys[MacKey(key)]?.cells(fortyKey: $0) ?? [] },
+                               pasteCells: [keyMatrixMap[key] ?? [], keyMatrixMap994[key] ?? []])
         }
     }
 
@@ -476,7 +597,7 @@ class KeyboardMatrix {
         // A held key's release would otherwise go to its new line
         releaseAllKeys()
         joystickKeyCodes = codes
-        let keys = Self.joystickKeys(from: codes)
+        let keys = Self.joystickKeys(from: codes, keyMaps: keyMaps)
         TMS9900CPU.shared.synchronized { joystickKeys = keys }
         UserDefaults.standard.set(codes, forKey: Self.joystickKeysKey)
     }
@@ -487,6 +608,7 @@ class KeyboardMatrix {
 
     // When each joystick key went down (main thread), 0 while up; fixed storage read by the CPU thread
     private var joystickKeyPressTime: [UInt64] = Array(repeating: 0, count: defaultJoystickKeyCodes.count)
+    private var isJoystickKeyPasted: [Bool] = Array(repeating: false, count: defaultJoystickKeyCodes.count)
     // When software last read each joystick's column (CPU thread)
     private var lastJoystickScanTime: [UInt64] = [0, 0]
 
@@ -498,7 +620,7 @@ class KeyboardMatrix {
         let fortyKey = Console.current.hasFortyKeyKeyboard
         for (index, key) in joystickKeys.enumerated() where joystickKeyPressTime[index] != 0 {
             let pressTime = joystickKeyPressTime[index]
-            let cells = fortyKey ? key.cells994 : key.cells
+            let cells = (isJoystickKeyPasted[index] ? key.pasteCells : key.cells)[fortyKey ? 1 : 0]
             // A pasted key is typing, not the joystick: the 99/4 reads the joystick columns while it waits for keys
             let isPasted = cells.contains { $0.row * 16 + $0.col == pasteWatchCell } || ((pasteWatchCell >= 0) && key.code.isModifier)
             if !isPasted && (now &- lastJoystickScanTime[key.stick] < Self.joystickScanWindowNanoseconds) {

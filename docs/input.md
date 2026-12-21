@@ -21,6 +21,12 @@ Testing with `open -g -a` and `app_type` is in CLAUDE.md (**Debugging the runnin
 
 ## Key event pacing
 
+- **Key map** (Settings > Keyboard; `Emulator/KeyMap.swift`). `KeyMap` is `[MacKey: TIKey]`: a `MacKey` is a key code plus Shift/Control/Option bits, a `TIKey` a matrix cell plus a layer (alone, SHIFT, FCTN, CTRL), or `paperFeed`. There's one for the 4A's keyboard and one for the 99/4's (`macKeyMap(fortyKey:)`), with defaults derived from `KeyboardMatrix`'s built-in tables. They aren't in saved states.
+  - Four layers are enough: the 4A's KSCAN (>03EC) uses one modifier's table, CTRL's, else FCTN's, else SHIFT's. The legends in `TIKeyboardLayout` are from the consoles' KSCAN tables in GROM 0 (4A >1700, 99/4 >17A6).
+  - Lookup tries the key with all the modifiers held, then with only Shift, then alone. Modifiers that aren't part of the entry stay TI keys, so ⌥2 is FCTN-2 with no entry. Those that are part of it stop pressing their TI keys while the key is down.
+  - The entry found at key-down is the one released (`heldKeys`), whatever the modifiers are by then.
+  - `TextPaster` (paste, MCP `type`) uses the built-in tables through `setKeyPressed`, so remapping can't break it. Controller buttons set to a Mac key use the map.
+- **ALPHA LOCK** follows Caps Lock's state, or its opposite (`AlphaLockOppositeCapsLock`), through `setCapsLock`: on each Caps Lock event, when the window becomes key, and when the setting changes.
 - Mac key events go through `KeyboardMatrix.applyKeyEvent`, which stretches taps too short for KSCAN: a key is held at least 60 ms, a later press waits until a stretched key has been up 30 ms, and a modifier's release waits 10 ms past the last key released under it. Bursts of events (synthetic ones send key-down and key-up together) are typed one key at a time, in order. Ordinary typing is never delayed. `releaseAllKeys()` cancels anything scheduled. The emulator window losing key focus releases all keys (their key-ups would go elsewhere), except while pasting: the paste's held key would be released under it, and it would wait in turbo forever for the TI to see it. A saved-state restore stops a paste for the same reason.
 - Background key events from the computer-use `app_key` tool reach the emulator window this way: letters (always unshifted), digits, space, Return, and the arrows (joystick 1). The tool won't send punctuation or Shift in the background; for those, use `app_type` into the keyboard text input (see **Pasting text**).
 
