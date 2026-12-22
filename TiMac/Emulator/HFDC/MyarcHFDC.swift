@@ -529,11 +529,15 @@ final class MyarcHFDC: DSRMemoryPool, HDC9234Host {
     private func signalDriveStatus() {
         var reply: UInt8 = 0
 
-        // Floppy drives are always ready and seek complete; only track 0 is reported
+        // Floppy drives are always ready and seek complete
         if ((output1Latch & 0x10) != 0) {
             reply |= 0x22
             if let floppy = currentFloppy, !floppy.trk00R() {
                 reply |= HDC9234.dsTrk00
+            }
+            // Not in MAME. The DSR tests it before each write
+            if let floppy = currentFloppy, floppy.wptR() {
+                reply |= HDC9234.dsWrprot
             }
         } else if ((output1Latch & 0xe0) != 0) {
             if let harddisk = currentHarddisk {
