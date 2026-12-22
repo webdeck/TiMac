@@ -314,10 +314,13 @@ final class MemoryPoolViewModel: RefreshableViewModel, HexEditable {
         let text: String
         /// Bytes in the instruction
         let length: Int
+        /// The loaded program's label at the address, empty for none; nil in views without labels
+        var symbol: String? = nil
         var id: UInt16 { address }
 
-        init(label: String, line: TMS9900Disassembler.Line) {
+        init(label: String, line: TMS9900Disassembler.Line, symbol: String? = nil) {
             self.label = label
+            self.symbol = symbol
             address = line.address
             code = line.words.map { $0.hex() }.joined(separator: " ")
             text = line.text
@@ -465,7 +468,7 @@ final class MemoryPoolViewModel: RefreshableViewModel, HexEditable {
             while (address < to) {
                 for line in disassemble(from: UInt16(truncatingIfNeeded: address), count: 512, showsCardPage: showsCardPage) {
                     guard address < to else { break }
-                    if "\(line.label) \(line.code) \(line.text)".localizedCaseInsensitiveContains(text) {
+                    if "\(line.label) \(line.code) \(line.symbol ?? "") \(line.text)".localizedCaseInsensitiveContains(text) {
                         hit = address
                         if (!last) { return hit }
                     }
@@ -528,10 +531,12 @@ final class MemoryPoolViewModel: RefreshableViewModel, HexEditable {
         }
         let pool = pool
         let capacity = pool.capacity
-        return TMS9900Disassembler.disassemble(from: start, count: count, f18a: false) { address in
+        let symbols = SymbolTable.current
+        return TMS9900Disassembler.disassemble(from: start, count: count, f18a: false, symbol: symbols.operand) { address in
             let a = Int(address) % capacity
             return UInt16(pool.getByte(UInt16(a))) << 8 | UInt16(pool.getByte(UInt16((a + 1) % capacity)))
-        }.map { DisassemblyLine(label: ">" + $0.address.hex() + ":", line: $0) }
+        }.map { DisassemblyLine(label: ">" + $0.address.hex() + ":", line: $0,
+                                symbol: symbols.isEmpty ? nil : symbols.label(at: $0.address) ?? "") }
     }
 
     /// A card's physical address as page and offset: >2A:F00: (SAMS), >0F:7FE0: (Myarc)

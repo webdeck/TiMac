@@ -44,7 +44,11 @@ class TMS9900Operand: CustomStringConvertible, NSCopying {
         self.fetchedValue = fetchedValue
     }
     
-    var description: String {
+    var description: String { description { _, _ in nil } }
+
+    /// With names for addresses, as `TMS9900Disassembler` shows them
+    func description(symbol: (UInt16, TMS9900Disassembler.OperandUse) -> String?) -> String {
+        func name(_ value: UInt16, _ use: TMS9900Disassembler.OperandUse) -> String { symbol(value, use) ?? ">\(value.hex())" }
         switch mode {
         case .register:
             return "R\(register!)"
@@ -53,13 +57,13 @@ class TMS9900Operand: CustomStringConvertible, NSCopying {
         case .registerIndirectIncrement:
             return "*R\(register!)+"
         case .direct:
-            return "@>\(address!.hex())"
+            return "@" + name(address!, .address)
         case .indexed:
-            return "@>\(address!.hex())(R\(register!))"
+            return "@\(name(address!, .number))(R\(register!))"
         case .immediate:
-            return ">\(value!.hex())"
+            return name(value!, .number)
         case .pcRelative:
-            return ">\(address!.hex())"
+            return name(address!, .address)
         case .cruRelative:
             return "\(offset!)"
         case .cruBitCount:
@@ -168,17 +172,27 @@ class TMS9900Instruction: CustomStringConvertible, NSCopying {
     }
     
     
-    var description: String {
+    var description: String { description { _, _ in nil } }
+
+    /// With the loaded program's labels in place of addresses (docs/object-files.md)
+    var symbolicDescription: String {
+        let symbols = SymbolTable.current
+        // Masks and an interrupt level, not addresses
+        let hasNumber = ["ANDI", "ORI", "LIMI"].contains(opcodeName)
+        return description { hasNumber ? nil : symbols.operand($0, $1, at: address) }
+    }
+
+    private func description(symbol: (UInt16, TMS9900Disassembler.OperandUse) -> String?) -> String {
         let opName = opcodeName ?? "DATA"
         var s = opName.padding(toLength: 5, withPad: " ", startingAt: 0)
         if let op1 = operand1 {
-            s = s + op1.description
+            s = s + op1.description(symbol: symbol)
             if let op2 = operand2 {
-                s = s + "," + op2.description
+                s = s + "," + op2.description(symbol: symbol)
             }
         }
         else if let op2 = operand2 {
-            s = s + op2.description
+            s = s + op2.description(symbol: symbol)
         }
         if (opcodeName == nil) {
             if (words.count > 0) {

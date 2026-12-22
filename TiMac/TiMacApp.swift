@@ -24,6 +24,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         MBX.shared.setAttached(JoystickPortDevice.current == .mbx)
         MCPServer.shared.start()
         SerialConnections.restoreAll()
+        ObjectFileModel.shared.restoreConsoleSymbols()
         _ = UpdaterModel.shared     // starts Sparkle's scheduled checks
     }
 
@@ -174,7 +175,7 @@ struct TiMacApp: App {
         // The Window menu lists these in this order: keep them alphabetical
         Window("BASIC Explorer", id: AppWindowId.basicExplorer.rawValue) {
             BasicView()
-                .frame(minWidth: 940, minHeight: 560)
+                .frame(minWidth: 1010, minHeight: 560)
                 .onAppear {
                     handleWindowOnAppear(.basicExplorer)
                 }
@@ -183,7 +184,7 @@ struct TiMacApp: App {
 
         Window("Breakpoints", id: AppWindowId.breakpoints.rawValue) {
             BreakpointsView()
-                .frame(minWidth: 830, minHeight: 560)
+                .frame(minWidth: 1010, minHeight: 560)
                 .onAppear {
                     handleWindowOnAppear(.breakpoints)
                 }

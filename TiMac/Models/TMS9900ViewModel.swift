@@ -13,11 +13,14 @@ struct InstructionDisplay: Equatable {
     let address: String
     let words: String
     let description: String
+    /// LOOP+4: where it is in the program loaded
+    let location: String?
 
     init(_ instruction: TMS9900Instruction) {
         address = instruction.address.hex()
         words = instruction.wordsAsString.padding(toLength: 14, withPad: " ", startingAt: 0)
-        description = instruction.description
+        description = instruction.symbolicDescription
+        location = SymbolTable.current.location(instruction.address)
     }
 }
 

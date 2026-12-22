@@ -213,7 +213,11 @@ struct AutomationStateView: View {
             let memory = cpu.memory
             lines.append("Running \(cpu.isRunning)  Idle \(cpu.isIdling)  Turbo \(cpu.turboMode)  Pasting \(TextPaster.shared.isPasting)  Single-step board \(cpu.singleStepBoard)")
             lines.append("Keyboard scans/s \(scanRate()) (steady at a prompt, 0 while busy)")
-            lines.append("PC \(hex(cpu.pc, 4))  WP \(hex(cpu.wp, 4))  ST \(hex(cpu.st.getRawBits(), 4))")
+            let symbols = SymbolTable.current
+            lines.append("PC \(hex(cpu.pc, 4))\(symbols.location(cpu.pc).map { " (\($0))" } ?? "")  WP \(hex(cpu.wp, 4))  ST \(hex(cpu.st.getRawBits(), 4))")
+            if let instruction = cpu.currentInstruction {
+                lines.append("Instruction \(hex(instruction.address, 4))\(symbols.location(instruction.address).map { " (\($0))" } ?? "")  \(instruction.symbolicDescription)")
+            }
             let registers = (0..<16).map { hex(cpu.readRegister(UInt($0), instruction: nil, ignoreSideEffects: true), 4) }
             lines.append("R0-R7  " + registers[0..<8].joined(separator: " "))
             lines.append("R8-R15 " + registers[8..<16].joined(separator: " "))

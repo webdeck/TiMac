@@ -10,6 +10,7 @@ import SwiftUI
 struct EmulatorCommands: Commands {
     private let model = AppModel.shared.cpuViewModel
     private let cartridge = CartridgeModel.shared
+    private let objectFiles = ObjectFileModel.shared
 
     private let windowScale = EmulatorWindowScale.shared
     private let paster = TextPaster.shared
@@ -122,6 +123,15 @@ struct EmulatorCommands: Commands {
             RecentFilesMenu(title: "Load Recent E/A Program", kind: .program) { url in
                 ObjectFileModel.shared.open([url])
             }
+
+            Button("Load Symbols…") {
+                objectFiles.loadSymbolsWithPanel()
+            }
+
+            Button("Remove Symbols") {
+                objectFiles.removeSymbols()
+            }
+            .disabled(objectFiles.symbols.isEmpty)
 
             Divider()
 

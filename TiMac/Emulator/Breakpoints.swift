@@ -76,6 +76,9 @@ enum BreakpointKind: Int, Codable, CaseIterable, Identifiable {
     /// and a p-code PC to the memory its code is in (`PCodeLocation.Memory`).
     var hasBank: Bool { self == .pc || self == .pcodePC || self == .memoryRead || self == .memoryWrite || self == .memoryReadWord || self == .memoryWriteWord }
 
+    /// An address the loaded program's labels can name
+    var hasLabel: Bool { self == .pc || self == .memoryRead || self == .memoryWrite || self == .memoryReadWord || self == .memoryWriteWord }
+
     /// The address is a register number, shown in decimal after "#"
     var isRegisterNumber: Bool { self == .vdpRegisterWrite || self == .soundRegisterWrite || self == .speechCommand || self == .mbxCommand || self == .sidRegisterWrite || self == .fortiRegisterWrite }
 
@@ -403,6 +406,11 @@ final class Breakpoints: @unchecked Sendable {
 
     // MARK: Hits
 
+    /// ` (LOOP+4)` after a CPU address in the program loaded
+    private static func location(_ address: UInt16) -> String {
+        return SymbolTable.current.location(address).map { " (\($0))" } ?? ""
+    }
+
     private func hit(_ target: BreakpointTarget, _ what: String, byInstruction: Bool = true) {
         let cpu = TMS9900CPU.shared
         // Never while single-stepping (or paused)
@@ -412,7 +420,7 @@ final class Breakpoints: @unchecked Sendable {
             isHitPending = true
             var description = what
             if byInstruction, let instruction = cpu.currentInstruction {
-                description += " by >\(instruction.address.hex()) \(instruction.description)"
+                description += " by >\(instruction.address.hex())\(Self.location(instruction.address)) \(instruction.symbolicDescription)"
             }
             lastHit = BreakpointHit(target: target, description: description)
         }
@@ -440,7 +448,7 @@ final class Breakpoints: @unchecked Sendable {
         let before = isHitPending
         for bp in byKind[BreakpointKind.pc.rawValue] where bp.contains(pc) {
             // A PC breakpoint stops before its instruction runs
-            hitIn(bp, Self.bank(at: pc), "PC reached >\(pc.hex())", byInstruction: false)
+            hitIn(bp, Self.bank(at: pc), "PC reached >\(pc.hex())\(Self.location(pc))", byInstruction: false)
         }
         if (pc == GPL.fetchPC) {
             // The interpreter is about to fetch the GPL opcode at the prefetched GROM byte
@@ -532,7 +540,7 @@ final class Breakpoints: @unchecked Sendable {
         let bus = MemoryBus.shared
         let addr = address & 0xfffe
         let read = "Read \(Self.hex(value, isByte)) from"
-        matchAccess(.memoryRead, .memoryReadWord, address, isByte: isByte, word: word, "\(read) >\(address.hex())")
+        matchAccess(.memoryRead, .memoryReadWord, address, isByte: isByte, word: word, "\(read) >\(address.hex())\(Self.location(address))")
         if (checks.isEmpty) {
             return
         }
@@ -579,7 +587,7 @@ final class Breakpoints: @unchecked Sendable {
         let bus = MemoryBus.shared
         let addr = address & 0xfffe
         let wrote = "Wrote \(Self.hex(value, isByte)) to"
-        matchAccess(.memoryWrite, .memoryWriteWord, address, isByte: isByte, word: word, "\(wrote) >\(address.hex())")
+        matchAccess(.memoryWrite, .memoryWriteWord, address, isByte: isByte, word: word, "\(wrote) >\(address.hex())\(Self.location(address))")
         noteBasicWrite(isByte ? address : addr, inCPU: true)
         if (!isByte) {
             noteBasicWrite(addr | 1, inCPU: true)

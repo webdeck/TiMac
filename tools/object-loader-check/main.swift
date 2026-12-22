@@ -141,5 +141,146 @@ fails("can't be loaded together", "mixed kinds") { try load([("GAMF", g2), ("MAI
 fails("isn't in the memory", "image in cartridge space") { try load([("CART", image(false, 0x6000, [1, 2]))]) }
 check(ObjectLoader.read([0x00, 0x10, 0x37, 0xd7, 0x37, 0xc7, 0x37, 0xd7] + [UInt8](repeating: 0, count: 40)) == nil, "BASIC program refused")
 
+// Symbols, from xas99 3.6.5's own output for two modules, two of these assembled together, and an -E file
+let header = "XAS99 CROSS-ASSEMBLER   VERSION 3.6.5\n"
+let callerListing = """
+     **** ****     > caller.a99
+0001                      DEF  MAIN
+0002                      REF  SUB
+0003 0000 02E0  10 MAIN   LWPI >8300
+     0002 8300     
+0004 0004 04C5  10        CLR  R5
+0005 0006 06A0  24 M1     BL   @SUB
+     0008 0000e    
+0006 000A 10FD  10        JMP  M1
+0007                      END  MAIN
+
+"""
+let subListing = """
+     **** ****     > sub.a99
+0001                      DEF  SUB
+0002 0000 0585  10 SUB    INC  R5
+0003 0002 C805  30        MOV  R5,@>A900
+     0004 A900     
+0004 0006 045B  16        RT
+0005                      END
+
+"""
+func symbolFile(_ name: String, _ text: String) -> SymbolFile { SymbolFile(name: name, bytes: Array(text.utf8))! }
+func symbolFails(_ text: String, _ what: String, _ body: () throws -> Int) {
+    do { check(false, what + " (>\(hex(try body())))") }
+    catch { check(error.localizedDescription.contains(text), "\(what): \(error.localizedDescription)") }
+}
+do {
+    // MAIN's REF chain ends at once, so its use of SUB holds 0 as the listing says
+    let mainObject = object("0000CCALLER  A0000B02E0B8300B04C5B06A0B0000B10FD", "50000MAIN  30008SUB   ")
+    let subObject = object("00008SUB     A0000B0585BC805BA900B045B", "50000SUB   ")
+    let p = try load([("CALLER", mainObject), ("SUB", subObject)])
+    let c = symbolFile("caller", header + callerListing), s = symbolFile("SUB", header + subListing)
+    let bases = [try c.base(in: p, fileName: "caller.lst"), try s.base(in: p, fileName: "SUB.lst")]
+    check(bases == [0xa000, 0xa00c], "two modules, each at its own address")
+    check(try symbolFile("x", header + subListing).base(in: p, fileName: "x.lst") == 0xa00c, "a listing with another name finds its module by its bytes")
+    symbolFails("doesn't match", "old listing") { try symbolFile("SUB", header + subListing.replacingOccurrences(of: "0585", with: "0586")).base(in: p, fileName: "SUB.lst") }
+    symbolFails("Load its program first", "no program") { try s.base(in: nil, fileName: "SUB.lst") }
+
+    let table = SymbolTable(program: p, files: [(c, bases[0]), (s, bases[1])])
+    check(table.label(at: 0xa006) == "M1" && table.label(at: 0xa00c) == "SUB", "relocated labels")
+    check(table.location(0xa008) == "M1+2" && table.location(0xa014) == nil && table.location(0x9ffe) == nil, "offsets stay in the program")
+    check(table.address(of: "sub+>2") == 0xa00e && table.address(of: "M1+4") == 0xa00a && table.address(of: "NOPE") == nil
+          && table.address(of: "M1+X") == nil && table.address(of: "") == nil, "names to addresses")
+    let lines = TMS9900Disassembler.disassemble(from: 0xa000, count: 4, f18a: false, symbol: table.operand) { UInt16(word(p, Int($0))) }
+    check(lines.map(\.text) == ["LWPI >8300", "CLR  R5", "BL   @SUB", "JMP  M1"], "disassembly: \(lines.map(\.text))")
+
+    // One listing of both, linked by xas99
+    let both = symbolFile("BOTH", header + callerListing + subListing + "    sub................. >0000 : rel \n")
+    check(both.symbols.first { $0.name == "SUB" }?.value == 0xc && both.symbols.filter { $0.name == "SUB" }.count == 1, "two sources in one listing")
+
+    let e = symbolFile("SUB", "       ref  vmbw\nsub:\n       equ  >0000  ; rel \ncount:\n       equ  >0005  ;     \nfast:\n       equ  >8300  ;     \n")
+    check(try e.base(in: p, fileName: "SUB.sym") == 0xa00c, "-E file by name")
+    check(try symbolFile("x", "SUB    EQU  >0000    * REL \n").base(in: p, fileName: "x.sym") == 0xa00c, "-E file (strict) by its DEFs")
+    symbolFails("could belong", "-E file of either module") { try symbolFile("x", "FOO    EQU  >0002    * REL \n").base(in: p, fileName: "x.sym") }
+    let et = SymbolTable(program: p, files: [(e, 0xa00c)])
+    check(et.operand(5, .number, at: 0xa000) == nil && et.operand(0x8300, .address, at: 0xa000) == "FAST" && et.label(at: 0x8300) == nil, "-E numbers aren't labels")
+} catch { check(false, "symbols: \(error.localizedDescription)") }
+
+let odd = symbolFile("M", header + """
+     **** ****     > m.a99
+0001               * comment AORG
+0008      8C02     VDPWA  EQU >8C02
+0009      0005     COUNT  EQU 5
+0010               START:
+0011 0000 0200  12        LI R0,COUNT
+     0002 0005     
+0012 0004 0600  10 !      DEC R0
+0013 0006 16FE  10        JNE -!
+0014 0008 1000  10 !      JMP !
+0015 000A 3132     MSG    TEXT '123'
+     000C 33       
+0016 000D   01     MSG2   BYTE 1
+0017      000Ar    ALIAS  EQU MSG
+0028                      DORG >2000
+0029 2000          D1     BSS 2
+0031                      XORG >8300
+0032 000E 04C4  10 X1     CLR R4
+0033                      AORG >A800
+10034 A800 0460  24 ABS1   B @START
+     A802 0000r    
+0035                      END START
+    x1.................. >8300 :     
+    msg................. >000a : rel 
+    count............... >0005 :     
+
+""")
+func symbol(_ name: String) -> SymbolFile.Symbol? { odd.symbols.first { $0.name == name } }
+check(symbol("START") == .init(name: "START", value: 0, isRelocatable: true), "a label on its own line")
+check(symbol("COUNT")?.isEquate == true && symbol("VDPWA")?.isEquate == true && symbol("ALIAS")?.isRelocatable == true, "EQU numbers and addresses")
+check(symbol("MSG2")?.value == 0xd && odd.relocatableBytes[0xc] == 0x33 && odd.relocatableBytes[0xd] == 1, "single bytes")
+check(symbol("D1") == .init(name: "D1", value: 0x2000, isRelocatable: false), "DORG")
+check(symbol("X1") == .init(name: "X1", value: 0x8300, isRelocatable: false), "XORG label from the symbol table")
+check(symbol("ABS1")?.value == 0xa800 && odd.absoluteBytes[0xa800] == 4 && odd.absoluteBytes[0xa802] == nil, "AORG, and a line number over 9999")
+let oddTable = SymbolTable(program: nil, files: [(odd, 0xa000)])
+check(oddTable.address(of: "!") == nil && oddTable.label(at: 0xa004) == "!", "a local label used twice has no one address")
+check(oddTable.operand(5, .number, at: 0xa000) == nil && oddTable.operand(0x8c02, .address, at: 0xa000) == "VDPWA", "an EQU names addresses, not numbers")
+check(SymbolFile(name: "x", bytes: Array("hello\nworld\n".utf8)) == nil && SymbolFile(name: "x", bytes: []) == nil
+      && SymbolFile(name: "x", bytes: main1) == nil, "other files aren't symbols")
+
+// A console ROM listing as the TI assembler writes it
+let console = symbolFile("ROM", """
+ 99/4 ASSEMBLER\r
+                                                             PAGE 0001\r
+  0001                   IDT  'ROM'\r
+  0002      8374  KEYBRD EQU  >8374\r
+  0003      0006  SIX    EQU  6\r
+  0004 0000              AORG >0000\r
+  0005 0000 83E0         DATA >83E0,>0024\r
+       0002 0024  \r
+  0006 0004   30  CLOCK  BYTE >30\r
+  0007 0005   AA         BYTE >AA\r
+\u{c}\r
+ 99/4 ASSEMBLER\r
+FIRST                                                        PAGE 0002\r
+  0008            FETCH\r
+  0009 0006 04E0         CLR  @KEYBRD\r
+       0008 8374  \r
+  0010 000A 10FD         JMP  FETCH\r
+  0011                   END\r
+\r
+ 99/4 ASSEMBLER\r
+                                                             PAGE 0003\r
+    CLOCK   0004      FETCH   0006      KEYBRD  8374      SIX     0006    \r
+  0000 ERRORS\r
+
+""")
+var rom = [UInt8](repeating: 0, count: 0x2000)
+rom.replaceSubrange(0..<12, with: [0x83, 0xe0, 0, 0x24, 0x30, 0xaa, 0x04, 0xe0, 0x83, 0x74, 0x10, 0xfd])
+check(console.isConsole && !odd.isConsole && console.symbols.count == 4 && console.absoluteBytes.count == 12, "TI listing: \(console.symbols.map(\.name))")
+check(console.matches(consoleROM: rom), "console ROM matches")
+rom[6] = 5
+check(!console.matches(consoleROM: rom), "another console ROM doesn't")
+let withConsole = SymbolTable(program: nil, files: [(odd, 0xa000)], console: [console])
+check(withConsole.label(at: 6) == "FETCH" && withConsole.address(of: "keybrd") == 0x8374, "console labels beside a program's")
+check(withConsole.operand(0x8374, .address, at: 6) == "KEYBRD" && withConsole.operand(0x8374, .address, at: 0xa000) == nil, "console EQUs only in the console's code")
+check(withConsole.operand(6, .address, at: 0xa000) == "FETCH" && withConsole.operand(6, .address, at: 10) == "FETCH" && withConsole.operand(6, .number, at: 6) == nil, "a small number isn't a console label")
+
 print(failures == 0 ? "All passed" : "\(failures) failed")
 exit(failures == 0 ? 0 : 1)

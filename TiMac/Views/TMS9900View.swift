@@ -160,11 +160,12 @@ private struct TMS9900Instructions: View {
                 Text(verbatim: previousInstruction.address).bold()
                 Text(verbatim: previousInstruction.words)
                 Text(verbatim: previousInstruction.description)
+                InstructionLocation(location: previousInstruction.location)
             }
             else {
                 Text(" ")
+                Spacer()
             }
-            Spacer()
         }
         .foregroundColor(.gray)
 
@@ -173,9 +174,25 @@ private struct TMS9900Instructions: View {
             if let currentInstruction = model.currentInstruction {
                 Text(verbatim: currentInstruction.words).foregroundColor(.gray)
                 Text(verbatim: currentInstruction.description)
+                InstructionLocation(location: currentInstruction.location)
             }
-            Spacer()
+            else {
+                Spacer()
+            }
         }
+    }
+}
+
+
+/// The instruction's own label (LOOP+4), at the right
+private struct InstructionLocation: View {
+    let location: String?
+
+    var body: some View {
+        Spacer()
+        Text(verbatim: location ?? "")
+            .foregroundColor(.gray)
+            .lineLimit(1)
     }
 }
 

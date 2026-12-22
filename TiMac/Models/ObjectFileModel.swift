@@ -13,8 +13,19 @@ import AppKit
 
 
 @MainActor
+@Observable
 final class ObjectFileModel {
     static let shared = ObjectFileModel()
+
+    /// The labels in the explorers and breakpoints: the last program's, and its symbol files'
+    private(set) var symbols = SymbolTable() {
+        didSet { SymbolTable.current = symbols }
+    }
+    @ObservationIgnored private var program: ObjectLoader.Program?
+    @ObservationIgnored private var symbolFiles: [(fileName: String, file: SymbolFile, base: Int)] = []
+    /// The console ROM's listings, kept when a program is loaded and remembered between launches
+    @ObservationIgnored private var consoleFiles: [(fileName: String, file: SymbolFile, bookmark: Data?)] = []
+    private static let consoleSymbolBookmarks = "ConsoleSymbolBookmarks"
 
     /// What to start once loaded
     enum Start {
@@ -26,8 +37,8 @@ final class ObjectFileModel {
 
     // MARK: Files
 
-    /// Whether to treat a file handed to the app as one of these: named like one, a TIFILES file, or
-    /// one by its contents. Other kinds with their own extensions are checked first.
+    /// Whether to treat a file handed to the app as one of these, or their symbols: named like one, a
+    /// TIFILES file, or one by its contents. Other kinds with their own extensions are checked first.
     static func isObjectFile(_ url: URL) -> Bool {
         guard url.isFileURL, !url.hasDirectoryPath else { return false }
         if (["obj", "o"].contains(url.pathExtension.lowercased())) {
@@ -37,11 +48,11 @@ final class ObjectFileModel {
             // Object files are far smaller; don't read a whole movie to find out
             guard let size = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize, size <= maxSize,
                   let bytes = try? Array(Data(contentsOf: url)) else { return false }
-            return TIFilesImage.parse(bytes).image != nil || ObjectLoader.read(bytes) != nil
+            return TIFilesImage.parse(bytes).image != nil || SymbolFile(name: "", bytes: bytes) != nil || ObjectLoader.read(bytes) != nil
         }
     }
 
-    private static let maxSize = 1 << 20
+    private static let maxSize = 1 << 23
 
     private static func withAccess<T>(_ url: URL, _ body: () throws -> T) rethrows -> T {
         let accessing = url.startAccessingSecurityScopedResource()
@@ -74,7 +85,7 @@ final class ObjectFileModel {
         panel.title = "Load E/A Program"
         panel.prompt = "Load"
         panel.message = "Choose an Editor/Assembler option 3 object file, or the first file of an option 5 program. "
-            + "Object files chosen together are linked."
+            + "Object files chosen together are linked. Choose their xas99 listings (-L) or symbol files (-E) too, to see labels in the debugger."
         panel.allowsMultipleSelection = true
         panel.canChooseDirectories = false
         let urls = Automation.run(panel)
@@ -96,8 +107,21 @@ final class ObjectFileModel {
         }
     }
 
-    /// Reads and loads Mac files as one program. Returns what was loaded, or nil if cancelled.
-    func load(_ urls: [URL], start: Start, confirm: Bool, startSymbol: String? = nil) throws -> String? {
+    /// Reads and loads Mac files as one program, with the symbol files among or beside them. Symbol
+    /// files alone are added to the program loaded. Returns what was loaded, or nil if cancelled.
+    func load(_ allURLs: [URL], start: Start, confirm: Bool, startSymbol: String? = nil) throws -> String? {
+        var picked: [(url: URL, file: SymbolFile)] = []
+        var urls: [URL] = []
+        for url in allURLs {
+            if let file = Self.readSymbols(url) {
+                picked.append((url, file))
+            } else {
+                urls.append(url)
+            }
+        }
+        if (urls.isEmpty && !picked.isEmpty) {
+            return try picked.map { try addSymbols($0.url, $0.file) }.joined(separator: "\n")
+        }
         let files = try urls.map(Self.read)
         if let first = urls.first, !Automation.isEnabled, needsSiblings(files) {
             requestFolder(of: first)
@@ -108,10 +132,147 @@ final class ObjectFileModel {
             guard let data = try? Data(contentsOf: url), case .image(let image)? = ObjectLoader.read(Array(data)) else { return nil }
             return image
         }
-        if (result != nil) {
-            urls.forEach { RecentFiles.shared.note($0, kind: .program) }
+        guard var result = result else { return nil }
+        urls.forEach { RecentFiles.shared.note($0, kind: .program) }
+        // The program runs without its symbols, so a problem with them only adds to the reply
+        for (url, file) in picked + symbolsBeside(urls, except: picked.map(\.file.name)) {
+            do {
+                result += "\n" + (try addSymbols(url, file))
+            } catch {
+                result += "\nNo symbols from \(url.lastPathComponent): \(error.localizedDescription)"
+                if (confirm) {
+                    showError(url.lastPathComponent, error)
+                }
+            }
         }
         return result
+    }
+
+    // MARK: Symbols
+
+    private static func readSymbols(_ url: URL) -> SymbolFile? {
+        withAccess(url) {
+            guard let size = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize, size <= maxSize,
+                  let data = try? Data(contentsOf: url) else { return nil }
+            return SymbolFile(name: programName(url), bytes: Array(data))
+        }
+    }
+
+    /// `HELLO.lst`, else `.sym` or `.equ`, beside each of the program's files, where the sandbox lets the app read it
+    private func symbolsBeside(_ urls: [URL], except picked: [String]) -> [(url: URL, file: SymbolFile)] {
+        guard let first = urls.first, let program = program else { return [] }
+        DiskPreviewFolders.startAccessing()
+        var names = picked.map { $0.uppercased() }
+        return program.modules.compactMap { module in
+            guard !names.contains(module.file.uppercased()) else { return nil }
+            names.append(module.file.uppercased())
+            let folder = (urls.first { Self.programName($0) == module.file } ?? first).deletingLastPathComponent()
+            for suffix in ["lst", "sym", "equ"] {
+                let url = folder.appendingPathComponent("\(module.file).\(suffix)")
+                if let file = Self.readSymbols(url) {
+                    return (url, file)
+                }
+            }
+            return nil
+        }
+    }
+
+    /// Relocates a file's symbols and shows them. Returns what was added.
+    private func addSymbols(_ url: URL, _ file: SymbolFile) throws -> String {
+        let fileName = url.lastPathComponent
+        if (file.isConsole) {
+            guard file.matches(consoleROM: Self.consoleROM()) else {
+                throw ObjectLoaderError("\(fileName) doesn't match the \(Console.current.title)'s console ROM.")
+            }
+            consoleFiles.removeAll { $0.fileName == fileName }
+            consoleFiles.append((fileName, file, Self.bookmark(url)))
+            saveConsoleFiles()
+            showSymbols()
+            return "Loaded \(file.symbols.count) console ROM symbols from \(fileName)"
+        }
+        let base = try file.base(in: program, fileName: fileName)
+        symbolFiles.removeAll { $0.fileName == fileName }
+        symbolFiles.append((fileName, file, base))
+        showSymbols()
+        let count = file.symbols.count
+        return "Loaded \(count) symbol\(count == 1 ? "" : "s") from \(fileName)" + (file.needsModule ? String(format: " at >%04X", base) : "")
+    }
+
+    private func showSymbols() {
+        let rom = consoleFiles.isEmpty ? [] : Self.consoleROM()
+        symbols = SymbolTable(program: program, files: symbolFiles.map { ($0.file, $0.base) },
+                              console: consoleFiles.map(\.file).filter { $0.matches(consoleROM: rom) })
+        if (!TMS9900CPU.shared.isRunning) {
+            AppModel.shared.refreshAllModels(force: true)
+        }
+    }
+
+    private static func consoleROM() -> [UInt8] {
+        TMS9900CPU.shared.synchronized {
+            (0..<0x2000).map { MemoryBus.shared.mainMemory.getByte(UInt16($0)) }
+        }
+    }
+
+    private static func bookmark(_ url: URL) -> Data? {
+        withAccess(url) {
+            try? url.bookmarkData(options: [.withSecurityScope, .securityScopeAllowOnlyReadAccess],
+                                  includingResourceValuesForKeys: nil, relativeTo: nil)
+        }
+    }
+
+    private func saveConsoleFiles() {
+        UserDefaults.standard.set(consoleFiles.compactMap(\.bookmark), forKey: Self.consoleSymbolBookmarks)
+    }
+
+    /// Loads the console ROM's listings again at launch, as they are now. One that can't be read stays
+    /// remembered, since its disk may only be missing; one that doesn't match the ROM stays hidden.
+    func restoreConsoleSymbols() {
+        for bookmark in UserDefaults.standard.array(forKey: Self.consoleSymbolBookmarks) as? [Data] ?? [] {
+            var isStale = false
+            guard let url = try? URL(resolvingBookmarkData: bookmark, options: [.withSecurityScope],
+                                     relativeTo: nil, bookmarkDataIsStale: &isStale),
+                  let file = Self.readSymbols(url), file.isConsole else {
+                print("ObjectFileModel: Unable to read a remembered console ROM listing")
+                continue
+            }
+            consoleFiles.append((url.lastPathComponent, file, isStale ? Self.bookmark(url) ?? bookmark : bookmark))
+        }
+        consoleROMChanged()
+    }
+
+    /// Another console model or ROM set: its source's labels show only while the ROM matches
+    func consoleROMChanged() {
+        if (!consoleFiles.isEmpty) {
+            showSymbols()
+        }
+    }
+
+    func loadSymbolsWithPanel() {
+        guard !NSApp.isShowingModal else { return }
+        let panel = NSOpenPanel()
+        panel.title = "Load Symbols"
+        panel.prompt = "Load"
+        panel.message = "Choose xas99 listings (-L) or symbol files (-E) of the program in memory, or the console ROM's listing."
+        panel.allowsMultipleSelection = true
+        panel.canChooseDirectories = false
+        for url in Automation.run(panel) {
+            do {
+                guard let file = Self.readSymbols(url) else {
+                    throw ObjectLoaderError("It isn't an assembler listing (xas99's -L, or the TI assembler's) or an xas99 symbol file (-E).")
+                }
+                Automation.report(try addSymbols(url, file))
+            } catch {
+                showError([url], error)
+            }
+        }
+    }
+
+    func removeSymbols() {
+        program = nil
+        symbolFiles = []
+        consoleFiles = []
+        saveConsoleFiles()
+        showSymbols()
     }
 
     /// An option 5 program picked by one file, with others that must be beside it
@@ -176,6 +337,9 @@ final class ObjectFileModel {
 
         let isOptionFive = files.contains { if case .image = $0.contents { return true } else { return false } }
         install(program, entry: entry, isOptionFive: isOptionFive, hasCartridge: cartridge != nil)
+        self.program = program
+        symbolFiles = []
+        showSymbols()
         return description(name, program, entry)
     }
 

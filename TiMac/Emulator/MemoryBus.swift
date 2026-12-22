@@ -754,6 +754,9 @@ class MemoryBus {
         hfdc.loadDSR()
         tiFDC.loadDSR()
         corcomp.loadDSR()
+        DispatchQueue.main.async {
+            ObjectFileModel.shared.consoleROMChanged()
+        }
         corcompRevA.loadDSR()
         myarcDDCC.loadDSR()
         myarcMemory.loadDSR()

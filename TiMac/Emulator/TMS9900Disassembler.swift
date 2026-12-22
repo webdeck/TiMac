@@ -20,19 +20,27 @@ enum TMS9900Disassembler {
         var id: UInt16 { address }
     }
 
-    /// Disassembles `count` instructions from `start`. `read` returns the word at an even address.
-    static func disassemble(from start: UInt16, count: Int, f18a: Bool = true, read: (UInt16) -> UInt16) -> [Line] {
+    /// What an operand's word is: surely an address (@>8C02, a jump), or maybe a number (an immediate, @>0002(R1))
+    enum OperandUse {
+        case address, number
+    }
+
+    /// Disassembles `count` instructions from `start`. `read` returns the word at an even address,
+    /// `symbol` the name to show for an operand of the instruction at an address.
+    static func disassemble(from start: UInt16, count: Int, f18a: Bool = true,
+                            symbol: (UInt16, OperandUse, UInt16) -> String? = { _, _, _ in nil }, read: (UInt16) -> UInt16) -> [Line] {
         var lines: [Line] = []
         var address = start & 0xfffe
         for _ in 0..<count {
-            let line = decode(at: address, f18a: f18a, read: read)
+            let line = decode(at: address, f18a: f18a, symbol: symbol, read: read)
             lines.append(line)
             address = address &+ UInt16(line.words.count * 2)
         }
         return lines
     }
 
-    static func decode(at address: UInt16, f18a: Bool = true, read: (UInt16) -> UInt16) -> Line {
+    static func decode(at address: UInt16, f18a: Bool = true,
+                       symbol: (UInt16, OperandUse, UInt16) -> String? = { _, _, _ in nil }, read: (UInt16) -> UInt16) -> Line {
         var words = [read(address)]
         let op = words[0]
         // Next word of the instruction (immediate or symbolic address)
@@ -41,12 +49,13 @@ enum TMS9900Disassembler {
             words.append(word)
             return word
         }
+        func name(_ value: UInt16, _ use: OperandUse) -> String { symbol(value, use, address) ?? ">" + hex(value) }
         func operand(_ t: UInt16, _ r: UInt16) -> String {
             switch t {
             case 0: return "R\(r)"
             case 1: return "*R\(r)"
             case 2:
-                let a = ">" + hex(next())
+                let a = name(next(), r == 0 ? .address : .number)
                 return r == 0 ? "@" + a : "@\(a)(R\(r))"
             default: return "*R\(r)+"
             }
@@ -80,7 +89,7 @@ enum TMS9900Disassembler {
             if (sub >= 13) {
                 text = fmt(names[sub], "\(disp)")
             } else {
-                text = fmt(names[sub], ">" + hex(address &+ 2 &+ UInt16(bitPattern: Int16(disp * 2))))
+                text = fmt(names[sub], name(address &+ 2 &+ UInt16(bitPattern: Int16(disp * 2)), .address))
             }
         case 0x0800...0x0bff,
              0x0e00...0x0eff where f18a:
@@ -105,9 +114,11 @@ enum TMS9900Disassembler {
             let sub = Int((op >> 5) & 7)
             let reg = op & 15
             switch sub {
-            case 0...4: text = fmt(names[sub], "R\(reg),>" + hex(next()))
+            // ANDI and ORI take masks
+            case 2, 3: text = fmt(names[sub], "R\(reg),>" + hex(next()))
+            case 0...4: text = fmt(names[sub], "R\(reg)," + name(next(), .number))
             case 5, 6: text = fmt(names[sub], "R\(reg)")
-            default: text = fmt("LWPI", ">" + hex(next()))
+            default: text = fmt("LWPI", name(next(), .number))
             }
         case 0x0300...0x03ff:
             switch op & 0xffe0 {

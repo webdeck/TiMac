@@ -310,6 +310,13 @@ struct MemoryDisassemblyView: View {
                     Text(verbatim: entry.code)
                         .frame(width: 130, alignment: .leading)
                         .foregroundStyle(.secondary)
+                    if let symbol = entry.symbol {
+                        Text(verbatim: symbol).bold()
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                            .frame(width: 100, alignment: .leading)
+                            .help(symbol)
+                    }
                     Text(verbatim: entry.text)
                         .lineLimit(1)
                 }

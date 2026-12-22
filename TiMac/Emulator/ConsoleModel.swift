@@ -127,6 +127,7 @@ enum Console {
         selectVDP()
         DispatchQueue.main.async {
             KeyboardMatrix.shared.releaseAllKeys()
+            ObjectFileModel.shared.consoleROMChanged()
         }
     }
 

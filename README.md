@@ -367,6 +367,23 @@ Object files that use the Editor/Assembler's utilities (`VMBW`, `KSCAN`, `DSRLNK
 
 An option 5 program can be several files, each named one character higher than the last (`GAME`, `GAMF`, or `GAME1.tfi`, `GAME2.tfi`).  Choose any one of them, and TiMac finds the rest in the same folder; macOS may ask you to allow access to it.
 
+### Labels from your source
+
+TiMac can show your program's labels in place of addresses: in the CPU Explorer, the Memory Explorer's disassembly and the **Breakpoints** window.  `DEF`s always show.  For the rest, have [xas99](https://github.com/endlos99/xdt99) write a listing or a symbol file along with the program:
+
+- `xas99.py -R game.a99 -o game.obj -L game.lst -S`: a listing, the better choice.  It has the local labels (`!loop`), and tells labels from `EQU` numbers.
+- `xas99.py -R game.a99 -o game.obj -E game.sym`: a symbol file.
+
+There are three ways to load them:
+
+- Choose them together with the program in **Load E/A Program…**.
+- Keep them beside the program with the same name (`game.lst`, `game.sym` or `game.equ`).  TiMac loads them by itself when macOS lets it read the folder.
+- Choose **Load Symbols…** from the **Emulator** menu once the program is loaded.
+
+For linked object files, load each one's listing: TiMac works out where each was loaded.  A listing that doesn't match the program in memory is refused; assemble the program again and load both.  Labels stay until you load another program or choose **Remove Symbols**.
+
+**Load Symbols…** also takes a listing of the console ROM, such as TI's own assembler listing of its source (`con4ar0.txt`; TiMac doesn't include it).  The TI-99/4A's and TI-99/4QI's ROM then shows TI's labels, for example `TRYAGN` where the GPL interpreter fetches each instruction.  These stay when you load a program, whose own labels come first, until you choose **Remove Symbols**, and TiMac loads the listing again each time it starts, so keep the file.  A listing that doesn't match the console's ROM is refused, and the labels are hidden while you use a console it doesn't match.
+
 ## Saved States
 
 You can save the complete state of the emulator to a file and restore it later, so you can pick up a game or program exactly where you left off.  The emulator must be paused first (**Emulator** > **Pause**, `⌘P`).  Then choose **Save State...** (`⌥⌘S`) from the **Emulator** menu to save a `.tistate` file.  When a cartridge is inserted, the file is named after it by default; with the FinalGROM99, it is named after the cartridge chosen from its menu.
@@ -428,7 +445,7 @@ A list of every menu item.  Items that need a paused emulator, a cartridge, a di
 - **Turbo Mode**: a checkmark item.  When on, the emulator runs as fast as your Mac allows instead of at the real TI-99/4A's speed.  Pasting turns it on until the pasted text has been typed.  Leave it off for games and anything that depends on timing.  It's saved between launches.
 - **Reset Console** (`⌘R`): resets the console, as if you'd switched it off and on.  TiMac asks first.
 - **Load Interrupt**: sends the console's LOAD interrupt, which some programs use to break into a debugger or monitor.  TiMac asks first.
-- **Load E/A Program…** and **Load Recent E/A Program**: see **Editor/Assembler Programs**.
+- **Load E/A Program…**, **Load Recent E/A Program**, **Load Symbols…** and **Remove Symbols**: see **Editor/Assembler Programs**.
 - **Save State…** (`⌥⌘S`) and **Restore State…** (`⌥⌘O`): see **Saved States**.
 - **Restore Recent State**: the last 20 states saved or restored, newest first, and **Clear Menu**.
 
@@ -498,6 +515,7 @@ The top section of the window is a user-defined list of breakpoints that can be 
 
 Breakpoints, with a few exceptions, support the following attributes:
 - **Address**: The starting address for triggering the breakpoint.
+- **Label**: The address's label (`LOOP`, or `LOOP+4` for 4 bytes past it) in a program loaded with **Load E/A Program…**.  Type a label to set the address.  See **Labels from your source**.
 - **End**: Optional ending address for triggering the breakpoint - if provided, all addresses between **Address** and **End** (including **Address** and **End** themselves) trigger the breakpoint.
 - **Value**: Optional value for triggering the breakpoint.  The value read or written must match this value in order to trigger the breakpoint.
 - **Mask**: Optional mask to apply to the value.  The mask is `AND`ed with the value being read or written and then is compared to **Value**.  For example, a value of `>80` and a mask of `>80` would match all values from `>80` through `>FF`.

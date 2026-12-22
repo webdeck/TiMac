@@ -10,6 +10,8 @@ import SwiftUI
 private struct BreakpointRow: Identifiable {
     let breakpoint: Breakpoint
     let hits: Int
+    /// The address's label, or empty
+    let labelKey: String
 
     var id: UUID { breakpoint.id }
     var enabledKey: Int { breakpoint.isEnabled ? 1 : 0 }
@@ -48,11 +50,15 @@ private struct EmptyPrompt: ViewModifier {
 
 struct BreakpointsView: View {
     @Bindable private var model = AppModel.shared.breakpointsViewModel
+    private let objectFiles = ObjectFileModel.shared
     @State private var selection = Set<UUID>()
     @State private var sortOrder: [KeyPathComparator<BreakpointRow>] = []
 
     private var rows: [BreakpointRow] {
-        let rows = model.breakpoints.map { BreakpointRow(breakpoint: $0, hits: model.hits(.breakpoint($0.id))) }
+        let rows = model.breakpoints.map { bp in
+            BreakpointRow(breakpoint: bp, hits: model.hits(.breakpoint(bp.id)),
+                          labelKey: bp.kind.hasLabel ? objectFiles.symbols.location(bp.address) ?? "" : "")
+        }
         return sortOrder.isEmpty ? rows : rows.sorted(using: sortOrder)
     }
 
@@ -182,6 +188,19 @@ struct BreakpointsView: View {
             }
             .width(80)
             .alignment(.trailing)
+
+            TableColumn("Label", value: \.labelKey) { row in
+                if (row.breakpoint.kind.hasLabel) {
+                    // Typing a label sets the address; an unknown one changes nothing
+                    CommitTextField(text: row.labelKey) { text in
+                        if let address = objectFiles.symbols.address(of: text) {
+                            binding(row.id).wrappedValue.address = address
+                        }
+                    }
+                    .help("A label of the program loaded with Load E/A Program…, such as LOOP or LOOP+4")
+                }
+            }
+            .width(min: 90, ideal: 110)
 
             TableColumn("End", value: \.endKey) { row in
                 if (row.breakpoint.kind.hasRange) {

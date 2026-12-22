@@ -111,6 +111,8 @@ enum ObjectLoader {
         var memory: [Int: UInt8] = [:]
         var modules: [Module] = []
         var symbols: [Symbol] = []
+        /// The utilities and ports it REFs
+        var externals: [Symbol] = []
         /// Where it says to start, if it does
         var entry: Int? = nil
 
@@ -272,6 +274,10 @@ enum ObjectLoader {
                     throw ObjectLoaderError(utilities == nil && utilityNames.contains(reference.name)
                         ? "\(file.name) uses \(reference.name), one of the Editor/Assembler's utilities. Insert the Editor/Assembler cartridge first."
                         : "\(file.name) uses \(reference.name), which no file here defines.")
+                }
+                let external = Symbol(name: reference.name, address: target)
+                if (!program.symbols.contains(external) && !program.externals.contains(external)) {
+                    program.externals.append(external)
                 }
                 var at = resolve(reference.address, index)
                 var seen = Set<Int>()
