@@ -38,8 +38,12 @@ struct TISectorDump: TISectorReader {
         return Array(bytes[start..<(start + 256)])
     }
 
-    /// Any floppy image file (V9T9, PC99, HFE), decoded into logical sectors.
+    /// Any floppy image file (V9T9, PC99, HFE) or CF7+ volume (400K), decoded into logical sectors.
     static func load(floppyFile bytes: [UInt8], fileExtension: String) -> TISectorDump? {
+        // A CF7+ volume: more sectors than any floppy of its size, so no drive takes it
+        if (bytes.count == CF7VolumeFormat.sectorsPerVolume * 256 && CF7VolumeFormat.isVolume(vib: Array(bytes[0..<256]))) {
+            return TISectorDump(bytes: bytes)
+        }
         let io = ImageBytes(bytes)
         guard let format = DiskImageFormats.identify(io, fileExtension: fileExtension) else {
             return nil

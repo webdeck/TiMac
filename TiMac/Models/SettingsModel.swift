@@ -309,6 +309,17 @@ class SettingsModel {
         return free(preferred) ? preferred : (tipiCRUChoices.first(where: free) ?? preferred)
     }
 
+    /// The CF7+ or nanoPEB's base to fit at: `preferred`, or the first free one (the disk controller
+    /// is usually at >1100).
+    static func freeCF7CRU(_ config: CF7Card.Configuration) -> UInt16 {
+        // The nanoPEB's >1300 half never moves, so its conflict there is left to be reported
+        let free = { (base: UInt16) in
+            !(config.adapter == .nanoPEB && base == RS232Card.cruBases[0])
+                && cruConflict(cf7: CF7Card.Configuration(adapter: .cf7, cruBase: base)) == nil
+        }
+        return free(config.cruBase) ? config.cruBase : (tipiCRUChoices.first(where: free) ?? config.cruBase)
+    }
+
     /// Why the cards can't all be fitted at their CRU bases, or nil. Two cards at one base would
     /// both answer it. The TIPI counts wherever it is set, enabled or not: it holds that slot.
     static func cruConflict(tipiCRU: UInt16 = getTIPICRUAddress(), diskController: DiskController = .saved,
@@ -317,7 +328,8 @@ class SettingsModel {
                             pcodeCard: Bool = getPCodeCardEnabled(),
                             rs232Cards: [Bool] = [getRS232CardEnabled(0), getRS232CardEnabled(1)],
                             thermalPrinter: Bool = getThermalPrinterEnabled(),
-                            ideCRU: UInt16? = savedIDECRU()) -> String? {
+                            ideCRU: UInt16? = savedIDECRU(),
+                            cf7: CF7Card.Configuration = .saved) -> String? {
         var cards: [(name: String, base: UInt16, place: String)] = [("TIPI", tipiCRU, "Settings > TIPI")]
         if (diskController != .none) { cards.append((diskController.title, 0x1100, "Settings > Disks")) }
         if (samsEnabled) { cards.append(("SuperAMS", 0x1e00, "Settings > Memory")) }
@@ -330,12 +342,21 @@ class SettingsModel {
         }
         if (thermalPrinter) { cards.append(("Thermal Printer", ThermalPrinter.cruBase, "Settings > Emulator")) }
         if let base = ideCRU { cards.append(("IDE card", base, "Settings > Disks")) }
+        if let adapter = cf7.adapter {
+            cards.append((adapter.name, cf7.cruBase, "Settings > Disks"))
+            if (adapter == .nanoPEB) { cards.append(("nanoPEB's serial port", RS232Card.cruBases[0], "Settings > Disks")) }
+        }
         for (i, a) in cards.enumerated() {
             for b in cards[(i + 1)...] where b.base == a.base {
                 let fix = (a.place == b.place) ? "Change one of them in \(a.place)."
                                                : "Change the \(a.name) in \(a.place), or the \(b.name) in \(b.place)."
                 return "The \(a.name) and the \(b.name) would both be at CRU >\(String(format: "%04X", a.base)). \(fix)"
             }
+        }
+        // Their power-up sets the top of VDP memory without looking at the cards before them, so the
+        // adapter's DSR then searches forever for its buffer (docs/cf7.md)
+        if let adapter = cf7.adapter, cf7.cruBase < 0x1100, diskController == .hfdc || diskController == .myarcDDCC {
+            return "The \(adapter.name) doesn't work at a lower CRU address than the \(diskController.title), which takes its video memory. Put it above >1100, or choose another disk controller, in Settings > Disks."
         }
         return nil
     }
@@ -347,11 +368,12 @@ class SettingsModel {
                             pcodeCard: Bool = getPCodeCardEnabled(),
                             rs232Cards: [Bool] = [getRS232CardEnabled(0), getRS232CardEnabled(1)],
                             thermalPrinter: Bool = getThermalPrinterEnabled(),
-                            ideCRU: UInt16? = savedIDECRU()) -> Bool {
+                            ideCRU: UInt16? = savedIDECRU(),
+                            cf7: CF7Card.Configuration = .saved) -> Bool {
         guard let conflict = cruConflict(tipiCRU: tipiCRU, diskController: diskController, samsEnabled: samsEnabled,
                                          myarcCRU: myarcCRU, corcompCRU: corcompCRU, horizonCRU: horizonCRU,
                                          pcodeCard: pcodeCard, rs232Cards: rs232Cards, thermalPrinter: thermalPrinter,
-                                         ideCRU: ideCRU) else { return false }
+                                         ideCRU: ideCRU, cf7: cf7) else { return false }
         let alert = NSAlert()
         alert.alertStyle = .critical
         alert.messageText = "CRU address conflict"
@@ -380,6 +402,33 @@ class SettingsModel {
             guard confirmResettingChange(newValue ? "Turn on the P-Code card? It starts the p-System."
                                                   : "Turn off the P-Code card?") else { return }
             setPCodeCardEnabled(newValue)
+        }
+    }
+
+    /// Fits, moves or removes the CF adapter in Settings: refuses a missing ROM or a CRU conflict, then asks.
+    @MainActor static func switchCF7(_ newValue: CF7Card.Configuration) {
+        DispatchQueue.main.async {
+            let old = CF7Card.Configuration.saved
+            var config = newValue
+            let question: String
+            if let adapter = config.adapter {
+                guard adapter.hasROM else {
+                    let alert = NSAlert()
+                    alert.messageText = "The \(adapter.name) needs its ROM"
+                    alert.informativeText = "Put \(adapter.rom.fileName) in the ROMs folder (Settings > ROMs)."
+                    Automation.show(alert)
+                    return
+                }
+                if (old.adapter != adapter) { config.cruBase = freeCF7CRU(config) }
+                if reportCRUConflict(cf7: config) { return }
+                question = String(format: old.adapter == adapter ? "Move the %@ to CRU >%04X?" : "Fit the %@ at CRU >%04X?",
+                                  adapter.name, Int(config.cruBase))
+            } else {
+                question = "Remove the \(old.adapter?.name ?? "CF adapter")?"
+            }
+            guard config != old, confirmResettingChange(question) else { return }
+            config.save()
+            TMS9900CPU.shared.resetSystem { MemoryBus.shared.fitMemoryCards() }
         }
     }
 

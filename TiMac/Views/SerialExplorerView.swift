@@ -22,7 +22,7 @@ struct SerialExplorerView: View {
                 HStack {
                     Picker("Port", selection: $model.selectedPort) {
                         ForEach(SerialPorts.all, id: \.index) { port in
-                            Text(port.name + (model.cardFitted[port.card] ? "" : " (card \(port.card + 1) not fitted)")).tag(port.index)
+                            Text(port.name + model.portNotes[port.index]).tag(port.index)
                         }
                     }
                     .fixedSize()
@@ -141,7 +141,7 @@ private struct SerialConnectionEditor: View {
             Picker("Other port", selection: Binding(get: { model.draft.peer ?? -1 }, set: { model.draft.peer = $0 })) {
                 Text("Choose…").tag(-1)
                 ForEach(SerialPorts.all.filter { $0.index != model.selectedPort && $0.isParallel == model.port.isParallel }, id: \.index) {
-                    Text($0.name + (model.cardFitted[$0.card] ? "" : " (card \($0.card + 1) not fitted)")).tag($0.index)
+                    Text($0.name + model.portNotes[$0.index]).tag($0.index)
                 }
             }
             .fixedSize()

@@ -186,8 +186,12 @@ final class ATADrive {
     var activity: (read: Bool, write: Bool) = (false, false)
     var onCommand: ((ATADrive, UInt8, Int, Int, Bool) -> Void)? = nil
 
-    init(index: Int) {
+    /// Identifies itself as a CompactFlash card
+    private let isCompactFlash: Bool
+
+    init(index: Int, isCompactFlash: Bool = false) {
         self.index = index
+        self.isCompactFlash = isCompactFlash
     }
 
     var isPresent: Bool { image != nil }
@@ -432,7 +436,7 @@ final class ATADrive {
         put(10, "00000000000000000000", 10)
         words[22] = 4
         put(23, "1.0", 4)
-        put(27, "TiMac IDE Disk", 20)
+        put(27, isCompactFlash ? "TiMac CF Card" : "TiMac IDE Disk", 20)
         words[47] = 0x8010
         words[49] = 0x0f03
         words[51] = 2
@@ -445,6 +449,12 @@ final class ATADrive {
         words[58] = UInt16((total >> 16) & 0xffff)
         words[60] = UInt16(total & 0xffff)
         words[61] = UInt16((total >> 16) & 0xffff)
+        if (isCompactFlash) {
+            words[0] = 0x848a
+            // Sectors per card, high word first: CFMGR's volume count
+            words[7] = UInt16((total >> 16) & 0xffff)
+            words[8] = UInt16(total & 0xffff)
+        }
         for (i, w) in words.enumerated() {
             buffer[2 * i] = UInt8(w & 0xff)
             buffer[2 * i + 1] = UInt8(w >> 8)

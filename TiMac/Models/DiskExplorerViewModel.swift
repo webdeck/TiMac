@@ -48,9 +48,10 @@ enum DiskExplorerDrive: Hashable, Identifiable {
 /// A RAM disk on a memory card: a Horizon drive's sectors are its RAM from `offset`, 256 bytes
 /// each; the Myarc card places each one itself (`offset` unused).
 struct RAMDiskDrive: Equatable {
-    enum Card: String { case horizon = "Horizon RAMdisk", myarc = "Myarc RAM disk", corcomp = "CorComp Memory Plus", ide = "IDE card" }
+    enum Card: String { case horizon = "Horizon RAMdisk", myarc = "Myarc RAM disk", corcomp = "CorComp Memory Plus", ide = "IDE card", cf = "CompactFlash card" }
     var card: Card
     var name: String
+    /// Where it starts; a CF card's volume number
     var offset: Int
     var sectorCount: Int
     var volumeName: String
@@ -67,6 +68,7 @@ struct RAMDiskDrive: Equatable {
         case .myarc: return MemoryBus.shared.myarcMemory.readRDSector(sector)
         case .corcomp: return MemoryBus.shared.corcompMemory.readRDSector(sector)
         case .ide: return ideVolume.flatMap { MemoryBus.shared.ide.readSector($0, sector) }
+        case .cf: return MemoryBus.shared.cf7.readSector(volume: offset, sector)
         }
     }
 
@@ -78,11 +80,12 @@ struct RAMDiskDrive: Equatable {
         case .myarc: return MemoryBus.shared.myarcMemory.writeRDSector(sector, data)
         case .corcomp: return MemoryBus.shared.corcompMemory.writeRDSector(sector, data)
         case .ide: return ideVolume.map { MemoryBus.shared.ide.writeSector($0, sector, data) } ?? false
+        case .cf: return MemoryBus.shared.cf7.writeSector(volume: offset, sector, data)
         }
     }
 
-    /// The memory cards' RAM disks (CPU lock held)
-    static var all: [RAMDiskDrive] {
+    /// The memory cards' RAM disks, and the CF card with one of its volumes (CPU lock held)
+    static func all(cfVolume: Int) -> [RAMDiskDrive] {
         let bus = MemoryBus.shared
         var drives = bus.horizon.drives.map {
             RAMDiskDrive(card: .horizon, name: "DSK\($0.letter)", offset: $0.offset, sectorCount: $0.sectorCount, volumeName: $0.volumeName)
@@ -106,13 +109,22 @@ struct RAMDiskDrive: Equatable {
                                            isWriting: ide.now - activity.lastWrite < DiskExplorerViewModel.activityHold))
             }
         }
+        let cf = bus.cf7
+        if (cf.isEnabled) {
+            let activity = cf.driveActivity.pointee
+            drives.append(RAMDiskDrive(card: .cf, name: "CF", offset: cfVolume,
+                                       sectorCount: cfVolume <= cf.volumeCount ? CF7VolumeFormat.sectorsPerVolume : 0,
+                                       volumeName: cf.volumeName(cfVolume) ?? "not a TI volume",
+                                       isReading: cf.now - activity.lastRead < DiskExplorerViewModel.activityHold,
+                                       isWriting: cf.now - activity.lastWrite < DiskExplorerViewModel.activityHold))
+        }
         return drives
     }
 
     /// Changes when any card's RAM disk may have changed (CPU lock held)
     static var changeCount: Int {
         MemoryBus.shared.horizon.changeCount &+ MemoryBus.shared.myarcMemory.changeCount &+ MemoryBus.shared.corcompMemory.changeCount
-            &+ MemoryBus.shared.ide.diskWriteCount
+            &+ MemoryBus.shared.ide.diskWriteCount &+ MemoryBus.shared.cf7.diskWriteCount
     }
 }
 
@@ -414,6 +426,92 @@ final class DiskExplorerViewModel: RefreshableViewModel, HexEditable {
         return ramDrives.first { $0.name == name }
     }
 
+    // MARK: CF card volumes
+
+    /// The CF card's volume the CF drive shows, from 1
+    private(set) var cfVolume = 1
+    private(set) var cfVolumeCount = 0
+    /// The card's formatted volumes, for the pop-up, and the DSK drives they're mounted in
+    private(set) var cfVolumes: [CFVolumeItem] = []
+    /// shortcut: the pop-up names only the first 500 volumes; the number field reaches the rest
+    private static let maxNamedVolumes = 500
+
+    struct CFVolumeItem: Equatable, Identifiable {
+        var number: Int
+        var name: String
+        var drives: [Int]
+        var id: Int { number }
+        var title: String {
+            "\(number)  \(name)" + (drives.isEmpty ? "" : " (" + drives.map { "DSK\($0)" }.joined(separator: ", ") + ")")
+        }
+    }
+
+    var isCFSelected: Bool {
+        if case .ramDisk(let name) = selectedDrive { return ramDrive(name)?.card == .cf }
+        return false
+    }
+
+    func selectCFVolume(_ number: Int) {
+        let volume = min(max(1, number), max(1, cfVolumeCount))
+        guard volume != cfVolume else { return }
+        cfVolume = volume
+        ramDrives = TMS9900CPU.shared.synchronized { RAMDiskDrive.all(cfVolume: volume) }
+        guard isCFSelected else { return }
+        sectorHistory = []
+        update(\.canGoBack, to: false)
+        update(\.catalogPath, to: [])
+        isRefreshing = true
+        sector = 0
+        isRefreshing = false
+        loadDisk()
+    }
+
+    private func readCFVolumes() {
+        let cpu = TMS9900CPU.shared
+        let card = MemoryBus.shared.cf7
+        let mounts = cpu.synchronized { card.mounts }
+        var items: [CFVolumeItem] = []
+        for number in 0..<min(cfVolumeCount, Self.maxNamedVolumes) {
+            let drives = (0..<mounts.count).filter { mounts[$0] == number + 1 }.map { $0 + 1 }
+            // One volume at a time, so a running CPU is held up only briefly
+            if let name = cpu.synchronized({ card.volumeName(number + 1) }) {
+                items.append(CFVolumeItem(number: number + 1, name: name, drives: drives))
+            }
+        }
+        update(\.cfVolumes, to: items)
+    }
+
+    /// Replaces the volume shown with a floppy image the user picks.
+    func chooseDiskForCFVolume() {
+        guard !NSApp.isShowingModal else { return }
+        let number = cfVolume
+        guard !TMS9900CPU.shared.isRunning else {
+            Self.showProblem("Pause the CPU to change the card.", "The card is only changed while the emulated computer is paused, so a running program doesn't see it change under it.")
+            return
+        }
+        let panel = NSOpenPanel()
+        panel.title = "Load Disk into Volume \(number)"
+        panel.prompt = "Load"
+        panel.allowedContentTypes = DiskImageFormats.floppyExtensions.compactMap { UTType(filenameExtension: $0) }
+        panel.allowsMultipleSelection = false
+        panel.canChooseDirectories = false
+        guard let url = Automation.run(panel).first else { return }
+        if let name = TMS9900CPU.shared.synchronized({ MemoryBus.shared.cf7.volumeName(number) }), !Automation.isEnabled {
+            let alert = NSAlert()
+            alert.alertStyle = .warning
+            alert.messageText = "Replace volume \(number), \(name.isEmpty ? "(no name)" : name)?"
+            alert.informativeText = "Everything in the volume is replaced with \(url.lastPathComponent). This can't be undone."
+            alert.addButton(withTitle: "Replace")
+            alert.addButton(withTitle: "Cancel")
+            guard alert.runModal() == .alertFirstButtonReturn else { return }
+        }
+        if let problem = DiskDrivesModel.loadCFVolume(number, from: url) {
+            Self.showProblem("Unable to load the disk into volume \(number)", problem)
+            return
+        }
+        loadDisk()
+    }
+
     func refresh() {
         hexEdit.expireUndo()   // the history ends when the program runs
         // The controller changed to one without the selected drive
@@ -455,7 +553,15 @@ final class DiskExplorerViewModel: RefreshableViewModel, HexEditable {
                                          cylinder: activity.cylinder, head: activity.head, sector: activity.sector)
         }
         update(\.statuses, to: newStatuses)
-        let (drives, changes) = TMS9900CPU.shared.synchronized { (RAMDiskDrive.all, RAMDiskDrive.changeCount) }
+        let shownCFVolume = cfVolume
+        let (volumes, volume, drives, changes) = TMS9900CPU.shared.synchronized { () -> (Int, Int, [RAMDiskDrive], Int) in
+            // A smaller card may not have the volume
+            let count = MemoryBus.shared.cf7.volumeCount
+            let volume = shownCFVolume <= count ? shownCFVolume : 1
+            return (count, volume, RAMDiskDrive.all(cfVolume: volume), RAMDiskDrive.changeCount)
+        }
+        update(\.cfVolumeCount, to: volumes)
+        update(\.cfVolume, to: volume)
         update(\.ramDrives, to: drives)
         if case .ramDisk(let letter) = selectedDrive {
             guard let drive = ramDrive(letter) else {
@@ -589,7 +695,7 @@ final class DiskExplorerViewModel: RefreshableViewModel, HexEditable {
             trackCylinderCount = 0
             trackHeadCount = 0
             trackDump = nil
-            trackMessage = (ramDrive(selectedDrive.name)?.card == .ide) ? "An IDE drive's sectors have no tracks to show." : "A RAM disk has no tracks."
+            trackMessage = isCFSelected ? "A CF card's sectors have no tracks to show." : (ramDrive(selectedDrive.name)?.card == .ide) ? "An IDE drive's sectors have no tracks to show." : "A RAM disk has no tracks."
             selectedFieldID = nil
             updateFieldRows()
             updateRawRows()
@@ -753,7 +859,7 @@ final class DiskExplorerViewModel: RefreshableViewModel, HexEditable {
         if case .ramDisk(let letter) = drive {
             let drive = ramDrive(letter)
             return DriveStatus(isReading: drive?.isReading ?? false, isWriting: drive?.isWriting ?? false,
-                               mediaName: drive.map { $0.volumeName.isEmpty ? "(no name)" : $0.volumeName })
+                               mediaName: drive.flatMap { $0.sectorCount == 0 ? nil : $0.volumeName.isEmpty ? "(no name)" : $0.volumeName })
         }
         guard let index = DiskExplorerDrive.all.firstIndex(of: drive) else {
             return DriveStatus()
@@ -913,6 +1019,7 @@ final class DiskExplorerViewModel: RefreshableViewModel, HexEditable {
                 return
             }
             reader = RAMDiskReader(drive: drive)
+            if (drive.card == .cf) { readCFVolumes() }
         }
         let catalog = catalogIfVolume(reader)
         update(\.canImportFiles, to: catalog != nil)
@@ -1602,6 +1709,7 @@ final class DiskExplorerViewModel: RefreshableViewModel, HexEditable {
         switch (selectedDrive) {
         case .floppy(let index): return DiskDrivesModel.shared.floppyURL(index)
         case .hardDisk(let index): return DiskDrivesModel.shared.hardDiskURL(index)
+        case .ramDisk where isCFSelected: return DiskDrivesModel.shared.cfURL
         case .ramDisk(let letter): return ramDrive(letter)?.ideVolume.flatMap { DiskDrivesModel.shared.ideURL($0.drive) }
         }
     }
@@ -1708,6 +1816,9 @@ private final class LiveFloppyReader: TISectorReader {
 /// sector 0 would otherwise be read as a floppy's VIB
 private func catalogIfVolume(_ reader: TISectorReader) -> TIDiskCatalog? {
     if let ram = reader as? RAMDiskReader, ram.drive.card == .ide, !IDEVolumeFormat.isVolume(vib: ram.readSector(0) ?? []) {
+        return nil
+    }
+    if let ram = reader as? RAMDiskReader, ram.drive.card == .cf, !CF7VolumeFormat.isVolume(vib: ram.readSector(0) ?? []) {
         return nil
     }
     return TIDiskCatalog.read(reader)

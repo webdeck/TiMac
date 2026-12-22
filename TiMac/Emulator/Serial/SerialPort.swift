@@ -244,6 +244,13 @@ enum SerialPorts {
 
     /// Which cards are fitted; set by `MemoryBus.fitMemoryCards()`, read for the ports' names
     static var cardFitted = [false, false]
+    /// Card 1 is the nanoPEB's serial port: it has no RS232/2 or PIO
+    static var isNanoPEB = false
+    /// Why the TI has no such port now, for the port lists; "" for one it has
+    static func missingNote(_ port: SerialPort) -> String {
+        if (isNanoPEB && (1...2).contains(port.index)) { return " (not on the nanoPEB)" }
+        return cardFitted[port.card] ? "" : " (card \(port.card + 1) not fitted)"
+    }
 
     /// "RS232/1", "rs232/3", "PIO/2", "PIO" (= PIO/1), "RS232" (= RS232/1), as the TI names them
     /// (a fitted card's port first), or 1-6 for the ports in card order
@@ -252,6 +259,6 @@ enum SerialPorts {
         if let n = Int(key), (1...6).contains(n) { return all[n - 1] }
         if (key == "RS232") { key = "RS232/1" }
         if (key == "PIO") { key = "PIO/1" }
-        return all.first { $0.name == key && cardFitted[$0.card] } ?? all.first { $0.name == key }
+        return all.first { $0.name == key && missingNote($0).isEmpty } ?? all.first { $0.name == key }
     }
 }

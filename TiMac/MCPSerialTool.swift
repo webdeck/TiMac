@@ -39,8 +39,8 @@ extension MCPTools {
         var text: [String] = []
         for card in MemoryBus.shared.rs232Cards {
             let base = String(format: ">%04X", RS232Card.cruBases[card.cardIndex])
-            text.append("RS232/PIO card \(card.cardIndex + 1) at \(base): " + (card.isEnabled ? "fitted" + (card.isLEDOn ? ", LED on" : "") : "not fitted"))
-            for port in card.ports { text.append(serialPortText(port)) }
+            text.append((card.isNanoPEB ? "nanoPEB serial port" : "RS232/PIO card \(card.cardIndex + 1)") + " at \(base): " + (card.isEnabled ? "fitted" + (card.isLEDOn ? ", LED on" : "") : "not fitted"))
+            for port in card.ports where !(card.isNanoPEB && port.index > 0) { text.append(serialPortText(port)) }
         }
         if !RS232Card.hasROM { text.append("\(BIOSStore.ROMSet.rs232.zipName) is not in the ROMs folder") }
         return text.joined(separator: "\n")

@@ -6,6 +6,8 @@ Other ways in:
 - Finder double-click, or `AppDelegate.open` (the MCP `open` tool): `.tistate` is an exported type (`com.webdeck.timac.state`, Info.plist). Refused with an alert while running.
 - MCP `save_state` / `load_state` (`docs/mcp.md`).
 
+The CF7+ or nanoPEB is saved as its CRU select, transfer mode and drive registers (`SavedState.cf7`); its card image, like the disks, is a media bookmark and isn't copied into the file.
+
 ## Restore
 
 1. Read and version-check the file. A bad or newer file shows an error and changes nothing.

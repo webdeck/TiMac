@@ -20,3 +20,4 @@
   - `ti99_rs232.zip`: `rs232pio_dsr.u1`, the RS232/PIO card's 4K DSR, used by both cards (`docs/rs232.md`). Without it their switches are disabled.
   - `ti99_thermal.zip`: `thermal.u12`, the Thermal Printer's 4K DSR (`docs/thermal-printer.md`). Without it its switch is disabled.
   - Loose, not in a zip: `mbx_MM52664MBX-N_ROM.bin`, the Milton Bradley MBX's 8K firmware (not in MAME; `docs/mbx.md`). Without it the Joystick Port picker doesn't list the MBX.
+  - Also loose: `CF7A+ DSR.bin` (8K) and `NanoPEB EEPROM Dump.bin` (128K), the CompactFlash adapters' ROMs (`docs/cf7.md`), found by size and SHA-1 under any name.

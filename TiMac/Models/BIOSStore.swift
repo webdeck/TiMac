@@ -23,7 +23,7 @@ final class BIOSStore {
 
     /// A MAME ROM set: one zip.
     enum ROMSet: CaseIterable {
-        case console, console4QI, console4, speech, tiFDC, corcomp, corcompRevA, myarcDDCC, hfdc, tipi, gkracker, myarcMem, corcompMem, pcode, mbx, rs232, thermal
+        case console, console4QI, console4, speech, tiFDC, corcomp, corcompRevA, myarcDDCC, hfdc, tipi, gkracker, myarcMem, corcompMem, pcode, mbx, rs232, thermal, cf7, nanoPEB
 
         var zipName: String {
             switch self {
@@ -44,6 +44,8 @@ final class BIOSStore {
             case .mbx:     return "MBX .bin"
             case .rs232:   return "ti99_rs232.zip"
             case .thermal: return "ti99_thermal.zip"
+            case .cf7:     return "CF7+ DSR .bin"
+            case .nanoPEB: return "nanoPEB EEPROM .bin"
             }
         }
 
@@ -66,13 +68,15 @@ final class BIOSStore {
             case .mbx:     return "Milton Bradley MBX"
             case .rs232:   return "RS232/PIO card"
             case .thermal: return "Thermal Printer"
+            case .cf7:     return "CF7+"
+            case .nanoPEB: return "nanoPEB"
             }
         }
 
         var isRequired: Bool { self == .console }
 
         /// Not a MAME set: loose files in the folder, any name, matched by SHA1; found when any of its ROMs is.
-        var isLoose: Bool { self == .corcompMem || self == .mbx }
+        var isLoose: Bool { [.corcompMem, .mbx, .cf7, .nanoPEB].contains(self) }
 
         var roms: [ROM] { ROM.allCases.filter { $0.set == self } }
     }
@@ -97,6 +101,8 @@ final class BIOSStore {
         case mbxROM
         case rs232DSR
         case thermalDSR
+        case cf7DSR
+        case nanoPEBROM
 
         var set: ROMSet {
             switch self {
@@ -118,6 +124,8 @@ final class BIOSStore {
             case .mbxROM: return .mbx
             case .rs232DSR: return .rs232
             case .thermalDSR: return .thermal
+            case .cf7DSR: return .cf7
+            case .nanoPEBROM: return .nanoPEB
             }
         }
 
@@ -163,6 +171,8 @@ final class BIOSStore {
             case .mbxROM: return "mbx_MM52664MBX-N_ROM.bin"
             case .rs232DSR: return "rs232pio_dsr.u1"
             case .thermalDSR: return "thermal.u12"
+            case .cf7DSR: return "CF7A+ DSR.bin"
+            case .nanoPEBROM: return "NanoPEB EEPROM Dump.bin"
             }
         }
 
@@ -206,6 +216,8 @@ final class BIOSStore {
             case .mbxROM: return ["c8f21678a77466c5988783df5ae89927f996611c"]   // not in MAME
             case .rs232DSR: return ["ee609a18a21f1a3ddab334e8798d5f2a0fcefa91"]
             case .thermalDSR: return ["2f923e59a3a52b3645e8d26e11a697f320c6d4cb"]
+            case .cf7DSR: return ["4d26e5ef0997ed2f3a56eb8104778bfe719b38f2"]       // ti99sim's cf7a+.bin, not in MAME
+            case .nanoPEBROM: return ["e908807af8bf10edcaad70ade6eab0e90ce58b25"]   // version 1 (TMS9902), not in MAME
             case .tipiDSR:
                 return ["4863d07e112fc8f70582bf3167496c74239743be",     // 2024 build (not in MAME)
                         "70950e647d5a5102695580064b0bf8d2703586d3",     // MAME tipidsr_2023.u2
@@ -397,7 +409,7 @@ final class BIOSStore {
         var found: [ROM: Data] = [:]
         for name in names where name.lowercased().hasSuffix(".bin") {
             let fileURL = url.appendingPathComponent(name)
-            guard let size = (try? fileURL.resourceValues(forKeys: [.fileSizeKey]))?.fileSize, (size == 0x4000 || size == MBXConsole.romSize),
+            guard let size = (try? fileURL.resourceValues(forKeys: [.fileSizeKey]))?.fileSize, [0x2000, 0x4000, 0x20000, MBXConsole.romSize].contains(size),
                   let data = try? Data(contentsOf: fileURL), case let sha = sha1(data), wanted.contains(sha),
                   let rom = set.roms.first(where: { $0.sha1s.contains(sha) }) else { continue }
             found[rom] = data

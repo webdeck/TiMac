@@ -57,6 +57,7 @@ final class RecentFiles {
         case floppy = "RecentFloppies"
         case hardDisk = "RecentHardDisks"
         case ide = "RecentIDEDrives"
+        case cf = "RecentCFCards"
         case tape = "RecentTapes"
         case cartridge = "RecentCartridges"
         case state = "RecentStates"
@@ -141,6 +142,9 @@ final class DiskDrivesModel {
     /// The IDE card's master and slave
     private(set) var ideNames: [String?] = [nil, nil]
     @ObservationIgnored private var ideURLs: [URL?] = [nil, nil]
+    /// The CF7+ or nanoPEB's CompactFlash card
+    private(set) var cfName: String? = nil
+    @ObservationIgnored private(set) var cfURL: URL? = nil
 
     @ObservationIgnored private let writeQueue = DispatchQueue(label: "com.webdeck.TiMac.disk-writer", qos: .utility)
     @ObservationIgnored private var hfdc: MyarcHFDC { return MemoryBus.shared.hfdc }
@@ -150,6 +154,8 @@ final class DiskDrivesModel {
     private static func floppyBookmarkKey(_ index: Int) -> String { return "HFDCFloppyBookmark\(index + 1)" }
     private static func hardDiskBookmarkKey(_ index: Int) -> String { return "HFDCHardDiskBookmark\(index + 1)" }
     private static func ideBookmarkKey(_ index: Int) -> String { return "IDEBookmark\(index + 1)" }
+
+    static let cfBookmarkKey = "CF7Bookmark"
 
     private static var floppyTypes: [UTType] {
         return DiskImageFormats.floppyExtensions.compactMap { UTType(filenameExtension: $0) }
@@ -197,6 +203,9 @@ final class DiskDrivesModel {
                 }
             }
         }
+        if let url = Self.resolveBookmark(key: Self.cfBookmarkKey), !insertCF(url: url, showErrors: false) {
+            UserDefaults.standard.removeObject(forKey: Self.cfBookmarkKey)
+        }
     }
 
     /// Replaces every drive's image with the ones the settings name, after a saved state replaced
@@ -219,6 +228,9 @@ final class DiskDrivesModel {
             ejectIDE(index)
             defaults.set(ideBookmarks[index], forKey: Self.ideBookmarkKey(index))
         }
+        let cfBookmark = defaults.data(forKey: Self.cfBookmarkKey)
+        ejectCF()
+        defaults.set(cfBookmark, forKey: Self.cfBookmarkKey)
         insertFromBookmarks()
     }
 
@@ -257,11 +269,13 @@ final class DiskDrivesModel {
 
     static let floppyExtensions: Set<String> = ["dsk", "tdf", "dtk", "hfe"]
     static let hardDiskExtensions: Set<String> = ["chd"]
+    static let cfExtension = "cf7"
 
     /// Whether the URL is a disk image this model opens
     static func isDiskImage(_ url: URL) -> Bool {
         let fileExtension = url.pathExtension.lowercased()
-        return url.isFileURL && (floppyExtensions.contains(fileExtension) || hardDiskExtensions.contains(fileExtension))
+        return url.isFileURL && (floppyExtensions.contains(fileExtension) || hardDiskExtensions.contains(fileExtension)
+                                  || fileExtension == cfExtension)
     }
 
     /// Inserts a disk image handed to the app by the system (Finder, `open -a TiMac disk.dsk`),
@@ -273,6 +287,18 @@ final class DiskDrivesModel {
             return
         }
         NSApp.performWhenNoModal { [self] in
+            if (url.pathExtension.lowercased() == Self.cfExtension) {
+                guard let adapter = CF7Card.Configuration.saved.adapter else {
+                    Self.showError("Unable to insert \(url.lastPathComponent)",
+                                   "No CompactFlash adapter is fitted. Choose the CF7+ or nanoPEB in Settings > Disks.")
+                    return
+                }
+                if (Self.askDrive(message: "Insert \(url.lastPathComponent)?", detail: "\(adapter.name): \(cfName ?? "empty")",
+                                  drives: ["the \(adapter.name)"], noDefault: true) != nil) {
+                    insertCF(url: url, showErrors: true)
+                }
+                return
+            }
             let controller = DiskController.saved
             guard controller != .none else {
                 Self.showError("Unable to insert \(url.lastPathComponent)",
@@ -702,6 +728,139 @@ final class DiskDrivesModel {
             return nil
         } catch {
             return error.localizedDescription
+        }
+    }
+
+
+    // MARK: CompactFlash card (docs/cf7.md)
+
+    static let cfExtensions = [cfExtension, "img", "raw", "ide", "chd"]
+    /// The most volumes New CF Card Image makes (800 MB); an existing card can have more
+    nonisolated static let maxNewCFVolumes = 1000
+
+    func chooseCF() {
+        guard !NSApp.isShowingModal else { return }
+        let panel = NSOpenPanel()
+        panel.title = "Insert CF Card"
+        panel.prompt = "Insert"
+        panel.allowedContentTypes = Self.cfExtensions.compactMap { UTType(filenameExtension: $0) }
+        panel.allowsMultipleSelection = false
+        panel.canChooseDirectories = false
+        guard let url = Automation.run(panel).first else { return }
+        insertCF(url: url, showErrors: true)
+    }
+
+    @discardableResult
+    func insertCF(url: URL, showErrors: Bool) -> Bool {
+        let accessing = url.startAccessingSecurityScopedResource()
+        let image: ATAImage
+        do {
+            image = try openATAImage(url: url)
+        } catch {
+            if (accessing) { url.stopAccessingSecurityScopedResource() }
+            if (showErrors) {
+                Self.showError("Unable to insert CF card", "\(url.lastPathComponent): \(error.localizedDescription)")
+            } else {
+                print("DiskDrivesModel: Unable to restore \(url.lastPathComponent): \(error.localizedDescription)")
+            }
+            return false
+        }
+        let oldURL = cfURL
+        TMS9900CPU.shared.performAtInstructionBoundary {
+            MemoryBus.shared.cf7.attach(image, url: url)
+            if let oldURL = oldURL, oldURL != url {
+                oldURL.stopAccessingSecurityScopedResource()
+            }
+        }
+        cfURL = url
+        cfName = url.lastPathComponent + (image.isWritable ? "" : " (read-only)")
+        Self.saveBookmark(url, key: Self.cfBookmarkKey)
+        if (showErrors) {
+            RecentFiles.shared.note(url, kind: .cf)
+        }
+        return true
+    }
+
+    func ejectCF() {
+        guard let url = cfURL else { return }
+        TMS9900CPU.shared.performAtInstructionBoundary {
+            MemoryBus.shared.cf7.attach(nil, url: nil)
+            url.stopAccessingSecurityScopedResource()
+        }
+        cfURL = nil
+        cfName = nil
+        UserDefaults.standard.removeObject(forKey: Self.cfBookmarkKey)
+    }
+
+    /// Creates a card image whose volumes are all formatted, and offers to insert it.
+    func newCFImage() {
+        guard !NSApp.isShowingModal else { return }
+        let panel = NSSavePanel()
+        panel.title = "New CF Card Image"
+        panel.nameFieldStringValue = "Untitled.cf7"
+        if let type = UTType(filenameExtension: Self.cfExtension) {
+            panel.allowedContentTypes = [type]
+        }
+        let count = NSTextField(string: "40")
+        count.widthAnchor.constraint(equalToConstant: 50).isActive = true
+        count.setAccessibilityLabel("Volumes")
+        let stack = NSStackView(views: [NSTextField(labelWithString: "Volumes (400K each, 3 to \(Self.maxNewCFVolumes)):"), count])
+        stack.orientation = .horizontal
+        stack.edgeInsets = NSEdgeInsets(top: 8, left: 8, bottom: 8, right: 8)
+        panel.accessoryView = stack
+        guard let url = Automation.run(panel).first else { return }
+        if let problem = Self.createCFImage(url: url, volumes: count.integerValue) {
+            Self.showError("Unable to create CF card image", "\(url.lastPathComponent): \(problem)")
+            return
+        }
+        if (Self.askDrive(message: "Insert \(url.lastPathComponent)?", detail: "The new card holds \(count.integerValue) empty volumes.",
+                          drives: ["the CF adapter"]) != nil) {
+            insertCF(url: url, showErrors: true)
+        }
+    }
+
+    /// Writes a card image of empty volumes, named VOL1, VOL2…; nil, or the problem.
+    nonisolated static func createCFImage(url: URL, volumes: Int) -> String? {
+        guard (3...maxNewCFVolumes).contains(volumes) else { return "It can have 3 to \(maxNewCFVolumes) volumes." }
+        do {
+            try RawATAImage.create(url: url, sectors: volumes * CF7VolumeFormat.sectorsPerVolume)
+            let image = try RawATAImage(url: url)
+            defer { image.close() }
+            for number in 1...volumes {
+                var data = [UInt8](repeating: 0, count: 512)
+                CF7VolumeFormat.pack(CF7VolumeFormat.emptyVIB(name: "VOL\(number)"), into: &data)
+                guard image.write(CF7VolumeFormat.cardSector(volume: number, sector: 0), data) else {
+                    return "Volume \(number) can't be written."
+                }
+            }
+            return nil
+        } catch {
+            return error.localizedDescription
+        }
+    }
+
+    /// Replaces a volume of the inserted card with a floppy image's contents (CPU paused); nil, or the problem.
+    nonisolated static func loadCFVolume(_ number: Int, from url: URL) -> String? {
+        let accessing = url.startAccessingSecurityScopedResource()
+        defer { if (accessing) { url.stopAccessingSecurityScopedResource() } }
+        guard let data = try? Data(contentsOf: url),
+              let disk = TISectorDump.load(floppyFile: [UInt8](data), fileExtension: url.pathExtension) else {
+            return "\(url.lastPathComponent) isn't a readable floppy image."
+        }
+        let cpu = TMS9900CPU.shared
+        guard !cpu.isRunning else { return "Pause the CPU to change the card." }
+        return cpu.synchronized {
+            let card = MemoryBus.shared.cf7
+            guard (1...max(1, card.volumeCount)).contains(number), let old = card.readSector(volume: number, 0) else {
+                return "The card has no volume \(number)."
+            }
+            guard card.drive.image?.isWritable == true else { return "The card is read-only." }
+            let (sectors, problem) = CF7VolumeFormat.volume(from: disk, number: number, oldVIB: old)
+            guard let sectors else { return "\(url.lastPathComponent): \(problem ?? "")" }
+            for (sector, bytes) in sectors.enumerated() where !card.writeSector(volume: number, sector, bytes) {
+                return "Sector \(sector) can't be written."
+            }
+            return nil
         }
     }
 

@@ -56,7 +56,7 @@ private struct DriveListView: View {
                     .accessibilityAddTraits(.isButton)
                     .accessibilityAction { model.selectedDrive = drive }
             }
-            ForEach([RAMDiskDrive.Card.ide, .horizon, .myarc, .corcomp], id: \.self) { card in
+            ForEach([RAMDiskDrive.Card.cf, .ide, .horizon, .myarc, .corcomp], id: \.self) { card in
                 let drives = model.ramDrives.filter { $0.card == card }
                 if (!drives.isEmpty) {
                     Text(card.rawValue).bold().padding(.top, 4)
@@ -157,6 +157,9 @@ private struct DiskTabsView: View {
                 Text(model.diskDescription).foregroundStyle(.secondary)
                 Spacer()
             }
+            if (model.isCFSelected) {
+                CFVolumeRow(model: model)
+            }
             if (!model.floppyWarning.isEmpty) {
                 Label(model.floppyWarning, systemImage: "exclamationmark.triangle.fill")
                     .font(.callout)
@@ -182,7 +185,7 @@ private struct DiskTabsView: View {
                     model.exportDisk()
                 }
                 .disabled(!model.canExportDisk)
-                .help("Save the floppy or RAM disk as a V9T9 sector dump")
+                .help("Save the floppy, RAM disk or CF volume as a V9T9 sector dump")
             }
 
             switch (tab) {
@@ -200,6 +203,44 @@ private struct DiskTabsView: View {
                 IDEClockTabView()
             }
         }
+    }
+}
+
+
+/// Picks the CF card's volume by number, or by name among the formatted ones.
+private struct CFVolumeRow: View {
+    @Bindable var model: DiskExplorerViewModel
+
+    private var number: Binding<Int> {
+        Binding(get: { model.cfVolume }, set: { model.selectCFVolume($0) })
+    }
+
+    var body: some View {
+        HStack {
+            Text("Volume:")
+            TextField("Volume", value: number, format: .number.grouping(.never))
+                .labelsHidden()
+                .frame(width: 50)
+                .multilineTextAlignment(.trailing)
+                .accessibilityLabel("Volume number")
+            Stepper("Volume", value: number, in: 1...max(1, model.cfVolumeCount))
+                .labelsHidden()
+            Text("of \(model.cfVolumeCount)").foregroundStyle(.secondary)
+            Picker("Volume name", selection: number) {
+                if (!model.cfVolumes.contains { $0.number == model.cfVolume }) {
+                    Text("\(model.cfVolume)  (not formatted)").tag(model.cfVolume)
+                }
+                ForEach(model.cfVolumes) { Text($0.title).tag($0.number) }
+            }
+            .labelsHidden()
+            .fixedSize()
+            Spacer()
+            Button("Load Disk into Volume…") {
+                model.chooseDiskForCFVolume()
+            }
+            .help("Replace this volume with a floppy image (.dsk, .hfe). Pause the CPU first.")
+        }
+        .disabled(model.cfVolumeCount == 0)
     }
 }
 

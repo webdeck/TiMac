@@ -1693,6 +1693,8 @@ struct DiskSettingsView: View {
                 Spacer().frame(height: 10)
                 IDESettingsGroup()
                 Spacer().frame(height: 10)
+                CF7SettingsGroup()
+                Spacer().frame(height: 10)
 
                 Text("Insert and eject disk images from the Disks menu. Floppy images can be V9T9 sector dumps (.dsk), PC99 track dumps (.dsk, .tdf), or HFE flux images (.hfe); hard disks are uncompressed MAME CHD images (.chd). Each floppy drive takes the type its image needs: 40-track 5.25\", 80-track 5.25\", or 3.5\" high density.")
                     .font(.caption)
@@ -1703,6 +1705,52 @@ struct DiskSettingsView: View {
             })
 
             Spacer()
+        }
+    }
+}
+
+
+/// The CompactFlash adapter: none, CF7+ or nanoPEB, its CRU base (each resets the console) and its card.
+struct CF7SettingsGroup: View {
+    @AppStorage(CF7Card.adapterKey) var adapterName = ""
+    @AppStorage(CF7Card.cruBaseKey) var cruBase = Int(CF7Card.defaultCRUBase)
+    private var disks: DiskDrivesModel { DiskDrivesModel.shared }
+    private var adapter: CF7Card.Adapter? { CF7Card.Adapter(rawValue: adapterName).flatMap { $0.hasROM ? $0 : nil } }
+
+    var body: some View {
+        Picker("CompactFlash adapter:", selection: Binding(get: { adapter }, set: {
+            SettingsModel.switchCF7(CF7Card.Configuration(adapter: $0, cruBase: CF7Card.defaultCRUBase))
+        })) {
+            Text("None").tag(CF7Card.Adapter?.none)
+            ForEach(CF7Card.Adapter.allCases) { Text($0.name).tag(CF7Card.Adapter?.some($0)) }
+        }
+        .automationPickerStyle()
+        .fixedSize()
+        .help("The CF7+ and nanoPEB keep DSK1–DSK3 in 400K volumes on a CompactFlash card; CALL MOUNT(drive,volume) picks them. The nanoPEB also has a serial port, RS232, in RS232/PIO card 1's place.")
+        if adapter != nil {
+            Picker("CRU Address:", selection: Binding(get: { cruBase }, set: {
+                SettingsModel.switchCF7(CF7Card.Configuration(adapter: adapter, cruBase: UInt16($0)))
+            })) {
+                ForEach(SettingsModel.tipiCRUChoices, id: \.self) { Text(String(format: ">%04X", Int($0))).tag(Int($0)) }
+            }
+            .automationPickerStyle()
+            .fixedSize()
+            HStack {
+                Text("Card:")
+                Text(disks.cfName ?? "Empty")
+                    .foregroundStyle(disks.cfName == nil ? .secondary : .primary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .frame(maxWidth: 220, alignment: .leading)
+                Button("Insert…") { disks.chooseCF() }
+                Button("Eject") { disks.ejectCF() }
+                    .disabled(disks.cfName == nil)
+                Button("New…") { disks.newCFImage() }
+            }
+            Text("The real adapters are at CRU >1100, the disk controller's place, and CFMGR only works there. The card at the lowest address answers DSK1–DSK3.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 }

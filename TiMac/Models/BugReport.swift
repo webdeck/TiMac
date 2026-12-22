@@ -302,6 +302,9 @@ enum BugReport {
         if (key == "loadedModuleBookmark") {
             return "Cartridge"
         }
+        if (key == DiskDrivesModel.cfBookmarkKey) {
+            return "CF card"
+        }
         for (prefix, name) in [("HFDCFloppyBookmark", "Floppy "), ("HFDCHardDiskBookmark", "Hard disk "), ("CassetteBookmark", "Cassette CS")]
             where key.hasPrefix(prefix) {
             return name + key.dropFirst(prefix.count)

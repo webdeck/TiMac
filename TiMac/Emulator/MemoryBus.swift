@@ -33,11 +33,12 @@ class MemoryPool {
     /// Loads a ROM from the BIOS folder (`BIOSStore`). Without it, the area is filled with
     /// `fill` (no ROM). Returns whether the ROM was there.
     @discardableResult
-    func loadBIOSROM(_ rom: BIOSStore.ROM, start: Int = 0, count: Int, fill: UInt8 = 0x00) -> Bool {
+    func loadBIOSROM(_ rom: BIOSStore.ROM, from: Int = 0, start: Int = 0, count: Int, fill: UInt8 = 0x00) -> Bool {
         let area = UnsafeMutableBufferPointer<UInt8>(start: buffer + start, count: count)
         area.initialize(repeating: fill)
         guard let data = BIOSStore.shared.data(rom) else { return false }
-        data.copyBytes(to: area, count: min(count, data.count))
+        guard data.count > from else { return false }
+        data.dropFirst(from).prefix(count).copyBytes(to: area)
         return true
     }
 
@@ -540,6 +541,8 @@ class MemoryBus {
     let horizon = HorizonRAMDisk()
     /// The Nouspikel IDE card, at its CRU base
     let ide = NouspikelIDE()
+    /// The CF7+ or nanoPEB, at its CRU base (the nanoPEB's serial half is `rs232Cards[0]`)
+    let cf7 = CF7Card()
     /// The P-Code card, at >1F00 when on
     let pcodeCard = PCodeCard()
     /// RS232/PIO cards at >1300 and >1500
@@ -638,7 +641,7 @@ class MemoryBus {
     /// the disk controller (whose slots they never take: Settings refuses conflicts). Run it inside
     /// a system reset's `prepare`: the console finds the DSRs at power-up, and software sizes memory.
     func fitMemoryCards() {
-        for card in [myarcMemory, corcompMemory, horizon, ide, pcodeCard] + rs232Cards + [thermalPrinter] as [DSRMemoryPool] where dsrMemory[card.cruAddress] === card {
+        for card in [myarcMemory, corcompMemory, horizon, ide, cf7, pcodeCard] + rs232Cards + [thermalPrinter] as [DSRMemoryPool] where dsrMemory[card.cruAddress] === card {
             dsrMemory[card.cruAddress] = nil
         }
         let myarcSize = SettingsModel.getMyarcMemSize()
@@ -672,15 +675,23 @@ class MemoryBus {
         ide.resetCard()
         fit(ide, ideConfig.isEnabled)
 
+        let cf7Config = CF7Card.Configuration.saved
+        cf7.cruAddress = cf7Config.cruBase / 2
+        if let adapter = cf7Config.adapter { cf7.configure(adapter) }
+        cf7.resetCard()
+        fit(cf7, cf7Config.adapter != nil)
+
         pcodeCard.loadROMs()
         pcodeCard.resetCard()
         fit(pcodeCard, SettingsModel.getPCodeCardEnabled())
 
+        rs232Cards[0].isNanoPEB = cf7.isEnabled && cf7.adapter == .nanoPEB
         for card in rs232Cards {
             card.loadDSR()
             card.resetCard()
-            fit(card, SettingsModel.getRS232CardEnabled(card.cardIndex) && RS232Card.hasROM)
+            fit(card, card.isNanoPEB || SettingsModel.getRS232CardEnabled(card.cardIndex) && RS232Card.hasROM)
         }
+        SerialPorts.isNanoPEB = rs232Cards[0].isNanoPEB
         SerialPorts.cardFitted = rs232Cards.map(\.isEnabled)
 
         thermalPrinter.loadDSR()
@@ -764,6 +775,7 @@ class MemoryBus {
         if (rs232Cards[1].isEnabled) { rs232Cards[1].advance(cycles: cycles) }
         if (thermalPrinter.isEnabled) { thermalPrinter.advance(cycles: cycles) }
         if (ide.isEnabled) { ide.advance(cycles: cycles) }
+        if (cf7.isEnabled) { cf7.advance(cycles: cycles) }
         if (hfdc.isEnabled) {
             hfdc.advance(cycles: cycles)
         } else if (tiFDC.isEnabled) {
@@ -1116,6 +1128,8 @@ class MemoryBus {
         case let card as CorCompMemory: return "CorComp \(card.sizeInKB)K memory"
         case is HorizonRAMDisk: return "Horizon RAMdisk"
         case is NouspikelIDE: return "IDE card"
+        case let card as CF7Card: return card.adapter.name
+        case let card as RS232Card where card.isNanoPEB: return "nanoPEB RS232"
         case is PCodeCard: return "P-Code card"
         case let card as RS232Card: return "RS232/PIO card \(card.cardIndex + 1)"
         case is ThermalPrinter: return "Thermal Printer"
@@ -1512,6 +1526,8 @@ extension MemoryBus {
         var thermalPrinter: ThermalPrinter.SavedState? = nil
         /// The IDE card's latches, SRAM, clocks and drive registers; nil when it was off (the drives' images aren't saved)
         var ide: NouspikelIDE.SavedState? = nil
+        /// The CF7+ or nanoPEB's CF registers; nil when it was off (the card's image isn't saved)
+        var cf7: CF7Card.SavedState? = nil
     }
 
     private static func range(_ pool: MemoryPool, _ range: Range<Int>) -> Data {
@@ -1543,7 +1559,8 @@ extension MemoryBus {
                    pcodeCard: pcodeCard.isEnabled ? pcodeCard.savedState : nil,
                    rs232Cards: rs232Cards.map { $0.isEnabled ? $0.savedState : nil },
                    thermalPrinter: thermalPrinter.isEnabled ? thermalPrinter.savedState : nil,
-                   ide: ide.isEnabled ? ide.savedState : nil)
+                   ide: ide.isEnabled ? ide.savedState : nil,
+                   cf7: cf7.isEnabled ? cf7.savedState : nil)
     }
 
     func restore(_ state: SavedState) {
@@ -1578,6 +1595,9 @@ extension MemoryBus {
         }
         if let ideState = state.ide, ide.isEnabled {
             ide.restore(ideState)
+        }
+        if let cf7State = state.cf7, cf7.isEnabled {
+            cf7.restore(cf7State)
         }
         if let pcode = state.pcodeCard, pcodeCard.isEnabled {
             pcodeCard.restore(pcode)

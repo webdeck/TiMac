@@ -12,6 +12,8 @@ struct DiskCommands: Commands {
     private let disks = DiskDrivesModel.shared
     @AppStorage(DiskController.defaultsKey) private var diskController = DiskController.saved
     @AppStorage(NouspikelIDE.enabledKey) private var ideEnabled = false
+    @AppStorage(CF7Card.adapterKey) private var cfAdapter = ""
+    private var cfAdapterFitted: Bool { CF7Card.Adapter(rawValue: cfAdapter)?.hasROM ?? false }
 
     var body: some Commands {
         CommandMenu("Disks") {
@@ -106,6 +108,30 @@ struct DiskCommands: Commands {
                 }
                 Button("New IDE Image…") {
                     disks.newIDEImage()
+                }
+            }
+            if (cfAdapterFitted) {
+                Divider()
+                Menu("CF Card") {
+                    Text(disks.cfName ?? "No card")
+                    Divider()
+                    Button("Insert CF Card…") {
+                        disks.chooseCF()
+                    }
+                    RecentFilesMenu(title: "Insert Recent", kind: .cf) { url in
+                        disks.insertCF(url: url, showErrors: true)
+                    }
+                    Button("Eject") {
+                        disks.ejectCF()
+                    }
+                    .disabled(disks.cfName == nil)
+                    Button("Show in Finder") {
+                        DiskDrivesModel.revealInFinder(disks.cfURL)
+                    }
+                    .disabled(disks.cfName == nil)
+                }
+                Button("New CF Card Image…") {
+                    disks.newCFImage()
                 }
             }
         }
@@ -236,6 +262,13 @@ final class DiskMenuLights: NSObject, NSMenuDelegate {
                                              isWriting: ide.now - activity.lastWrite < hold))
             }
         }
+        let cf = MemoryBus.shared.cf7
+        if (cf.isEnabled) {
+            let activity = cf.driveActivity.pointee
+            newLights.append(DriveLights(isFloppy: false, isInserted: disks.cfName != nil,
+                                         isReading: cf.now - activity.lastRead < hold,
+                                         isWriting: cf.now - activity.lastWrite < hold))
+        }
 
         if (newLights != lights || !hasImage) {
             lights = newLights
@@ -337,6 +370,16 @@ final class DiskMenuLights: NSObject, NSMenuDelegate {
                                        eject: { disks.ejectIDE(index) },
                                        reveal: { DiskDrivesModel.revealInFinder(disks.ideURL(index)) }))
             }
+        }
+        if (MemoryBus.shared.cf7.isEnabled) {
+            menu.addItem(.separator())
+            menu.addItem(driveItem("CF Card", media: disks.cfName, enabled: true,
+                                   insertTitle: "Insert CF Card…", insert: { disks.chooseCF() },
+                                   recent: RecentFiles.shared.menuItem("Insert Recent", kind: .cf) {
+                                       disks.insertCF(url: $0, showErrors: true)
+                                   },
+                                   eject: { disks.ejectCF() },
+                                   reveal: { DiskDrivesModel.revealInFinder(disks.cfURL) }))
         }
         menu.addItem(.separator())
         menu.addItem(ClosureMenuItem("Show Disk Explorer") { [weak self] in

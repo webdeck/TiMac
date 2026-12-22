@@ -55,6 +55,11 @@ class PreviewProvider: QLPreviewProvider, QLPreviewingController {
                 let heading = volume.partition == 0 ? "" : "Partition \(volume.partition)\n\n"
                 return escape(heading + (volume.catalog?.listing() ?? "No TI-99 file system found."))
             }.joined(separator: "\n\n")
+        } else if ext == "cf7", let card = TIDiskCatalog.readCF7(url: url) {
+            // The formatted volumes, up to readCF7's limit
+            body = escape("\(card.count) volumes\n\n") + card.volumes.map { volume in
+                escape("Volume \(volume.number)\n\n" + volume.catalog.listing())
+            }.joined(separator: "\n\n")
         } else if let catalog = TIDiskCatalog.read(url: url) {
             body = escape(catalog.listing())
         } else {
@@ -113,6 +118,7 @@ class PreviewProvider: QLPreviewProvider, QLPreviewingController {
     private static let mediaNames: [(key: String, name: String)] = (1...4).map { ("HFDCFloppyBookmark\($0)", "DSK\($0)") }
         + (1...3).map { ("HFDCHardDiskBookmark\($0)", "WDS\($0)") }
         + (1...2).map { ("CassetteBookmark\($0)", "CS\($0)") }
+        + [("CF7Bookmark", "CF")]
 
     /// A saved state's screen (saved since the screen was added to the file) and setup. Reads the
     /// property list's keys itself: the app's EmulatorSnapshot needs the whole emulator.

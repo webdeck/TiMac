@@ -40,7 +40,8 @@ final class SerialViewModel: RefreshableViewModel {
     /// The connection being edited; Connect applies it.
     var draft = SerialConnections.saved(0)
 
-    private(set) var cardFitted = [false, false]
+    /// Why each port is missing from the TI; "" for a fitted one
+    private(set) var portNotes = [String](repeating: "", count: SerialPorts.all.count)
     private(set) var connectionSummary = ""
     private(set) var status = ""
     private(set) var error: String? = nil
@@ -60,7 +61,6 @@ final class SerialViewModel: RefreshableViewModel {
     static let shownBytes = 4096
 
     var port: SerialPort { SerialPorts.all[selectedPort] }
-    var isCardFitted: Bool { cardFitted[port.card] }
     var isPrinter: Bool { port.currentEndpoint is PrinterEndpoint }
 
     init() {
@@ -68,8 +68,7 @@ final class SerialViewModel: RefreshableViewModel {
     }
 
     func refresh() {
-        let bus = MemoryBus.shared
-        update(\.cardFitted, to: bus.rs232Cards.map(\.isEnabled))
+        update(\.portNotes, to: SerialPorts.all.map(SerialPorts.missingNote))
         if (connectionGeneration != SerialConnections.generation) {
             connectionGeneration = SerialConnections.generation
             update(\.connectionSummary, to: SerialConnections.saved(selectedPort).summary)

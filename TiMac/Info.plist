@@ -28,6 +28,7 @@
 				<string>com.webdeck.timac.floppy-image</string>
 				<string>com.webdeck.timac.hfe-image</string>
 				<string>com.webdeck.timac.chd-image</string>
+				<string>com.webdeck.timac.cf7-image</string>
 			</array>
 		</dict>
 		<dict>
@@ -189,6 +190,23 @@
 				<key>public.filename-extension</key>
 				<array>
 					<string>hda</string>
+				</array>
+			</dict>
+		</dict>
+		<dict>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.data</string>
+			</array>
+			<key>UTTypeDescription</key>
+			<string>CF7+ CompactFlash Card Image</string>
+			<key>UTTypeIdentifier</key>
+			<string>com.webdeck.timac.cf7-image</string>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>cf7</string>
 				</array>
 			</dict>
 		</dict>

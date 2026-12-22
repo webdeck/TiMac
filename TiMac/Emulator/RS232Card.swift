@@ -32,6 +32,10 @@ final class RS232Card: DSRMemoryPool, TMS9902Host {
     private(set) var pioHandshakeIn = false
     private var lastRemoteReady = [true, true]
 
+    /// The nanoPEB's serial half in card 1's place: its own ROM, one 9902 and no PIO; bit 1 enables
+    /// the interrupt and the other latch bits go nowhere (nanoPEB_SIO.vhdl). See docs/cf7.md
+    var isNanoPEB = false
+
     var pioDirectionIn: Bool { latch & 0x02 != 0 }
     var pioHandshakeOut: Bool { latch & 0x04 != 0 }
     var isLEDOn: Bool { latch & 0x80 != 0 }
@@ -50,7 +54,11 @@ final class RS232Card: DSRMemoryPool, TMS9902Host {
     }
 
     func loadDSR() {
-        loadBIOSROM(.rs232DSR, count: 0x1000, fill: 0xff)
+        if (isNanoPEB) {
+            loadBIOSROM(.nanoPEBROM, from: 0x4000, count: 0x1000, fill: 0xff)
+        } else {
+            loadBIOSROM(.rs232DSR, count: 0x1000, fill: 0xff)
+        }
     }
 
     @inline(__always)
@@ -62,6 +70,7 @@ final class RS232Card: DSRMemoryPool, TMS9902Host {
 
     override func readCRUBit(_ cruAddress: UInt16) -> Bool? {
         let bit = Int(cruAddress & 0x7f)
+        if (isNanoPEB && bit & 0x60 != 0x20) { return bit == 0 ? latch & 0x01 != 0 : nil }
         switch bit & 0x60 {
         case 0x00:
             switch bit & 7 {
@@ -82,6 +91,12 @@ final class RS232Card: DSRMemoryPool, TMS9902Host {
 
     override func writeCRUBit(_ cruAddress: UInt16, _ bit: Bool) {
         let n = Int(cruAddress & 0x7f)
+        if (isNanoPEB && n & 0x60 != 0x20) {
+            guard n < 2 else { return }
+            latch = bit ? latch | UInt8(1) << n : latch & ~(UInt8(1) << n)
+            if (n == 1) { updateInterrupt() }
+            return
+        }
         switch n & 0x60 {
         case 0x20, 0x40:
             let i = n & 0x40 == 0 ? 0 : 1
@@ -108,6 +123,9 @@ final class RS232Card: DSRMemoryPool, TMS9902Host {
     }
 
     override func cruBitName(_ bit: Int) -> String? {
+        if (isNanoPEB && !(0x20...0x3f).contains(bit)) {
+            return bit == 0 ? "card select (ROM at >4000)" : bit == 1 ? "interrupt enable" : nil
+        }
         switch bit {
         case 0: return "card select (ROM at >4000, PIO at >5000)"
         case 1: return "PIO direction in"
@@ -136,7 +154,7 @@ final class RS232Card: DSRMemoryPool, TMS9902Host {
 
     override func getByte(_ address: UInt16) -> UInt8 {
         if (address & 0x1000 == 0) { return bytes[Int(address & 0x0fff)] }
-        return pioDirectionIn ? pioInBuffer : pioOutBuffer
+        return isNanoPEB ? 0 : pioDirectionIn ? pioInBuffer : pioOutBuffer
     }
 
     override func peekWord(_ address: UInt16) -> UInt16 {
@@ -148,10 +166,10 @@ final class RS232Card: DSRMemoryPool, TMS9902Host {
 
     override func setWord(_ address: UInt16, _ value: UInt16) {
         // Only the even byte reaches the latch (MAME: (offset & 0x1001) == 0x1000)
-        if (address & 0x1000 != 0) { pioOutBuffer = UInt8(value >> 8) }
+        if (address & 0x1000 != 0 && !isNanoPEB) { pioOutBuffer = UInt8(value >> 8) }
     }
 
-    override func isWritable(_ address: UInt16) -> Bool { address & 0x1000 != 0 }
+    override func isWritable(_ address: UInt16) -> Bool { address & 0x1000 != 0 && !isNanoPEB }
 
     override func heatOffset(_ address: UInt16) -> Int? {
         address & 0x1000 == 0 ? Int(address & 0x0fff) : nil
@@ -220,9 +238,13 @@ final class RS232Card: DSRMemoryPool, TMS9902Host {
     }
 
     func uartInterrupt(_ uart: TMS9902, asserted: Bool) {
+        updateInterrupt()
+    }
+
+    private func updateInterrupt() {
         // An unfitted card never drives INTA (and MemoryBus may still be building it)
         guard isEnabled else { return }
-        TMS9901CRU.shared.setPeripheralInterrupt(cardIndex == 0 ? .rs232Card1 : .rs232Card2, asserted: uarts.contains { $0.INT })
+        TMS9901CRU.shared.setPeripheralInterrupt(cardIndex == 0 ? .rs232Card1 : .rs232Card2, asserted: isInterruptAsserted)
     }
 
     func uartTransmit(_ uart: TMS9902, _ byte: UInt8) {
@@ -235,7 +257,7 @@ final class RS232Card: DSRMemoryPool, TMS9902Host {
         receiveTimers[i].adjust(receivePeriod(i), period: receivePeriod(i))
     }
 
-    var isInterruptAsserted: Bool { isEnabled && uarts.contains { $0.INT } }
+    var isInterruptAsserted: Bool { isEnabled && (!isNanoPEB || latch & 0x02 != 0) && uarts.contains { $0.INT } }
 
     // MARK: Reset
 
