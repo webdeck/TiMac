@@ -112,6 +112,8 @@
 		BCA3482B30B8E2E400C23F6F /* TIPILocalServer.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCA3482A30B8E2E400C23F6F /* TIPILocalServer.swift */; };
 		BCACFB6330AFBBF2005D1A77 /* BIOSStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCACFB6230AFBBF2005D1A77 /* BIOSStore.swift */; };
 		BCACFB8D30AFC4A8005D1A77 /* VideoDisplayProcessor.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCACFB8C30AFC4A8005D1A77 /* VideoDisplayProcessor.swift */; };
+		BCD1F1000000000000000002 /* DisplayFilter.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCD1F1000000000000000001 /* DisplayFilter.swift */; };
+		BCD1F1000000000000000004 /* DisplayFilterShaders.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCD1F1000000000000000003 /* DisplayFilterShaders.swift */; };
 		BCACFB8F30AFC505005D1A77 /* PICO9918VDP.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCACFB8E30AFC505005D1A77 /* PICO9918VDP.swift */; };
 		BCAF73F82B5F7A3600A50344 /* TMS9900CPU.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCAF73F72B5F7A3600A50344 /* TMS9900CPU.swift */; };
 		BCAF73FA2B5F90BF00A50344 /* TMS9900View.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCAF73F92B5F90BF00A50344 /* TMS9900View.swift */; };
@@ -121,6 +123,7 @@
 		BCB0A0E52B79E24700C1AA7E /* VDPView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCB0A0E42B79E24700C1AA7E /* VDPView.swift */; };
 		BCBABF3B2B6AAFB40023DA5D /* TMS9900Status.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCBABF3A2B6AAFB40023DA5D /* TMS9900Status.swift */; };
 		BCBABF3F2B6B1BA90023DA5D /* TiMacView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCBABF3E2B6B1BA90023DA5D /* TiMacView.swift */; };
+		BCD1F1000000000000000006 /* FilteredScreenView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCD1F1000000000000000005 /* FilteredScreenView.swift */; };
 		BCBABF412B6B2CB00023DA5D /* KeyboardMatrix.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCBABF402B6B2CB00023DA5D /* KeyboardMatrix.swift */; };
 		005C119278EF73627957CE43 /* KeyMap.swift in Sources */ = {isa = PBXBuildFile; fileRef = A4B0987234D37EE645168704 /* KeyMap.swift */; };
 		BCBABF432B6B4B7B0023DA5D /* TMS9901CRU.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCBABF422B6B4B7B0023DA5D /* TMS9901CRU.swift */; };
@@ -296,6 +299,8 @@
 		BCA3482A30B8E2E400C23F6F /* TIPILocalServer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TIPILocalServer.swift; sourceTree = "<group>"; };
 		BCACFB6230AFBBF2005D1A77 /* BIOSStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BIOSStore.swift; sourceTree = "<group>"; };
 		BCACFB8C30AFC4A8005D1A77 /* VideoDisplayProcessor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VideoDisplayProcessor.swift; sourceTree = "<group>"; };
+		BCD1F1000000000000000001 /* DisplayFilter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DisplayFilter.swift; sourceTree = "<group>"; };
+		BCD1F1000000000000000003 /* DisplayFilterShaders.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DisplayFilterShaders.swift; sourceTree = "<group>"; };
 		BCACFB8E30AFC505005D1A77 /* PICO9918VDP.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PICO9918VDP.swift; sourceTree = "<group>"; };
 		BCAF73F72B5F7A3600A50344 /* TMS9900CPU.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TMS9900CPU.swift; sourceTree = "<group>"; };
 		BCAF73F92B5F90BF00A50344 /* TMS9900View.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TMS9900View.swift; sourceTree = "<group>"; };
@@ -305,6 +310,7 @@
 		BCB0A0E42B79E24700C1AA7E /* VDPView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VDPView.swift; sourceTree = "<group>"; };
 		BCBABF3A2B6AAFB40023DA5D /* TMS9900Status.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TMS9900Status.swift; sourceTree = "<group>"; };
 		BCBABF3E2B6B1BA90023DA5D /* TiMacView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TiMacView.swift; sourceTree = "<group>"; };
+		BCD1F1000000000000000005 /* FilteredScreenView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FilteredScreenView.swift; sourceTree = "<group>"; };
 		BCBABF402B6B2CB00023DA5D /* KeyboardMatrix.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardMatrix.swift; sourceTree = "<group>"; };
 		A4B0987234D37EE645168704 /* KeyMap.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyMap.swift; sourceTree = "<group>"; };
 		BCBABF422B6B4B7B0023DA5D /* TMS9901CRU.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TMS9901CRU.swift; sourceTree = "<group>"; };
@@ -477,6 +483,8 @@
 				BC6A087530AD159800D20DA3 /* HFDC */,
 				BC59F6FD30AD5A1900622E48 /* HFDCSectorAccess.swift */,
 				BCACFB8C30AFC4A8005D1A77 /* VideoDisplayProcessor.swift */,
+				BCD1F1000000000000000001 /* DisplayFilter.swift */,
+				BCD1F1000000000000000003 /* DisplayFilterShaders.swift */,
 				BCACFB8E30AFC505005D1A77 /* PICO9918VDP.swift */,
 				BC99B3E930B126FA003EE9BE /* ConsoleModel.swift */,
 				BC99B3EB30B13388003EE9BE /* CartridgeBank.swift */,
@@ -556,6 +564,7 @@
 			isa = PBXGroup;
 			children = (
 				BCBABF3E2B6B1BA90023DA5D /* TiMacView.swift */,
+				BCD1F1000000000000000005 /* FilteredScreenView.swift */,
 				BCAF73F92B5F90BF00A50344 /* TMS9900View.swift */,
 				E497AA8647935B84CAF72280 /* CRUView.swift */,
 				95F3095AA97103A0A672CD03 /* SoundView.swift */,
@@ -857,6 +866,7 @@
 				BCA3482B30B8E2E400C23F6F /* TIPILocalServer.swift in Sources */,
 				BCBABF432B6B4B7B0023DA5D /* TMS9901CRU.swift in Sources */,
 				BCBABF3F2B6B1BA90023DA5D /* TiMacView.swift in Sources */,
+				BCD1F1000000000000000006 /* FilteredScreenView.swift in Sources */,
 				BC9ADA0B2B5E33310087E044 /* MemoryBus.swift in Sources */,
 				BC51FDC730BA189700E613EA /* BreakpointsView.swift in Sources */,
 				BC06B9AB2B88772A00457702 /* UIntExtensions.swift in Sources */,
@@ -960,6 +970,8 @@
 				5C7A11E0A1B2C3D4E5F60001 /* StrangeCartBoard.swift in Sources */,
 				BC0741FD2B638B9500F1A450 /* TMS9900Instruction.swift in Sources */,
 				BCACFB8D30AFC4A8005D1A77 /* VideoDisplayProcessor.swift in Sources */,
+				BCD1F1000000000000000002 /* DisplayFilter.swift in Sources */,
+				BCD1F1000000000000000004 /* DisplayFilterShaders.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

@@ -1509,6 +1509,11 @@ struct VideoSettingsView: View {
     // Read so the view follows the Emulator tab's console choice
     @AppStorage(ConsoleModel.defaultsKey) var consoleModel = ConsoleModel.defaultModel
     @AppStorage(VDPRenderClock.refreshRateKey) var refreshRate = 60
+    @AppStorage(DisplayFilterSettings.filterKey) var displayFilter = DisplayFilter.sharp
+    @AppStorage(DisplayFilterSettings.scanlinesKey) var scanlines = false
+    @AppStorage(DisplayFilterSettings.darknessKey) var darkness = DisplayFilterSettings.defaultDarkness
+    @AppStorage(DisplayFilterSettings.screenshotsKey) var filterScreenshots = false
+    @AppStorage(DisplayFilterSettings.moviesKey) var filterMovies = false
 
     /// A new VDP resets the console, so it's asked first; on Cancel the picker stays put.
     /// The alert runs after the click is handled, not inside the binding's setter.
@@ -1553,6 +1558,29 @@ struct VideoSettingsView: View {
                 .onChange(of: refreshRate) { _, newValue in
                     VDPRenderClock.refreshRate = newValue
                 }
+
+                Spacer().frame(height: 10)
+
+                Picker("Display filter:", selection: $displayFilter) {
+                    ForEach(DisplayFilter.allCases, id: \.self) { Text($0.title).tag($0) }
+                }
+                .automationPickerStyle()
+                .fixedSize()
+
+                Toggle("Scanlines", isOn: $scanlines)
+                HStack {
+                    Text("Scanline darkness:")
+                    Slider(value: $darkness, in: DisplayFilterSettings.darknessRange)
+                        .frame(width: 200)
+                        .accessibilityLabel("Scanline darkness")
+                    Text("\(Int((darkness * 100).rounded()))%")
+                        .monospacedDigit()
+                }
+                .disabled(!scanlines)
+
+                Text("Include the filter and scanlines in:")
+                Toggle("Screenshots", isOn: $filterScreenshots)
+                Toggle("Movies (from the next recording)", isOn: $filterMovies)
 
                 Spacer().frame(height: 10)
 

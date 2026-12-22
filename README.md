@@ -28,6 +28,15 @@ You can select the Video Display Processor to use on the **Video** tab of the **
 
 The **View** menu sets the size of the emulator screen: **Screen Size 1×** (`⌥⌘1`), **2×** (`⌥⌘2`) or **4×** (`⌥⌘4`), and **Enter Full Screen** (`⌃⌘F`).
 
+**View > Display Filter** changes how the TI's pixels are drawn:
+- **Sharp**: plain square pixels (the default).
+- **TV (Composite)**: a TV on the TI's composite video output, with the color fringes it gave fine detail.  80-column text is hard to read, as it was then.
+- **TV (Soft)**: the same soft color without the fringes.
+- **Scale4x**: rounds stair-steps without adding colors.
+- **hq4x** and **2xSaI**: round stair-steps and blend them.
+
+**View > Scanlines** adds dark gaps between the TI's lines, with any filter.  **Settings > Video** has the same choices, how dark the gaps are, and whether screenshots and movies include the filter and scanlines.  At Screen Size 1× on a display that isn't Retina there's no room for scanlines, so none are drawn.
+
 ## Console Functionality
 
 TiMac emulates the TMS9900 CPU, the Video Display Processor, the TMS9919 sound chip, the TMS9901 CRU chip, the console memory map (including ROM, Scratchpad RAM, GROM, and VDP memory), keyboard, joysticks (via both gamepads and keyboard), the cassette interface (using WAV files), and the cartridge port.
@@ -303,7 +312,7 @@ The **Settings** window (`⌘,`) has these tabs:
   - **Explorer Windows Update**: how often the **Explorer** windows refresh while the emulator runs (see **Explorers**).
 - **Keyboard**: how `ALPHA LOCK` follows `Caps Lock`, and which Mac keys press each TI key (see **Keyboard**).
 - **Joysticks**: **Joystick Port** and **Alpha Lock Blocks Joystick Up**, and the Mac keys and game controller buttons that work the joysticks (see **Joysticks and Mouse** and **Milton Bradley MBX**).
-- **Video**: the video display processor and the refresh rate (see **Video Display Processors**).
+- **Video**: the video display processor and the refresh rate (see **Video Display Processors**), the display filter, scanlines and how dark they are, and whether screenshots and movies include them.
 - **Memory**:
   - **Memory Expansion**: None, 32k (the default), a 1, 2, 4 or 8 MB SuperAMS, or a Myarc 128K or 512K card at CRU >1000 or >1900 (if the TIPI is at >1000, the card goes at >1900; needs `ti99_myarcmem.zip` in the ROMs folder; its DSR is adjusted for the address you pick).  **Keep RAM when off** saves the card's RAM, and so its RAM disk, to a file between launches, like the later card that had its own external power supply; Clear RAM… erases it.  From Extended BASIC, partition the card before using the `RD` device: `CALL PART(32,400,80)` on the 512K card (32K for BASIC, a 400K RAM disk, 80K print spooler; the three must add up to 480), or for example `CALL PART(32,64,32)` on the 128K card (adding up to 96).  Myarc Extended BASIC II (its 128K O.S. from a SuperSpace cartridge and the `128KOS` disk) needs the card at >1000.  Or a CorComp 256K or 512K card at CRU >1000 or >1400 (the second card, DSK6), with its DSR v3.1 or v2.42: needs the DSR's `.bin` file in the ROMs folder (note that these roms are separate, and are not part of the MAME `ti99_complete.zip` ROM collection.)  Its RAM disk is DSKR (and DSK5, or another number with `DELETE "SD.n"`): 224K on the 256K card, 480K on the 512K.  `CALL RAMGR` (v3.1) or `CALL RMGR` (v2.42) in TI BASIC runs its manager.  It also has **Keep RAM when off** and **Clear RAM…**.  Changing it resets the console; TiMac asks first.
   - **Horizon RAMdisk 4000B**: CRU address, RAM chips (128K or 512K, 0–32 of them), ROS size (8K or 32K), an optional 32K expansion on the card (with Memory Expansion None), and RAMBO (maps Horizon pages at >6000–7FFF).  Its RAM is saved to a file and kept between launches; Clear, Save and Restore RAM buttons.  Its ROS 8 needs a 32K expansion that is already on when the Horizon powers up, or the console hangs at the title screen.  The 32k choice and the Myarc card are on from the start; the CorComp card turns its RAM on only during its own power-up, which goes in CRU order.  So with both the CorComp card and the Horizon, give the Horizon a higher CRU address than the CorComp: with the CorComp at >1000, the Horizon's default >1200 works; with the CorComp at >1400 (when the TIPI has >1000), set the Horizon to >1600 or higher.
@@ -363,8 +372,9 @@ A list of every menu item.  Items that need a paused emulator, a cartridge, a di
 **View**
 - **Screen Size 1×**, **2×**, **4×** (`⌥⌘1`, `⌥⌘2`, `⌥⌘4`): the emulator window's size.  Sizes that don't fit on your screen are greyed out.
 - **Enter Full Screen** / **Exit Full Screen** (`⌃⌘F`)
-- **Save Screenshot…** (`⌥⌘P`): saves the TI screen and its border as a 552×480 `PNG`, as it was when you chose the command.
-- **Record Movie…** (`⌥⌘R`): asks for a file, then records the TI screen, its border and the sound to an `MP4` movie (552×480, 60 or 50 frames a second) until you choose **Stop Recording** or click the red button in the title bar.  The sound is recorded at the volume you hear, so a silent TiMac records a silent movie.  Pausing the emulator doesn't pause the recording, and quitting TiMac finishes the movie.  If the disk fills up, recording stops and the movie keeps what was recorded, up to the last few seconds.
+- **Display Filter** and **Scanlines**: how the TI screen is drawn (see above).
+- **Save Screenshot…** (`⌥⌘P`): saves the TI screen and its border as a 552×480 `PNG`, as it was when you chose the command.  With **Settings > Video > Screenshots** on, it includes the display filter and scanlines, at 1104×960.
+- **Record Movie…** (`⌥⌘R`): asks for a file, then records the TI screen, its border and the sound to an `MP4` movie (552×480, 60 or 50 frames a second) until you choose **Stop Recording** or click the red button in the title bar.  With **Settings > Video > Movies** on, it includes the display filter and scanlines, at 1104×960.  The sound is recorded at the volume you hear, so a silent TiMac records a silent movie.  Pausing the emulator doesn't pause the recording, and quitting TiMac finishes the movie.  If the disk fills up, recording stops and the movie keeps what was recorded, up to the last few seconds.
 
 **Emulator**
 - **Pause** / **Resume** (`⌘P`): stops or restarts the emulated CPU.  Sound is muted while paused.
@@ -728,6 +738,9 @@ TiMac also follows the behavior of MAME's `tms9901.cpp`, `samsmem.cpp`, `grompor
 - **xdt99** by Ralph Benzinger ([github.com/endlos99/xdt99](https://github.com/endlos99/xdt99)), GPL-3.0, bundled with the built-in TIPI (tag 3.6.5).
 - **sundog** by Wladimir J. van der Laan ([github.com/laanwj/sundog](https://github.com/laanwj/sundog)), MIT: used to check the p-code disassembler against TI's manual.
 - **TIImageTool** by Michael Zapf ([github.com/mizapf/tiimagetool](https://github.com/mizapf/tiimagetool)). `TIArchive.swift` reads Archiver archives the way TIImageTool does.
+- **hqx** by Maxim Stepin, through FFmpeg's `vf_hqx.c`, Copyright (c) 2014 Clément Bœsch, under the ISC license (its text is in `DisplayFilterShaders.swift`): the hq4x display filter.
+- **2xSaI** by Derek Liauw Kie Fa, through [RetroArch](https://github.com/libretro/RetroArch)'s `2xsai.c`, GPL-3.0-or-later, Copyright (C) 2010-2014 Hans-Kristian Arntzen, 2011-2017 Daniel De Matteis: the 2xSaI display filter.
+- **Scale2x** by Andrea Mazzoleni ([scale2x.it](https://www.scale2x.it)): the Scale4x display filter follows its published rules.
 
 ## Libraries
 

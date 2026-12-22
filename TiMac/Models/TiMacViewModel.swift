@@ -20,6 +20,8 @@ final class TiMacViewModel: RefreshableViewModel {
     private(set) var isScreenVisible: Bool
     /// The frame is the whole screen, border included (pico9918-core).
     private(set) var screenIncludesBorder = false
+    /// The frame shown, for the display filters
+    private(set) var frame: VDPFrame?
     /// The window title: the console being emulated, which Settings can change
     private(set) var consoleTitle = Console.current.title
 
@@ -70,6 +72,7 @@ final class TiMacViewModel: RefreshableViewModel {
         // Nothing to do until the VDP has finished another frame.
         guard let frame = vdp.latestFrame(ifNewerThan: lastFrameCounter) else { return }
         lastFrameCounter = frame.counter
+        self.frame = frame
 
         if (frame.backgroundColorNumber != backgroundColorNumber) {
             backgroundColorNumber = frame.backgroundColorNumber
@@ -145,8 +148,13 @@ enum ScreenCapture {
     nonisolated static let size = CGSize(width: EmulatorWindowScale.baseWidth * 2, height: EmulatorWindowScale.baseHeight * 2)
 
     private static func png() -> Data? {
-        guard let frame = VDP.current.latestFrame(ifNewerThan: -1),
-              let context = CGContext(data: nil, width: Int(size.width), height: Int(size.height), bitsPerComponent: 8, bytesPerRow: 0,
+        guard let frame = VDP.current.latestFrame(ifNewerThan: -1) else { return nil }
+        let settings = DisplayFilterSettings.saved
+        if settings.isActive, UserDefaults.standard.bool(forKey: DisplayFilterSettings.screenshotsKey),
+           let image = filterSource(frame).flatMap({ DisplayFilterRenderer.image(of: $0, settings) }) {
+            return NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])
+        }
+        guard let context = CGContext(data: nil, width: Int(size.width), height: Int(size.height), bitsPerComponent: 8, bytesPerRow: 0,
                                       space: CGColorSpace(name: CGColorSpace.sRGB)!,
                                       bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return nil }
         draw(frame, in: context)
@@ -156,7 +164,8 @@ enum ScreenCapture {
     /// The picture and its border as the emulator window shows them at 2×, so pixels are square
     /// in every mode (80 columns has half-width pixels).
     nonisolated static func draw(_ frame: VDPFrame, in context: CGContext) {
-        let full = CGRect(origin: .zero, size: size)
+        let full = CGRect(x: 0, y: 0, width: context.width, height: context.height)
+        let scale = full.width / EmulatorWindowScale.baseWidth
         context.interpolationQuality = .none
         if !frame.includesBorder,
            let border = TMS9918AVDP.shared.getBlankScreenBitmap(colorNumber: frame.backgroundColorNumber)
@@ -164,8 +173,19 @@ enum ScreenCapture {
             context.draw(border, in: full)
         }
         if !frame.isScreenBlanked, let image = frame.image {
-            context.draw(image, in: frame.includesBorder ? full : full.insetBy(dx: (full.width - 512) / 2, dy: (full.height - 384) / 2))
+            context.draw(image, in: frame.includesBorder ? full : full.insetBy(dx: (full.width - 256 * scale) / 2, dy: (full.height - 192 * scale) / 2))
         }
+    }
+
+    /// The frame with its border, unscaled, for `DisplayFilterRenderer`
+    nonisolated static func filterSource(_ frame: VDPFrame) -> CGImage? {
+        if frame.includesBorder { return frame.image }
+        let width = DisplayFilterRenderer.pictureWidth, height = DisplayFilterRenderer.pictureHeight
+        guard let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+                                      space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                      bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return nil }
+        draw(frame, in: context)
+        return context.makeImage()
     }
 
     static func show(_ message: String, _ detail: String) {
@@ -267,6 +287,8 @@ final class MovieWriter {
     private var timer: DispatchSourceTimer?
     private var frameCounter = -1
     private var frameTime = -1.0            // seconds, of the last frame written
+    /// Draws the frames with the display filter, if Settings > Video says so when recording starts
+    private let filter: DisplayFilterRenderer?
 
     // Sound arrives at the audio device's 1.79 MHz
     private static let outputRate = 48_000.0
@@ -282,7 +304,9 @@ final class MovieWriter {
         self.url = url
         self.onFailure = onFailure
         writer = try AVAssetWriter(outputURL: url, fileType: .mp4)
-        let size = ScreenCapture.size
+        filter = UserDefaults.standard.bool(forKey: DisplayFilterSettings.moviesKey) ? DisplayFilterRenderer() : nil
+        let size = (filter == nil) ? ScreenCapture.size
+            : CGSize(width: DisplayFilterRenderer.captureWidth, height: DisplayFilterRenderer.captureHeight)
         video = AVAssetWriterInput(mediaType: .video, outputSettings: [
             AVVideoCodecKey: AVVideoCodecType.h264,
             AVVideoWidthKey: Int(size.width),
@@ -290,13 +314,14 @@ final class MovieWriter {
             AVVideoColorPropertiesKey: [AVVideoColorPrimariesKey: AVVideoColorPrimaries_ITU_R_709_2,
                                         AVVideoTransferFunctionKey: AVVideoTransferFunction_ITU_R_709_2,
                                         AVVideoYCbCrMatrixKey: AVVideoYCbCrMatrix_ITU_R_709_2],
-            AVVideoCompressionPropertiesKey: [AVVideoAverageBitRateKey: 4_000_000],
+            AVVideoCompressionPropertiesKey: [AVVideoAverageBitRateKey: (filter == nil) ? 4_000_000 : 12_000_000],
         ])
         video.expectsMediaDataInRealTime = true
         pixels = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: video, sourcePixelBufferAttributes: [
             kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
             kCVPixelBufferWidthKey as String: Int(size.width),
             kCVPixelBufferHeightKey as String: Int(size.height),
+            kCVPixelBufferMetalCompatibilityKey as String: true,
         ])
         audio = AVAssetWriterInput(mediaType: .audio, outputSettings: [
             AVFormatIDKey: kAudioFormatMPEG4AAC,
@@ -377,6 +402,20 @@ final class MovieWriter {
         var pixelBuffer: CVPixelBuffer?
         CVPixelBufferPoolCreatePixelBuffer(nil, pool, &pixelBuffer)
         guard let pixelBuffer else { return }
+        if let filter {
+            // The filter chosen now, so changing it shows in the movie
+            guard let source = ScreenCapture.filterSource(frame) else { return }
+            _ = filter.setSource(source)
+            guard filter.draw(.saved, to: pixelBuffer) else { return }
+        } else {
+            drawSharp(frame, on: pixelBuffer)
+        }
+        if pixels.append(pixelBuffer, withPresentationTime: CMTime(seconds: time, preferredTimescale: 60_000)) {
+            frameTime = time
+        }
+    }
+
+    private func drawSharp(_ frame: VDPFrame, on pixelBuffer: CVPixelBuffer) {
         CVPixelBufferLockBaseAddress(pixelBuffer, [])
         if let context = CGContext(data: CVPixelBufferGetBaseAddress(pixelBuffer), width: CVPixelBufferGetWidth(pixelBuffer),
                                    height: CVPixelBufferGetHeight(pixelBuffer), bitsPerComponent: 8,
@@ -385,9 +424,6 @@ final class MovieWriter {
             ScreenCapture.draw(frame, in: context)
         }
         CVPixelBufferUnlockBaseAddress(pixelBuffer, [])
-        if pixels.append(pixelBuffer, withPresentationTime: CMTime(seconds: time, preferredTimescale: 60_000)) {
-            frameTime = time
-        }
     }
 
     // MARK: Sound

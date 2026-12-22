@@ -15,6 +15,8 @@ struct EmulatorCommands: Commands {
     private let paster = TextPaster.shared
     private let recorder = MovieRecorder.shared
     @AppStorage(SettingsModel.cpuTurboMode) private var cpuTurboMode = false
+    @AppStorage(DisplayFilterSettings.filterKey) private var displayFilter = DisplayFilter.sharp
+    @AppStorage(DisplayFilterSettings.scanlinesKey) private var scanlines = false
     @AppStorage(GRAMKracker.enabledKey) private var gramKrackerEnabled = false
 
     var body: some Commands {
@@ -52,6 +54,12 @@ struct EmulatorCommands: Commands {
             }
             .keyboardShortcut("f", modifiers: [.command, .control])
             .disabled(!windowScale.hasWindow)
+            Menu("Display Filter") {
+                ForEach(DisplayFilter.allCases, id: \.self) { filter in
+                    Toggle(filter.title, isOn: Binding(get: { displayFilter == filter }, set: { if $0 { displayFilter = filter } }))
+                }
+            }
+            Toggle("Scanlines", isOn: $scanlines)
             Divider()
             Button("Save Screenshot…") {
                 ScreenCapture.saveWithPanel()

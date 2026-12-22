@@ -13,6 +13,9 @@ struct TiMacView: View {
     private let windowScale = EmulatorWindowScale.shared
 
     @State private var windowNumber: Int = 0
+    @AppStorage(DisplayFilterSettings.filterKey) private var filter = DisplayFilter.sharp
+    @AppStorage(DisplayFilterSettings.scanlinesKey) private var scanlines = false
+    @AppStorage(DisplayFilterSettings.darknessKey) private var darkness = DisplayFilterSettings.defaultDarkness
 
 
     init(keyboard: KeyboardMatrix) {
@@ -41,7 +44,11 @@ struct TiMacView: View {
                 .scaledToFill()
                 .ignoresSafeArea()
             
-            if (model.isScreenVisible), let screenImage = model.screenImage {
+            let settings = DisplayFilterSettings(filter: filter, scanlines: scanlines, darkness: darkness)
+            if (settings.isActive), DisplayFilterRenderer.isAvailable {
+                // Draws the border too, and in full screen scanlines around it
+                FilteredScreenView(frame: model.frame, settings: settings, scale: scale)
+            } else if (model.isScreenVisible), let screenImage = model.screenImage {
                 // Whole-number scales, so nearest-neighbor keeps the pixels square and sharp.
                 // A frame with its border fills the window: 276 TI pixels (552 core pixels)
                 // by 240 lines. Otherwise the 256×192 screen sits on the border layer.
