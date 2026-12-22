@@ -411,11 +411,15 @@ struct MCPTools {
             tape (.wav, CS1 or CS2) or saved state (.tistate, paused only), as opening it from Finder does. Needs the app launched with \
             -AutomationMenu YES too, and the file inside the automation folder (a folder opened with \
             `open -a TiMac <folder>`, which grants the sandbox access); a relative path is taken from \
-            that folder.
+            that folder. With drive, path is a folder in it, inserted as a disk.
             """,
         inputSchema: [
             "type": "object",
-            "properties": ["path": ["type": "string", "description": "File path, absolute or relative to the automation folder"]],
+            "properties": [
+                "path": ["type": "string", "description": "File path, absolute or relative to the automation folder"],
+                "drive": ["type": "string", "enum": ["DSK1", "DSK2", "DSK3", "DSK4", "WDS1", "WDS2", "WDS3", "free"],
+                          "description": "Inserts a folder as this drive's disk; free picks one, as dropping it on the window does"],
+            ],
             "required": ["path"],
         ],
         run: { arguments, reply in
@@ -429,7 +433,11 @@ struct MCPTools {
             }
             let url = path.hasPrefix("/") ? URL(fileURLWithPath: path)
                 : Automation.folder.map { $0.appendingPathComponent(path) } ?? URL(fileURLWithPath: path)
-            guard FileManager.default.isReadableFile(atPath: url.path), !url.hasDirectoryPath else {
+            if let drive = arguments["drive"] as? String {
+                openFolder(url, drive: drive, reply)
+                return
+            }
+            guard FileManager.default.isReadableFile(atPath: url.path), !url.isFolder else {
                 let folder = Automation.folder?.path ?? "none; open one with open -a TiMac <folder>"
                 reply(text("Can't read \(url.path). The sandbox allows files in the automation folder (\(folder))"), true)
                 return
@@ -450,6 +458,29 @@ struct MCPTools {
                 reply(text(failed ? Automation.lastMessage : "Opened \(url.lastPathComponent)"), failed)
             }
         })
+
+    /// `open` with a drive: a folder as its disk. A failure or a warning lands in Automation.lastMessage.
+    private static func openFolder(_ url: URL, drive: String, _ reply: @escaping ([String: Any], Bool) -> Void) {
+        guard url.isFolder else {
+            reply(text("\(url.path) isn't a folder the sandbox can read"), true)
+            return
+        }
+        let number = (drive.last?.wholeNumberValue ?? 1) - 1
+        let isInserted = MainActor.assumeIsolated { () -> Bool in
+            Automation.lastMessage = ""
+            let disks = DiskDrivesModel.shared
+            if (drive == "free") {
+                disks.openFolderURL(url)
+            } else if (drive.hasPrefix("WDS") ? DiskController.saved.hasHardDisks : number < DiskController.saved.floppyDriveCount) {
+                disks.insertFolder(url, in: drive.hasPrefix("WDS") ? .hardDisk(number) : .floppy(number), showErrors: true)
+            } else {
+                Automation.report("The disk controller has no \(drive)")
+            }
+            let urls = drive == "free" ? disks.floppyURLs + disks.hardDiskURLs : [(drive.hasPrefix("WDS") ? disks.hardDiskURLs : disks.floppyURLs)[number]]
+            return urls.contains { $0?.standardizedFileURL.path == url.standardizedFileURL.path } && !Automation.lastMessage.hasPrefix("Unable")
+        }
+        reply(text(isInserted ? "Inserted \(url.lastPathComponent). \(Automation.lastMessage)" : Automation.lastMessage), !isInserted)
+    }
 
     /// A file in the automation folder, for save_state, load_state and gramkracker's save and restore
     private static func stateURL(_ arguments: [String: Any], defaultExtension: String = EmulatorSnapshot.fileExtension) -> URL? {

@@ -136,14 +136,16 @@ final class DiskDrivesModel {
     private(set) var floppyNames: [String?] = Array(repeating: nil, count: MyarcHFDC.floppyCount)
     private(set) var hardDiskNames: [String?] = Array(repeating: nil, count: MyarcHFDC.hardDiskCount)
 
-    @ObservationIgnored private var floppyURLs: [URL?] = Array(repeating: nil, count: MyarcHFDC.floppyCount)
-    @ObservationIgnored private var hardDiskURLs: [URL?] = Array(repeating: nil, count: MyarcHFDC.hardDiskCount)
+    @ObservationIgnored private(set) var floppyURLs: [URL?] = Array(repeating: nil, count: MyarcHFDC.floppyCount)
+    @ObservationIgnored private(set) var hardDiskURLs: [URL?] = Array(repeating: nil, count: MyarcHFDC.hardDiskCount)
     /// The IDE card's master and slave
     private(set) var ideNames: [String?] = [nil, nil]
     @ObservationIgnored private var ideURLs: [URL?] = [nil, nil]
 
     @ObservationIgnored private let writeQueue = DispatchQueue(label: "com.webdeck.TiMac.disk-writer", qos: .utility)
     @ObservationIgnored private var hfdc: MyarcHFDC { return MemoryBus.shared.hfdc }
+    /// The Mac folders in the drives (docs/folder-disks.md)
+    @ObservationIgnored private var folders: [FolderDisk] = []
 
     private static func floppyBookmarkKey(_ index: Int) -> String { return "HFDCFloppyBookmark\(index + 1)" }
     private static func hardDiskBookmarkKey(_ index: Int) -> String { return "HFDCHardDiskBookmark\(index + 1)" }
@@ -158,11 +160,14 @@ final class DiskDrivesModel {
 
 
     private init() {
+        FolderDisk.removeOldImages()
+
         // Write back changed images when the app quits
         NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification,
                                                object: nil, queue: nil) { _ in
             MainActor.assumeIsolated {
                 DiskDrivesModel.shared.flushAll()
+                DiskDrivesModel.shared.finishFolders()
             }
         }
 
@@ -218,9 +223,15 @@ final class DiskDrivesModel {
     }
 
     private static func resolveBookmark(key: String) -> URL? {
-        guard let bookmark = UserDefaults.standard.data(forKey: key) else {
-            return nil
-        }
+        return UserDefaults.standard.data(forKey: key).flatMap(resolve)
+    }
+
+    /// The same folder with a sandbox grant of its own, which ejecting another one doesn't end
+    private static func ownGrant(_ url: URL) -> URL {
+        return (try? url.bookmarkData(options: [.withSecurityScope], includingResourceValuesForKeys: nil, relativeTo: nil)).flatMap(resolve) ?? url
+    }
+
+    private static func resolve(_ bookmark: Data) -> URL? {
         var isStale = false
         return try? URL(resolvingBookmarkData: bookmark, options: [.withSecurityScope], relativeTo: nil, bookmarkDataIsStale: &isStale)
     }
@@ -317,6 +328,9 @@ final class DiskDrivesModel {
     /// instruction boundary. The disk changes without a reset, as on hardware.
     @discardableResult
     func insertFloppy(_ index: Int, url: URL, showErrors: Bool) -> Bool {
+        if (url.isFolder) {
+            return insertFolder(url, in: .floppy(index), showErrors: showErrors)
+        }
         let accessing = url.startAccessingSecurityScopedResource()
         func fail(_ detail: String) -> Bool {
             if (accessing) {
@@ -355,6 +369,7 @@ final class DiskDrivesModel {
             }
         }
         let readOnly = !FileManager.default.isWritableFile(atPath: url.path)
+        ejectFolder(.floppy(index))
 
         let file = FloppyImageFile(url: url, bytes: bytes)
         let queue = writeQueue
@@ -443,7 +458,8 @@ final class DiskDrivesModel {
 
     /// Why the disk controller can't read the disk in DSKn; empty when it can, or with no disk.
     func floppyProblems(_ index: Int, controller: DiskController = .saved) -> [String] {
-        guard controller.checksFloppies else { return [] }
+        // A folder's floppy is made again for the new controller
+        guard controller.checksFloppies, !folders.contains(where: { $0.drive == .floppy(index) }) else { return [] }
         let hfdc = self.hfdc
         return TMS9900CPU.shared.synchronized { () -> [String] in
             guard let image = hfdc.floppies[index].image else {
@@ -455,7 +471,7 @@ final class DiskDrivesModel {
     }
 
     func ejectFloppy(_ index: Int) {
-        guard let url = floppyURLs[index] else {
+        guard !ejectFolder(.floppy(index)), let url = floppyURLs[index] else {
             return
         }
         let queue = writeQueue
@@ -494,6 +510,9 @@ final class DiskDrivesModel {
 
     @discardableResult
     func insertHardDisk(_ index: Int, url: URL, showErrors: Bool) -> Bool {
+        if (url.isFolder) {
+            return insertFolder(url, in: .hardDisk(index), showErrors: showErrors)
+        }
         let accessing = url.startAccessingSecurityScopedResource()
         func fail(_ detail: String) -> Bool {
             if (accessing) {
@@ -514,6 +533,7 @@ final class DiskDrivesModel {
         } catch {
             return fail(error.localizedDescription)
         }
+        ejectFolder(.hardDisk(index))
 
         let oldURL = hardDiskURLs[index]
         let hfdc = self.hfdc
@@ -550,7 +570,7 @@ final class DiskDrivesModel {
     }
 
     func ejectHardDisk(_ index: Int) {
-        guard let url = hardDiskURLs[index] else {
+        guard !ejectFolder(.hardDisk(index)), let url = hardDiskURLs[index] else {
             return
         }
         let hfdc = self.hfdc
@@ -695,6 +715,7 @@ final class DiskDrivesModel {
             hfdc.flushAll()
         }
         writeQueue.sync {}
+        folders.forEach { $0.checkNow() }
     }
 
     private static var debugEnabled: Bool {
@@ -824,5 +845,319 @@ final class DiskDrivesModel {
         }
         let response = alert.runModal().rawValue - NSApplication.ModalResponse.alertFirstButtonReturn.rawValue
         return (response >= 0 && response < drives.count) ? response : nil
+    }
+}
+
+
+// MARK: - Folders (docs/folder-disks.md)
+
+extension URL {
+    /// A folder on this Mac, not a package
+    var isFolder: Bool {
+        let values = isFileURL ? try? resourceValues(forKeys: [.isDirectoryKey, .isPackageKey]) : nil
+        return values?.isDirectory == true && values?.isPackage != true
+    }
+}
+
+extension DiskDrivesModel {
+
+    func chooseFolder(_ drive: FolderDisk.Drive) {
+        guard !NSApp.isShowingModal else { return }
+        let panel = NSOpenPanel()
+        panel.title = "Insert Folder in \(drive.name)"
+        panel.message = "The TI sees the folder's files as a disk. What it saves, renames and deletes changes in the folder too."
+        panel.prompt = "Insert"
+        panel.canChooseFiles = false
+        panel.canChooseDirectories = true
+        panel.allowsMultipleSelection = false
+        guard let url = Automation.run(panel).first else { return }
+        insertFolder(url, in: drive, showErrors: true)
+    }
+
+    private func url(in drive: FolderDisk.Drive) -> URL? {
+        switch (drive) {
+        case .floppy(let index): return floppyURLs[index]
+        case .hardDisk(let index): return hardDiskURLs[index]
+        }
+    }
+
+    /// The controller's drives, floppies first
+    private func drives(of controller: DiskController) -> [FolderDisk.Drive] {
+        return (0..<controller.floppyDriveCount).map { .floppy($0) }
+            + (controller.hasHardDisks ? (0..<MyarcHFDC.hardDiskCount).map { .hardDisk($0) } : [])
+    }
+
+    private func contents(of drives: [FolderDisk.Drive]) -> String {
+        return drives.map { drive in
+            switch (drive) {
+            case .floppy(let index): return "\(drive.name): \(floppyNames[index] ?? "empty")"
+            case .hardDisk(let index): return "\(drive.name): \(hardDiskNames[index] ?? "empty")"
+            }
+        }.joined(separator: "\n")
+    }
+
+    /// Inserts a folder dropped on the emulator window in the first free drive it fits in, or asks
+    /// which drive when none is free. It waits for any alert or panel already up.
+    func openFolderURL(_ url: URL) {
+        NSApp.performWhenNoModal { [self] in
+            let controller = DiskController.saved
+            guard controller != .none else {
+                Self.showError("Unable to insert \(url.lastPathComponent)", "No disk controller is fitted. Choose one in Settings > Disks.")
+                return
+            }
+            let accessing = url.startAccessingSecurityScopedResource()
+            defer {
+                if (accessing) { url.stopAccessingSecurityScopedResource() }
+            }
+            let hfdc = self.hfdc
+            // Which kinds of drive it fits in
+            var problems: [String] = []
+            func fits(_ drive: FolderDisk.Drive) -> Bool {
+                do {
+                    try FolderDisk(url: url, drive: drive, controller: controller, hfdc: hfdc).discard()
+                    return true
+                } catch {
+                    problems.append((error as? FolderSync.TooBig)?.message ?? error.localizedDescription)
+                    return false
+                }
+            }
+            var candidates = drives(of: controller)
+            if (!fits(.floppy(0))) {
+                candidates.removeAll { if case .floppy = $0 { return true } else { return false } }
+            }
+            let free = candidates.filter { self.url(in: $0) == nil }
+            if (free.isEmpty && !candidates.isEmpty && controller.hasHardDisks && !fits(.hardDisk(0))) {
+                candidates.removeAll { if case .hardDisk = $0 { return true } else { return false } }
+            }
+            guard !candidates.isEmpty else {
+                Self.showError("Unable to insert \(url.lastPathComponent)", problems.joined(separator: "\n"))
+                return
+            }
+            if let drive = free.first {
+                insertFolder(url, in: drive, showErrors: true)
+            } else if let choice = Self.askDrive(message: "Insert \(url.lastPathComponent)?", detail: contents(of: candidates),
+                                                 drives: candidates.map(\.name), noDefault: true) {
+                insertFolder(url, in: candidates[choice], showErrors: true)
+            }
+        }
+    }
+
+    /// Makes a disk of the folder and inserts it. One that's too big for a floppy can go in a hard
+    /// disk drive instead.
+    @discardableResult
+    func insertFolder(_ url: URL, in drive: FolderDisk.Drive, showErrors: Bool) -> Bool {
+        let url = Self.ownGrant(url)
+        let accessing = url.startAccessingSecurityScopedResource()
+        func fail(_ detail: String) -> Bool {
+            if (accessing) { url.stopAccessingSecurityScopedResource() }
+            if (showErrors) {
+                Self.showError("Unable to insert folder", "\(url.lastPathComponent): \(detail)")
+            } else {
+                print("DiskDrivesModel: Unable to restore \(url.lastPathComponent): \(detail)")
+            }
+            return false
+        }
+
+        // Two disks must not copy the same files
+        let path = url.resolvingSymlinksInPath().path + "/"
+        for other in folders where other.drive != drive {
+            let otherPath = other.url.resolvingSymlinksInPath().path + "/"
+            if (path.hasPrefix(otherPath) || otherPath.hasPrefix(path)) {
+                guard drives(of: .saved).contains(other.drive) else {
+                    // Left in a drive that another disk controller has
+                    ejectFolder(other.drive)
+                    continue
+                }
+                return fail(path == otherPath ? "It's already in \(other.drive.name)."
+                            : "\(other.url.lastPathComponent), in \(other.drive.name), \(path.hasPrefix(otherPath) ? "contains it" : "is inside it").")
+            }
+        }
+        // The same folder again, or one around it: its last changes are copied first
+        if let old = folders.first(where: { $0.drive == drive }) {
+            let oldPath = old.url.resolvingSymlinksInPath().path + "/"
+            if (path.hasPrefix(oldPath) || oldPath.hasPrefix(path)) {
+                ejectFolder(drive)
+            }
+        }
+
+        let hfdc = self.hfdc
+        let folder: FolderDisk
+        do {
+            folder = try FolderDisk(url: url, drive: drive, controller: .saved, hfdc: hfdc)
+        } catch let error as FolderSync.TooBig {
+            guard showErrors, case .floppy = drive, DiskController.saved.hasHardDisks, !Automation.isEnabled else {
+                return fail(error.message)
+            }
+            let hardDisks = drives(of: .saved).filter { if case .hardDisk = $0 { return true } else { return false } }
+            let choice = Self.askDrive(message: "\(url.lastPathComponent) is too big for a floppy. Insert it as a hard disk?",
+                                       detail: "\(error.message)\n\n\(contents(of: hardDisks))", drives: hardDisks.map(\.name), noDefault: true)
+            if (accessing) { url.stopAccessingSecurityScopedResource() }
+            return choice.map { insertFolder(url, in: hardDisks[$0], showErrors: true) } ?? false
+        } catch {
+            return fail(error.localizedDescription)
+        }
+
+        let name: String
+        switch (drive) {
+        case .floppy(let index):
+            let io = ImageBytes(folder.floppyBytes), format = DiskImageFormats.sectorDump
+            let driveType = DiskImageFormats.driveType(for: io, format: format)
+            guard let image = FloppyDrive.loadImage(io, format: format, driveType: driveType) else {
+                return fail("Its disk can't be made.")
+            }
+            ejectFloppy(index)
+            TMS9900CPU.shared.synchronized {
+                hfdc.insertFloppy(index, image: image, format: format, driveType: driveType, readOnly: folder.isReadOnly, refusesFormat: true) { image, _ in
+                    folder.floppyWasSaved(image)
+                }
+            }
+            name = url.lastPathComponent + (folder.isReadOnly ? " (folder, read-only)" : " (folder)")
+            floppyURLs[index] = url
+            floppyNames[index] = name
+            Self.saveBookmark(url, key: Self.floppyBookmarkKey(index))
+        case .hardDisk(let index):
+            do {
+                let chd = try CHDFile(url: folder.imageURL!, writable: true)
+                ejectHardDisk(index)
+                try TMS9900CPU.shared.synchronized { () -> Result<Void, Error> in
+                    Result {
+                        try hfdc.insertHardDisk(index, chd: chd)
+                        hfdc.harddisks[index]?.refusesFormat = true
+                        hfdc.harddisks[index]?.writeCallback = { folder.hardDiskWasWritten($0) }
+                    }
+                }.get()
+            } catch {
+                folder.discard()
+                return fail(error.localizedDescription)
+            }
+            name = url.lastPathComponent + " (folder)"
+            hardDiskURLs[index] = url
+            hardDiskNames[index] = name
+            Self.saveBookmark(url, key: Self.hardDiskBookmarkKey(index))
+        }
+
+        folder.onMessage = { title, lines in
+            NSApp.performWhenNoModal { Self.showLines(title, lines) }
+        }
+        folder.onReplaced = { [weak self, weak folder] reason in
+            NSApp.performWhenNoModal {
+                guard let self = self, let folder = folder, self.folders.contains(where: { $0 === folder }) else { return }
+                self.ejectFolder(folder.drive, reason: reason)
+            }
+        }
+        folders.append(folder)
+        folder.start()
+        if (showErrors) {
+            if case .floppy = drive {
+                RecentFiles.shared.note(url, kind: .floppy)
+            } else {
+                RecentFiles.shared.note(url, kind: .hardDisk)
+            }
+            if (!folder.notes.isEmpty) {
+                Self.showLines("Some files in \(url.lastPathComponent) aren't on \(drive.name) as they are on the Mac", folder.notes)
+            }
+        }
+        if (Self.debugEnabled) {
+            print("DiskDrivesModel: \(drive.name) = \(name)")
+        }
+        return true
+    }
+
+    /// Ejects the folder in a drive, after copying the TI's last changes to it; false when there's
+    /// none. `reason` says why the disk isn't the folder's any more. What can't be copied can be
+    /// saved as a disk image.
+    @discardableResult
+    private func ejectFolder(_ drive: FolderDisk.Drive, reason: String? = nil) -> Bool {
+        guard let position = folders.firstIndex(where: { $0.drive == drive }) else { return false }
+        let folder = folders.remove(at: position)
+        let hfdc = self.hfdc
+        TMS9900CPU.shared.synchronized {
+            switch (drive) {
+            case .floppy(let index): hfdc.ejectFloppy(index)
+            case .hardDisk(let index): hfdc.ejectHardDisk(index)
+            }
+        }
+        switch (drive) {
+        case .floppy(let index):
+            floppyURLs[index] = nil
+            floppyNames[index] = nil
+            UserDefaults.standard.removeObject(forKey: Self.floppyBookmarkKey(index))
+        case .hardDisk(let index):
+            hardDiskURLs[index] = nil
+            hardDiskNames[index] = nil
+            UserDefaults.standard.removeObject(forKey: Self.hardDiskBookmarkKey(index))
+        }
+        let problem = folder.finish()
+        if let reason = reason ?? problem {
+            offerImage(of: folder, reason: reason)
+        }
+        folder.discard()
+        folder.url.stopAccessingSecurityScopedResource()
+        return true
+    }
+
+    /// When the app quits: the drives keep their bookmarks for the next launch.
+    private func finishFolders() {
+        let keys = (0..<MyarcHFDC.floppyCount).map(Self.floppyBookmarkKey) + (0..<MyarcHFDC.hardDiskCount).map(Self.hardDiskBookmarkKey)
+        let bookmarks = keys.map { UserDefaults.standard.data(forKey: $0) }
+        folders.map(\.drive).forEach { ejectFolder($0) }
+        zip(keys, bookmarks).forEach { UserDefaults.standard.set($1, forKey: $0) }
+    }
+
+    /// Makes the floppies again for another disk controller, which may read other sizes.
+    func rebuildFolderFloppies() {
+        for folder in folders {
+            guard case .floppy(let index) = folder.drive else { continue }
+            let url = Self.ownGrant(folder.url)
+            _ = url.startAccessingSecurityScopedResource()
+            ejectFloppy(index)
+            if (index < DiskController.saved.floppyDriveCount) {
+                insertFolder(url, in: .floppy(index), showErrors: true)
+            }
+            url.stopAccessingSecurityScopedResource()
+        }
+    }
+
+    /// The folder doesn't have what's on the disk: offers to keep the disk as an image file. Under
+    /// automation it's kept in Application Support.
+    private func offerImage(of folder: FolderDisk, reason: String) {
+        let fileExtension = folder.imageURL == nil ? "dsk" : "chd"
+        let fileName = "\(folder.url.lastPathComponent).\(fileExtension)"
+        do {
+            if (Automation.isEnabled) {
+                let directory = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
+                    .appendingPathComponent("Folder Disks")
+                try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+                let file = directory.appendingPathComponent(FolderDiskFiles.uniqueMacName(fileName, in: directory))
+                try folder.saveImage(to: file)
+                Automation.report("\(folder.url.lastPathComponent) was ejected from \(folder.drive.name): \(reason) The disk is in \(file.path)")
+                return
+            }
+            while (true) {
+                let alert = NSAlert()
+                alert.alertStyle = .warning
+                alert.messageText = "\(folder.url.lastPathComponent) was ejected from \(folder.drive.name)."
+                alert.informativeText = "\(reason) The disk's last changes weren't copied to the folder, which was left as it is. You can keep the disk as an image file."
+                alert.addButton(withTitle: "Save as Disk Image…")
+                alert.addButton(withTitle: "Discard").hasDestructiveAction = true
+                guard alert.runModal() == .alertFirstButtonReturn else { return }
+                let panel = NSSavePanel()
+                panel.nameFieldStringValue = fileName
+                panel.allowedContentTypes = [UTType(filenameExtension: fileExtension)].compactMap { $0 }
+                // Cancel goes back to the question
+                if (panel.runModal() == .OK), let file = panel.url {
+                    try folder.saveImage(to: file)
+                    return
+                }
+            }
+        } catch {
+            Self.showError("Unable to save the disk image", error.localizedDescription)
+        }
+    }
+
+    /// An alert with up to a dozen lines.
+    private static func showLines(_ title: String, _ lines: [String]) {
+        let shown = lines.prefix(12)
+        showError(title, shown.joined(separator: "\n") + (lines.count > shown.count ? "\nand \(lines.count - shown.count) more" : ""))
     }
 }

@@ -23,6 +23,9 @@ struct DiskCommands: Commands {
                         Button("Insert Disk…") {
                             disks.chooseFloppy(index)
                         }
+                        Button("Insert Folder…") {
+                            disks.chooseFolder(.floppy(index))
+                        }
                         RecentFilesMenu(title: "Insert Recent", kind: .floppy) { url in
                             disks.insertFloppy(index, url: url, showErrors: true)
                         }
@@ -45,6 +48,9 @@ struct DiskCommands: Commands {
                         Divider()
                         Button("Insert Hard Disk…") {
                             disks.chooseHardDisk(index)
+                        }
+                        Button("Insert Folder…") {
+                            disks.chooseFolder(.hardDisk(index))
                         }
                         RecentFilesMenu(title: "Insert Recent", kind: .hardDisk) { url in
                             disks.insertHardDisk(index, url: url, showErrors: true)
@@ -300,6 +306,7 @@ final class DiskMenuLights: NSObject, NSMenuDelegate {
         for index in 0..<controller.shownFloppyCount {
             menu.addItem(driveItem("DSK\(index + 1)", media: disks.floppyNames[index], enabled: index < controller.floppyDriveCount,
                                    insertTitle: "Insert Disk…", insert: { disks.chooseFloppy(index) },
+                                   insertFolder: { disks.chooseFolder(.floppy(index)) },
                                    recent: RecentFiles.shared.menuItem("Insert Recent", kind: .floppy, enabled: index < controller.floppyDriveCount) {
                                        disks.insertFloppy(index, url: $0, showErrors: true)
                                    },
@@ -312,6 +319,7 @@ final class DiskMenuLights: NSObject, NSMenuDelegate {
             }
             menu.addItem(driveItem("WDS\(index + 1)", media: disks.hardDiskNames[index], enabled: controller.hasHardDisks,
                                    insertTitle: "Insert Hard Disk…", insert: { disks.chooseHardDisk(index) },
+                                   insertFolder: { disks.chooseFolder(.hardDisk(index)) },
                                    recent: RecentFiles.shared.menuItem("Insert Recent", kind: .hardDisk, enabled: controller.hasHardDisks) {
                                        disks.insertHardDisk(index, url: $0, showErrors: true)
                                    },
@@ -338,7 +346,7 @@ final class DiskMenuLights: NSObject, NSMenuDelegate {
     }
 
     private func driveItem(_ name: String, media: String?, enabled: Bool, insertTitle: String,
-                           insert: @escaping () -> Void, recent: NSMenuItem, eject: @escaping () -> Void,
+                           insert: @escaping () -> Void, insertFolder: (() -> Void)? = nil, recent: NSMenuItem, eject: @escaping () -> Void,
                            reveal: @escaping () -> Void) -> NSMenuItem {
         let item = NSMenuItem(title: "\(name): \(media ?? "Empty")", action: nil, keyEquivalent: "")
         let submenu = NSMenu()
@@ -349,6 +357,14 @@ final class DiskMenuLights: NSObject, NSMenuDelegate {
         }
         insertItem.isEnabled = enabled
         submenu.addItem(insertItem)
+        if let insertFolder = insertFolder {
+            let folderItem = ClosureMenuItem("Insert Folder…") {
+                NSApp.activate(ignoringOtherApps: true)
+                insertFolder()
+            }
+            folderItem.isEnabled = enabled
+            submenu.addItem(folderItem)
+        }
         submenu.addItem(recent)
         let ejectItem = ClosureMenuItem("Eject", eject)
         ejectItem.isEnabled = enabled && media != nil

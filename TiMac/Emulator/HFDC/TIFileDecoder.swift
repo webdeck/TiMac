@@ -415,7 +415,7 @@ enum TIFileDecoder {
 
     /// Keyword tokens of TI BASIC and Extended BASIC. Statement words take a space after them;
     /// function names don't.
-    private static let keywords: [UInt8: String] = [
+    static let keywords: [UInt8: String] = [
         0x81: "ELSE", 0x84: "IF", 0x85: "GO", 0x86: "GOTO", 0x87: "GOSUB", 0x88: "RETURN",
         0x89: "DEF", 0x8a: "DIM", 0x8b: "END", 0x8c: "FOR", 0x8d: "LET", 0x8e: "BREAK", 0x8f: "UNBREAK",
         0x90: "TRACE", 0x91: "UNTRACE", 0x92: "INPUT", 0x93: "DATA", 0x94: "RESTORE", 0x95: "RANDOMIZE",
@@ -424,16 +424,16 @@ enum TIFileDecoder {
         0xa3: "IMAGE", 0xa4: "ACCEPT", 0xa5: "ERROR", 0xa6: "WARNING", 0xa7: "SUBEXIT", 0xa8: "SUBEND",
         0xa9: "RUN", 0xaa: "LINPUT", 0xb0: "THEN", 0xb1: "TO", 0xb2: "STEP",
         0xba: "OR", 0xbb: "AND", 0xbc: "XOR", 0xbd: "NOT",
-        0xcb: "ABS", 0xcc: "ATN", 0xcd: "COS", 0xce: "EXP", 0xcf: "INT", 0xd0: "LOG", 0xd1: "SGN",
+        0xca: "EOF", 0xcb: "ABS", 0xcc: "ATN", 0xcd: "COS", 0xce: "EXP", 0xcf: "INT", 0xd0: "LOG", 0xd1: "SGN",
         0xd2: "SIN", 0xd3: "SQR", 0xd4: "TAN", 0xd5: "LEN", 0xd6: "CHR$", 0xd7: "RND", 0xd8: "SEG$",
         0xd9: "POS", 0xda: "VAL", 0xdb: "STR$", 0xdc: "ASC", 0xdd: "PI", 0xde: "REC", 0xdf: "MAX",
         0xe0: "MIN", 0xe1: "RPT$", 0xe8: "NUMERIC", 0xe9: "DIGIT", 0xea: "UALPHA", 0xeb: "SIZE",
-        0xec: "ALL", 0xed: "USING", 0xee: "BEEP", 0xef: "ERASE", 0xf0: "AT", 0xf1: "BASE",
+        0xec: "ALL", 0xed: "USING", 0xee: "BEEP", 0xef: "ERASE", 0xf0: "AT", 0xf1: "BASE", 0xf2: "TEMPORARY",
         0xf3: "VARIABLE", 0xf4: "RELATIVE", 0xf5: "INTERNAL", 0xf6: "SEQUENTIAL", 0xf7: "OUTPUT",
         0xf8: "UPDATE", 0xf9: "APPEND", 0xfa: "FIXED", 0xfb: "PERMANENT", 0xfc: "TAB", 0xfe: "VALIDATE",
     ]
 
-    private static let symbols: [UInt8: String] = [
+    static let symbols: [UInt8: String] = [
         0xb3: ",", 0xb4: ";", 0xb5: ":", 0xb6: ")", 0xb7: "(", 0xb8: "&", 0xbe: "=", 0xbf: "<",
         0xc0: ">", 0xc1: "+", 0xc2: "-", 0xc3: "*", 0xc4: "/", 0xc5: "^", 0xfd: "#",
     ]
@@ -475,7 +475,9 @@ enum TIFileDecoder {
                 // ! and REM: the rest of the line is text
                 let rest = String(decoding: tokens[i...].map { ($0 >= 0x20 && $0 < 0x7f) ? $0 : 0x2e }, as: UTF8.self)
                 append(token == 0x83 ? "!" : "REM", isWord: true)
-                out += (rest.isEmpty || rest.hasPrefix(" ") ? "" : " ") + rest
+                // Exactly as stored, unless the text would run into the word REM
+                let runsOn = token == 0x9a && (rest.first?.isLetter == true || rest.first?.isNumber == true)
+                out += (runsOn ? " " : "") + rest
                 i = tokens.count
             case 0xc7, 0xc8:
                 // Quoted and unquoted strings: a length byte, then the characters
@@ -494,9 +496,10 @@ enum TIFileDecoder {
                 if let word = keywords[token] {
                     append(word, isWord: true)
                     // Function names run into their parentheses; statement words are followed by a space
-                    spaceAfterWord = !(0xcb...0xe1).contains(token) && token != 0xfc
+                    spaceAfterWord = !(0xca...0xe1).contains(token) && token != 0xfc
                 } else if let symbol = symbols[token] {
-                    append(symbol)
+                    // Two print separators, as Extended BASIC lists them: "::" would end the statement
+                    append(token == 0xb5 && out.hasSuffix(":") ? " :" : symbol)
                 } else if (token >= 0x20 && token < 0x7f) {
                     append(String(UnicodeScalar(token)))
                 } else {

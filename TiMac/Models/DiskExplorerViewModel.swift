@@ -391,6 +391,9 @@ final class DiskExplorerViewModel: RefreshableViewModel, HexEditable {
     @ObservationIgnored private var bytes: [UInt8] = []
     @ObservationIgnored private var layout: FloppySectorLayout? = nil
     @ObservationIgnored private var loadedMedia: String? = nil
+    /// MyarcHFDC's counts for the selected drive, as last seen
+    @ObservationIgnored private var insertCount = 0
+    @ObservationIgnored private var folderChangeCount = 0
     @ObservationIgnored private var isRefreshing = false
     /// The selected drive's last write when its catalog was read
     @ObservationIgnored private var catalogWriteTime: EmuTime = -.infinity
@@ -470,7 +473,12 @@ final class DiskExplorerViewModel: RefreshableViewModel, HexEditable {
 
         // A disk was inserted or ejected in the selected drive
         let media = status(of: selectedDrive).mediaName
-        if (media != loadedMedia) {
+        let counts = DiskExplorerDrive.all.firstIndex(of: selectedDrive).map { index in
+            TMS9900CPU.shared.synchronized { (inserts: hfdc.insertCounts[index], changes: hfdc.folderChangeCounts[index]) }
+        }
+        let isReinserted = counts.map { $0.inserts != insertCount } ?? false
+        insertCount = counts?.inserts ?? 0
+        if (media != loadedMedia || isReinserted) {
             isRefreshing = false
             loadDisk()
             return
@@ -494,6 +502,13 @@ final class DiskExplorerViewModel: RefreshableViewModel, HexEditable {
         let activity = hfdc.driveActivity[index]
         let isQuiet = now - activity.lastAccess >= Self.activityHold
         isRefreshing = false
+
+        // The Mac changed a folder's disk
+        if let changes = counts?.changes, changes != folderChangeCount {
+            folderChangeCount = changes
+            needsSectorReload = true
+            readCatalog()
+        }
 
         // Show the sector the controller is reading or writing. Unsaved edits are kept.
         let transfer = max(activity.lastRead, activity.lastWrite)

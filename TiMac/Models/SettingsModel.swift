@@ -541,6 +541,7 @@ class SettingsModel {
         TMS9900CPU.shared.resetSystem {
             MemoryBus.shared.selectDiskController(newValue)
         }
+        MainActor.assumeIsolated { DiskDrivesModel.shared.rebuildFolderFloppies() }
     }
     
     /// The TIPI's own web page, at the address set in Settings

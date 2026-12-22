@@ -106,6 +106,12 @@ struct TiMacApp: App {
     var body: some Scene {
         Window("TI-99/4A", id: AppWindowId.emulator.rawValue) {
             TiMacView(keyboard: KeyboardMatrix.shared)
+                .dropDestination(for: URL.self) { urls, _ in
+                    let folders = urls.filter(\.isFolder)
+                    // After the drop finishes, since inserting may ask which drive
+                    DispatchQueue.main.async { folders.forEach(DiskDrivesModel.shared.openFolderURL) }
+                    return !folders.isEmpty
+                }
                 .onAppear {
                     model.setWindowOpen(.emulator, true)
                     let openWindow = self.openWindow

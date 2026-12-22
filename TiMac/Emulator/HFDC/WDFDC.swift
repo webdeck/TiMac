@@ -898,7 +898,7 @@ final class WDFDC {
                 return
 
             case .settleDone:
-                if let floppy = floppy, floppy.wptR() {
+                if let floppy = floppy, floppy.wptR() || floppy.refusesFormat {
                     subState = .writeProtectWait
                     delayCycles(tGen, 145)
                     return

@@ -66,6 +66,9 @@ final class FloppyDrive {
     private(set) var outputFormat: FloppyImageFormat? = nil
     private(set) var isImageDirty = false
     var isReadOnly = false
+    /// Writing a whole track, as formatting does, fails as on a write-protected disk (a folder's)
+    var refusesFormat = false
+    var isMotorOn: Bool { return mon == 0 }
 
     /// Called with the drive and the new index line state
     var indexPulseCallback: ((FloppyDrive, Int) -> Void)? = nil

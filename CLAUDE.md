@@ -52,6 +52,7 @@ Details per area live in `docs/`. Read the file before working in that area, and
 | StrangeCart board, SC21 images, mailbox, SCD1 | `docs/strangecart.md` |
 | GRAM Kracker (switches, pass-through, loader ROM, GRAM file) | `docs/gramkracker.md` |
 | Disk controllers (FD1771, CorComp, Myarc DDCC-1, HFDC), disk formats, CHD, title bar lights, Quick Look | `docs/disks.md` |
+| Folder disks (FIAD): a Mac folder in DSK/WDS drives, two-way copying, open-file detection, BASIC source, format refusal | `docs/folder-disks.md` |
 | Disk Explorer (catalog, file decoders, import/rename/delete, sectors, track, log) | `docs/disk-explorer.md` |
 | Cassette tapes (CS1/CS2, `.wav`, Tapes menu, title bar cassettes) | `docs/cassette.md` |
 | TIPI connection, `tools/tipi-to-chd.py` | `docs/tipi.md` |
@@ -122,7 +123,7 @@ Details per area live in `docs/`. Read the file before working in that area, and
 | Read the TI screen | `read_screen`; `screenshot` for bitmap screens, sprites and colours | `app_screenshot` |
 | Read registers, >8379, VDP state, scans per second | `state` | the Automation State panel, `onAppear` print hooks |
 | Read or patch memory, VRAM, GROM | `peek`; `poke` while paused | Memory/VRAM Explorer, hooks |
-| Insert a cartridge, disk or tape | `open` (a name in the granted folder) | `open -g -a <app> file` |
+| Insert a cartridge, disk or tape | `open` (a name in the granted folder; with `drive`, a folder as a disk) | `open -g -a <app> file` |
 | Remove the cartridge | `remove_cartridge` | Cartridges > Remove Cartridge |
 | Open, close an explorer or Settings, or pick its tab | `open_window` (with `tab`), `close_window` | the Window menu, tab clicks |
 | Save or restore the whole machine | `save_state`, `load_state` (paused) | — |

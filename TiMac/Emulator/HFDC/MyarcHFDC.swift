@@ -31,6 +31,11 @@ struct DriveActivity {
 
 
 final class MyarcHFDC: DSRMemoryPool, HDC9234Host {
+    /// Per drive, as driveActivity, for the Disk Explorer: disks inserted, and changes to a
+    /// folder's disk from the Mac. In TMS9900CPU.synchronized.
+    var insertCounts = [Int](repeating: 0, count: floppyCount + hardDiskCount)
+    var folderChangeCounts = [Int](repeating: 0, count: floppyCount + hardDiskCount)
+
     static let cruAddress: UInt16 = 0x0880     // R12 >1100
     static let floppyCount = 4
     static let hardDiskCount = 3
@@ -694,13 +699,15 @@ final class MyarcHFDC: DSRMemoryPool, HDC9234Host {
     // MARK: Media (called on the CPU thread, at an instruction boundary)
 
     /// Inserts a loaded floppy image, switching the drive to the type the image needs.
-    func insertFloppy(_ index: Int, image: FloppyImage, format: FloppyImageFormat, driveType: FloppyDriveType, readOnly: Bool,
+    func insertFloppy(_ index: Int, image: FloppyImage, format: FloppyImageFormat, driveType: FloppyDriveType, readOnly: Bool, refusesFormat: Bool = false,
                       commit: @escaping (FloppyImage, FloppyImageFormat) -> Void) {
         let drive = floppies[index]
         ejectFloppy(index)
         drive.setDriveType(driveType)
         floppyCommitHandlers[index] = commit
         drive.insert(image, format: format, readOnly: readOnly)
+        drive.refusesFormat = refusesFormat
+        insertCounts[index] += 1
         if (currentFloppyIndex == index) {
             signalDriveStatus()
         }
@@ -725,6 +732,11 @@ final class MyarcHFDC: DSRMemoryPool, HDC9234Host {
         floppyCommitHandlers[index]?(image, format)
     }
 
+    /// Saves a floppy that was edited outside the controller, without waiting for its motor to stop.
+    func saveFloppy(_ index: Int) {
+        commitFloppy(floppies[index])
+    }
+
     /// Saves every changed floppy and hard disk track, as when the app quits.
     func flushAll() {
         for drive in floppies where drive.isImageDirty {
@@ -740,6 +752,7 @@ final class MyarcHFDC: DSRMemoryPool, HDC9234Host {
         ejectHardDisk(index)
         let disk = try MFMHardDisk(scheduler: scheduler, chd: chd, encoding: .mfmByte, spinupms: 3000, cachelines: 20)
         harddisks[index] = disk
+        insertCounts[Self.floppyCount + index] += 1
     }
 
     func ejectHardDisk(_ index: Int) {

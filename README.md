@@ -140,7 +140,13 @@ You can insert or eject a floppy or hard disk image using the **Disks** menu or 
 
 You can create new blank floppy or hard disk images using the **Disks** menu.
 
-TiMac does not support the `FIAD` (Files In A Directory) or `TIFILES` formatted files via the disk controller, but these files are supported through the **TIPI** (see below).
+You can also use a Mac folder as a disk (`FIAD`, Files In A Directory).  Choose **Insert Folder…** in the **Disks** menu, or drag the folder onto the emulator window, which puts it in the first free drive.  The TI sees its files as a floppy, or as a hard disk with the Myarc HFDC:
+
+- What the TI saves, renames and deletes changes in the folder, and deleted files go to the Trash.  What you change on the Mac appears on the TI, within a few seconds, once no TI program has a file open.  If both change the same file, the Mac's version is kept as `name (Mac copy)`.
+- `TIFILES` and V9T9 files keep their type.  BASIC source (`.bas`, `.xb` or `.b99`, with line numbers) loads with `OLD` and is saved back as text.  Other text files are DIS/VAR 80, and anything else is DIS/FIX 128.  Files the TI creates are saved as `TIFILES`.
+- A period in a name becomes a slash, as on the TIPI: `hello.bas` is `DSK1.hello/bas`.
+- Subfolders work on a hard disk, and on a floppy with the HFDC (up to three).
+- A folder that's too big for a floppy is refused.  A folder can't be formatted: the TI gets an error, and nothing changes.
 
 TiMac also includes a Quick Look extension for the Finder.  If you select a disk image in the Finder and press the space bar, it will show a catalog of that disk image.
 

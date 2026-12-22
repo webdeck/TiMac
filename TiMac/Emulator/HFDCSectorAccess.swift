@@ -48,9 +48,10 @@ extension MyarcHFDC {
 
     /// Finds the recording of the disk in a drive from its first track and its VIB.
     func floppyLayout(_ index: Int) -> FloppySectorLayout? {
-        guard let image = floppies[index].image else {
-            return nil
-        }
+        return floppies[index].image.flatMap(Self.layout)
+    }
+
+    private static func layout(_ image: FloppyImage) -> FloppySectorLayout? {
         var best: (cellSize: Int, count: Int)? = nil
         for cellSize in [2000, 4000, 1000] {
             let count = Self.decodeTrack(image, cylinder: 0, head: 0, cellSize: cellSize, sectors: 36).found
@@ -108,23 +109,36 @@ extension MyarcHFDC {
 
     /// All logical sectors in order, decoding each track once (missing sectors read as zeros).
     func readFloppyDump(_ index: Int, layout: FloppySectorLayout) -> [UInt8] {
-        var dump = [UInt8](repeating: 0, count: layout.sectorCount * 256)
         guard let image = floppies[index].image else {
-            return dump
+            return [UInt8](repeating: 0, count: layout.sectorCount * 256)
         }
+        return Self.dump(image, layout: layout).bytes
+    }
+
+    /// All logical sectors of an image; nil when any can't be found.
+    static func completeDump(_ image: FloppyImage) -> [UInt8]? {
+        guard let layout = layout(image) else { return nil }
+        let dump = dump(image, layout: layout)
+        return dump.found == layout.sectorCount ? dump.bytes : nil
+    }
+
+    private static func dump(_ image: FloppyImage, layout: FloppySectorLayout) -> (bytes: [UInt8], found: Int) {
+        var dump = [UInt8](repeating: 0, count: layout.sectorCount * 256)
+        var found = 0
         let tracks = layout.tracksPerSide * layout.sides
         for logical in 0..<tracks {
             let place = layout.location(logical * layout.sectorsPerTrack)
             let track = Self.decodeTrack(image, cylinder: place.cylinder, head: place.head, cellSize: layout.cellSize,
                                          sectors: layout.sectorsPerTrack)
             for (position, id) in track.ids.enumerated() where position < track.found && id >= 0 && id < layout.sectorsPerTrack {
+                found += 1
                 let target = (logical * layout.sectorsPerTrack + id) * 256
                 for i in 0..<256 {
                     dump[target + i] = track.data[position * 256 + i]
                 }
             }
         }
-        return dump
+        return (dump, found)
     }
 
     /// The sectors found on one logical track (logical sector / sectors per track), by sector ID.
@@ -149,9 +163,10 @@ extension MyarcHFDC {
 
     /// Writes several sectors, regenerating each track they're on once. Every sector's track is
     /// checked before anything is written, so a failure changes nothing.
-    func writeFloppySectors(_ index: Int, _ sectors: [(sector: Int, data: [UInt8])], layout: FloppySectorLayout) -> Bool {
+    func writeFloppySectors(_ index: Int, _ sectors: [(sector: Int, data: [UInt8])], layout: FloppySectorLayout,
+                            ignoringWriteProtect: Bool = false) -> Bool {
         let drive = floppies[index]
-        guard let image = drive.image, !drive.wptR(),
+        guard let image = drive.image, ignoringWriteProtect || !drive.wptR(),
               sectors.allSatisfy({ $0.sector >= 0 && $0.sector < layout.sectorCount && $0.data.count == 256 }) else {
             return false
         }
@@ -234,6 +249,7 @@ extension MyarcHFDC {
         do {
             for (sector, data) in sectors {
                 try disk.chd.writeUnits(sector, bytes: 256, from: data)
+                disk.writeCallback?(sector..<(sector + 1))
             }
         } catch {
             return false

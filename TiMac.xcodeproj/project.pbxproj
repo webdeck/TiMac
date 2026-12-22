@@ -69,6 +69,10 @@
 		BC59F6C230AD252C00622E48 /* Quartz.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = BC59F6C130AD252B00622E48 /* Quartz.framework */; };
 		BC59F6CE30AD252C00622E48 /* TIFilePreview.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = BC59F6BF30AD252B00622E48 /* TIFilePreview.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		BC59F6FE30AD5A1900622E48 /* HFDCSectorAccess.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC59F6FD30AD5A1900622E48 /* HFDCSectorAccess.swift */; };
+		F01DE2D230F0000100622E48 /* FolderDisk.swift in Sources */ = {isa = PBXBuildFile; fileRef = F01DE2D130F0000100622E48 /* FolderDisk.swift */; };
+		F01DE2D430F0000100622E48 /* FolderDiskFiles.swift in Sources */ = {isa = PBXBuildFile; fileRef = F01DE2D330F0000100622E48 /* FolderDiskFiles.swift */; };
+		F01DE2D630F0000100622E48 /* FolderSync.swift in Sources */ = {isa = PBXBuildFile; fileRef = F01DE2D530F0000100622E48 /* FolderSync.swift */; };
+		F01DE2D830F0000100622E48 /* BasicTokenizer.swift in Sources */ = {isa = PBXBuildFile; fileRef = F01DE2D730F0000100622E48 /* BasicTokenizer.swift */; };
 		BC59F70030AD5A3B00622E48 /* DiskExplorerViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC59F6FF30AD5A3B00622E48 /* DiskExplorerViewModel.swift */; };
 		BC59F70230AD5A5500622E48 /* DiskExplorerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC59F70130AD5A5500622E48 /* DiskExplorerView.swift */; };
 		BC5A4C000000000000000A03 /* Sparkle in Frameworks */ = {isa = PBXBuildFile; productRef = BC5A4C000000000000000A02 /* Sparkle */; };
@@ -258,6 +262,10 @@
 		BC59F6C130AD252B00622E48 /* Quartz.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Quartz.framework; path = System/Library/Frameworks/Quartz.framework; sourceTree = SDKROOT; };
 		BC59F6FC30AD59A000622E48 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		BC59F6FD30AD5A1900622E48 /* HFDCSectorAccess.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HFDCSectorAccess.swift; sourceTree = "<group>"; };
+		F01DE2D130F0000100622E48 /* FolderDisk.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FolderDisk.swift; sourceTree = "<group>"; };
+		F01DE2D330F0000100622E48 /* FolderDiskFiles.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FolderDiskFiles.swift; sourceTree = "<group>"; };
+		F01DE2D530F0000100622E48 /* FolderSync.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FolderSync.swift; sourceTree = "<group>"; };
+		F01DE2D730F0000100622E48 /* BasicTokenizer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BasicTokenizer.swift; sourceTree = "<group>"; };
 		BC59F6FF30AD5A3B00622E48 /* DiskExplorerViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiskExplorerViewModel.swift; sourceTree = "<group>"; };
 		BC59F70130AD5A5500622E48 /* DiskExplorerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiskExplorerView.swift; sourceTree = "<group>"; };
 		BC5A4C000000000000000A04 /* UpdaterModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UpdaterModel.swift; sourceTree = "<group>"; };
@@ -482,6 +490,10 @@
 				BC6A087330ACD65400D20DA3 /* FinalGROM99Board.swift */,
 				BC6A087530AD159800D20DA3 /* HFDC */,
 				BC59F6FD30AD5A1900622E48 /* HFDCSectorAccess.swift */,
+				F01DE2D130F0000100622E48 /* FolderDisk.swift */,
+				F01DE2D330F0000100622E48 /* FolderDiskFiles.swift */,
+				F01DE2D530F0000100622E48 /* FolderSync.swift */,
+				F01DE2D730F0000100622E48 /* BasicTokenizer.swift */,
 				BCACFB8C30AFC4A8005D1A77 /* VideoDisplayProcessor.swift */,
 				BCD1F1000000000000000001 /* DisplayFilter.swift */,
 				BCD1F1000000000000000003 /* DisplayFilterShaders.swift */,
@@ -948,6 +960,10 @@
 				BC99B3EC30B13388003EE9BE /* CartridgeBank.swift in Sources */,
 				BC069C732C3AFD53006698CE /* Timing.swift in Sources */,
 				BC59F6FE30AD5A1900622E48 /* HFDCSectorAccess.swift in Sources */,
+				F01DE2D230F0000100622E48 /* FolderDisk.swift in Sources */,
+				F01DE2D430F0000100622E48 /* FolderDiskFiles.swift in Sources */,
+				F01DE2D630F0000100622E48 /* FolderSync.swift in Sources */,
+				F01DE2D830F0000100622E48 /* BasicTokenizer.swift in Sources */,
 				BC9ADA1A2B5E3D590087E044 /* MemoryPoolView.swift in Sources */,
 				BCAF73FA2B5F90BF00A50344 /* TMS9900View.swift in Sources */,
 				5926B4BD8EAB6BE59880D27C /* CRUView.swift in Sources */,

@@ -566,6 +566,11 @@ final class MFMHardDisk {
     private let format = MFMHDGenericFormat()
 
     var indexPulseCallback: ((MFMHardDisk, Bool) -> Void)? = nil
+    /// Called with the logical sectors written to the CHD
+    var writeCallback: ((Range<Int>) -> Void)? = nil
+    /// Formatting a track fails (a folder's disk)
+    var refusesFormat = false
+    var hasRefusedFormat = false
     var readyCallback: ((MFMHardDisk, Bool) -> Void)? = nil
     var seekCompleteCallback: ((MFMHardDisk, Bool) -> Void)? = nil
 
@@ -981,6 +986,8 @@ final class MFMHardDisk {
 
     fileprivate func writeTrack(_ data: UnsafeMutablePointer<UInt16>, _ cylinder: Int, _ head: Int) {
         _ = format.save(chd, data, trackimageSize, cylinder, head)
+        let first = (cylinder * format.param.heads + head) * format.param.sectorsPerTrack
+        writeCallback?(first..<(first + format.param.sectorsPerTrack))
     }
 
     fileprivate var actualHeads: Int {

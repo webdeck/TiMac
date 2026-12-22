@@ -1196,6 +1196,11 @@ final class HDC9234 {
             reducedWriteCurrent = (currentCommand() & 0x08) != 0
             precompensation = Int(currentCommand() & 0x07)
             write = true
+            if (usingFloppy() ? floppy?.refusesFormat ?? false : harddisk?.refusesFormat ?? false) {
+                if (!usingFloppy()) { harddisk?.hasRefusedFormat = true }
+                setCommandDone(Self.TC_DATAERR)
+                return
+            }
 
             gap0Size = Int((0 &- registerW[Self.DMA7_0]) & 0xff)
             gap1Size = Int((0 &- registerW[Self.DMA15_8]) & 0xff)
