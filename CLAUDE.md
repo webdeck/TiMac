@@ -47,7 +47,7 @@ Details per area live in `docs/`. Read the file before working in that area, and
 | Area | File |
 |---|---|
 | ROM sets, `BIOSStore`, the ROMs folder (Settings > ROMs) | `docs/roms.md` |
-| Cartridges, `.rpk`, PCB boards, Gigacart, Module Explorer | `docs/cartridges.md` |
+| Cartridges, `.rpk`, `.bin`, PCB boards, Gigacart, Module Explorer | `docs/cartridges.md` |
 | FinalGROM 99 board, SD folder, selection restore | `docs/finalgrom99.md` |
 | Grommy2 board, TePhOS 9t9 install, flash file | `docs/grommy2.md` |
 | StrangeCart board, SC21 images, mailbox, SCD1 | `docs/strangecart.md` |

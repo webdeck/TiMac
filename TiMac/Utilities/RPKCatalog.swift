@@ -48,6 +48,7 @@ struct RPKCatalog {
         "paged7": "Paged 7 (TI-Calc style, banks at >7000)",
         "pagedcru": "Paged CRU (banks switched by CRU)",
         "finalgrom99": "FinalGROM 99 (images loaded from a folder)",
+        "finalgrom-ram": "ROM with the FinalGROM 99's cartridge RAM or GRAM (.bin)",
         "ubergrom": "UberGROM (GROM simulator: 120K flash, 15K GRAM, EEPROM config)",
         "gigacart-rom": "Gigacart (8K banks by write address and data, up to 8 GB)",
         "gigacart-grom": "Gigacart with GROMs (8K banks by write address and data)",

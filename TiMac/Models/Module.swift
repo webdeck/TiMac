@@ -25,7 +25,7 @@ class ModuleMemoryPool {
 }
 
 
-/// A cartridge plugged into the cartridge port, usually read from an .rpk file.
+/// A cartridge plugged into the cartridge port, usually read from an .rpk or .bin file.
 class Module {
     static let bankSize = 8192
     static var debug: Bool = SettingsModel.getDebugModules()
@@ -78,6 +78,10 @@ class Module {
         if (board == nil), let romImage = romImage {
             rom = Self.makePool(image: romImage)
             rom?.invertedBanks = invertedRomBanks
+            // Some inverted images have their header only in the last bank, which the console must find
+            if (invertedRomBanks), let rom = rom, (rom.pool.bytes[0] != UInt8(0xaa)) {
+                rom.currentBank = rom.numBanks - 1
+            }
         }
         self.displayName = displayName ?? determineDisplayName()
     }
@@ -106,7 +110,7 @@ class Module {
         }
         
         if let romPool = rom?.pool ?? board?.rom {
-            if let name = checkForModuleName(romPool) {
+            if let name = checkForModuleName(romPool, imageOffset: (rom?.currentBank ?? 0) * Module.bankSize) {
                 return name
             }
         }
@@ -114,11 +118,13 @@ class Module {
         return "\(baseFilename)*"
     }
     
-    private func checkForModuleName(_ pool: MemoryPool?, atOffset: Int = 0) -> String? {
+    private func checkForModuleName(_ pool: MemoryPool?, atOffset headerOffset: Int = 0, imageOffset: Int = 0) -> String? {
         guard let pool = pool else {
             return nil
         }
         
+        // A ROM bank's addresses are from its own start, a GROM's from the image's
+        let atOffset = headerOffset + imageOffset
         guard (atOffset + 8 <= pool.capacity), (pool.bytes[atOffset] == UInt8(0xaa)) else {
             return nil
         }
@@ -128,7 +134,7 @@ class Module {
         var nextEntryAddr = (Int(pool.bytes[atOffset + 6]) << 8) | Int(pool.bytes[atOffset + 7])
         var entriesVisited = 0
         while (nextEntryAddr > 0) {
-            offset = nextEntryAddr - Int(moduleAddressOffset)
+            offset = nextEntryAddr - Int(moduleAddressOffset) + imageOffset
             // Stop on pointers outside the image, and on lists that loop
             guard (offset >= 0 && offset + 5 <= pool.capacity), (entriesVisited < 256) else {
                 return nil

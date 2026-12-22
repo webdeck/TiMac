@@ -49,6 +49,7 @@ final class CartridgeModel {
     // assigns to .rpk files (a dynamic type conforming only to public.data, unless an app declares one).
     // Requiring .zip conformance builds a different dynamic type, which grays out every .rpk file.
     private static let rpkType = UTType(filenameExtension: "rpk") ?? .data
+    private static let binType = UTType(filenameExtension: "bin") ?? .data
 
 
     private init() {
@@ -84,16 +85,19 @@ final class CartridgeModel {
         }
     }
     
-    /// Shows the file picker, confirms, and inserts the chosen .rpk (resetting the console).
+    /// Shows the file picker, confirms, and inserts the chosen .rpk or .bin (resetting the console).
     func openCartridge() {
         guard !NSApp.isShowingModal else { return }
         let panel = NSOpenPanel()
         panel.title = "Open Cartridge"
         panel.prompt = "Open"
-        panel.allowedContentTypes = [Self.rpkType]
+        panel.allowedContentTypes = [Self.rpkType, Self.binType]
         panel.allowsMultipleSelection = false
         panel.canChooseDirectories = false
         let preview = DiskCatalogPanelPreview(placeholder: "Select a cartridge to see its contents.") { url in
+            if (BinModule.isBin(url)) {
+                return RPKCatalog.finalGROMListing(url: url) ?? "\(url.lastPathComponent) has no TI-99/4A cartridge header."
+            }
             do {
                 let catalog = try RPKCatalog.read(url: url)
                 return "\(catalog.title(fileName: url.lastPathComponent))\n\n\(catalog.listing(fileName: url.lastPathComponent))"
@@ -111,12 +115,12 @@ final class CartridgeModel {
     /// When the app was launched, to tell a cartridge opened at launch from one opened later
     static let launchUptime = ProcessInfo.processInfo.systemUptime
 
-    /// Opens an .rpk handed to the app by the system (Finder, `open -a TiMac cart.rpk`), which
+    /// Opens an .rpk or .bin handed to the app by the system (Finder, `open -a TiMac cart.rpk`), which
     /// also grants the sandbox access to it. One opened at launch replaces the restored cartridge
     /// without asking; later ones confirm, as Open Cartridge… does. While an alert or panel is up
     /// (the BIOS folder chooser at first launch, say), it waits for it to close.
     func openCartridgeURL(_ url: URL) {
-        guard url.isFileURL, url.pathExtension.lowercased() == "rpk" else {
+        guard url.isFileURL, url.pathExtension.lowercased() == "rpk" || BinModule.isBin(url) else {
             return
         }
         let isLaunching = (ProcessInfo.processInfo.systemUptime - Self.launchUptime) < 5
@@ -125,12 +129,22 @@ final class CartridgeModel {
         }
     }
 
-    /// Reads, optionally confirms, and inserts an .rpk (resetting the console), showing an alert if it can't be read
+    /// Reads, optionally confirms, and inserts an .rpk or .bin (resetting the console), showing an alert if it can't be read
     func openCartridgeFile(_ url: URL, confirm: Bool) {
         let module: Module
+        var confirm = confirm
         do {
             // Read first, so the confirmation shows the cartridge's name and bad files fail here
-            module = try readModuleFile(url: url)
+            if (BinModule.isBin(url)) {
+                requestFolder(of: url)
+            }
+            do {
+                module = try readModuleFile(url: url, requiresHeader: true)
+            } catch let error as BinError where error.canInsertAnyway && !Automation.isEnabled {
+                guard confirmHeaderless(error) else { return }
+                module = try readModuleFile(url: url)
+                confirm = false
+            }
         } catch {
             let alert = NSAlert()
             alert.alertStyle = .warning
@@ -141,7 +155,8 @@ final class CartridgeModel {
         }
         
         if (!confirm || confirmLoad(module)) {
-            insertModuleFile(module, url: url)
+            // The console ran on behind the alert: if this cartridge was already in, read its RAM again
+            insertModuleFile((confirm ? try? readModuleFile(url: url) : nil) ?? module, url: url)
             RecentFiles.shared.note(url, kind: .cartridge)
         }
     }
@@ -167,6 +182,31 @@ final class CartridgeModel {
         if (confirmLoad(module)) {
             insertBundledFinalGROM99(module)
         }
+    }
+
+    /// Asks once for the folder of a .bin that may have other files (C, D and G) beside it, which the
+    /// sandbox doesn't let the app read. If refused, the file is tried alone.
+    private func requestFolder(of url: URL) {
+        DiskPreviewFolders.startAccessing()
+        let folder = url.deletingLastPathComponent()
+        guard BinModule.mayHaveOtherFiles(url), !Automation.isEnabled,
+              !FileManager.default.isReadableFile(atPath: folder.path) else {
+            return
+        }
+        _ = DiskPreviewFolders.requestAccess(to: folder, title: "Allow Cartridge Files",
+            message: "\(url.lastPathComponent) may be one of several files (C, D and G) that make up a cartridge. "
+                + "Allow TiMac to read this folder to load them together.")
+    }
+
+    /// Offers to insert a .bin that doesn't look like a cartridge
+    private func confirmHeaderless(_ error: BinError) -> Bool {
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = "This doesn't look like a cartridge"
+        alert.informativeText = "\(error.localizedDescription)\n\nInserting it will reset the console."
+        alert.addButton(withTitle: "Cancel")
+        alert.addButton(withTitle: "Insert Anyway")
+        return alert.runModal() == .alertSecondButtonReturn
     }
 
     private func confirmLoad(_ module: Module) -> Bool {
@@ -306,13 +346,20 @@ final class CartridgeModel {
         }
     }
     
-    /// Reads an .rpk cartridge without inserting it, so its name and any errors can be shown first.
-    func readModuleFile(url: URL) throws -> Module {
+    /// Reads an .rpk or .bin cartridge without inserting it, so its name and any errors can be shown first.
+    /// `requiresHeader` refuses a .bin with no TI header; one inserted anyway is restored without it.
+    func readModuleFile(url: URL, requiresHeader: Bool = false) throws -> Module {
+        // The inserted cartridge may be this one, whose saved RAM is read here
+        loadedModule?.saveRAM()
         let accessing = url.startAccessingSecurityScopedResource()
         defer {
             if (accessing) {
                 url.stopAccessingSecurityScopedResource()
             }
+        }
+        if (BinModule.isBin(url)) {
+            DiskPreviewFolders.startAccessing()  // for the other files of its set
+            return try BinModule.load(url: url, requiresHeader: requiresHeader)
         }
         let module = try RPKModule.load(url: url)
         module.catalog = try? RPKCatalog.read(url: url)

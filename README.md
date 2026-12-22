@@ -45,6 +45,17 @@ TiMac emulates the TMS9900 CPU, the Video Display Processor, the TMS9919 sound c
 
 [MAME RPK cartridge images](https://www.ninermame.org/setup/newrpkcarts) can be inserted by selecting **Open Cartridge...** (`⌘O`) from the **Cartridges** menu.  **Cartridge images are not included with TiMac and must be provided by you.**  You must legally possess a copy of any cartridges used with this emulator.
 
+### Raw .bin Images
+
+**Open Cartridge...** also opens `.bin` cartridge images, such as those made for the FinalGROM 99.  You can also choose **Open With > TiMac** in the Finder, or drop one on TiMac's Dock icon.  To open them with a double-click, select a `.bin` in the Finder, choose **File > Get Info**, pick TiMac under **Open with** and click **Change All...**; macOS otherwise uses Archive Utility.
+
+- **Sets of files:** the last letter of the name says what a file holds: `G` is GROM, `C` is ROM and `D` is the second ROM bank.  Open any one of them and TiMac loads the whole set.  The first time, it asks to read the folder, because macOS only gives it the file you picked.
+- **Bank order:** TiMac works it out from the image's headers.  When they don't settle it, a name ending in `-9`, `_9`, `-3` or `_3` means inverted banks.
+- **Cartridge RAM:** images that ask for the FinalGROM 99's RAM or GRAM modes get it, and its contents are saved between launches.
+- **Other files:** if a `.bin` has no TI cartridge header, TiMac says so and lets you insert it anyway.
+
+Cartridges that need other hardware, such as MBX or SuperSpace, still need an `.rpk`.
+
 ### MAME RPK Format
 
 TiMac supports all RPK formats supported by MAME for cartridges:
@@ -408,7 +419,7 @@ A list of every menu item.  Items that need a paused emulator, a cartridge, a di
 - **Restore Recent State**: the last 20 states saved or restored, newest first, and **Clear Menu**.
 
 **Cartridges**
-- **Open Cartridge…** (`⌘O`): inserts a `.rpk` cartridge image (see **Cartridges**).
+- **Open Cartridge…** (`⌘O`): inserts a `.rpk` or `.bin` cartridge image (see **Cartridges**).
 - **Open Recent**: the last 20 cartridges opened, newest first, and **Clear Menu**.
 - **Remove Cartridge**: takes the cartridge out and resets the console.  TiMac asks first.
 - **Insert FinalGROM99** (`⇧⌘O`) and **Reset FinalGROM99** (`⇧⌘R`): see **FinalGROM99**.

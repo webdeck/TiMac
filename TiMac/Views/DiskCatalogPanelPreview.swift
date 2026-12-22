@@ -10,7 +10,7 @@
 import AppKit
 
 
-/// Folders the user allowed the disk choosers to preview, remembered with read-only bookmarks.
+/// Folders the user allowed the choosers to preview, or a .bin cartridge's set to be read from, remembered with read-only bookmarks.
 @MainActor
 enum DiskPreviewFolders {
     private static let bookmarksKey = "DiskPreviewFolderBookmarks"
@@ -44,10 +44,11 @@ enum DiskPreviewFolders {
     }
 
     /// Asks for read access to a folder; true when it was granted.
-    static func requestAccess(to folder: URL) -> Bool {
+    static func requestAccess(to folder: URL, title: String = "Allow Previews",
+                              message: String = "Allow TiMac to read the disk images and cartridges in this folder to preview them.") -> Bool {
         let panel = NSOpenPanel()
-        panel.title = "Allow Previews"
-        panel.message = "Allow TI-99/4A to read the disk images and cartridges in this folder to preview them."
+        panel.title = title
+        panel.message = message
         panel.prompt = "Allow"
         panel.canChooseFiles = false
         panel.canChooseDirectories = true

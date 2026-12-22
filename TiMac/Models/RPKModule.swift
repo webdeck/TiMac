@@ -330,7 +330,7 @@ enum RPKModule {
 
     /// Battery-backed RAM lives in Application Support/NVRAM/<rpk name>/<file>, like MAME's nvram/<system>/.
     /// Names from the file are reduced to their last path component so they can't escape that folder.
-    private static func nvramURL(module: String, file: String) -> URL? {
+    static func nvramURL(module: String, file: String) -> URL? {
         let moduleName = (module as NSString).lastPathComponent
         let fileName = (file as NSString).lastPathComponent
         guard !moduleName.isEmpty, !fileName.isEmpty, (fileName != ".."), (moduleName != ".."),
@@ -344,7 +344,7 @@ enum RPKModule {
 
     /// MAME rounds ROM up to a power of two (starting at 8K) and masks the bank number,
     /// so writes past the last bank wrap around the same way.
-    private static func padToPowerOfTwoBanks(_ rom: Data, minimumSize: Int) -> Data {
+    static func padToPowerOfTwoBanks(_ rom: Data, minimumSize: Int) -> Data {
         var size = minimumSize
         while (size < rom.count) {
             size <<= 1

@@ -407,7 +407,7 @@ struct MCPTools {
     static let open = MCPTools(
         name: "open",
         description: """
-            Opens a cartridge (.rpk, resets the console), disk image (first empty drive, else DSK1), \
+            Opens a cartridge (.rpk or .bin, resets the console), disk image (first empty drive, else DSK1), \
             tape (.wav, CS1 or CS2) or saved state (.tistate, paused only), as opening it from Finder does. Needs the app launched with \
             -AutomationMenu YES too, and the file inside the automation folder (a folder opened with \
             `open -a TiMac <folder>`, which grants the sandbox access); a relative path is taken from \
@@ -443,11 +443,11 @@ struct MCPTools {
                 return
             }
             let isKnown = MainActor.assumeIsolated {
-                url.pathExtension.lowercased() == "rpk" || DiskDrivesModel.isDiskImage(url) || TapeDecksModel.isTape(url)
+                url.pathExtension.lowercased() == "rpk" || BinModule.isBin(url) || DiskDrivesModel.isDiskImage(url) || TapeDecksModel.isTape(url)
                     || EmulatorStateModel.isStateFile(url)
             }
             guard isKnown else {
-                reply(text("\(url.lastPathComponent) isn't a cartridge (.rpk), disk image, tape (.wav) or saved state (.tistate)"), true)
+                reply(text("\(url.lastPathComponent) isn't a cartridge (.rpk or .bin), disk image, tape (.wav) or saved state (.tistate)"), true)
                 return
             }
             let message = Automation.lastMessage

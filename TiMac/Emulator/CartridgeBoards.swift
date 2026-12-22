@@ -4,7 +4,8 @@
 //
 //  Cartridge boards whose >6000->7FFF decode is more than address-latched ROM paging:
 //  cartridge RAM, banks latched from the written data or through the CRU, and split ROM windows.
-//  Each follows the matching board in MAME's ti99 gromport cartridges.cpp (Michael Zapf).
+//  Each follows the matching board in MAME's ti99 gromport cartridges.cpp (Michael Zapf), except
+//  BinRAMBoard, which follows the FinalGROM 99.
 //
 
 import Foundation
@@ -514,6 +515,160 @@ final class GigacartBoard: CartridgeBoard {
     override func inspectionStateRows() -> [ModuleInfoRow] {
         return [ModuleInfoRow(label: "ROM bank", value: String(format: ">%04X of %d", romPage, romBankCount)),
                 ModuleInfoRow(label: "Bank data bits", value: "\(dataBits)")]
+    }
+}
+
+
+/// A .bin image that asks for cartridge RAM, as the FinalGROM 99 runs it (basic.vhdl). RAM mode puts RAM at
+/// >7000->7FFF, starting with the image's contents, in its own half-banks: >60xx selects the ROM's, >68xx the
+/// RAM's. GRAM mode makes the GROMs writable. Unlike the card's, this RAM is saved to `saveURL`.
+final class BinRAMBoard: CartridgeBoard {
+    private static let gramStorage = CartridgeBank.Storage.boardData(0)
+    private static let gramSize = 5 * Module.bankSize
+
+    private let hasRAM: Bool
+    private let saveURL: URL?
+    private let bankMask: Int
+    private let gramLength: Int     // Reads past the loaded GROMs aren't decoded
+    private var memory: [UInt8]     // The ROM image, with RAM in the upper half of each bank
+    private var gram: [UInt8]
+    private var hasChanged = false
+
+    /// `rom` should be a power of two in size, at least 8K.
+    init(rom: Data, gram: Data?, hasRAM: Bool, saveURL: URL?) {
+        self.hasRAM = hasRAM
+        self.saveURL = saveURL
+        bankMask = rom.count / Module.bankSize - 1
+        memory = [UInt8](rom)
+        gramLength = ((gram?.count ?? 0) + Module.bankSize - 1) / Module.bankSize * Module.bankSize
+        self.gram = [UInt8](gram ?? Data()) + [UInt8](repeating: 0, count: gram.map { Self.gramSize - $0.count } ?? 0)
+        super.init(rom: rom, ram: nil, bankSize: Module.bankSize, maxBanks: rom.count / Module.bankSize)
+        if let url = saveURL, let saved = try? Data(contentsOf: url) {
+            load(saved)
+        }
+    }
+
+    override func readByte(_ offset: Int) -> UInt8 {
+        let page = (hasRAM && (offset & 0x1000) != 0) ? ramPage : romPage
+        return memory[(page << 13) | offset]
+    }
+
+    override func writeByte(_ offset: Int, _ value: UInt8) {
+        // Banks latch on the first (odd) byte of the write; only A7-A1 count
+        if ((offset & 0x0001) != 0) {
+            let page = (offset >> 1) & 0x7f & bankMask
+            if (!hasRAM || (offset & 0x1800) == 0) {
+                setRomPage(page)
+            } else if ((offset & 0x1800) == 0x0800) {
+                ramPage = page
+            }
+        }
+        if (hasRAM && (offset & 0x1000) != 0) {
+            memory[(ramPage << 13) | offset] = value
+            hasChanged = true
+        }
+    }
+
+    override func readGromByte(_ address: UInt16) -> UInt8? {
+        let offset = Int(address) - 0x6000
+        return (0..<gramLength).contains(offset) ? gram[offset] : nil
+    }
+
+    override func writeGromByte(_ address: UInt16, _ value: UInt8) {
+        if (isGRAM(address)) {
+            gram[Int(address) - 0x6000] = value
+            hasChanged = true
+        }
+    }
+
+    override func isGRAM(_ address: UInt16) -> Bool {
+        return !gram.isEmpty && address >= 0x6000
+    }
+
+    // MARK: - Saved RAM
+
+    private var contents: Data { Data(memory) + Data(gram) }
+
+    private func load(_ data: Data) {
+        guard data.count == memory.count + gram.count else {
+            return
+        }
+        memory = [UInt8](data.prefix(memory.count))
+        gram = [UInt8](data.suffix(gram.count))
+    }
+
+    override func saveRAM() {
+        guard hasChanged, let url = saveURL else {
+            return
+        }
+        do {
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try contents.write(to: url, options: .atomic)
+            hasChanged = false
+        } catch {
+            print("BinRAMBoard: Unable to save cartridge RAM to \(url.path): \(error.localizedDescription)")
+        }
+    }
+
+    override func saveExtraState() -> Data? {
+        return contents
+    }
+
+    override func restoreExtraState(_ data: Data) {
+        load(data)
+        ramPage &= bankMask
+        hasChanged = true
+    }
+
+    // MARK: - Module Explorer
+
+    override func inspectionBanks() -> [CartridgeBank] {
+        var banks: [CartridgeBank] = []
+        for bank in 0..<romBankCount {
+            let number = romBankCount > 1 ? " bank \(bank)" : ""
+            banks.append(CartridgeBank(storage: .boardROM, offset: bank * bankSize, size: hasRAM ? 0x1000 : bankSize,
+                                       title: "ROM" + number, address: 0x6000, isGROM: false, isWritable: false))
+            if (hasRAM) {
+                banks.append(CartridgeBank(storage: .boardRAM, offset: bank * bankSize + 0x1000, size: 0x1000,
+                                           title: "RAM" + number, address: 0x7000, isGROM: false, isWritable: true))
+            }
+        }
+        for offset in stride(from: 0, to: gramLength, by: Module.bankSize) {
+            banks.append(CartridgeBank(storage: Self.gramStorage, offset: offset, size: Module.bankSize,
+                                       title: "GRAM \(offset / Module.bankSize + 3)", address: 0x6000 + offset,
+                                       isGROM: true, isWritable: true))
+        }
+        return banks
+    }
+
+    override func isMapped(_ bank: CartridgeBank) -> Bool {
+        if (bank.storage == .boardRAM) {
+            return romBankCount > 1 && bank.offset / bankSize == ramPage
+        }
+        return super.isMapped(bank)
+    }
+
+    override func inspectByte(_ bank: CartridgeBank, _ index: Int) -> UInt8 {
+        return bank.storage == Self.gramStorage ? gram[bank.offset + index] : memory[bank.offset + index]
+    }
+
+    override func inspectWrite(_ bank: CartridgeBank, _ index: Int, _ value: UInt8) {
+        if (bank.storage == Self.gramStorage) {
+            gram[bank.offset + index] = value
+        } else if (bank.storage == .boardRAM) {
+            memory[bank.offset + index] = value
+        } else {
+            return
+        }
+        hasChanged = true
+    }
+
+    override func inspectionStateRows() -> [ModuleInfoRow] {
+        var rows = super.inspectionStateRows()
+        if (hasRAM && romBankCount > 1) {
+            rows.append(ModuleInfoRow(label: "RAM bank", value: "\(ramPage) of \(romBankCount)"))
+        }
+        return rows
     }
 }
 
