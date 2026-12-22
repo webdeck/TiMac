@@ -516,7 +516,8 @@ final class EmulatorWindowScale {
         !isFullScreen && scale <= largestFittingScale
     }
 
-    /// Whether the emulator window is open, for the Full Screen command.
+    /// Whether the emulator window is up, for the Full Screen command. Never cleared: opening a file makes
+    /// SwiftUI close the window and show the same one again, without another attach.
     var hasWindow: Bool {
         windowIsOpen
     }
@@ -569,14 +570,6 @@ final class EmulatorWindowScale {
             },
             NotificationCenter.default.addObserver(forName: NSWindow.didBecomeKeyNotification, object: window, queue: .main) { _ in
                 MainActor.assumeIsolated { self.allowFullScreen() }
-            },
-            NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: window, queue: .main) { _ in
-                MainActor.assumeIsolated {
-                    // Reopening attaches the window again
-                    self.windowIsOpen = false
-                    self.window = nil
-                    self.isFullScreen = false
-                }
             },
             NotificationCenter.default.addObserver(forName: NSWindow.didChangeScreenNotification, object: window, queue: .main) { _ in
                 MainActor.assumeIsolated { self.updateFit() }
