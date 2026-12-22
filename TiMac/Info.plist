@@ -56,6 +56,19 @@
 				<string>com.microsoft.waveform-audio</string>
 			</array>
 		</dict>
+		<dict>
+			<key>CFBundleTypeExtensions</key>
+			<array>
+				<string>obj</string>
+				<string>o</string>
+			</array>
+			<key>CFBundleTypeName</key>
+			<string>TI-99/4A Object File</string>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>LSHandlerRank</key>
+			<string>Alternate</string>
+		</dict>
 	</array>
 	<key>SUEnableAutomaticChecks</key>
 	<string>$(TIMAC_UPDATE_CHECKS)</string>

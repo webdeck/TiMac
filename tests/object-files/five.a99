@@ -1,0 +1,10 @@
+       AORG >A000
+SFIRST LIMI 0
+       LWPI >8300
+       LI   R1,>5858
+       LI   R0,>0044
+       MOVB R0,@>8C02
+       NOP
+FV1    INC  @>B000
+       JMP  FV1
+SLAST  END

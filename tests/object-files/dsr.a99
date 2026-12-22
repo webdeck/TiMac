@@ -1,0 +1,26 @@
+       DEF  READ
+       REF  DSRLNK,VMBW,VMBR
+READ   LI   R0,>1000
+       LI   R1,PAB
+       LI   R2,20
+       BLWP @VMBW
+       LI   R6,>1009
+       MOV  R6,@>8356
+       BLWP @DSRLNK
+       DATA 8
+       STST R7
+       LI   R0,>1100
+       LI   R1,BUF
+       LI   R2,32
+       BLWP @VMBR
+       LI   R0,96
+       BLWP @VMBW
+RL     LIMI 2
+       LIMI 0
+       JMP  RL
+PAB    DATA >0500,>1100,>0000,>1000
+       BYTE 0,9
+       TEXT 'DSK1.FIVE '
+       EVEN
+BUF    BSS  32
+       END  READ

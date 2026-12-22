@@ -19,8 +19,10 @@ enum Automation {   // its state is used on the main thread
     /// Typed in the State panel: the file names (comma-separated) a file panel picks in `folder`
     static var fileNames = ""
 
+    /// Keeps the message for the State panel and MCP server, and under automation writes it to stderr
     static func report(_ message: String) {
         lastMessage = message
+        guard isEnabled else { return }
         FileHandle.standardError.write(Data("Automation: \(message)\n".utf8))
     }
 

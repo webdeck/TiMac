@@ -1,0 +1,18 @@
+       IDT  'HELLO'
+       REF  VMBW,KSCAN,VDPWA
+       DEF  HELLO
+HELLO  LWPI WS
+       LI   R0,2*32+4
+       LI   R1,MSG
+       LI   R2,17
+       BLWP @VMBW
+       CLR  @>8374
+LOOP   LIMI 2
+       LIMI 0
+       INC  @COUNT
+       JMP  LOOP
+MSG    TEXT 'HELLO FROM TIMAC!'
+       EVEN
+COUNT  DATA 0
+WS     BSS  32
+       END  HELLO

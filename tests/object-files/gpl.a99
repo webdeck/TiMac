@@ -1,0 +1,15 @@
+       DEF  GPLT
+       REF  GPLLNK,VSBW,KSCAN
+GPLT   BLWP @GPLLNK
+       DATA >0034
+       CLR  @>8374
+K1     BLWP @KSCAN
+       MOVB @>8375,R1
+       CI   R1,>FF00
+       JHE  K1
+       CLR  R0
+       BLWP @VSBW
+       LIMI 2
+       LIMI 0
+       JMP  K1
+       END  GPLT

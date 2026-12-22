@@ -1,0 +1,4 @@
+       DEF  RETN
+RETN   INC  @>AA00
+       B    *R11
+       END  RETN

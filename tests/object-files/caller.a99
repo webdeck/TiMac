@@ -1,0 +1,7 @@
+       DEF  MAIN
+       REF  SUB
+MAIN   LWPI >8300
+       CLR  R5
+M1     BL   @SUB
+       JMP  M1
+       END  MAIN

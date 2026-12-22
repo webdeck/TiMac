@@ -23,6 +23,38 @@ struct TIFileContents: Equatable {
     var image: [UInt8]? = nil
     /// An archive's files, which the contents sheet lists and opens
     var members: [TIArchive.Member]? = nil
+    /// An option 3 object file's contents, for ObjectLoader to link
+    var object: TIObjectFile? = nil
+}
+
+
+/// What an option 3 object file loads, before its modules have addresses
+struct TIObjectFile: Equatable {
+    /// An absolute address or value, or one relative to a module's start (`module` indexes `modules`)
+    struct Value: Equatable {
+        let value: Int
+        let module: Int?
+    }
+    struct Module: Equatable {
+        let name: String
+        let length: Int
+    }
+    struct Word: Equatable {
+        let at: Value
+        let word: Value
+    }
+    struct Symbol: Equatable {
+        let name: String
+        let address: Value
+    }
+    var modules: [Module] = []
+    var words: [Word] = []
+    var definitions: [Symbol] = []
+    /// Each one's address is its last use; each use holds the address of the one before, ending at 0
+    var references: [Symbol] = []
+    var entry: Value? = nil
+    /// The first thing TI's loader would stop at
+    var problem: String? = nil
 }
 
 
@@ -200,14 +232,14 @@ enum TIFileDecoder {
 
     /// A PROGRAM file's image: it ends EOF-offset bytes into its last sector. `partial` data
     /// (not the last sector) is kept whole.
-    private static func programImage(_ file: TIDiskFile, data: [UInt8], partial: Bool = false) -> [UInt8] {
+    static func programImage(_ file: TIDiskFile, data: [UInt8], partial: Bool = false) -> [UInt8] {
         let eof = Int(file.fdr[0x10])
         let length = (partial || eof == 0 || data.isEmpty) ? data.count : max(0, data.count - 256 + eof)
         return Array(data.prefix(length))
     }
 
     /// A BASIC program's header: check word, line table end and start, top of memory.
-    private static func basicHeader(_ image: [UInt8]) -> (end: Int, start: Int, top: Int, isProtected: Bool)? {
+    static func basicHeader(_ image: [UInt8]) -> (end: Int, start: Int, top: Int, isProtected: Bool)? {
         guard image.count >= 8 else {
             return nil
         }
@@ -221,10 +253,11 @@ enum TIFileDecoder {
     }
 
     /// An Editor/Assembler option 5 memory image's header: >FFFF when another file follows
-    /// (>0000 for the last), the length including the 6-byte header, and the load address.
+    /// (>0000 for the last), the length, and the load address. Assemblers count the 6-byte header in the length;
+    /// many files don't (see `MemoryImage.bytes`).
     /// `size` is the whole image's size when `image` is only its start. The length must fit the
     /// file's last sector, and the load address can't be in the console ROM.
-    private static func memoryImageHeader(_ image: [UInt8], size: Int? = nil) -> (more: Bool, length: Int, load: Int)? {
+    static func memoryImageHeader(_ image: [UInt8], size: Int? = nil) -> (more: Bool, length: Int, load: Int)? {
         guard image.count >= 8 else {
             return nil
         }
@@ -239,7 +272,7 @@ enum TIFileDecoder {
 
     /// The name of the file before or after `name` in an option 5 chain: its last character
     /// one lower or higher.
-    private static func chainName(_ name: String, step: Int) -> String? {
+    static func chainName(_ name: String, step: Int) -> String? {
         guard let last = name.unicodeScalars.last, let next = Unicode.Scalar(Int(last.value) + step),
               next.value > 0x20, next.value < 0x7f else {
             return nil
@@ -247,46 +280,68 @@ enum TIFileDecoder {
         return String(name.unicodeScalars.dropLast()) + String(next)
     }
 
+    /// One file of an option 5 program: its image, header included, and what the header says
+    struct MemoryImage {
+        let name: String
+        let image: [UInt8]
+        let header: (more: Bool, length: Int, load: Int)
+        /// The bytes it loads at `header.load`. TI's loader copies the header's length from after the
+        /// header, whether or not the length counts it: chains made by tools that don't count it
+        /// (Cosmic Cretins) have code in the last 6 bytes.
+        var bytes: [UInt8] { Array(image[6..<min(image.count, header.length + 6)]) }
+    }
+
+    /// The option 5 files from `name` on, while the flag says another follows. `next` gets a
+    /// PROGRAM file's image by name. `problem` says why the chain stops early.
+    static func memoryImages(_ name: String, _ image: [UInt8], next: (String) -> [UInt8]?) -> (files: [MemoryImage], problem: String?) {
+        guard let header = memoryImageHeader(image), basicHeader(image) == nil else {
+            return ([], "\(name) isn't an option 5 memory image")
+        }
+        var files = [MemoryImage(name: name, image: image, header: header)]
+        while let last = files.last, last.header.more {
+            guard files.count < 32 else {
+                return (files, "it has more than 32 files")
+            }
+            guard let nextName = chainName(last.name, step: 1), let nextImage = next(nextName) else {
+                return (files, "\(chainName(last.name, step: 1) ?? "?") isn't in this directory")
+            }
+            guard let nextHeader = memoryImageHeader(nextImage) else {
+                return (files, "\(nextName) isn't an option 5 memory image")
+            }
+            files.append(MemoryImage(name: nextName, image: nextImage, header: nextHeader))
+        }
+        return (files, nil)
+    }
+
     /// An option 5 program from this file on: each file's header and dump, following the
     /// files whose last character is one higher while the flag says another follows.
     private static func optionFiveChain(_ file: TIDiskFile, image: [UInt8], sibling: Sibling?) -> TIFileContents? {
-        guard let sibling = sibling, let header = memoryImageHeader(image), basicHeader(image) == nil else {
+        guard let sibling = sibling else {
+            return nil
+        }
+        let (images, problem) = memoryImages(file.name, image) { name in
+            guard let next = sibling(name), next.file.fdr.count == 256, (next.file.fdr[0x0c] & 0x01) != 0 else { return nil }
+            return programImage(next.file, data: next.data)
+        }
+        guard let header = images.first?.header else {
             return nil
         }
         var lines: [String] = []
-        var name = file.name, current = image, currentHeader = header
-        var files = 0, bytes = 0
-        var missing: String? = nil
-        while (true) {
-            files += 1
-            bytes += currentHeader.length - 6
-            let end = currentHeader.load + currentHeader.length - 7
-            lines.append(String(format: "%@: %d bytes at >%04X->%04X%@", name, currentHeader.length - 6,
-                                currentHeader.load, end & 0xffff,
-                                currentHeader.more ? ", another file follows" : ", the last file"))
-            lines += dump(Array(current[6..<min(current.count, currentHeader.length)]), address: currentHeader.load)
-            guard currentHeader.more, files < 32 else {
-                break
-            }
-            guard let nextName = chainName(name, step: 1), let next = sibling(nextName),
-                  (next.file.fdr.count == 256 && (next.file.fdr[0x0c] & 0x01) != 0) else {
-                missing = chainName(name, step: 1) ?? "?"
+        for file in images {
+            if (!lines.isEmpty) {
                 lines.append("")
-                lines.append("\(missing!) isn't in this directory")
-                break
             }
-            let nextImage = programImage(next.file, data: next.data)
-            guard let nextHeader = memoryImageHeader(nextImage) else {
-                missing = nextName
-                lines.append("")
-                lines.append("\(nextName) isn't an option 5 memory image")
-                break
-            }
-            lines.append("")
-            name = nextName
-            current = nextImage
-            currentHeader = nextHeader
+            let bytes = file.bytes, end = file.header.load + bytes.count - 1
+            lines.append(String(format: "%@: %d bytes at >%04X->%04X%@", file.name, bytes.count,
+                                file.header.load, end & 0xffff,
+                                file.header.more ? ", another file follows" : ", the last file"))
+            lines += dump(bytes, address: file.header.load)
         }
+        if let problem = problem {
+            lines += ["", problem]
+        }
+        let files = images.count
+        let bytes = images.reduce(0) { $0 + $1.bytes.count }
         // The first file's load address is the entry point
         var start = "; the first file, entry >" + String(format: "%04X", header.load)
         if let previousName = chainName(file.name, step: -1), let previous = sibling(previousName),
@@ -294,7 +349,7 @@ enum TIFileDecoder {
             start = "; continues \(previousName), so the entry point is in an earlier file"
         }
         let description = "Editor/Assembler option 5 program: \(files) file\(files == 1 ? "" : "s"), \(bytes) bytes\(start)"
-            + (missing != nil ? "; the chain is incomplete" : "")
+            + (problem != nil ? "; the chain is incomplete" : "")
         return TIFileContents(description: description, lines: lines, kind: optionFiveKind(header))
     }
 
@@ -313,10 +368,11 @@ enum TIFileDecoder {
             }
         }
         if let header = memoryImageHeader(image) {
+            let bytes = MemoryImage(name: "", image: image, header: header).bytes
             let more = header.more ? "; another file follows (its name ends in the next character)" : ""
             return TIFileContents(description: String(format: "Editor/Assembler option 5 memory image: %d bytes at >%04X%@",
-                                                      header.length - 6, header.load, more),
-                                  lines: dump(Array(image[6..<min(image.count, header.length)]), address: header.load),
+                                                      bytes.count, header.load, more),
+                                  lines: dump(bytes, address: header.load),
                                   kind: optionFiveKind(header))
         }
         return TIFileContents(description: "Program image: \(image.count) bytes, not BASIC or an Editor/Assembler image",
@@ -580,11 +636,19 @@ enum TIObjectDecoder {
         var location = 0, locationIsRelocatable = true
         var badChecksums = 0, checksums = 0
         var ended = false
+        var object = TIObjectFile()
 
+        /// The value as the object file has it, relative to the module being read
+        func raw(_ value: Int, _ isRelocatable: Bool) -> TIObjectFile.Value {
+            return .init(value: value & 0xffff, module: isRelocatable ? max(0, object.modules.count - 1) : nil)
+        }
         func address(_ value: Int, _ isRelocatable: Bool) -> String {
             return String(format: isRelocatable ? "R>%04X" : ">%04X", value & 0xffff)
         }
-        func store(_ word: Int) {
+        func store(_ value: Int, isRelocatable: Bool) {
+            object.words.append(.init(at: raw(locationIsRelocatable ? location - base : location, locationIsRelocatable),
+                                      word: raw(value, isRelocatable)))
+            let word = (isRelocatable ? value + base : value) & 0xffff
             if (locationIsRelocatable) {
                 relocatable[location & 0xffff] = UInt8(word >> 8)
                 relocatable[(location + 1) & 0xffff] = UInt8(word & 0xff)
@@ -644,6 +708,9 @@ enum TIObjectDecoder {
                     flushData()
                     base = nextBase
                     nextBase = base + ((length + 1) & ~1)
+                    location = base
+                    locationIsRelocatable = true
+                    object.modules.append(.init(name: n, length: length))
                     modules.append(n.isEmpty ? "(no name)" : n)
                     parts.append(String(format: "0 program ID %@, relocatable length >%04X", n, length)
                                  + (base != 0 ? String(format: ", placed at R>%04X", base) : ""))
@@ -653,6 +720,7 @@ enum TIObjectDecoder {
                     let isRelocatable = tag == 0x32
                     let where_ = address(isRelocatable ? v + base : v, isRelocatable)
                     entries.append(where_)
+                    object.entry = object.entry ?? raw(v, isRelocatable)
                     parts.append("\(tagText) entry \(where_)")
                 case 0x33, 0x34, 0x35, 0x36, 0x47, 0x48:
                     guard let v = value(), let n = name(6) else { problem = "short"; break }
@@ -663,9 +731,11 @@ enum TIObjectDecoder {
                     switch (tag) {
                     case 0x33, 0x34:
                         references.append(symbol)
+                        object.references.append(.init(name: n, address: raw(v, isRelocatable)))
                         parts.append("\(tagText) REF \(n) last use \(where_)")
                     case 0x35, 0x36:
                         definitions.append(symbol)
+                        object.definitions.append(.init(name: n, address: raw(v, isRelocatable)))
                         parts.append("\(tagText) DEF \(n) = \(where_)")
                     default:
                         symbols.append(symbol)
@@ -680,6 +750,7 @@ enum TIObjectDecoder {
                         parts.append(String(format: "7 checksum >%04X OK", v))
                     } else {
                         badChecksums += 1
+                        object.problem = object.problem ?? "record \(index + 1) has a bad checksum"
                         parts.append(String(format: "7 checksum >%04X BAD (sum says >%04X)", v, expected))
                     }
                 case 0x38:
@@ -695,15 +766,16 @@ enum TIObjectDecoder {
                 case 0x42:
                     guard let v = value() else { problem = "short"; break }
                     data.append(String(format: "%04X", v))
-                    store(v)
+                    store(v, isRelocatable: false)
                 case 0x43:
                     guard let v = value() else { problem = "short"; break }
                     data.append(String(format: "R%04X", (v + base) & 0xffff))
-                    store(v + base)
+                    store(v, isRelocatable: true)
                 case 0x44:
                     guard let v = value() else { problem = "short"; break }
                     flushData()
                     parts.append(String(format: "D load bias >%04X", v))
+                    object.problem = object.problem ?? "record \(index + 1) has a load bias tag (D), which the loader doesn't allow"
                 case 0x46:
                     flushData()
                     parts.append("F end of record")
@@ -723,6 +795,7 @@ enum TIObjectDecoder {
                 }
                 if let problem = problem {
                     flushData()
+                    object.problem = object.problem ?? "record \(index + 1) " + (problem == "short" ? "is cut short" : "has an \(problem)")
                     parts.append(problem == "short" ? "\(tagText) cut short" : problem)
                     break tagLoop
                 }
@@ -799,9 +872,10 @@ enum TIObjectDecoder {
             description += badChecksums == 0 ? ", checksums OK" : ", \(badChecksums) of \(checksums) checksums bad"
         }
         if (!ended) {
+            object.problem = object.problem ?? "it has no end-of-file record, so part of it may be missing"
             description += ", no end-of-file record"
         }
-        return TIFileContents(description: description, lines: lines, kind: kind)
+        return TIFileContents(description: description, lines: lines, kind: kind, object: object)
     }
 
     /// 16-byte rows of the loaded bytes; "--" for bytes nothing loads, "…" between gaps.

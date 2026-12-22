@@ -42,11 +42,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         SDL_Quit()
     }
 
-    /// Cartridges, disk images, tapes and saved states opened from Finder or `open -a TiMac file…`, at launch or later.
+    /// Cartridges, disk images, tapes, saved states and E/A programs opened from Finder or `open -a TiMac file…`, at launch or later.
     /// Unlike SwiftUI's onOpenURL, which gets only the first, this gets every file opened at once;
     /// each one's alert waits for the one before it.
     func application(_ application: NSApplication, open urls: [URL]) {
-        urls.forEach(Self.open)
+        // Object files opened together are one program
+        let isOther = { url in Self.isKnownType(url) || !ObjectFileModel.isObjectFile(url) }
+        let programs = urls.filter { !isOther($0) }
+        urls.filter(isOther).forEach(Self.open)
+        if (!programs.isEmpty) {
+            ObjectFileModel.shared.open(programs)
+        }
     }
 
     /// One opened file (also the MCP server's `open` tool)
@@ -60,9 +66,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             DiskDrivesModel.shared.openDiskImageURL(url)
         } else if (TapeDecksModel.isTape(url)) {
             TapeDecksModel.shared.openTapeURL(url)
+        } else if (!isKnownType(url) && ObjectFileModel.isObjectFile(url)) {
+            ObjectFileModel.shared.open([url])
         } else {
             CartridgeModel.shared.openCartridgeURL(url)
         }
+    }
+
+    /// A folder, or a file whose extension says what it is
+    @MainActor static func isKnownType(_ url: URL) -> Bool {
+        url.hasDirectoryPath || url.pathExtension.lowercased() == "rpk" || BinModule.isBin(url) || DiskDrivesModel.isDiskImage(url)
+            || TapeDecksModel.isTape(url) || EmulatorStateModel.isStateFile(url)
     }
 }
 

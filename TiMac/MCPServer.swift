@@ -190,7 +190,7 @@ struct MCPTools {
     /// Replies with a content block (`text(_:)`, or an image) and whether it's an error
     let run: (_ arguments: [String: Any], _ reply: @escaping ([String: Any], Bool) -> Void) -> Void
 
-    static let all: [MCPTools] = [typeText, readScreen, state, peek, poke, open, saveState, loadState, openWindow, closeWindow, cru, sound, heatMap, speech, grommy2, gramKracker, pcode, serial, thermal, ide, cf7, ramDisk, strangeCart, removeCartridge, reset, pause, resume, step, loadInterrupt, screenshot, quit, waitForText, breakpoints, joystick, mbx, menu, pasteboard, alert, ui]
+    static let all: [MCPTools] = [typeText, readScreen, state, peek, poke, open, loadObject, saveState, loadState, openWindow, closeWindow, cru, sound, heatMap, speech, grommy2, gramKracker, pcode, serial, thermal, ide, cf7, ramDisk, strangeCart, removeCartridge, reset, pause, resume, step, loadInterrupt, screenshot, quit, waitForText, breakpoints, joystick, mbx, menu, pasteboard, alert, ui]
 
     static func text(_ text: String) -> [String: Any] { ["type": "text", "text": text] }
 
@@ -408,7 +408,7 @@ struct MCPTools {
         name: "open",
         description: """
             Opens a cartridge (.rpk or .bin, resets the console), disk image (first empty drive, else DSK1), \
-            tape (.wav, CS1 or CS2) or saved state (.tistate, paused only), as opening it from Finder does. Needs the app launched with \
+            tape (.wav, CS1 or CS2), saved state (.tistate, paused only) or E/A program (see load_object), as opening it from Finder does. Needs the app launched with \
             -AutomationMenu YES too, and the file inside the automation folder (a folder opened with \
             `open -a TiMac <folder>`, which grants the sandbox access); a relative path is taken from \
             that folder. With drive, path is a folder in it, inserted as a disk.
@@ -443,19 +443,65 @@ struct MCPTools {
                 return
             }
             let isKnown = MainActor.assumeIsolated {
-                url.pathExtension.lowercased() == "rpk" || BinModule.isBin(url) || DiskDrivesModel.isDiskImage(url) || TapeDecksModel.isTape(url)
-                    || EmulatorStateModel.isStateFile(url)
+                AppDelegate.isKnownType(url) || ObjectFileModel.isObjectFile(url)
             }
             guard isKnown else {
-                reply(text("\(url.lastPathComponent) isn't a cartridge (.rpk or .bin), disk image, tape (.wav) or saved state (.tistate)"), true)
+                reply(text("\(url.lastPathComponent) isn't a cartridge (.rpk or .bin), disk image, tape (.wav), saved state (.tistate) or E/A program"), true)
                 return
             }
             let message = Automation.lastMessage
             MainActor.assumeIsolated { AppDelegate.open(url) }
-            // Loading runs once no alert is up; a failure lands in Automation.lastMessage
+            // Loading runs once no alert is up; a failure (or an E/A program's addresses) lands in Automation.lastMessage
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
-                let failed = Automation.lastMessage != message
-                reply(text(failed ? Automation.lastMessage : "Opened \(url.lastPathComponent)"), failed)
+                let hasMessage = Automation.lastMessage != message
+                reply(text(hasMessage ? Automation.lastMessage : "Opened \(url.lastPathComponent)"),
+                      hasMessage && !Automation.lastMessage.hasPrefix("Loaded"))
+            }
+        })
+
+    static let loadObject = MCPTools(
+        name: "load_object",
+        description: "Loads Editor/Assembler option 3 object files (linked together) or an option 5 program straight into memory "
+            + "and starts it, without asking. Without `start` it starts at the file's own entry; a file with none is loaded "
+            + "but not started. While paused it stops at the entry. Lists the modules, DEFs and addresses. Relative paths are "
+            + "in the granted folder.",
+        inputSchema: ["type": "object", "properties": [
+            "files": ["type": "array", "items": ["type": "string"], "description": "Paths; for an option 5 program, its first file is enough"],
+            "start": ["type": "string", "description": "A DEF's name, or a hex address with >"],
+            "run": ["type": "boolean", "description": "false loads without starting"],
+        ] as [String: Any], "required": ["files"]],
+        run: { arguments, reply in
+            let paths = arguments["files"] as? [String] ?? []
+            let start = arguments["start"] as? String
+            var how = ObjectFileModel.Start.automatic
+            if (arguments["run"] as? Bool == false) {
+                how = .none
+            } else if let start = start, start.hasPrefix(">") {
+                guard let address = Int(start.dropFirst(), radix: 16), ObjectLoader.isLoadable(address), address % 2 == 0 else {
+                    return reply(text("start: \(start) isn't an even address in RAM"), true)
+                }
+                how = .address(address)
+            }
+            guard !paths.isEmpty else {
+                return reply(text("files is empty"), true)
+            }
+            MainActor.assumeIsolated {
+                var urls: [URL] = []
+                for path in paths {
+                    if (path.hasPrefix("/")) {
+                        urls.append(URL(fileURLWithPath: path))
+                    } else if let folder = Automation.folder {
+                        urls.append(folder.appendingPathComponent(path))
+                    } else {
+                        return reply(text("Open a folder first, with open -a TiMac <folder>, or give a full path"), true)
+                    }
+                }
+                do {
+                    let symbol = (start?.hasPrefix(">") ?? true) ? nil : start
+                    reply(text(try ObjectFileModel.shared.load(urls, start: how, confirm: false, startSymbol: symbol) ?? ""), false)
+                } catch {
+                    reply(text(error.localizedDescription), true)
+                }
             }
         })
 

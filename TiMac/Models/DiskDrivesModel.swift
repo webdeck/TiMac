@@ -44,7 +44,7 @@ final class FloppyImageFile: @unchecked Sendable {
 }
 
 
-/// The recent lists for floppies, hard disks, tapes, cartridges, saved states, StrangeCart flash images and GRAM files: the last files inserted
+/// The recent lists for floppies, hard disks, tapes, cartridges, saved states, StrangeCart flash images, GRAM files and E/A programs: the last files inserted
 /// by the user (not restored at launch), newest first, kept as security-scoped bookmarks so the
 /// sandbox lets them open again.
 @MainActor
@@ -63,6 +63,7 @@ final class RecentFiles {
         case state = "RecentStates"
         case strangeCartFlash = "RecentStrangeCartFlashImages"
         case gram = "RecentGRAMFiles"
+        case program = "RecentPrograms"
     }
 
     struct Entry {
@@ -88,7 +89,7 @@ final class RecentFiles {
     /// Puts `url` first in the list, read-only for all but disks and tapes.
     func note(_ url: URL, kind: Kind) {
         var options: URL.BookmarkCreationOptions = [.withSecurityScope]
-        if ([.cartridge, .state, .strangeCartFlash, .gram].contains(kind)) {
+        if ([.cartridge, .state, .strangeCartFlash, .gram, .program].contains(kind)) {
             options.insert(.securityScopeAllowOnlyReadAccess)
         }
         guard let bookmark = try? url.bookmarkData(options: options, includingResourceValuesForKeys: nil, relativeTo: nil) else {

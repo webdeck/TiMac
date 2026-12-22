@@ -115,6 +115,16 @@ struct EmulatorCommands: Commands {
 
             Divider()
 
+            Button("Load E/A Program…") {
+                ObjectFileModel.shared.openWithPanel()
+            }
+
+            RecentFilesMenu(title: "Load Recent E/A Program", kind: .program) { url in
+                ObjectFileModel.shared.open([url])
+            }
+
+            Divider()
+
             Button("Save State…") {
                 EmulatorStateModel.shared.saveWithPanel()
             }

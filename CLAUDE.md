@@ -55,6 +55,7 @@ Details per area live in `docs/`. Read the file before working in that area, and
 | Disk controllers (FD1771, CorComp, Myarc DDCC-1, HFDC), disk formats, CHD, title bar lights, Quick Look | `docs/disks.md` |
 | Folder disks (FIAD): a Mac folder in DSK/WDS drives, two-way copying, open-file detection, BASIC source, format refusal | `docs/folder-disks.md` |
 | Disk Explorer (catalog, file decoders, import/rename/delete, sectors, track, log) | `docs/disk-explorer.md` |
+| E/A option 3 and 5 programs straight into memory (linking, E/A utilities, start state) | `docs/object-files.md` |
 | Cassette tapes (CS1/CS2, `.wav`, Tapes menu, title bar cassettes) | `docs/cassette.md` |
 | TIPI connection, `tools/tipi-to-chd.py` | `docs/tipi.md` |
 | Console models (4A/4QI/99/4), VDPs, pico9918-core, F18A | `docs/console-vdp.md` |
@@ -78,7 +79,7 @@ Details per area live in `docs/`. Read the file before working in that area, and
 | TI BASIC Explorer (memory layout, the line-start hook at >1990/>19BA, Step Line/Over, BASIC line and variable write breakpoints) | `docs/basic-explorer.md` |
 | Saved states (`.tistate`, what's exact, media, PICO9918 limits) | `docs/save-state.md` |
 | Automation launch flag (background-clickable pickers, Automation menu) | `docs/automation.md` |
-| MCP server launch flag (`type`, `read_screen`, `state`, `peek`/`poke`, `open`, `open_window`/`close_window`, `ui`, `menu`, `alert`, `pasteboard`, `remove_cartridge`, `save_state`/`load_state`, `pause`/`step`, `load_interrupt`, `screenshot`, `quit`, `wait_for_text`, `breakpoints`, `joystick`, `cru`, `sound` (with the SID and FORTi), `heatmap`, `speech`, `grommy2`, `gramkracker`, `pcode`, `serial`, `thermal`, `mbx`, `strangecart`, `ramdisk`, `ide`, `cf7` tools) | `docs/mcp.md` |
+| MCP server launch flag (`type`, `read_screen`, `state`, `peek`/`poke`, `open`, `load_object`, `open_window`/`close_window`, `ui`, `menu`, `alert`, `pasteboard`, `remove_cartridge`, `save_state`/`load_state`, `pause`/`step`, `load_interrupt`, `screenshot`, `quit`, `wait_for_text`, `breakpoints`, `joystick`, `cru`, `sound` (with the SID and FORTi), `heatmap`, `speech`, `grommy2`, `gramkracker`, `pcode`, `serial`, `thermal`, `mbx`, `strangecart`, `ramdisk`, `ide`, `cf7` tools) | `docs/mcp.md` |
 | Licenses of ported code, packages and bundled tools; what a release needs | `docs/licensing.md` |
 | Check for Updates (Sparkle), the appcast, making a release | `docs/updates.md` |
 | Help > Report a Bug (the zip, `LogRing` stdout/stderr capture, prefilled GitHub issue) | `docs/bug-reports.md` |
@@ -126,6 +127,7 @@ Details per area live in `docs/`. Read the file before working in that area, and
 | Read registers, >8379, VDP state, scans per second | `state` | the Automation State panel, `onAppear` print hooks |
 | Read or patch memory, VRAM, GROM | `peek`; `poke` while paused | Memory/VRAM Explorer, hooks |
 | Insert a cartridge, disk or tape | `open` (a name in the granted folder; with `drive`, a folder as a disk) | `open -g -a <app> file` |
+| Load an assembled `.obj` or an option 5 program and run it | `load_object` (`files`, `start`, `run`) | the Editor/Assembler's menus |
 | Remove the cartridge | `remove_cartridge` | Cartridges > Remove Cartridge |
 | Open, close an explorer or Settings, or pick its tab | `open_window` (with `tab`), `close_window` | the Window menu, tab clicks |
 | Save or restore the whole machine | `save_state`, `load_state` (paused) | — |

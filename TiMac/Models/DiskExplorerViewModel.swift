@@ -1640,6 +1640,30 @@ final class DiskExplorerViewModel: RefreshableViewModel, HexEditable {
         viewedFile = ViewedFile(name: "\(selectedDrive.name).\(name)", contents: contents)
     }
 
+    /// Loads an option 3 object file or option 5 program straight into memory, from a drive in use too
+    func loadIntoMemory(_ row: CatalogFileRow) {
+        guard let reader = sectorReader() else { return }
+        let siblings = allCatalogRows.filter { $0.directory == row.directory && !$0.isDirectory }
+        do {
+            let (data, unreadable) = Self.readData(row.file, reader)
+            guard unreadable == 0, let contents = ObjectLoader.read(row.file, data: data) else {
+                throw ObjectLoaderError(unreadable > 0 ? "Some of its sectors can't be read." : "It isn't an option 3 object file or an option 5 program file.")
+            }
+            let file = ObjectLoader.File(name: row.file.name, contents: contents)
+            let result = try ObjectFileModel.shared.load([file], start: .automatic, confirm: true) { name in
+                guard let other = siblings.first(where: { $0.file.name == name })?.file else { return nil }
+                let (data, unreadable) = Self.readData(other, reader)
+                guard unreadable == 0, case .image(let image)? = ObjectLoader.read(other, data: data) else { return nil }
+                return image
+            }
+            if let result = result {
+                Automation.report(result)
+            }
+        } catch {
+            ObjectFileModel.shared.showError(row.file.name, error)
+        }
+    }
+
     /// A file's data sectors, the first `limit` of them, in file order; unreadable ones are zeros.
     private static func readData(_ file: TIDiskFile, _ reader: TISectorReader, limit: Int = Int.max) -> (data: [UInt8], unreadable: Int) {
         var data: [UInt8] = []

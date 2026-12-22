@@ -488,6 +488,9 @@ private struct CatalogView: View {
                     } else {
                         Button("View Contents") { model.viewContents(row) }
                             .disabled(row.file.dataSectors.isEmpty)
+                        if (row.kind.hasPrefix("E/A")) {
+                            Button("Load into Memory…") { model.loadIntoMemory(row) }
+                        }
                         Divider()
                         Button(model.catalogIsPSystem ? "Show Directory Sector" : "Show Descriptor Record") { model.showSector(row.file.fdrSector) }
                         Button("Show First Data Sector") { model.showSector(row.file.dataSectors.first ?? row.file.fdrSector) }
@@ -563,6 +566,11 @@ private struct CatalogView: View {
                     if let row = selectedRow { model.viewContents(row) }
                 }
                 .disabled(selectedRow?.isDirectory ?? true || selectedRow?.file.dataSectors.isEmpty ?? true)
+                Button("Load into Memory…") {
+                    if let row = selectedRow { model.loadIntoMemory(row) }
+                }
+                .disabled(!(selectedRow?.kind.hasPrefix("E/A") ?? false))
+                .help("Load the selected Editor/Assembler option 3 or 5 program straight into memory, and start it")
                 Button(selectedRow?.isDirectory == true ? "Show Directory Record" : (model.catalogIsPSystem ? "Show Directory Sector" : "Show Descriptor Record")) {
                     if let row = selectedRow { model.showSector(row.file.fdrSector) }
                 }

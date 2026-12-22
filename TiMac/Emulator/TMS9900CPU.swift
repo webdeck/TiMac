@@ -586,6 +586,23 @@ final class TMS9900CPU: @unchecked Sendable {
     }
     
     
+    /// Continues at a program just written to memory, with interrupts masked. Between
+    /// instructions only (`performAtInstructionBoundary`).
+    func startProgram(at address: UInt16, workspace: UInt16) {
+        lock.withLock {
+            loadInterruptPending = false
+            singleStepRequested = false
+            singleStepArmed = false
+            setIsIdling(false)
+            setWP(workspace)
+            st.setRawBits(0)
+            setPC(address)
+            if (!isRunning) {
+                _ = decodeInstruction()
+            }
+        }
+    }
+
     // Called by the TMS9901 whenever INTREQ* changes. Like MAME, the request is a level: the
     // CPU keeps taking the interrupt while it is held and the status mask allows level 1.
     func setInterruptRequest(_ isRequested: Bool) {

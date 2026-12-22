@@ -1,0 +1,5 @@
+       DEF  SUB
+SUB    INC  R5
+       MOV  R5,@>A900
+       RT
+       END

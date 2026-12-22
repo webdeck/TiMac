@@ -163,9 +163,11 @@
 		BCF0F99A0000000000000002 /* FinalGROM99.rpk in Resources */ = {isa = PBXBuildFile; fileRef = BCF0F99A0000000000000001 /* FinalGROM99.rpk */; };
 		BCF918000000000000000A03 /* PICO9918Core in Frameworks */ = {isa = PBXBuildFile; productRef = BCF918000000000000000A02 /* PICO9918Core */; };
 		BCFCFBA63334E10FCC034710 /* EmulatorStateModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCEE9E2BF170A1D9F96CF8DC /* EmulatorStateModel.swift */; };
+		0B1EC70003A54C1D8A2F6E01 /* ObjectFileModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0B1EC70004A54C1D8A2F6E01 /* ObjectFileModel.swift */; };
 		C07C7AE4111FD7113953CEA2 /* ATADrive.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A2C30BD320936022646C451 /* ATADrive.swift */; };
 		C0825CD0F64B5B2B95FCA896 /* NouspikelIDE.swift in Sources */ = {isa = PBXBuildFile; fileRef = 37545803E4BF6940C2EF7A84 /* NouspikelIDE.swift */; };
 		CF7A0001B5E94C1D8A2F6E01 /* CF7Card.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF7A0002B5E94C1D8A2F6E01 /* CF7Card.swift */; };
+		0B1EC70001A54C1D8A2F6E01 /* ObjectLoader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0B1EC70002A54C1D8A2F6E01 /* ObjectLoader.swift */; };
 		C6982DD2BF80B94F063E33CB /* BasicInterpreter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9DDAE70E881A7E0AFDACDAC6 /* BasicInterpreter.swift */; };
 		CE94C0D00E1688592957330E /* Grommy2.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2AAAF66BE717B7635C1266B6 /* Grommy2.swift */; };
 		D4D002EED7D6360F99F4456A /* M6809Disassembler.swift in Sources */ = {isa = PBXBuildFile; fileRef = 94E891A2B96C6FE23520F165 /* M6809Disassembler.swift */; };
@@ -219,6 +221,7 @@
 		35688519A84D522CDA6DE9D8 /* Serial/SerialEndpoints.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Serial/SerialEndpoints.swift; sourceTree = "<group>"; };
 		37545803E4BF6940C2EF7A84 /* NouspikelIDE.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NouspikelIDE.swift; sourceTree = "<group>"; };
 		CF7A0002B5E94C1D8A2F6E01 /* CF7Card.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CF7Card.swift; sourceTree = "<group>"; };
+		0B1EC70002A54C1D8A2F6E01 /* ObjectLoader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ObjectLoader.swift; sourceTree = "<group>"; };
 		380C077965D6B1E68C0123C4 /* GPLViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GPLViewModel.swift; sourceTree = "<group>"; };
 		3F3B8A9C4032CC57EB5C799E /* SoundViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SoundViewModel.swift; sourceTree = "<group>"; };
 		479DB6E08D37377DB96EF6EE /* PCodeViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PCodeViewModel.swift; sourceTree = "<group>"; };
@@ -357,6 +360,7 @@
 		BCEABDAB2B72DD220008214F /* TimingStatsViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimingStatsViewModel.swift; sourceTree = "<group>"; };
 		BCECF1952C13A25F00610D4F /* TMS9919Sound.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TMS9919Sound.swift; sourceTree = "<group>"; };
 		BCEE9E2BF170A1D9F96CF8DC /* EmulatorStateModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EmulatorStateModel.swift; sourceTree = "<group>"; };
+		0B1EC70004A54C1D8A2F6E01 /* ObjectFileModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ObjectFileModel.swift; sourceTree = "<group>"; };
 		BCF0F99A0000000000000001 /* FinalGROM99.rpk */ = {isa = PBXFileReference; lastKnownFileType = file; path = FinalGROM99.rpk; sourceTree = "<group>"; };
 		C02E98BF28C34F873DA7B327 /* ThermalPrinter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ThermalPrinter.swift; sourceTree = "<group>"; };
 		C0EB9A29C53D31410424DC5F /* PCodeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PCodeView.swift; sourceTree = "<group>"; };
@@ -469,6 +473,7 @@
 				7A2C30BD320936022646C451 /* ATADrive.swift */,
 				37545803E4BF6940C2EF7A84 /* NouspikelIDE.swift */,
 				CF7A0002B5E94C1D8A2F6E01 /* CF7Card.swift */,
+				0B1EC70002A54C1D8A2F6E01 /* ObjectLoader.swift */,
 				549A05840E5BA9AD06B6B0AB /* PCodeCard.swift */,
 				1E9FE5CCCF52BC9A5285365A /* Serial/EpsonFX80.swift */,
 				75A55ABCD859047D385893D8 /* Serial/SerialPrinter.swift */,
@@ -647,6 +652,7 @@
 				BC89434F2B816EC300C533F0 /* CartridgeModel.swift */,
 				BCB06E000000000000000001 /* BugReport.swift */,
 				BCEE9E2BF170A1D9F96CF8DC /* EmulatorStateModel.swift */,
+				0B1EC70004A54C1D8A2F6E01 /* ObjectFileModel.swift */,
 				BCEABDAB2B72DD220008214F /* TimingStatsViewModel.swift */,
 				BC069C782C3B1CB5006698CE /* SlowOpcodeStatsViewModel.swift */,
 				BCC2644E2C51FD1C0045A334 /* SettingsModel.swift */,
@@ -855,6 +861,7 @@
 				BC59F70230AD5A5500622E48 /* DiskExplorerView.swift in Sources */,
 				BC8943502B816EC300C533F0 /* CartridgeModel.swift in Sources */,
 				BCFCFBA63334E10FCC034710 /* EmulatorStateModel.swift in Sources */,
+				0B1EC70003A54C1D8A2F6E01 /* ObjectFileModel.swift in Sources */,
 				BC5592822B6F5C7F00EDC0F8 /* TiMacViewModel.swift in Sources */,
 				BCC2644D2C51F56B0045A334 /* SettingsView.swift in Sources */,
 				0433FC111E80EAA707D3C0A8 /* KeyboardSettingsView.swift in Sources */,
@@ -919,6 +926,7 @@
 				C07C7AE4111FD7113953CEA2 /* ATADrive.swift in Sources */,
 				C0825CD0F64B5B2B95FCA896 /* NouspikelIDE.swift in Sources */,
 				CF7A0001B5E94C1D8A2F6E01 /* CF7Card.swift in Sources */,
+				0B1EC70001A54C1D8A2F6E01 /* ObjectLoader.swift in Sources */,
 				436CE6A38FE7509E570776F5 /* PCodeCard.swift in Sources */,
 				4BEA8DD8910A13F00C231151 /* Serial/EpsonFX80.swift in Sources */,
 				81031323F8FE971DA2B17181 /* Serial/SerialPrinter.swift in Sources */,

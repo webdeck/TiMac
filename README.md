@@ -354,6 +354,19 @@ The **Settings** window (`⌘,`) has these tabs:
 - **Updates** (see **Updates**).
 - **ROMs**: the folder with the ROM images, and which ROM sets were found in it (see **Installation**).
 
+## Editor/Assembler Programs
+
+TiMac can load an Editor/Assembler program straight into memory and start it, without a disk or the Editor/Assembler's menus.  It takes option 3 object files (an assembler's output, such as `xas99.py -R game.a99 -o game.obj`), plain or compressed, and option 5 program files, as plain Mac files or in TIFILES format.  Memory expansion is needed (**Settings** > **Memory**).
+
+- Choose **Load E/A Program…** from the **Emulator** menu (or a recent one from **Load Recent E/A Program**), or open the file with TiMac in the Finder.  TiMac asks first, because loading replaces the program that is running.
+- For a file on an inserted disk, select it in the Disk Explorer's catalog and click **Load into Memory…**.
+
+Object files chosen together are linked into one program.  Each load starts afresh.  A program starts at the entry named by its `END` line; if it has none, TiMac asks which of its `DEF`s to start, or loads it without running.  If the emulator is paused, it stays paused at the first instruction, ready for the CPU Explorer.
+
+Object files that use the Editor/Assembler's utilities (`VMBW`, `KSCAN`, `DSRLNK` and so on) need the Editor/Assembler cartridge inserted, since TiMac copies them from it.  Other programs run with any cartridge, or none.
+
+An option 5 program can be several files, each named one character higher than the last (`GAME`, `GAMF`, or `GAME1.tfi`, `GAME2.tfi`).  Choose any one of them, and TiMac finds the rest in the same folder; macOS may ask you to allow access to it.
+
 ## Saved States
 
 You can save the complete state of the emulator to a file and restore it later, so you can pick up a game or program exactly where you left off.  The emulator must be paused first (**Emulator** > **Pause**, `⌘P`).  Then choose **Save State...** (`⌥⌘S`) from the **Emulator** menu to save a `.tistate` file.  When a cartridge is inserted, the file is named after it by default; with the FinalGROM99, it is named after the cartridge chosen from its menu.
@@ -415,6 +428,7 @@ A list of every menu item.  Items that need a paused emulator, a cartridge, a di
 - **Turbo Mode**: a checkmark item.  When on, the emulator runs as fast as your Mac allows instead of at the real TI-99/4A's speed.  Pasting turns it on until the pasted text has been typed.  Leave it off for games and anything that depends on timing.  It's saved between launches.
 - **Reset Console** (`⌘R`): resets the console, as if you'd switched it off and on.  TiMac asks first.
 - **Load Interrupt**: sends the console's LOAD interrupt, which some programs use to break into a debugger or monitor.  TiMac asks first.
+- **Load E/A Program…** and **Load Recent E/A Program**: see **Editor/Assembler Programs**.
 - **Save State…** (`⌥⌘S`) and **Restore State…** (`⌥⌘O`): see **Saved States**.
 - **Restore Recent State**: the last 20 states saved or restored, newest first, and **Clear Menu**.
 
@@ -606,6 +620,8 @@ When no BASIC program is in memory, or the CPU is paused inside a routine that b
 ### Disk Explorer
 
 `⇧⌘D` opens this window.  It shows the contents of the inserted floppy or hard disks.  It can show the catalog listing of the drive, the raw sectors, the raw tracks, and a log of the disk controller activity.  It opens on the catalog the first time, and after that on whichever tab you used last.  The contents of the drive can be edited when the emulator is paused, but be careful, because it is easy to corrupt data on the disk by hand-editing it.  Edits to a sector (typing, pasting, replacing) are written to the disk at once; **Edit > Undo** writes back what was there.
+
+**Load into Memory…** loads an E/A option 3 or option 5 file and starts it: see **Editor/Assembler Programs**.
 
 In the catalog listing, individual files can be exported to your computer in TIFILES format.  Exported files get the `.tfi` extension, and the Quick Look extension shows their contents when you select one in the Finder and press the space bar (a TIFILES file with no extension can't be previewed, because the Finder knows a file's type only from its extension).  The contents of directories and [Archiver](https://www.arcadeshopper.com/wp/ti-99-4a-faq-archiver/) archives can also be viewed by double-clicking on them.  The content of text files, data files, BASIC or Extended BASIC programs, E/A option 3 or option 5 files, and GIF images stored in DIS/FIX files can be viewed by double-clicking on them.  The viewer can copy the contents, save them as a text file, or save a GIF image as a `.gif` file.
 

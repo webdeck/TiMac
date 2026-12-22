@@ -1,0 +1,17 @@
+       DEF  START
+       REF  VDPWA,VDPWD
+START  LIMI 0
+       LWPI >8300
+       LI   R0,>4400
+       MOVB R0,@VDPWA
+       SWPB R0
+       LI   R0,>4000
+       MOVB R0,@VDPWA
+       LI   R1,>4100
+       LI   R2,40
+A1     MOVB R1,@VDPWD
+       DEC  R2
+       JNE  A1
+A2     INC  @>A800
+       JMP  A2
+       END  START
