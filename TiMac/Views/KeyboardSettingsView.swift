@@ -14,7 +14,6 @@ struct KeyboardSettingsView: View {
     @State private var editing: String?     // the picture's key with the popover open
     @State private var message: String?
 
-    private static let keySize = CGSize(width: 58, height: 52)
     private static let rowOffsets = [0.0, 0.5, 0.75, 0.25, 1.25]   // in key widths
     private static let paperFeedID = "paperFeed"
 
@@ -55,7 +54,7 @@ struct KeyboardSettingsView: View {
                             keyView(layout.rows[row][column], id: "\(row).\(column)")
                         }
                     }
-                    .padding(.leading, Self.rowOffsets[row] * (Self.keySize.width + 4))
+                    .padding(.leading, Self.rowOffsets[row] * (KeyCap.size.width + 4))
                 }
             }
 
@@ -106,26 +105,12 @@ struct KeyboardSettingsView: View {
         let legend = isShifted ? key.legends[layer] : key.label
         let assigned = key.isAlphaLock ? [] : map.macKeys(for: tiKey)
         let automatic = isShifted ? automaticKeys(tiKey) : []
-        let shown = key.isAlphaLock ? (alphaLockOpposite ? "not ⇪" : "⇪") : (assigned.isEmpty ? automatic : assigned.map { Self.shortName($0) }).joined(separator: " ")
+        let shown = key.isAlphaLock ? (alphaLockOpposite ? "not ⇪" : "⇪") : (assigned.isEmpty ? automatic : assigned.map { KeyCap.shortName($0) }).joined(separator: " ")
         let name = key.isAlphaLock ? "ALPHA LOCK" : layout.name(tiKey)
         Button { toggle(id) } label: {
-            VStack(spacing: 1) {
-                Text(isShifted ? key.label : " ")
-                    .font(.system(size: 9))
-                    .foregroundStyle(.secondary)
-                Text(legend ?? " ")
-                    .fontWeight(.medium)
-                Text(shown.isEmpty ? "–" : shown)
-                    .font(.system(size: 11))
-                    .foregroundStyle(assigned.isEmpty && !key.isAlphaLock ? AnyShapeStyle(.secondary) : AnyShapeStyle(Color.accentColor))
-            }
-            .lineLimit(1)
-            .minimumScaleFactor(0.6)
-            .padding(.horizontal, 3)
-            .frame(width: Self.keySize.width * key.width + 4 * (key.width - 1), height: Self.keySize.height)
-            .background(RoundedRectangle(cornerRadius: 6).fill(Color(nsColor: .controlBackgroundColor)))
-            .overlay(RoundedRectangle(cornerRadius: 6).stroke(editing == id ? Color.accentColor : Color.secondary.opacity(0.5)))
-            .contentShape(Rectangle())
+            KeyCap(shifted: isShifted ? key.label : " ", legend: legend ?? " ", assigned: shown,
+                   isAssigned: !assigned.isEmpty || key.isAlphaLock, isEditing: editing == id,
+                   width: KeyCap.size.width * key.width + 4 * (key.width - 1))
         }
         .buttonStyle(.plain)
         .disabled(key.isAlphaLock)
@@ -140,19 +125,11 @@ struct KeyboardSettingsView: View {
             Text(layout.name(tiKey)).bold()
             ForEach(0..<KeyMap.keysPerTIKey, id: \.self) { index in
                 let mac = index < assigned.count ? assigned[index] : nil
-                HStack {
-                    KeyRecorderButton(id: "tiKey\(index)", label: "\(layout.name(tiKey)) key \(index + 1)", code: mac?.rawValue ?? KeyboardMatrix.noKey,
-                                      allowsCombinations: true) {
-                        assign(MacKey(rawValue: $0), to: tiKey, replacing: mac)
-                    }
-                    Button {
-                        mac.map { clear($0, from: tiKey) }
-                    } label: {
-                        Image(systemName: "xmark.circle.fill")
-                    }
-                    .buttonStyle(.borderless)
-                    .disabled(mac == nil)
-                    .accessibilityLabel("Clear \(layout.name(tiKey)) key \(index + 1)")
+                KeyRecorderRow(id: "tiKey\(index)", label: "\(layout.name(tiKey)) key \(index + 1)", code: mac?.rawValue ?? KeyboardMatrix.noKey,
+                               allowsCombinations: true) {
+                    assign(MacKey(rawValue: $0), to: tiKey, replacing: mac)
+                } onClear: {
+                    mac.map { clear($0, from: tiKey) }
                 }
             }
             if !automatic.isEmpty {
@@ -169,14 +146,6 @@ struct KeyboardSettingsView: View {
         Binding(get: { editing == id }, set: { if !$0 && (editing == id) { editing = nil } })
     }
 
-    /// Symbols for the keys whose names don't fit the picture
-    private static func shortName(_ mac: MacKey) -> String {
-        let symbols: [CGKeyCode: String] = [.kVK_Return: "↩", .kVK_Tab: "⇥", .kVK_Escape: "⎋", .kVK_Delete: "⌫", .kVK_ForwardDelete: "⌦", .kVK_Home: "↖",
-                                            .kVK_End: "↘", .kVK_PageUp: "⇞", .kVK_PageDown: "⇟", .kVK_ANSI_KeypadEnter: "⌤", .kVK_ANSI_KeypadClear: "⌧"]
-        return symbols[mac.code].map { KeyRecorder.modifierSymbols(mac.rawValue) + $0 }
-            ?? KeyRecorder.name(mac.rawValue).replacingOccurrences(of: "Keypad ", with: "KP")
-    }
-
     // MARK: - The map
 
     private func setMap(_ map: KeyMap) {
@@ -190,10 +159,10 @@ struct KeyboardSettingsView: View {
         return map.macKeys(for: TIKey(cell.row, cell.col)).flatMap { modifier in
             map.macKeys(for: TIKey(tiKey.cell.row, tiKey.cell.col)).compactMap { key -> String? in
                 guard let bit = MacKey.modifiers.first(where: { $0.key == modifier.code })?.bit else {
-                    return "\(Self.shortName(modifier))+\(Self.shortName(key))"
+                    return "\(KeyCap.shortName(modifier))+\(KeyCap.shortName(key))"
                 }
                 guard key.modifierBits == 0, map.keys[MacKey(key.code, bit)] == nil else { return nil }
-                return Self.shortName(MacKey(key.code, bit))
+                return KeyCap.shortName(MacKey(key.code, bit))
             }
         }
     }
@@ -238,6 +207,71 @@ struct KeyboardSettingsView: View {
     }
 }
 
-private extension String {
+/// A key in the Keyboard and Joysticks tabs' pictures: its legend, over the Mac keys (or the action) it's set to
+struct KeyCap: View {
+    static let size = CGSize(width: 58, height: 52)
+
+    var shifted: String?    // a small line above the legend
+    let legend: String
+    let assigned: String
+    let isAssigned: Bool
+    let isEditing: Bool
+    var width = size.width
+    var height = size.height
+
+    var body: some View {
+        VStack(spacing: 1) {
+            if let shifted {
+                Text(shifted)
+                    .font(.system(size: 9))
+                    .foregroundStyle(.secondary)
+            }
+            Text(legend)
+                .fontWeight(.medium)
+            Text(assigned.isEmpty ? "–" : assigned)
+                .font(.system(size: 11))
+                .foregroundStyle(isAssigned ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(.secondary))
+        }
+        .lineLimit(1)
+        .minimumScaleFactor(0.6)
+        .padding(.horizontal, 3)
+        .frame(width: width, height: height)
+        .background(RoundedRectangle(cornerRadius: 6).fill(Color(nsColor: .controlBackgroundColor)))
+        .overlay(RoundedRectangle(cornerRadius: 6).stroke(isEditing ? Color.accentColor : Color.secondary.opacity(0.5)))
+        .contentShape(Rectangle())
+    }
+
+    /// Symbols for the keys whose names don't fit the picture
+    static func shortName(_ mac: MacKey) -> String {
+        let symbols: [CGKeyCode: String] = [.kVK_Return: "↩", .kVK_Tab: "⇥", .kVK_Escape: "⎋", .kVK_Delete: "⌫", .kVK_ForwardDelete: "⌦", .kVK_Home: "↖",
+                                            .kVK_End: "↘", .kVK_PageUp: "⇞", .kVK_PageDown: "⇟", .kVK_ANSI_KeypadEnter: "⌤", .kVK_ANSI_KeypadClear: "⌧"]
+        return symbols[mac.code].map { KeyRecorder.modifierSymbols(mac.rawValue) + $0 }
+            ?? KeyRecorder.name(mac.rawValue).replacingOccurrences(of: "Keypad ", with: "KP")
+    }
+}
+
+/// A key recorder with a button that clears it, in a key's popover
+struct KeyRecorderRow: View {
+    let id: String
+    let label: String
+    let code: Int
+    var allowsCombinations = false
+    let onRecord: (Int) -> Void
+    let onClear: () -> Void
+
+    var body: some View {
+        HStack {
+            KeyRecorderButton(id: id, label: label, code: code, allowsCombinations: allowsCombinations, onRecord: onRecord)
+            Button(action: onClear) {
+                Image(systemName: "xmark.circle.fill")
+            }
+            .buttonStyle(.borderless)
+            .disabled(code == KeyboardMatrix.noKey)
+            .accessibilityLabel("Clear \(label)")
+        }
+    }
+}
+
+extension String {
     var nonEmpty: String? { isEmpty ? nil : self }
 }

@@ -625,8 +625,8 @@ struct JoystickSettingsView: View {
         isMBX ? GameControllerJoysticks.defaultMBXButtonActions : GameControllerJoysticks.defaultButtonActions
     }
 
-    // Up, down, left, right, fire
-    private static let rows = [4, 3, 1, 2, 0]
+    @State private var editing: String?     // the picture's key or button with the popover open
+    @State private var message: String?
 
     var body: some View {
         HStack(alignment: .top) {
@@ -636,12 +636,11 @@ struct JoystickSettingsView: View {
                         Text($0.title).tag($0)
                     }
                 }
-                .pickerStyle(.radioGroup)
-                .horizontalRadioGroupLayout()
+                .automationPickerStyle()
                 .fixedSize()
                 .onChange(of: joystickPort) { oldValue, newValue in
                     JoystickPortDevice.select(newValue)
-                    KeyRecorder.shared.stop()
+                    editing = nil
                     actions = GameControllerJoysticks.shared[keyPath: actionsPath]
                 }
                 .onAppear { joystickPort = .current }
@@ -658,50 +657,28 @@ struct JoystickSettingsView: View {
                 Divider()
                     .padding(.vertical, 2)
 
-                Text("Keyboard").bold()
-                Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 4) {
-                    GridRow {
-                        Text("")
-                        ForEach(0..<GameControllerJoysticks.joystickCount, id: \.self) { Text("Joystick \($0 + 1)") }
-                    }
-                    ForEach(Self.rows, id: \.self) { row in
-                        GridRow {
-                            Text(GameControllerJoysticks.rowNames[row])
-                            ForEach(0..<GameControllerJoysticks.joystickCount, id: \.self) { stick in
-                                HStack(spacing: 4) {
-                                    ForEach(0..<KeyboardMatrix.joystickKeysPerLine, id: \.self) { index in
-                                        keyButton(stick: stick, row: row, index: index)
-                                    }
-                                }
-                            }
-                        }
-                    }
+                Text("Joystick Keys").bold()
+                HStack(spacing: 40) {
+                    ForEach(0..<GameControllerJoysticks.joystickCount, id: \.self) { joystickView($0) }
                 }
-                Text("Click a key, then press the new one. Delete clears it, and Escape cancels.")
+
+                // Always there, so nothing moves when it's filled in
+                Text(message ?? " ")
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityHidden(message == nil)
+
+                Text("Click a direction or Fire to choose the Mac keys that work it. While recording, Delete clears the key and Escape cancels.")
                     .foregroundColor(.gray)
+                    .fixedSize(horizontal: false, vertical: true)
 
                 Divider()
                     .padding(.vertical, 2)
 
                 Text(isMBX ? "Game Controllers with the MBX" : "Game Controllers").bold()
-                ControllerDiagram { button in
-                    VStack(spacing: 2) {
-                        HStack(spacing: 4) {
-                            Text(ControllerDiagram<EmptyView>.marks[button])
-                                .fontWeight(.medium)
-                                .accessibilityHidden(true)
-                            actionPicker(button)
-                        }
-                        if case .key(let code) = actions[button] {
-                            KeyRecorderButton(id: "button\(button)", label: "\(GameControllerJoysticks.buttonNames[button]) key", code: Int(code)) {
-                                setAction($0 == KeyboardMatrix.noKey ? .none : .key(CGKeyCode($0)), button)
-                            }
-                        }
-                    }
-                    .controlSize(.small)
-                }
-                Text("The d-pad and left thumbstick always steer." + (isMBX ? " The right thumbstick is the knob." : ""))
+                ControllerDiagram { buttonView($0) }
+                Text("Click a button to choose what it does. The d-pad and left thumbstick always steer." + (isMBX ? " The right thumbstick is the knob." : ""))
                     .foregroundColor(.gray)
+                    .fixedSize(horizontal: false, vertical: true)
 
                 Button("Restore Defaults") {
                     KeyRecorder.shared.stop()
@@ -709,24 +686,136 @@ struct JoystickSettingsView: View {
                     GameControllerJoysticks.shared[keyPath: actionsPath] = defaultActions
                     keyCodes = KeyboardMatrix.shared.joystickKeyCodes
                     actions = defaultActions
+                    message = nil
                 }
                 .disabled((keyCodes == KeyboardMatrix.defaultJoystickKeyCodes) && (actions == defaultActions))
                 Spacer()
             }
             Spacer()
         }
-        .onDisappear { KeyRecorder.shared.stop() }
+        .onChange(of: editing) { KeyRecorder.shared.stop() }
+        .onDisappear {
+            KeyRecorder.shared.stop()
+            message = nil
+        }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification)) { _ in
             KeyRecorder.shared.stop()
         }
     }
 
-    private func keyButton(stick: Int, row: Int, index: Int) -> some View {
-        let slot = KeyboardMatrix.joystickKeySlot(stick: stick, row: row, index: index)
-        return KeyRecorderButton(id: "key\(slot)", label: "Joystick \(stick + 1) \(GameControllerJoysticks.rowNames[row]) key \(index + 1)",
-                                 code: keyCodes[slot]) {
-            KeyboardMatrix.shared.setJoystickKey($0, slot: slot)
-            keyCodes = KeyboardMatrix.shared.joystickKeyCodes
+    // MARK: - The joysticks
+
+    /// The TI's joystick: its fire button above the stick, with a key on each side of the stick
+    private func joystickView(_ stick: Int) -> some View {
+        VStack(spacing: 6) {
+            VStack(spacing: 14) {
+                keyView(stick, 0, width: 3 * KeyCap.size.width + 8)
+                VStack(spacing: 4) {
+                    keyView(stick, 4)
+                    HStack(spacing: 4) {
+                        keyView(stick, 1)
+                        ZStack {
+                            Circle().stroke(.secondary, lineWidth: 1.5)
+                            Circle().fill(.secondary).padding(12)
+                        }
+                        .padding(4)
+                        .frame(width: KeyCap.size.width, height: KeyCap.size.height)
+                        .accessibilityHidden(true)
+                        keyView(stick, 2)
+                    }
+                    keyView(stick, 3)
+                }
+            }
+            .padding(14)
+            .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(.secondary, lineWidth: 1.5))
+            Text("Joystick \(stick + 1)")
+        }
+    }
+
+    private func keyView(_ stick: Int, _ row: Int, width: CGFloat = KeyCap.size.width) -> some View {
+        let id = "key\(stick).\(row)"
+        let codes = lineSlots(stick, row).map { keyCodes[$0] }.filter { $0 != KeyboardMatrix.noKey }
+        return Button { toggle(id) } label: {
+            KeyCap(legend: GameControllerJoysticks.rowNames[row], assigned: codes.map { KeyCap.shortName(MacKey(rawValue: $0)) }.joined(separator: " "),
+                   isAssigned: !codes.isEmpty, isEditing: editing == id, width: width)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(lineName(stick, row)): \(codes.map(KeyRecorder.name).joined(separator: ", ").nonEmpty ?? "None")")
+        .popover(isPresented: isEditing(id), arrowEdge: .bottom) {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(lineName(stick, row)).bold()
+                ForEach(Array(lineSlots(stick, row).enumerated()), id: \.offset) { index, slot in
+                    KeyRecorderRow(id: "key\(slot)", label: "\(lineName(stick, row)) key \(index + 1)", code: keyCodes[slot]) {
+                        setKey($0, slot: slot)
+                    } onClear: {
+                        KeyRecorder.shared.stop()
+                        setKey(KeyboardMatrix.noKey, slot: slot)
+                    }
+                }
+            }
+            .padding()
+        }
+    }
+
+    private func lineName(_ stick: Int, _ row: Int) -> String { "Joystick \(stick + 1) \(GameControllerJoysticks.rowNames[row])" }
+
+    private func lineSlots(_ stick: Int, _ row: Int) -> [Int] {
+        (0..<KeyboardMatrix.joystickKeysPerLine).map { KeyboardMatrix.joystickKeySlot(stick: stick, row: row, index: $0) }
+    }
+
+    private func setKey(_ code: Int, slot: Int) {
+        let previous = code == KeyboardMatrix.noKey ? nil : keyCodes.firstIndex(of: code)
+        KeyboardMatrix.shared.setJoystickKey(code, slot: slot)
+        keyCodes = KeyboardMatrix.shared.joystickKeyCodes
+        message = nil
+        // A key taken from another line
+        let (line, oldLine) = (slot / KeyboardMatrix.joystickKeysPerLine, (previous ?? slot) / KeyboardMatrix.joystickKeysPerLine)
+        guard line != oldLine else { return }
+        let names = [oldLine, line].map { line in
+            let (stick, row) = line.quotientAndRemainder(dividingBy: GameControllerJoysticks.rowNames.count)
+            return lineName(stick, row)
+        }
+        let text = "\(KeyRecorder.name(code)) moved from \(names[0]) to \(names[1])."
+        message = text
+        AccessibilityNotification.Announcement(text).post()
+    }
+
+    private func toggle(_ id: String) { editing = (editing == id) ? nil : id }
+
+    private func isEditing(_ id: String) -> Binding<Bool> {
+        Binding(get: { editing == id }, set: { if !$0 && (editing == id) { editing = nil } })
+    }
+
+    // MARK: - The game controller
+
+    private func buttonView(_ button: Int) -> some View {
+        let id = "button\(button)"
+        let name = GameControllerJoysticks.buttonNames[button]
+        let lineNames = isMBX ? GameControllerJoysticks.mbxButtonNames : GameControllerJoysticks.rowNames
+        let (shown, spoken): (String, String) = switch actions[button] {
+        case .none:          ("", "Nothing")
+        case .line(let row): (lineNames[row], lineNames[row])
+        case .key(let code): (KeyCap.shortName(MacKey(code)), "\(KeyRecorder.name(Int(code))) key")
+        }
+        // Shoulders and triggers are wide
+        let size = button < 4 ? KeyCap.size : CGSize(width: 118, height: 46)
+        return Button { toggle(id) } label: {
+            KeyCap(legend: ControllerDiagram<EmptyView>.marks[button], assigned: shown, isAssigned: !shown.isEmpty,
+                   isEditing: editing == id, width: size.width, height: size.height)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(name): \(spoken)")
+        .popover(isPresented: isEditing(id), arrowEdge: .bottom) {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(name).bold()
+                actionPicker(button)
+                if case .key(let code) = actions[button] {
+                    KeyRecorderButton(id: id, label: "\(name) key", code: Int(code)) {
+                        setAction($0 == KeyboardMatrix.noKey ? .none : .key(CGKeyCode($0)), button)
+                    }
+                }
+            }
+            .padding()
         }
     }
 
@@ -736,6 +825,7 @@ struct JoystickSettingsView: View {
             if case .key = actions[button] { return 1000 }
             return actions[button].saved
         }, set: { choice in
+            KeyRecorder.shared.stop()
             setAction(choice == 1000 ? .key(.kVK_Space) : .init(saved: choice), button)
         })
         return Picker(GameControllerJoysticks.buttonNames[button], selection: selection) {
@@ -747,8 +837,8 @@ struct JoystickSettingsView: View {
             Text("Key").tag(1000)
             Text("Nothing").tag(-1)
         }
+        .pickerStyle(.radioGroup)
         .labelsHidden()
-        .frame(width: 84)   // no automationPickerStyle: radio groups don't fit the drawing (MCP's `ui` `set` picks an item)
     }
 
     private func setAction(_ action: GameControllerJoysticks.ButtonAction, _ button: Int) {
@@ -784,10 +874,6 @@ private struct ControllerDiagram<Control: View>: View {
 
     private static var outline: Path {
         var path = Path()
-        // Shoulders and triggers
-        for center in centers[4...] {
-            path.addRoundedRect(in: CGRect(x: center.x - 59, y: 1, width: 118, height: 46), cornerSize: CGSize(width: 10, height: 10))
-        }
         // Body and grips, left half mirrored from the right
         path.move(to: CGPoint(x: 120, y: 52))
         path.addLine(to: CGPoint(x: 400, y: 52))
@@ -1652,7 +1738,7 @@ struct DiskSettingsView: View {
                         Text(controller.title).tag(controller)
                     }
                 }
-                .pickerStyle(.radioGroup)
+                .automationPickerStyle()
                 .fixedSize()
                 if (tipiCRUAddress == 0x1100) {
                     Text("The TIPI is at CRU >1100 (Settings > TIPI), in the disk controller's place. Move it to fit a controller.")
@@ -1690,9 +1776,11 @@ struct DiskSettingsView: View {
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
 
-                Spacer().frame(height: 10)
+                Divider()
+                    .padding(.vertical, 6)
                 IDESettingsGroup()
-                Spacer().frame(height: 10)
+                Divider()
+                    .padding(.vertical, 6)
                 CF7SettingsGroup()
                 Spacer().frame(height: 10)
 

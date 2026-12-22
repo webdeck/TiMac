@@ -124,8 +124,8 @@ You can also use the Mac keyboard.  These are the default keys, as on the TI's s
 While a program reads a joystick, its keys act only as that joystick; otherwise they type as normal.
 
 To change the keys and buttons, open the **Joysticks** tab of the **Settings** window:
-- **Keyboard**: each direction and fire can have two Mac keys, including the numeric keypad, function keys, `Shift`, `Control` and `Option`.  Click a key, then press the new one.  `Delete` clears it, and `Escape` cancels (so neither can be a joystick key).  A key works only one direction or fire button, so choosing it again moves it.
-- **Game Controllers**: each face button, shoulder button and trigger can fire, move the joystick, press a key (for example `P` to pause, or `1` to pick from a menu) or do nothing.  The choices apply to both controllers.  The d-pad and left thumbstick always move the joystick.  While the MBX is on the joystick port, the tab shows separate choices for it: the trigger, buttons 1–3, a key or nothing.
+- **Joystick Keys**: each direction and fire can have two Mac keys, including the numeric keypad, function keys, `Shift`, `Control` and `Option`.  Click a direction or **Fire** on the joystick, click one of its two keys, then press the new one.  `Delete` or the x button clears it, and `Escape` cancels (so neither can be a joystick key).  A key works only one direction or fire button, so choosing it again moves it.
+- **Game Controllers**: click a button on the drawing to choose what it does.  Each face button, shoulder button and trigger can fire, move the joystick, press a key (for example `P` to pause, or `1` to pick from a menu) or do nothing.  The choices apply to both controllers.  The d-pad and left thumbstick always move the joystick.  While the MBX is on the joystick port, the tab shows separate choices for it: the trigger, buttons 1–3, a key or nothing.
 - **Restore Defaults** puts back the original keys, and the buttons shown.
 
 On a real TI-99/4A, `ALPHA LOCK` down blocks joystick up.  Turn on **Alpha Lock Blocks Joystick Up** in the **Joysticks** tab of the **Settings** window to emulate this.
