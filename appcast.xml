@@ -3,6 +3,67 @@
     <channel>
         <title>TiMac</title>
         <item>
+            <title>1.7</title>
+            <pubDate>Tue, 22 Dec 2026 15:46:24 -0800</pubDate>
+            <link>https://github.com/webdeck/TiMac</link>
+            <sparkle:version>10</sparkle:version>
+            <sparkle:shortVersionString>1.7</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>14.6</sparkle:minimumSystemVersion>
+            <description sparkle:format="markdown"><![CDATA[# TiMac 1.7
+
+## Disks and cartridges
+
+- **Files In A Directory (FIAD):** use a Mac folder as a disk. Choose **Insert Folder…** in the **Disks** menu, or drag a folder onto the emulator window. What the TI saves appears in the folder, and what you change on the Mac appears on the TI. BASIC programs kept as text (`.bas`, `.xb` or `.b99`, with line numbers) load with `OLD` and are saved back as text.
+- **CF7+ and nanoPEB:** Jaime Malilong's CompactFlash adapters, with DSK1–DSK3 on a card image. Use an image of your real card or make a blank one. The Disk Explorer shows the card's volumes and copies floppy images in and out, and Quick Look previews `.cf7` files. **The adapters' ROMs are not included with TiMac.** Setup is below.
+- **Directly open `.bin` cartridges:** **Open Cartridge…** and the Finder now open `.bin` images as well as `.rpk`. Pick any file of a set (`G`, `C` or `D`) and TiMac loads the rest.
+
+## Display
+
+- **Display filters:** **View > Display Filter** has TV (Composite), TV (Soft), Scale4x, hq4x and 2xSaI. **View > Scanlines** works with any of them.
+- **Record Movie…** (`⌥⌘R`, in the **View** menu) records the TI's screen and sound to an MP4.
+- **Save Screenshot…** (`⌥⌘P`, in the **View** menu) saves the TI's screen as a PNG.
+- **Copy Screen Text** (`⌃⌘C`, in the **Edit** menu) copies the characters on the TI's screen.
+
+## Keyboard and joysticks
+
+- **Settings > Keyboard:** click a key on a picture of the TI's keyboard to choose the Mac keys that type it. `ALPHA LOCK` can also be the opposite of Caps Lock.
+- **Settings > Joysticks:** choose the Mac keys for each direction and fire, and what each game controller button does. The MBX has its own choices for controller buttons.
+
+## For programmers
+
+- **Load E/A Program…** (in the **Emulator** menu) loads Editor/Assembler option 3 object files and option 5 programs straight into memory and starts them, with no disk or menus. The Disk Explorer can do the same with a file on a disk.
+- **Labels from your source:** with an xas99 listing or symbol file, the CPU Explorer, Memory Explorer and Breakpoints window show your labels in place of addresses. **Load Symbols…** also takes listings of the console's ROM and GROMs, and of a cartridge's.
+
+## Also changed
+
+- **Settings:** the FinalGROM99, StrangeCart and GRAM Kracker settings are together in a new **Cartridges** tab. **Joystick Port** and **Alpha Lock Blocks Joystick Up** moved to **Joysticks**. You can make the window taller or shorter, and every tab scrolls when it doesn't fit.
+- **Bug reports** include your settings, without the locations of your folders.
+
+## Fixed
+
+- **Myarc HFDC:** saving to a write-protected floppy now gives an I/O error. Before, `SAVE` seemed to work even though it didn't write the changes.
+- **Cartridge RAM:** reopening the cartridge that's already inserted no longer loses what it had just written to its RAM.
+- **Enter Full Screen** no longer stays disabled after you open a file.
+- **BASIC listings** in the Disk Explorer and Quick Look show `EOF` and `TEMPORARY` correctly.
+- **View Contents and Quick Look** show the last 6 bytes of some option 5 programs that were cut short, and a damaged object file no longer crashes them.
+
+## Setting up a CF7+ or nanoPEB
+
+1. Put the adapter's ROM in your ROMs folder: `CF7A+ DSR.bin` (8K) for the CF7+, or `NanoPEB EEPROM Dump.bin` (128K) for the nanoPEB.
+2. In **Settings > Disks**, set the disk controller to **None**, then choose the **CompactFlash adapter**. TiMac asks before it resets the console.
+3. Choose **Disks > New CF Card Image…** for a blank card, or **Disks > CF Card > Insert CF Card…** for an image of a real one (`.cf7`, `.img` or `.raw`).
+4. In BASIC, `CALL MOUNT(drive,volume)` puts a volume in a drive, and `CALL FORMAT(volume)` erases one.
+
+Notes:
+
+- To make an image of a real card, copy the whole card to a file with `dd` in Terminal.
+- TiMac emulates the version 1 nanoPEB, not version 2. The CF7+'s PIO port isn't emulated.
+- The nanoPEB's serial port takes the place of RS232/PIO card 1. Connect it in the Serial Explorer.
+- To use a disk controller too, see **CF7+ and nanoPEB** in the [README](https://github.com/webdeck/TiMac#cf7-and-nanopeb).
+]]></description>
+            <enclosure url="https://github.com/webdeck/TiMac/releases/download/v1.7/TiMac-1.7.dmg" length="74418566" type="application/octet-stream" sparkle:edSignature="2h44rXPNbw75zTfmH0crBljLSjOHp1bW0cSzlCP8IxHGbPhqPIs6Up5rH6VX04Bla5hF2OMxgiIXf+5kbVDQBQ=="/>
+        </item>
+        <item>
             <title>1.6</title>
             <pubDate>Sun, 20 Dec 2026 15:08:11 -0800</pubDate>
             <link>https://github.com/webdeck/TiMac</link>
@@ -57,27 +118,6 @@ Notes:
 New in 1.5: the Thermal Printer, RS232/PIO cards, SID Master 99 and FORTi. See the [1.5 release notes](https://github.com/webdeck/TiMac/releases/tag/v1.5).
 ]]></description>
             <enclosure url="https://github.com/webdeck/TiMac/releases/download/v1.5.1/TiMac-1.5.1.dmg" length="67500341" type="application/octet-stream" sparkle:edSignature="xq6VhHKcMvxYpNrUh/etuhGq1DpssBd6VL4aYlIQCJSGj2GyfwOHFC4GRQlZwxR71xU6KjranzlYyhGgZSL0CQ=="/>
-        </item>
-        <item>
-            <title>1.5</title>
-            <pubDate>Sat, 19 Dec 2026 14:03:39 -0800</pubDate>
-            <link>https://github.com/webdeck/TiMac</link>
-            <sparkle:version>7</sparkle:version>
-            <sparkle:shortVersionString>1.5</sparkle:shortVersionString>
-            <sparkle:minimumSystemVersion>14.6</sparkle:minimumSystemVersion>
-            <description sparkle:format="markdown"><![CDATA[# TiMac 1.5
-
-- **TI Thermal Printer:** attach the sidecar printer in **Settings > Emulator** (needs `ti99_thermal.zip`). `LIST "TP"` and `OPEN #1:"TP",OUTPUT` print, and so do games' screen dumps. **Window > Thermal Printer** shows the paper as it prints; hold **Paper Feed** or **End** to feed paper. Jobs go to a Mac printer, with no dialog, or to PDF files.
-- **RS232/PIO cards:** fit one or two cards (>1300 and >1500) in **Settings > Emulator** (needs `ti99_rs232.zip`). Connect each serial or parallel port to a file, a named pipe, a USB serial adapter, TCP, another port, a loopback plug, or an emulated Epson FX-80 printer.
-- **Serial Explorer** (`⌥⇧⌘R`): see what each port sends and receives, type to the TI, and change what a port is connected to.
-- **SID Master 99:** the Commodore 64's SID sound chip (6581 or 8580) on a card, in **Settings > Emulator**. The Sound Explorer shows it.
-- **FORTi sound card:** four more TMS9919 sound chips, in stereo.
-- **Printed pages have ½ inch margins** at the top and bottom, so printers don't cut off the first or last line.
-- **Disk Explorer** can import, rename and delete files on p-System disks.
-- **Pasting text** right after the console starts no longer loses the first keys.
-- **Settings** is taller, so the whole Emulator tab fits.
-]]></description>
-            <enclosure url="https://github.com/webdeck/TiMac/releases/download/v1.5/TiMac-1.5.dmg" length="68651004" type="application/octet-stream" sparkle:edSignature="elE2eVCNcnhEkc8mVYkB5slrR3IJ3CDXH/es5BXplmLFDYwy3F/iPdFkANUbGkTwc+8j7qOlrIWk0gkhBgYhBw=="/>
         </item>
     </channel>
 </rss>
