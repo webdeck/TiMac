@@ -384,6 +384,10 @@ For linked object files, load each one's listing: TiMac works out where each was
 
 **Load Symbols…** also takes a listing of the console ROM, such as TI's own assembler listing of its source (`con4ar0.txt`; TiMac doesn't include it).  The TI-99/4A's and TI-99/4QI's ROM then shows TI's labels, for example `TRYAGN` where the GPL interpreter fetches each instruction.  These stay when you load a program, whose own labels come first, until you choose **Remove Symbols**, and TiMac loads the listing again each time it starts, so keep the file.  A listing that doesn't match the console's ROM is refused, and the labels are hidden while you use a console it doesn't match.
 
+It takes a listing of the console's GROMs too: TI's GPL source, assembled 08/25/82 with GPL Assembler 79.150, as one text file (TiMac doesn't include it).  The GPL Explorer, the GROM Explorer's disassembly and the **Breakpoints** window then show TI's names, for example `EXEC20 CASE @ERRCOD+1`.  On the TI-99/4QI, labels show only where its GROMs hold the same code.
+
+Listings of a cartridge work the same way: its ROM (an xas99 listing, or one in the TI assembler's format) and its GROMs (GPL source, in the same format as the console's).  Insert the cartridge first, then load them.  The labels, which the Module Explorer's disassembly shows too, stay while that cartridge is inserted, whether from an `.rpk` or as a FinalGROM 99 image, disappear when you remove it, and come back when you insert it again or restart TiMac.  A ROM listing has to match every bank of the cartridge, so one bank of a bank-switched cartridge is refused.
+
 ## Saved States
 
 You can save the complete state of the emulator to a file and restore it later, so you can pick up a game or program exactly where you left off.  The emulator must be paused first (**Emulator** > **Pause**, `⌘P`).  Then choose **Save State...** (`⌥⌘S`) from the **Emulator** menu to save a `.tistate` file.  When a cartridge is inserted, the file is named after it by default; with the FinalGROM99, it is named after the cartridge chosen from its menu.
@@ -589,7 +593,7 @@ The Editor/Assembler disk's DEBUG program (the "99/4 DEBUGGER") runs in TiMac.  
 `⌥⇧⌘E` opens this window.  Much of the console's software, including TI BASIC, Extended BASIC and the title screen and menu, is written in GPL (Graphics Programming Language), which the console ROM interprets.  This window shows the state of that interpreter.
 - **GPL PC**: The GROM address of the GPL instruction about to be fetched, or the one in progress.  This is editable when paused with **At Fetch** lit.
 - **At Fetch**: Lit when the CPU is paused just as the interpreter fetches the next GPL instruction.  When it is not lit, the CPU is in the middle of a GPL instruction, an interrupt, or a program outside the interpreter.
-- The previous and current GPL instructions, disassembled.
+- The previous and current GPL instructions, disassembled, with TI's names once you load a listing of the console's or the cartridge's GROMs (see **Labels from your source**).
 - **STATUS**: The GPL status byte, decoded into its **H**, **GT**, **COND**, **CARRY** and **OVF** bits.  This is editable when paused.
 - **Status Block**: The interpreter's variables at `>8370`-`>837F`, such as the timer, the key and joystick values, and the stack pointers.  **DATSTK** and **SUBSTK** are editable when paused.
 - **Subroutine stack** and **Data stack**: The return addresses pushed by `CALL` and the bytes pushed by `PUSH`, most recent first.

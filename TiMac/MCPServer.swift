@@ -320,9 +320,10 @@ struct MCPTools {
         return Int(string.trimmingCharacters(in: CharacterSet(charactersIn: " >$")), radix: 16)
     }
 
-    /// A CPU address: a label of the program loaded (`LOOP`, `LOOP+4`), or hex. >BEEF is always hex.
-    static func cpuArgument(_ value: Any?) -> Int? {
-        if let string = value as? String, let address = SymbolTable.current.address(of: string) {
+    /// An address: a label its kind can have (`LOOP`, `LOOP+4`; a GROM listing's for GROM
+    /// addresses), or hex. >BEEF is always hex.
+    static func labelArgument(_ value: Any?, _ kind: BreakpointKind?) -> Int? {
+        if let string = value as? String, let address = kind?.address(of: string) {
             return Int(address)
         }
         return hexArgument(value)
@@ -339,7 +340,7 @@ struct MCPTools {
             "type": "object",
             "properties": [
                 "space": spaceSchema,
-                "address": ["type": "string", "description": "Hex start address, or in cpu a label of the program loaded (LOOP, LOOP+4)"],
+                "address": ["type": "string", "description": "Hex start address, or in cpu a label of the program loaded (LOOP, LOOP+4), in grom one of a GROM listing"],
                 "length": ["type": "integer", "description": "Bytes, 1-4096 (default 256)"],
             ],
             "required": ["address"],
@@ -347,7 +348,7 @@ struct MCPTools {
         run: { arguments, reply in
             let space = arguments["space"] as? String ?? "cpu"
             let length = arguments["length"] as? Int ?? 256
-            guard let start = space == "cpu" ? cpuArgument(arguments["address"]) : hexArgument(arguments["address"]), (1...4096).contains(length) else {
+            guard let start = labelArgument(arguments["address"], space == "cpu" ? .memoryRead : space == "grom" ? .gromRead : nil), (1...4096).contains(length) else {
                 reply(text("address must be hex and length 1-4096"), true)
                 return
             }
@@ -377,7 +378,7 @@ struct MCPTools {
             "type": "object",
             "properties": [
                 "space": spaceSchema,
-                "address": ["type": "string", "description": "Hex start address, or in cpu a label of the program loaded (LOOP, LOOP+4)"],
+                "address": ["type": "string", "description": "Hex start address, or in cpu a label of the program loaded (LOOP, LOOP+4), in grom one of a GROM listing"],
                 "bytes": ["type": "string", "description": "Hex bytes, spaces allowed, e.g. \"48 49\""],
             ],
             "required": ["address", "bytes"],
@@ -394,7 +395,7 @@ struct MCPTools {
                     let start = digits.index(digits.startIndex, offsetBy: offset)
                     return UInt8(digits[start..<(digits.index(start, offsetBy: 2, limitedBy: digits.endIndex) ?? digits.endIndex)], radix: 16)
                 }
-                guard let start = space == "cpu" ? cpuArgument(arguments["address"]) : hexArgument(arguments["address"]),
+                guard let start = labelArgument(arguments["address"], space == "cpu" ? .memoryRead : space == "grom" ? .gromRead : nil),
                       !digits.isEmpty, digits.count % 2 == 0,
                       bytes.count == digits.count / 2 else {
                     reply(text("address and bytes must be hex, two digits a byte"), true)
@@ -475,7 +476,8 @@ struct MCPTools {
             + "but not started. While paused it stops at the entry. Lists the modules, DEFs and addresses. Relative paths are "
             + "in the granted folder. xas99 listings (-L) and symbol files (-E) in files, or beside the program with its name "
             + "(.lst, .sym, .equ), give the debugger labels: in state, breakpoint hits and disassemblies, and as addresses in peek, "
-            + "poke and breakpoints. Symbol files alone are added to the program already loaded; a console ROM listing labels the ROM.",
+            + "poke and breakpoints. Symbol files alone are added to the program already loaded; a listing of the ROM or GROMs (GPL) "
+            + "of the console, or of the cartridge inserted, labels those.",
         inputSchema: ["type": "object", "properties": [
             "files": ["type": "array", "items": ["type": "string"], "description": "Paths; for an option 5 program, its first file is enough"],
             "start": ["type": "string", "description": "A DEF's name, or a hex address with >"],
@@ -1834,7 +1836,7 @@ struct MCPTools {
             replaces them all (no question asked); set {} clears them. A breakpoint is {"kind", \
             "address", "endAddress", "value", "mask", "bank", "isEnabled", "id"}: numbers are decimal \
             in JSON, but address and endAddress can be strings: ">A000", or for the CPU's kinds a label of the program loaded, "LOOP" or \
-            "LOOP+4"; only kind and address are needed (isEnabled defaults to true, address to 0). kind: 0 PC, 1 \
+            "LOOP+4", and for GROM and GPL kinds one of a GROM listing; only kind and address are needed (isEnabled defaults to true, address to 0). kind: 0 PC, 1 \
             memory read byte, 2 RAM write byte, 3 VRAM read, 4 VRAM write, 5 GROM read, 6 GRAM \
             write, 7 CRU read, 8 CRU write (address = R12 value), 9 VDP register write (address = \
             register), 10 memory read word, 11 RAM write word, 12 interrupt mask change, 13 GPL PC (address = GROM address of a \
@@ -1865,8 +1867,7 @@ struct MCPTools {
                         var breakpoint = breakpoint.merging(["id": UUID().uuidString, "isEnabled": true, "address": 0]) { given, _ in given }
                         for key in ["address", "endAddress"] {
                             if let name = breakpoint[key] as? String {
-                                let hasLabel = (breakpoint["kind"] as? Int).flatMap(BreakpointKind.init(rawValue:))?.hasLabel == true
-                                let address = hasLabel ? cpuArgument(name) : hexArgument(name)
+                                let address = labelArgument(name, (breakpoint["kind"] as? Int).flatMap(BreakpointKind.init(rawValue:)))
                                 unknown = address == nil ? name : unknown
                                 breakpoint[key] = address
                             }
@@ -1896,7 +1897,7 @@ struct MCPTools {
                     case .basicLine:     "\(breakpoint.address)"
                     case .basicVariable: "\(breakpoint.variable ?? "?") \(breakpoint.basicConditionText)"
                     default:             String(format: ">%04X", breakpoint.address)
-                        + (breakpoint.kind.hasLabel ? SymbolTable.current.location(breakpoint.address).map { " (\($0))" } ?? "" : "")
+                        + (breakpoint.kind.location(breakpoint.address).map { " (\($0))" } ?? "")
                     }
                     return "\(breakpoint.kind.label) \(target): \(model.hits(.breakpoint(breakpoint.id)))"
                 } + model.checks.sorted { $0.rawValue < $1.rawValue }.map { "Check \($0.rawValue) \($0.label): \(model.hits(.check($0)))" }

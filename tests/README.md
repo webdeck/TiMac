@@ -22,7 +22,7 @@ In-app tests, run by hand or with the computer-use tools against a built TiMac (
 | `ide/` | Nouspikel IDE card: DSR v18 load and clock probe, files, clock, SRAM kept, settings, menus, explorer tabs, bq4852, Du2k partitions, CHD, saved state (`docs/ide.md`) |
 | `cf7/` | CF7+ and nanoPEB: volumes as DSK1–DSK3, MOUNT, FORMAT, CFMGR, nanoPEB serial, Disk Explorer, conflicts, saved state (`docs/cf7.md`) |
 | `object-files/` | E/A option 3 and 5 programs straight into memory: linking, utilities, start, chains, against TI's loader, menu, Finder, Disk Explorer (`docs/object-files.md`) |
-| `assembly-symbols/` | Labels from xas99 listings and symbol files: two linked modules, stale and renamed files, CPU and Memory Explorers, breakpoints, MCP (`docs/object-files.md`) |
+| `assembly-symbols/` | Labels from xas99 listings and symbol files: two linked modules, stale and renamed files, CPU and Memory Explorers, breakpoints, MCP; TI's console ROM and GROM listings; Parsec's, which follow the cartridge (`docs/object-files.md`) |
 | `step-over/` | CPU Explorer Step Over: BL return tracking, BLWP/XOP, interrupts, breakpoints (`docs/breakpoints.md`) |
 | `pcode-card/` | P-Code card: boot, Filer, Pascal, every controller, saved state, p-Code Explorer, p-System catalogs, CRU conflicts (`docs/pcode-card.md`) |
 | `mbx/` | Milton Bradley MBX: TI link, keypad, joysticks, speech, recognition, saved state (`docs/mbx.md`) |

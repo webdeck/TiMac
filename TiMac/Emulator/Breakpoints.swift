@@ -76,8 +76,23 @@ enum BreakpointKind: Int, Codable, CaseIterable, Identifiable {
     /// and a p-code PC to the memory its code is in (`PCodeLocation.Memory`).
     var hasBank: Bool { self == .pc || self == .pcodePC || self == .memoryRead || self == .memoryWrite || self == .memoryReadWord || self == .memoryWriteWord }
 
-    /// An address the loaded program's labels can name
-    var hasLabel: Bool { self == .pc || self == .memoryRead || self == .memoryWrite || self == .memoryReadWord || self == .memoryWriteWord }
+    /// An address the console GROMs' labels can name
+    var hasGPLLabel: Bool { self == .gplPC || self == .gromRead || self == .gromWrite }
+
+    /// An address the loaded program's or the console's labels can name
+    var hasLabel: Bool { hasGPLLabel || self == .pc || self == .memoryRead || self == .memoryWrite || self == .memoryReadWord || self == .memoryWriteWord }
+
+    /// `LOOP+4`, the label of an address of this kind
+    func location(_ address: UInt16) -> String? {
+        return hasGPLLabel ? SymbolTable.currentGPL.gplLocation(address, read: { MemoryBus.shared.gromMemory.getByte($0) })
+            : hasLabel ? SymbolTable.current.location(address) : nil
+    }
+
+    /// The address a label of this kind names
+    func address(of label: String) -> UInt16? {
+        return hasGPLLabel ? SymbolTable.currentGPL.gplAddress(of: label, read: { MemoryBus.shared.gromMemory.getByte($0) })
+            : hasLabel ? SymbolTable.current.address(of: label) : nil
+    }
 
     /// The address is a register number, shown in decimal after "#"
     var isRegisterNumber: Bool { self == .vdpRegisterWrite || self == .soundRegisterWrite || self == .speechCommand || self == .mbxCommand || self == .sidRegisterWrite || self == .fortiRegisterWrite }
@@ -454,7 +469,7 @@ final class Breakpoints: @unchecked Sendable {
             // The interpreter is about to fetch the GPL opcode at the prefetched GROM byte
             let gplPC = MemoryBus.shared.gromCurrentByteAddress
             for bp in byKind[BreakpointKind.gplPC.rawValue] where bp.contains(gplPC) {
-                hit(.breakpoint(bp.id), "GPL PC reached >\(gplPC.hex())", byInstruction: false)
+                hit(.breakpoint(bp.id), "GPL PC reached >\(gplPC.hex())\(BreakpointKind.gplPC.location(gplPC).map { " (\($0))" } ?? "")", byInstruction: false)
             }
         }
         if (!byKind[BreakpointKind.pcodePC.rawValue].isEmpty && TMS9900CPU.shared.isAtPCodeFetch), let location = TMS9900CPU.shared.currentPCode {

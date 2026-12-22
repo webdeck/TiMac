@@ -185,7 +185,7 @@ private struct TMS9900Instructions: View {
 
 
 /// The instruction's own label (LOOP+4), at the right
-private struct InstructionLocation: View {
+struct InstructionLocation: View {
     let location: String?
 
     var body: some View {

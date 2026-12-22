@@ -3,7 +3,7 @@
 //  TiMac
 //
 //  Labels for the debugger: reads xas99's listing (-L, with or without -S) and symbol file (-E), and
-//  the TI assembler's listing (such as the console ROM's source),
+//  the TI assembler's listing (such as the console ROM's source), and the console GROMs' GPL listing,
 //  finds which module of a loaded program each belongs to, and relocates it. No emulator state,
 //  so tools/object-loader-check compiles it alone. See docs/object-files.md.
 //
@@ -28,15 +28,38 @@ struct SymbolFile {
     private(set) var relocatableBytes: [Int: UInt8] = [:]
     private(set) var absoluteBytes: [Int: UInt8] = [:]
 
+    /// A source line of the console GROMs' GPL listing, and the names its operands use
+    struct GPLLine {
+        struct Name {
+            /// As written: `FAC+2`
+            let text: String
+            let value: UInt16
+            /// `@NAME`, `*NAME`, or inside `RAM(…)` or an index
+            let isRAM: Bool
+        }
+        let address: UInt16
+        var length: Int
+        let names: [Name]
+    }
+    private(set) var gplLines: [GPLLine] = []
+    var isGPL: Bool { !gplLines.isEmpty }
+
     /// nil if it's neither kind
     init?(name: String, bytes: [UInt8]) {
         self.name = name
+        if (bytes.prefix(4096).firstRange(of: Array("GPL ASSEMBLER ".utf8)) != nil) {
+            readGPLListing(bytes)
+            guard isGPL else { return nil }
+            return
+        }
         let text = String(decoding: bytes, as: UTF8.self)
         let lines = text.split(omittingEmptySubsequences: false) { $0.isNewline }.map { Array($0) }
         if (text.hasPrefix("XAS99 CROSS-ASSEMBLER")) {
             readListing(lines.dropFirst(), isTI: false)
+            placeCartridge()
         } else if (lines.prefix(4).contains { String($0).contains("99/4 ASSEMBLER") }) {
             readListing(lines[...], isTI: true)
+            placeCartridge()
         } else if !readEquates(lines) {
             return nil
         }
@@ -165,6 +188,132 @@ struct SymbolFile {
         }
     }
 
+    // MARK: GPL
+
+    /// The console's or a cartridge's GPL source as one text file. Columns: GROM address, up to 3 code bytes (or an EQU's
+    /// value, without an address), line number (13), source (19). Its sections were assembled one by
+    /// one, so each has its own names, of which 6 characters count.
+    private mutating func readGPLListing(_ bytes: [UInt8]) {
+        typealias Text = ArraySlice<UInt8>
+        var section = Text(), inTable = false
+        var names: [Text: (name: String, value: Int)] = [:]
+        var pending: [Text] = []
+        var statements: [(address: Int, length: Int, source: Text)] = []
+
+        func finishSection() {
+            for statement in statements {
+                gplLines.append(GPLLine(address: UInt16(statement.address), length: statement.length,
+                                        names: Self.gplNames(statement.source, names)))
+            }
+            names = [:]
+            pending = []
+            statements = []
+        }
+
+        for line in bytes.split(whereSeparator: { $0 == 10 || $0 == 13 }) {
+            func column(_ range: Range<Int>) -> Text {
+                let text: [UInt8] = line.dropFirst(range.lowerBound).prefix(range.count).filter { $0 != 32 }
+                return text[...]
+            }
+            if (line.starts(with: "GPL ASSEMBLER".utf8)) {
+                let heading = line.split(separator: 32)
+                inTable = false
+                // `GPL ASSEMBLER 79.150        EXEC  …`, or without the assembler's version
+                let name = heading.dropFirst(2).first { !(48...57).contains($0.first!) } ?? []
+                if (!name.isEmpty && name != section) {
+                    finishSection()
+                    section = name
+                }
+                continue
+            }
+            inTable = inTable || line.starts(with: "GPL CROSS".utf8)
+            guard !inTable, !section.isEmpty, line.first != UInt8(ascii: ";") else { continue }
+
+            let address = Self.hex(column(0..<4)), code = column(5..<11)
+            if let address = address, address + code.count / 2 <= 0x10000 {
+                for offset in 0..<(code.count / 2) {
+                    absoluteBytes[address + offset] = Self.hex(code.dropFirst(offset * 2).prefix(2)).map { UInt8($0) }
+                }
+            }
+            // More code of the line above
+            guard !column(13..<17).isEmpty else {
+                if let address = address, let last = statements.last {
+                    statements[statements.count - 1].length = address + code.count / 2 - last.address
+                }
+                continue
+            }
+            var source = line.dropFirst(19)
+            if let first = source.first, first != 32, first != UInt8(ascii: "*") {
+                let label = source.prefix { $0 != 32 }
+                source = source.dropFirst(label.count).drop(while: { $0 == 32 })
+                if (source.starts(with: "EQU ".utf8)) {
+                    if let value = Self.hex(code) {
+                        let name = String(decoding: label, as: UTF8.self)
+                        names[label.prefix(6)] = (name, value)
+                        symbols.append(Symbol(name: name, value: value, isRelocatable: false, isEquate: true))
+                    }
+                    continue
+                }
+                pending.append(label)
+            }
+            guard let address = address else { continue }
+            for label in pending {
+                let name = String(decoding: label, as: UTF8.self)
+                names[label.prefix(6)] = (name, address)
+                symbols.append(Symbol(name: name, value: address, isRelocatable: false))
+            }
+            pending = []
+            statements.append((address, code.count / 2, source))
+        }
+        finishSection()
+        gplLines.sort { $0.address < $1.address }
+    }
+
+    private static func hex<T: Collection>(_ digits: T) -> Int? where T.Element == UInt8 {
+        digits.isEmpty ? nil : Int(String(decoding: digits, as: UTF8.self), radix: 16)
+    }
+
+    /// The names, and names with offsets, in a statement's operands, up to its comment
+    private static func gplNames(_ source: ArraySlice<UInt8>, _ names: [ArraySlice<UInt8>: (name: String, value: Int)]) -> [GPLLine.Name] {
+        func isNameByte(_ byte: UInt8) -> Bool { (65...90).contains(byte) || (48...57).contains(byte) || "$?%".utf8.contains(byte) }
+        var text = source.drop(while: { $0 == 32 })
+        let operands = text.drop(while: { $0 != 32 }).drop(while: { $0 == 32 })
+        if let comment = operands.firstRange(of: [32, 32]) {
+            text = text[..<comment.lowerBound]
+        }
+        var found: [GPLLine.Name] = []
+        var previous: UInt8 = 32
+
+        func term() -> (name: String, value: Int)? {
+            let isHex = text.first == UInt8(ascii: ">")
+            let digits = text.dropFirst(isHex ? 1 : 0).prefix(while: isNameByte)
+            let word = String(decoding: digits, as: UTF8.self)
+            text = text[digits.endIndex...]
+            if let value = Int(word, radix: isHex ? 16 : 10) {
+                return (name: (isHex ? ">" : "") + word, value: value)
+            }
+            return isHex ? nil : names[digits.prefix(6)]
+        }
+
+        while let byte = text.first {
+            guard isNameByte(byte) || byte == UInt8(ascii: ">") else {
+                previous = byte
+                text = text.dropFirst()
+                continue
+            }
+            let isName = !(48...57).contains(byte) && byte != UInt8(ascii: ">")
+            guard var (name, value) = term(), isName else { continue }
+            while let sign = text.first, sign == UInt8(ascii: "+") || sign == UInt8(ascii: "-") {
+                text = text.dropFirst()
+                guard let next = term() else { break }
+                name += (sign == UInt8(ascii: "+") ? "+" : "-") + next.name
+                value += sign == UInt8(ascii: "+") ? next.value : -next.value
+            }
+            found.append(.init(text: name, value: UInt16(truncatingIfNeeded: value), isRAM: "@*(".utf8.contains(previous)))
+        }
+        return found
+    }
+
     /// The bytes of a listing's word: `0201`, or one byte in its place, `35  ` or `  36`
     private mutating func addBytes(_ word: String, _ mark: String, at address: Int, _ base: Int?, isLoaded: Bool) {
         guard isLoaded else { return }
@@ -245,16 +394,43 @@ struct SymbolFile {
 
     // MARK: Relocation
 
+    /// A cartridge assembled with `RORG >6000` runs only there, though its listing marks its labels relocatable
+    private mutating func placeCartridge() {
+        guard absoluteBytes.isEmpty, !relocatableBytes.isEmpty,
+              relocatableBytes.keys.allSatisfy({ (0x6000..<0x8000).contains($0) }) else { return }
+        (absoluteBytes, relocatableBytes) = (relocatableBytes, [:])
+        symbols = symbols.map { Symbol(name: $0.name, value: $0.value, isRelocatable: false, isEquate: $0.isEquate) }
+    }
+
     /// Whether anything in it moves with the program
     var needsModule: Bool { !relocatableBytes.isEmpty || symbols.contains { $0.isRelocatable } }
 
-    /// The console ROM's own listing: its names stay when a program is loaded
-    var isConsole: Bool { !needsModule && !absoluteBytes.isEmpty && absoluteBytes.keys.allSatisfy { $0 < 0x2000 } }
+    /// The console ROM's or GROMs' own listing: its names stay when a program is loaded
+    var isConsole: Bool {
+        !isCartridge && (isGPL || !needsModule && !absoluteBytes.isEmpty && absoluteBytes.keys.allSatisfy { $0 < 0x2000 })
+    }
 
-    /// Whether it describes the console ROM fitted. TI's source differs from the 99/4A's ROM in 8
-    /// bytes, patches that move nothing, and from the 99/4's in thousands.
-    func matches(consoleROM rom: [UInt8]) -> Bool {
-        return absoluteBytes.filter { rom[$0.key] != $0.value }.count <= absoluteBytes.count / 256
+    /// A cartridge's ROM or GROMs' listing, whose names stay as well
+    var isCartridge: Bool {
+        !needsModule && !absoluteBytes.isEmpty && absoluteBytes.keys.allSatisfy { (0x6000..<(isGPL ? 0x10000 : 0x8000)).contains($0) }
+    }
+
+    /// Whether it describes the ROM, or for a GPL listing the GROMs, in `areas`. TI's source differs from
+    /// the 99/4A's ROM in 8 bytes, patches that move nothing, and from the 99/4's in thousands. Of the
+    /// GROMs it describes at least half: a fifth of the 4QI's differ, whose labels `SymbolTable.isListed`
+    /// leaves out. `read` takes an area's index and an offset in it.
+    func matches(_ areas: [(address: Int, size: Int)], read: (Int, Int) -> UInt8) -> Bool {
+        let allowed = absoluteBytes.count / (isGPL ? 2 : 256)
+        var differing = absoluteBytes.keys.filter { key in !areas.contains { $0.address <= key && key < $0.address + $0.size } }.count
+        for (index, area) in areas.enumerated() {
+            let count = absoluteBytes.filter {
+                area.address <= $0.key && $0.key < area.address + area.size && read(index, $0.key - area.address) != $0.value
+            }.count
+            guard differing + count <= allowed else { return false }
+            // GROMs are side by side. ROM banks share their addresses, so each has to match by itself.
+            differing += isGPL ? count : 0
+        }
+        return differing <= allowed
     }
 
     /// Whether a module at `base` is the one this file describes: the listing's bytes and the DEFs agree
@@ -299,6 +475,12 @@ struct SymbolFile {
 }
 
 
+/// What an operand of a GPL instruction is: a CPU or VDP RAM address, a number, or a GROM address
+enum GPLOperandUse {
+    case ram, number, grom
+}
+
+
 /// The labels the debugger shows, by address and by name
 struct SymbolTable {
     /// One name an address: the first added
@@ -310,35 +492,64 @@ struct SymbolTable {
     /// Where a label with an offset makes sense: the program's code and buffers
     private var ranges: [Range<Int>] = []
     private var sortedLabels: [UInt16] = []
-    /// The console source's EQUs, for its own instructions: a program may use >8340 for something else
-    private var consoleEquates: [UInt16: String] = [:]
-    /// The console's names, for those a program doesn't have
-    private var consoleAddresses: [String: Set<UInt16>] = [:]
+    /// The console's and the cartridge's EQUs, by the 8K block (`address >> 13`) of their own
+    /// instructions: a program may use >8340 for something else
+    private var firmwareEquates: [UInt16: [UInt16: String]] = [:]
+    /// The cartridge's names, then the console's, for those a program doesn't have
+    private var firmwareAddresses: [String: Set<UInt16>] = [:]
+    /// The console and cartridge GROMs' source lines and code, in a table of GROM addresses
+    private var gplLines: [SymbolFile.GPLLine] = []
+    private var gplBytes: [Int: UInt8] = [:]
 
-    var isEmpty: Bool { addresses.isEmpty && consoleAddresses.isEmpty }
+    var isEmpty: Bool { addresses.isEmpty && firmwareAddresses.isEmpty }
 
     init() {}
 
-    /// The files' symbols, then the program's DEFs, and the utilities and ports it REFs; and the console's
-    init(program: ObjectLoader.Program?, files: [(file: SymbolFile, base: Int)], console: [SymbolFile] = []) {
+    /// The files' symbols, then the program's DEFs, and the utilities and ports it REFs; and the ROMs' listings, whose first
+    /// has the say on names in several
+    init(program: ObjectLoader.Program?, files: [(file: SymbolFile, base: Int)], firmware: [SymbolFile] = []) {
         files.forEach { add($0.file, base: $0.base, program: program) }
         if let program = program {
             ranges += program.modules.map { $0.address..<($0.address + $0.length) } + Self.runs(program.memory.keys)
             program.symbols.forEach { add($0.name, $0.address, isLabel: true) }
             program.externals.forEach { add($0.name, $0.address, isLabel: false) }
         }
-        for file in console {
+        for file in firmware {
+            let block: UInt16 = file.isCartridge ? 3 : 0
             for symbol in file.symbols {
                 let at = UInt16(symbol.value & 0xffff)
                 if (symbol.isEquate) {
-                    consoleEquates[at] = consoleEquates[at] ?? symbol.name
+                    firmwareEquates[block, default: [:]][at] = firmwareEquates[block]?[at] ?? symbol.name
                 } else {
                     labels[at] = labels[at] ?? symbol.name
                 }
-                consoleAddresses[symbol.name.uppercased(), default: []].insert(at)
             }
-            ranges += Self.runs(file.absoluteBytes.keys)
+            firmwareAddresses.merge(Self.addresses(file.symbols)) { first, _ in first }
+            // A listing leaves out the words the linker changes, so a cartridge's runs have gaps
+            if file.isCartridge, let first = file.absoluteBytes.keys.min(), let last = file.absoluteBytes.keys.max() {
+                ranges.append(first..<(last + 1))
+            } else {
+                ranges += Self.runs(file.absoluteBytes.keys)
+            }
         }
+        sortedLabels = labels.keys.sorted()
+    }
+
+    /// The console and cartridge GROMs' labels, by GROM address. What's in the GROMs can change at any time (Grommy2,
+    /// GRAM Kracker, StrangeCart), so its functions, `gpl…`, take what `read`s them.
+    init(gpl files: [SymbolFile]) {
+        for file in files {
+            let symbols = file.symbols.filter { !$0.isEquate }
+            for symbol in symbols {
+                let at = UInt16(symbol.value & 0xffff)
+                labels[at] = labels[at] ?? symbol.name
+            }
+            addresses.merge(Self.addresses(symbols)) { first, _ in first }
+            gplLines += file.gplLines
+            gplBytes.merge(file.absoluteBytes) { first, _ in first }
+        }
+        gplLines.sort { $0.address < $1.address }
+        ranges = Self.runs(gplBytes.keys)
         sortedLabels = labels.keys.sorted()
     }
 
@@ -363,6 +574,10 @@ struct SymbolTable {
         addresses[name.uppercased(), default: []].insert(at)
     }
 
+    private static func addresses(_ symbols: [SymbolFile.Symbol]) -> [String: Set<UInt16>] {
+        return Dictionary(symbols.map { ($0.name.uppercased(), [UInt16($0.value & 0xffff)]) }, uniquingKeysWith: { $0.union($1) })
+    }
+
     /// Consecutive addresses as ranges
     private static func runs<S: Sequence>(_ addresses: S) -> [Range<Int>] where S.Element == Int {
         var runs: [Range<Int>] = []
@@ -382,13 +597,14 @@ struct SymbolTable {
 
     /// The name to show for an operand of the instruction at `address`
     func operand(_ value: UInt16, _ use: TMS9900Disassembler.OperandUse, at address: UInt16) -> String? {
+        let equate = firmwareEquates[address >> 13]?[value]
         guard use == .address else {
-            // Small numbers are far more often numbers than console ROM addresses
-            return value < 0x2000 ? nil : labels[value]
+            // Small numbers are far more often numbers than console ROM addresses. One the source has an
+            // EQU for may be either: a cartridge's GROM addresses are its ROM's too.
+            return value < 0x2000 || equate != nil ? nil : labels[value]
         }
-        let consoleEquate = address < 0x2000 ? consoleEquates[value] : nil
-        // In the console ROM the label is meant: >0086 is ABOPS, not GOTO's token. In RAM, its own names.
-        return value < 0x2000 ? labels[value] ?? consoleEquate ?? equates[value] : consoleEquate ?? labels[value] ?? equates[value]
+        // In its own ROM the label is meant: >0086 is ABOPS, not GOTO's token. In RAM, its own names.
+        return address >> 13 == value >> 13 ? labels[value] ?? equate ?? equates[value] : equate ?? labels[value] ?? equates[value]
     }
 
     /// `LOOP`, or `LOOP+4` inside the program
@@ -411,20 +627,64 @@ struct SymbolTable {
     /// The address of `LOOP`, `loop+4` or `LOOP+>1A`; nil for no such name, or a local label used more than once
     func address(of text: String) -> UInt16? {
         let parts = text.trimmingCharacters(in: .whitespaces).uppercased().split(separator: "+", maxSplits: 1)
-        guard let name = parts.first, let found = addresses[String(name)] ?? consoleAddresses[String(name)], found.count == 1, let address = found.first else { return nil }
+        guard let name = parts.first, let found = addresses[String(name)] ?? firmwareAddresses[String(name)], found.count == 1, let address = found.first else { return nil }
         guard parts.count == 2 else { return address }
         let offset = parts[1].hasPrefix(">") ? UInt16(parts[1].dropFirst(), radix: 16) : UInt16(parts[1])
         return offset.map { address &+ $0 }
+    }
+
+    // MARK: GPL
+
+    /// Whether the GROMs hold the listing's code at an address
+    private func isListed(_ address: UInt16, _ read: (UInt16) -> UInt8) -> Bool {
+        return gplBytes[Int(address)] != nil && (0..<4).allSatisfy { offset in
+            gplBytes[Int(address) + offset].map { $0 == read(address &+ UInt16(offset)) } ?? true
+        }
+    }
+
+    func gplLabel(at address: UInt16, read: (UInt16) -> UInt8) -> String? {
+        return labels[address].flatMap { isListed(address, read) ? $0 : nil }
+    }
+
+    /// `LOOP`, or `LOOP+4`
+    func gplLocation(_ address: UInt16, read: (UInt16) -> UInt8) -> String? {
+        return location(address).flatMap { isListed(address, read) ? $0 : nil }
+    }
+
+    func gplAddress(of text: String, read: (UInt16) -> UInt8) -> UInt16? {
+        return address(of: text).flatMap { isListed($0, read) ? $0 : nil }
+    }
+
+    /// The name to show for an operand of the GPL instruction at `address`: the one its source line uses,
+    /// so never another number's. Other code's branches get the label they go to.
+    func gplOperand(_ value: UInt16, _ use: GPLOperandUse, at address: UInt16, read: (UInt16) -> UInt8) -> String? {
+        // The last line at or below the address
+        var low = 0, high = gplLines.count
+        while (low < high) {
+            let middle = (low + high) / 2
+            if (gplLines[middle].address <= address) { low = middle + 1 } else { high = middle }
+        }
+        if (low > 0 && Int(address - gplLines[low - 1].address) < gplLines[low - 1].length && isListed(address, read)),
+           let name = gplLines[low - 1].names.first(where: { $0.isRAM == (use == .ram) && $0.value == value }) {
+            return name.text
+        }
+        return use == .grom ? gplLabel(at: value, read: read) : nil
     }
 
     // MARK: The one in use
 
     private static let lock = NSLock()
     private static var shown = SymbolTable()
+    private static var shownGPL = SymbolTable()
 
     /// Set by ObjectFileModel; read from the UI and the CPU thread
     static var current: SymbolTable {
         get { lock.withLock { shown } }
         set { lock.withLock { shown = newValue } }
+    }
+
+    static var currentGPL: SymbolTable {
+        get { lock.withLock { shownGPL } }
+        set { lock.withLock { shownGPL = newValue } }
     }
 }

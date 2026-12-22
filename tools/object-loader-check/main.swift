@@ -30,7 +30,7 @@ func fails(_ text: String, _ what: String, _ body: () throws -> ObjectLoader.Pro
     catch { check(error.localizedDescription.contains(text), "\(what): \(error.localizedDescription)") }
 }
 
-if CommandLine.arguments.count > 1 {
+if CommandLine.arguments.count > 1, CommandLine.arguments[1] != "-gpl" {
     let url = URL(fileURLWithPath: CommandLine.arguments[1])
     do {
         let p = try load([(url.lastPathComponent, Array(try Data(contentsOf: url)))])
@@ -274,13 +274,148 @@ FIRST                                                        PAGE 0002\r
 var rom = [UInt8](repeating: 0, count: 0x2000)
 rom.replaceSubrange(0..<12, with: [0x83, 0xe0, 0, 0x24, 0x30, 0xaa, 0x04, 0xe0, 0x83, 0x74, 0x10, 0xfd])
 check(console.isConsole && !odd.isConsole && console.symbols.count == 4 && console.absoluteBytes.count == 12, "TI listing: \(console.symbols.map(\.name))")
-check(console.matches(consoleROM: rom), "console ROM matches")
+/// Whether a listing matches banks of 8K, each at an address
+func matches(_ file: SymbolFile, _ banks: [(address: Int, bytes: [UInt8])]) -> Bool {
+    file.matches(banks.map { ($0.address, $0.bytes.count) }) { banks[$0].bytes[$1] }
+}
+check(matches(console, [(0, rom)]), "console ROM matches")
 rom[6] = 5
-check(!console.matches(consoleROM: rom), "another console ROM doesn't")
-let withConsole = SymbolTable(program: nil, files: [(odd, 0xa000)], console: [console])
+check(!matches(console, [(0, rom)]), "another console ROM doesn't")
+let withConsole = SymbolTable(program: nil, files: [(odd, 0xa000)], firmware: [console])
 check(withConsole.label(at: 6) == "FETCH" && withConsole.address(of: "keybrd") == 0x8374, "console labels beside a program's")
 check(withConsole.operand(0x8374, .address, at: 6) == "KEYBRD" && withConsole.operand(0x8374, .address, at: 0xa000) == nil, "console EQUs only in the console's code")
 check(withConsole.operand(6, .address, at: 0xa000) == "FETCH" && withConsole.operand(6, .address, at: 10) == "FETCH" && withConsole.operand(6, .number, at: 6) == nil, "a small number isn't a console label")
+
+// A cartridge's ROM, as the TI assembler lists one with RORG >6000
+let cartridge = symbolFile("CART", """
+ 99/4 ASSEMBLER
+  0001                   RORG >6000
+  0002      6004  GRMTAB EQU  >6004
+  0003      000E  SCAN   EQU  >000E
+  0004      8374  KEY    EQU  >8374
+  0005 6000 0200  FETCH  LI   R0,GRMTAB
+       6002 6004
+  0006 6004 0420  LOOP   BLWP @FETCH
+       6006 6000'
+  0007 6008 D820         MOVB @KEY,@SCAN
+       600A 8374
+       600C 000E
+  0008                   END
+    FETCH   6000'     GRMTAB  6004      KEY     8374      LOOP    6004'     SCAN    000E
+  0000 ERRORS
+
+""")
+var cartridgeROM = [UInt8](repeating: 0, count: 0x2000)
+cartridgeROM.replaceSubrange(0..<14, with: [2, 0, 0x60, 4, 4, 0x20, 0x60, 0, 0xd8, 0x20, 0x83, 0x74, 0, 0x0e])
+check(cartridge.isCartridge && !cartridge.isConsole && !console.isCartridge && !odd.isCartridge && !cartridge.needsModule, "cartridge listing")
+let otherROM = [UInt8](repeating: 1, count: 0x2000)
+check(matches(cartridge, [(0x6000, cartridgeROM)]) && matches(cartridge, [(0x6000, cartridgeROM), (0x6000, cartridgeROM)])
+      && !matches(cartridge, [(0x6000, cartridgeROM), (0x6000, otherROM)]) && !matches(cartridge, [(0x6000, otherROM)]) && !matches(cartridge, []),
+      "a cartridge listing matches every bank")
+let withCartridge = SymbolTable(program: nil, files: [(odd, 0xa000)], firmware: [cartridge, console])
+check(withCartridge.operand(0x6004, .address, at: 0x6004) == "LOOP" && withCartridge.operand(0x6004, .number, at: 0x6000) == nil
+      && withCartridge.operand(0x6000, .number, at: 0x6000) == "FETCH", "a cartridge's GROM address isn't its ROM label")
+check(withCartridge.operand(0x8374, .address, at: 0x6008) == "KEY" && withCartridge.operand(0x8374, .address, at: 6) == "KEYBRD"
+      && withCartridge.operand(0x8374, .address, at: 0xa000) == nil && withCartridge.operand(0xe, .address, at: 0x6008) == "SCAN", "each ROM's own EQUs")
+check(withCartridge.address(of: "fetch") == 0x6000 && withCartridge.address(of: "KEYBRD") == 0x8374
+      && withCartridge.location(0x600c) == "LOOP+8", "the cartridge's names come first")
+
+// The console GROMs' GPL listing: two sections, whose names are their own
+let gpl = symbolFile("GROM", """
+; A heading, then GPL ASSEMBLER 79.150 pages
+
+GPL ASSEMBLER 79.150        MONITOR    08/25/82  13:42:58      PAGE    1
+
+                1         GROM 0
+     004A       2  FAC    EQU  >4A
+     0005       3  FIVE   EQU  5
+     0040       4  EXIT   EQU  >40
+                5  START
+0020 BE4C05     6         ST   FIVE,@FAC+2       PUT 5 IN FAC
+0023 06002B     7         CALL SUB$LONG
+0026 D64A05     8         $IF  @FAC .EQ. FIVE GOTO EXIT
+0029 6040
+002B 00         9  SUB$LO RTN
+
+GPL CROSS REFERENCE         MONITOR    08/25/82
+
+SYMBOL VALUE  DEF     REFERENCE TABLE
+
+FAC    004A     2       6    8
+
+GPL ASSEMBLER 79.150        EXEC       08/25/82  13:32:56      PAGE    1
+
+     004A       1  OTHER  EQU  >4A
+002C BE4A05     2  START  ST   5,@OTHER
+
+""")
+var groms = [UInt8](repeating: 0, count: 0x6000)
+groms.replaceSubrange(0x20..<0x2f, with: [0xbe, 0x4c, 5, 6, 0, 0x2b, 0xd6, 0x4a, 5, 0x60, 0x40, 0, 0xbe, 0x4a, 5])
+// Another program's code, in a cartridge
+groms.replaceSubrange(0x40..<0x46, with: [0xbe, 0x4a, 5, 6, 0, 0x2b])
+check(gpl.isGPL && gpl.isConsole && matches(gpl, [(0, groms)]) && !matches(gpl, [(0, [UInt8](repeating: 1, count: 0x6000))]), "GPL listing")
+let gplTable = SymbolTable(gpl: [gpl])
+func gplText(_ start: UInt16, _ count: Int) -> [String] {
+    let read: (UInt16) -> UInt8 = { groms[Int($0)] }
+    return GPLDisassembler.disassemble(from: start, count: count, symbol: { gplTable.gplOperand($0, $1, at: $2, read: read) }, read: read).map(\.text)
+}
+let gplLines = gplText(0x20, 6)
+check(gplLines == ["ST   FIVE,@FAC+2", "CALL SUB$LO", "CEQ  FIVE,@FAC", "BS   EXIT", "RTN", "ST   >05,@OTHER"], "GPL operands: \(gplLines)")
+check(gplText(0x40, 2) == ["ST   >05,@>4A", "CALL SUB$LO"], "other code gets only the console's labels")
+let readGROM: (UInt16) -> UInt8 = { groms[Int($0)] }
+check(gplTable.gplLocation(0x23, read: readGROM) == "START+3" && gplTable.gplAddress(of: "sub$lo", read: readGROM) == 0x2b
+      && gplTable.gplAddress(of: "START", read: readGROM) == nil && gplTable.gplAddress(of: "FAC", read: readGROM) == nil, "GPL locations and addresses")
+groms[0x2b] = 1
+check(gplTable.gplLabel(at: 0x2b, read: readGROM) == nil && gplText(0x43, 1) == ["CALL >002B"], "no label where the GROM differs")
+
+// A cartridge's, by an assembler that doesn't give its version, beside the console's
+let gplCartridge = symbolFile("GAME", """
+GPL ASSEMBLER        GAME      PAGE    2
+     004A       1  SCORE  EQU  >4A
+6000 BE4A05     2  START  ST   5,@SCORE
+GPL ASSEMBLER        GAME      PAGE    3
+6003 056000     3         B    START
+
+""")
+var gameGROM = [UInt8](repeating: 0, count: 0x2000)
+gameGROM.replaceSubrange(0..<6, with: [0xbe, 0x4a, 5, 5, 0x60, 0])
+check(gplCartridge.isCartridge && !gplCartridge.isConsole && !gpl.isCartridge && matches(gplCartridge, [(0x6000, gameGROM), (0x8000, otherROM)])
+      && !matches(gplCartridge, [(0x6000, otherROM), (0x8000, gameGROM)]) && !matches(gplCartridge, []), "cartridge GPL listing")
+let bothGROMs = SymbolTable(gpl: [gplCartridge, gpl])
+let readBoth: (UInt16) -> UInt8 = { $0 < 0x6000 ? groms[Int($0)] : gameGROM[Int($0 - 0x6000)] }
+check(bothGROMs.gplOperand(0x4a, .ram, at: 0x6000, read: readBoth) == "SCORE" && bothGROMs.gplOperand(0x6000, .grom, at: 0x6003, read: readBoth) == "START"
+      && bothGROMs.gplAddress(of: "START", read: readBoth) == 0x6000 && bothGROMs.gplAddress(of: "EXIT", read: readBoth) == nil
+      && bothGROMs.gplLocation(0x23, read: readBoth) == "START+3", "cartridge GPL labels beside the console's")
+
+// With `-gpl listing`, a real one: every label against its cross-reference, if it has one
+if let index = CommandLine.arguments.firstIndex(of: "-gpl"), let data = FileManager.default.contents(atPath: CommandLine.arguments[index + 1]) {
+    let started = Date()
+    guard let listing = SymbolFile(name: "GROM", bytes: Array(data)) else { fatalError("not a GPL listing") }
+    let time = Date().timeIntervalSince(started)
+    var expected: [String] = [], inTable = false
+    for line in String(decoding: data, as: UTF8.self).split(separator: "\n") {
+        if (line.hasPrefix("GPL ")) {
+            inTable = line.hasPrefix("GPL CROSS")
+        } else if inTable, !line.hasPrefix(" "), !line.hasPrefix("SYMBOL VALUE") {
+            let fields = line.split(separator: " ")
+            // Line 1: the assembler's own names, such as TABLE
+            if (fields.count > 2 && fields[2] != "1") {
+                expected.append(fields.prefix(2).joined(separator: " "))
+            }
+        }
+    }
+    let found = listing.symbols.map { "\($0.name.prefix(6)) \(String(format: "%04X", $0.value))" }
+    check(expected.isEmpty || found.sorted() == expected.sorted(), "\(found.count) symbols, \(expected.count) in the cross-reference: \(Set(found).symmetricDifference(expected).sorted().prefix(20))")
+    let table = SymbolTable(gpl: [listing]), read: (UInt16) -> UInt8 = { listing.absoluteBytes[Int($0)] ?? 0 }
+    var named = 0, lines = 0
+    for statement in listing.gplLines where !statement.names.isEmpty {
+        let text = GPLDisassembler.disassemble(from: statement.address, count: 1, symbol: { table.gplOperand($0, $1, at: $2, read: read) }, read: read)[0].text
+        lines += 1
+        named += statement.names.contains { text.contains($0.text) } ? 1 : 0
+        if CommandLine.arguments.contains("-v") { print(String(format: "%04X", statement.address), text, "|", statement.names.map(\.text)) }
+    }
+    print(String(format: "%.0f ms, %d symbols, %d of %d lines with names show one", time * 1000, found.count, named, lines))
+}
 
 print(failures == 0 ? "All passed" : "\(failures) failed")
 exit(failures == 0 ? 0 : 1)

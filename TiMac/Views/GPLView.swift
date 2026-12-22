@@ -149,11 +149,12 @@ private struct GPLInstructions: View {
                 Text(verbatim: previous.address).bold()
                 Text(verbatim: previous.bytes)
                 Text(verbatim: previous.text)
+                InstructionLocation(location: previous.location)
             }
             else {
                 Text(" ")
+                Spacer()
             }
-            Spacer()
         }
         .foregroundColor(.gray)
 
@@ -162,11 +163,12 @@ private struct GPLInstructions: View {
                 Text(verbatim: current.address).bold()
                 Text(verbatim: current.bytes).foregroundColor(.gray)
                 Text(verbatim: current.text)
+                InstructionLocation(location: current.location)
             }
             else {
                 Text("The interpreter hasn't fetched a GPL instruction yet").foregroundColor(.gray)
+                Spacer()
             }
-            Spacer()
         }
     }
 }

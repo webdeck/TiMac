@@ -43,6 +43,31 @@ Console TI-99/4A.
 23. `quit` and launch again, without opening `<folder>`: `peek` `XML` works. Remove Symbols, `quit`, launch: it's an error.
 24. Load it, choose the TI-99/4, `quit` and launch: `peek` `XML` is an error; back on the TI-99/4A it works.
 
+## Console GROM listing (needs TI's GPL source as one text file, not in the repo; copy it to `<folder>` as `congrom.txt`)
+
+Console TI-99/4A. First run `tools/object-loader-check/run.sh -gpl <listing>`: 2,004 symbols, All passed.
+
+25. `load_object` `congrom.txt`: 2004 console GROM symbols. `con4ar0.txt` loads beside it: `peek` cpu `TRYAGN` and grom `EXEC20` (>4DEB) both work; `EXEC20` in cpu is an error.
+26. TI BASIC, `10 PRINT "HI"`, a GPL PC breakpoint (kind 13) at `"EXEC20"`, `RUN`: "GPL PC reached >4DEB (EXEC20)", and `state` shows `GPL PC >4DEB (EXEC20)`. `"NOPE"`: error, nothing changed.
+27. GPL Explorer: `CASE @ERRCOD+1` with EXEC20 at the right, CONT with PARCON above it. Its rows stay in place when running.
+28. GROM Explorer, Disassembly from >4DEB: `BR   EXEC7`, `BR   ERROR$`; EXEC5 `CLR  @VARW`; `ST   LESS+OFFSET,RAM(@VARW)`.
+29. Breakpoints, the GPL PC row: type `exec20+4` in Label: 4DEF. `NOPE`: unchanged.
+30. Settings > Emulator, TI-99/4: `peek` grom `EXEC20` is an error, and `congrom.txt` is refused. TI-99/4QI, TI-99/4A, and the Grommy2 on: `EXEC20` works.
+31. `quit` and launch: `EXEC20` works. Remove Symbols: it's an error, the menu item is disabled, and still after another launch.
+
+## Cartridge listings
+
+Needs a cartridge's own listings, which aren't committed: here Parsec's (`Parsec ROM Source Code.txt` and `Parsec GROM Source Code.txt`), copied to `<folder>` with `parsec.rpk` and `munchman.rpk`.
+
+32. With no cartridge, `load_object` of either: "no cartridge is inserted". With `munchman.rpk`: it doesn't match.
+33. `open` `parsec.rpk`, `load_object` both, then `con4ar0.txt` and `congrom.txt`: 790 cartridge ROM and 282 cartridge GROM symbols, and the console's.
+34. `peek` cpu `WRTBYT` is >7338, grom `BEGIN` >601D. `remove_cartridge`, or `munchman.rpk`: `WRTBYT` is an error, and `BEGIN` the console's (>1503). `parsec.rpk` again: as before.
+35. Start the game with a PC breakpoint (kind 0) at `"WRTBYT"`: `state` shows `PC >7338 (WRTBYT)`.
+36. Memory Explorer, Disassembly from >6B24: ENDCHK `CB   @KUNIT,@H02`, `JEQ  ENDCK1`. GROM Explorer from >63D7: GOSTR `XML  >70`, QUIT `CLR  @MOTION`. Module Explorer, Disassembly: the same in its ROM and GROM 3 banks, and its rows stay in place when running.
+37. `save_state`, `remove_cartridge`, `load_state`: `WRTBYT` works. `quit` and launch: it still does.
+38. FinalGROM 99 with a folder of Parsec (`PARSECC.BIN`, `PARSECG.BIN`) and another image: no `WRTBYT` in the browser, >7338 once Parsec runs, none after Cartridges > Reset FinalGROM99.
+39. Remove Symbols, `quit`, launch: `WRTBYT` is an error.
+
 ## Without `-AutomationMenu`
 
 16. `open -a <app>` `old/sub.obj old/sub.lst`: asks which DEF, loads, then an alert says `sub.lst` doesn't match.

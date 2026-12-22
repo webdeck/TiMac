@@ -15,8 +15,11 @@ struct GPLInstructionDisplay: Equatable {
     let address: String
     let bytes: String
     let text: String
+    /// The label it's at or after: EXEC20+4
+    let location: String?
 
-    init(_ line: GPLDisassembler.Line) {
+    init(_ line: GPLDisassembler.Line, location: String?) {
+        self.location = location
         address = line.address.hex()
         // Up to 6 bytes; FMT and MOVE can be longer, so the rest is elided
         let shown = line.bytes.prefix(6).map { $0.hex() }.joined(separator: " ") + (line.bytes.count > 6 ? "…" : "")
@@ -137,11 +140,14 @@ final class GPLViewModel: RefreshableViewModel {
         cpu.lock.withLock {
             func byte(_ address: UInt16) -> UInt8 { memory.readByte(address, ignoreSideEffects: true) }
             func word(_ address: UInt16) -> UInt16 { memory.readWord(address, ignoreSideEffects: true) }
+            let symbols = SymbolTable.currentGPL
+            func read(_ address: UInt16) -> UInt8 { memory.gromMemory.getByte(address) }
             func line(_ address: UInt16?) -> GPLInstructionDisplay? {
                 guard let address = address,
-                      let line = GPLDisassembler.disassemble(from: address, count: 1, read: { memory.gromMemory.getByte($0) }).first
+                      let line = GPLDisassembler.disassemble(from: address, count: 1,
+                                                             symbol: { symbols.gplOperand($0, $1, at: $2, read: read) }, read: read).first
                 else { return nil }
-                return GPLInstructionDisplay(line)
+                return GPLInstructionDisplay(line, location: symbols.gplLocation(address, read: read))
             }
 
             newIsRunning = cpu.isRunning

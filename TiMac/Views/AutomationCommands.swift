@@ -223,7 +223,7 @@ struct AutomationStateView: View {
             lines.append("R8-R15 " + registers[8..<16].joined(separator: " "))
             // The console ISR counts VDP interrupts here: 60 a second (50 at 50 Hz) when interrupts arrive
             // GPL: the instruction about to be fetched (paused at >0078) or in progress
-            let gplPC = cpu.gplInstructionAddress.map { hex($0, 4) } ?? "none"
+            let gplPC = cpu.gplInstructionAddress.map { hex($0, 4) + (BreakpointKind.gplPC.location($0).map { " (\($0))" } ?? "") } ?? "none"
             lines.append("GPL PC \(gplPC)  at fetch \(cpu.pc == GPL.fetchPC)  STATUS \(hex(memory.readByte(GPL.status, ignoreSideEffects: true), 2))  "
                          + "DATSTK \(hex(memory.readByte(GPL.dataStackPointer, ignoreSideEffects: true), 2))  "
                          + "SUBSTK \(hex(memory.readByte(GPL.subroutineStackPointer, ignoreSideEffects: true), 2))")

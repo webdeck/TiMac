@@ -131,7 +131,7 @@ struct EmulatorCommands: Commands {
             Button("Remove Symbols") {
                 objectFiles.removeSymbols()
             }
-            .disabled(objectFiles.symbols.isEmpty)
+            .disabled(!objectFiles.hasSymbols)
 
             Divider()
 

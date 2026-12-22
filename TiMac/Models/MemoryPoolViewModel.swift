@@ -336,8 +336,9 @@ final class MemoryPoolViewModel: RefreshableViewModel, HexEditable {
         }
 
         /// Bytes run together like an assembler listing; a long MOVE or FMT text is cut short.
-        init(label: String, line: GPLDisassembler.Line) {
+        init(label: String, line: GPLDisassembler.Line, symbol: String? = nil) {
             self.label = label
+            self.symbol = symbol
             address = line.address
             code = line.bytes.prefix(7).map { $0.hex() }.joined() + (line.bytes.count > 7 ? "…" : "")
             text = line.text
@@ -509,9 +510,12 @@ final class MemoryPoolViewModel: RefreshableViewModel, HexEditable {
         if (disassembler == .gpl) {
             let pool = pool
             let capacity = pool.capacity
-            return GPLDisassembler.disassemble(from: start, count: count) { address in
-                self.poolByte(pool, UInt16(Int(address) % capacity))
-            }.map { DisassemblyLine(label: ">" + $0.address.hex() + ":", line: $0) }
+            let symbols = SymbolTable.currentGPL
+            func read(_ address: UInt16) -> UInt8 { poolByte(pool, UInt16(Int(address) % capacity)) }
+            return GPLDisassembler.disassemble(from: start, count: count,
+                                               symbol: { symbols.gplOperand($0, $1, at: $2, read: read) }, read: read)
+                .map { DisassemblyLine(label: ">" + $0.address.hex() + ":", line: $0,
+                                       symbol: symbols.isEmpty ? nil : symbols.gplLabel(at: $0.address, read: read) ?? "") }
         }
         if (disassembler == .m6809) {
             let pool = pool

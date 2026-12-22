@@ -26,10 +26,14 @@ final class CartridgeModel {
     private(set) var settingsChanges = 0
     private(set) var isFinalGROM99Inserted = false
     /// The FinalGROM 99 is running an image (not its browser). Updated by `refreshFinalGROM99State()`.
-    private(set) var isFinalGROM99ImageLoaded = false
+    private(set) var isFinalGROM99ImageLoaded = false {
+        didSet { ObjectFileModel.shared.romsChanged() }
+    }
     private(set) var isStrangeCartInserted = false
     /// The StrangeCart's selected image. Updated by `refreshFinalGROM99State()` (CALL CARTS changes it).
-    private(set) var strangeCartSelection = 0
+    private(set) var strangeCartSelection = 0 {
+        didSet { ObjectFileModel.shared.romsChanged() }
+    }
     
     private(set) var loadedModule: Module? = nil
     

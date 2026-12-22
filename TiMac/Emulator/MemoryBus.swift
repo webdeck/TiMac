@@ -755,7 +755,7 @@ class MemoryBus {
         tiFDC.loadDSR()
         corcomp.loadDSR()
         DispatchQueue.main.async {
-            ObjectFileModel.shared.consoleROMChanged()
+            ObjectFileModel.shared.romsChanged()
         }
         corcompRevA.loadDSR()
         myarcDDCC.loadDSR()
@@ -809,6 +809,9 @@ class MemoryBus {
             gromMemory.module = module
             mainMemory.module = module
             module?.resetCartridge()
+            DispatchQueue.main.async {
+                ObjectFileModel.shared.romsChanged()
+            }
         }
     }
     

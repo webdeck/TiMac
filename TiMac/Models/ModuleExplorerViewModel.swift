@@ -302,14 +302,22 @@ final class ModuleExplorerViewModel: RefreshableViewModel, HexEditable {
         // Also stops at a wrap past >FFFF (a bank ending there)
         func isInBank(_ address: UInt16) -> Bool { (bank.address..<(bank.address + bank.size)) ~= Int(address) }
         if (bank.isGROM) {
-            return GPLDisassembler.disassemble(from: start, count: count, read: byte)
+            let symbols = SymbolTable.currentGPL
+            // A branch can go to a label in another GROM
+            func grom(_ address: UInt16) -> UInt8 { isInBank(address) ? byte(address) : MemoryBus.shared.gromMemory.getByte(address) }
+            return GPLDisassembler.disassemble(from: start, count: count,
+                                               symbol: { symbols.gplOperand($0, $1, at: $2, read: grom) }, read: byte)
                 .prefix { isInBank($0.address) }
-                .map { .init(label: ">" + $0.address.hex() + ":", line: $0) }
+                .map { .init(label: ">" + $0.address.hex() + ":", line: $0,
+                             symbol: symbols.isEmpty ? nil : symbols.gplLabel(at: $0.address, read: grom) ?? "") }
         }
-        return TMS9900Disassembler.disassemble(from: start, count: count, f18a: false) { address in
+        // Right for any bank: a cartridge's listing matches all of them
+        let symbols = SymbolTable.current
+        return TMS9900Disassembler.disassemble(from: start, count: count, f18a: false, symbol: symbols.operand) { address in
             UInt16(byte(address)) << 8 | UInt16(byte(address &+ 1))
         }.prefix { isInBank($0.address) }
-            .map { .init(label: ">" + $0.address.hex() + ":", line: $0) }
+            .map { .init(label: ">" + $0.address.hex() + ":", line: $0,
+                         symbol: symbols.isEmpty ? nil : symbols.label(at: $0.address) ?? "") }
     }
 
     /// Finds text in the bank's disassembly, from the line found (or the first shown) to the

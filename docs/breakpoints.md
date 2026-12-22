@@ -18,7 +18,7 @@ The Breakpoints window (⇧⌘B, `BreakpointsView`, `BreakpointsViewModel`) list
 | Field | Meaning |
 |---|---|
 | Address | Every kind but interrupt mask change. PC, word and CRU addresses round down to even; PC and word max >FFFE. A VDP or sound register, or a speech command, is a decimal number after "#" (#7), as in the hit text |
-| Label | PC and CPU memory kinds only: the address as a label of the program loaded, `LOOP` or `LOOP+4` (`docs/object-files.md`, **Symbols**). Typing one sets Address; an unknown one changes nothing. Not saved: the JSON has only the address. Hit text shows labels too |
+| Label | PC, CPU memory, GPL PC and GROM kinds only: the address as a label of the program loaded, `LOOP` or `LOOP+4`, or for GPL PC and GROM of the console's or cartridge's GROM listing (`docs/object-files.md`, **Symbols**). Typing one sets Address; an unknown one changes nothing. Not saved: the JSON has only the address. Hit text shows labels too |
 | End | Optional, inclusive: a range from Address. Not for interrupt mask. A PC range stops at any instruction that starts in it (so resuming inside it stops at the next one). Kept ≥ Address; a CRU range covers at most 16 bits (End ≤ Address + 30) |
 | Value | Optional: hit only when `(value read or written & mask) == (Value & mask)`. Every kind but PC. 1 hex digit for the interrupt mask, 2 for bytes (byte memory, VRAM, GROM, VDP register), 3 for a sound register, 4 for words and CRU |
 | Mask | Optional, all bits when empty; only with a Value |

@@ -24,7 +24,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         MBX.shared.setAttached(JoystickPortDevice.current == .mbx)
         MCPServer.shared.start()
         SerialConnections.restoreAll()
-        ObjectFileModel.shared.restoreConsoleSymbols()
+        ObjectFileModel.shared.restoreROMListings()
         _ = UpdaterModel.shared     // starts Sparkle's scheduled checks
     }
 

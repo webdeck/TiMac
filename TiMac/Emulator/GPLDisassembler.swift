@@ -32,14 +32,16 @@ enum GPLDisassembler {
         var id: UInt16 { address }
     }
 
-    /// Disassembles `count` lines from `start`. `read` returns the GROM byte at an address.
-    static func disassemble(from start: UInt16, count: Int, read: (UInt16) -> UInt8) -> [Line] {
+    /// Disassembles `count` lines from `start`. `read` returns the GROM byte at an address,
+    /// `symbol` the name to show for an operand of the instruction at an address.
+    static func disassemble(from start: UInt16, count: Int, symbol: (UInt16, GPLOperandUse, UInt16) -> String? = { _, _, _ in nil },
+                            read: (UInt16) -> UInt8) -> [Line] {
         var lines: [Line] = []
         var address = start
         // Open FMT repeats plus one while inside an FMT, else nil
         var fmtDepth: Int? = nil
         for _ in 0..<count {
-            let line = decode(at: address, fmtDepth: &fmtDepth, read: read)
+            let line = decode(at: address, fmtDepth: &fmtDepth, symbol: symbol, read: read)
             lines.append(line)
             address = address &+ UInt16(line.bytes.count)
         }
@@ -56,7 +58,8 @@ enum GPLDisassembler {
                                                 0x11: "EXEC", 0x12: "RTNB", 0x13: "RTGR"]
     private static let group0Immediate: [Int: String] = [0x02: "RAND", 0x04: "BACK", 0x07: "ALL", 0x0e: "PARSE", 0x0f: "XML"]
 
-    private static func decode(at address: UInt16, fmtDepth: inout Int?, read: (UInt16) -> UInt8) -> Line {
+    private static func decode(at address: UInt16, fmtDepth: inout Int?, symbol: (UInt16, GPLOperandUse, UInt16) -> String?,
+                               read: (UInt16) -> UInt8) -> Line {
         var bytes: [UInt8] = []
         func next() -> UInt8 {
             let byte = read(address &+ UInt16(bytes.count))
@@ -64,7 +67,21 @@ enum GPLDisassembler {
             return byte
         }
         func next16() -> UInt16 { UInt16(next()) << 8 | UInt16(next()) }
-        func immediate(double: Bool) -> String { double ? ">" + hex4(next16()) : ">" + hex2(next()) }
+        func ram(_ value: UInt16) -> String { symbol(value, .ram, address) ?? ">" + hex(value) }
+        func grom(_ value: UInt16) -> String { symbol(value, .grom, address) ?? ">" + hex4(value) }
+        func immediate(double: Bool) -> String {
+            let value = double ? next16() : UInt16(next())
+            return symbol(value, .number, address) ?? ">" + (double ? hex4(value) : hex(value))
+        }
+        /// CPU RAM as an offset from >8300; the screen pointers by their names.
+        func cpuName(_ offset: UInt16) -> String {
+            switch offset {
+            case 0x7d: return "CB"
+            case 0x7e: return "YPT"
+            case 0x7f: return "XPT"
+            default: return "@" + ram(offset)
+            }
+        }
 
         /// A GS or GD operand.
         func operand() -> String {
@@ -74,12 +91,12 @@ enum GPLDisassembler {
             }
             let nibble = UInt16(first & 0x0f)
             let target = (nibble == 0x0f) ? next16() : (nibble << 8 | UInt16(next()))
-            let index = (first & 0x40 != 0) ? "(>" + hex2(next()) + ")" : ""
+            let index = (first & 0x40 != 0) ? "(" + ram(UInt16(next())) + ")" : ""
             let indirect = (first & 0x10 != 0)
             if (first & 0x20 != 0) {
-                return "RAM(" + (indirect ? "@>" : ">") + hex(target) + index + ")"
+                return "RAM(" + (indirect ? "@" : "") + ram(target) + index + ")"
             }
-            return (indirect ? "*>" : "@>") + hex(target) + index
+            return (indirect ? "*" : "@") + ram(target) + index
         }
 
         let op = Int(next())
@@ -147,12 +164,12 @@ enum GPLDisassembler {
             text = fmt((op & 1 != 0 ? "D" : "") + format6[group], operand())
         case 0x40...0x7f:
             let target = (address & 0xe000) | UInt16(op & 0x1f) << 8 | UInt16(next())
-            text = fmt(op < 0x60 ? "BR" : "BS", ">" + hex4(target))
+            text = fmt(op < 0x60 ? "BR" : "BS", grom(target))
         case 0x20...0x3f:
-            let countText = (op & 0x01 != 0) ? ">" + hex4(next16()) : operand()
+            let countText = (op & 0x01 != 0) ? immediate(double: true) : operand()
             let destination: String
             if (op & 0x10 == 0) {
-                destination = "ROM(>" + hex4(next16()) + ")"
+                destination = "ROM(" + grom(next16()) + ")"
             } else if (op & 0x08 != 0) {
                 destination = "VDP(\(next()))"
             } else {
@@ -164,14 +181,14 @@ enum GPLDisassembler {
             } else if (op & 0x02 != 0) {
                 // A GROM address indexed by a CPU RAM byte; the source writes base 0 as ROM(@>xx)
                 let base = next16()
-                let index = hex2(next())
-                source = base == 0 ? "ROM(@>" + index + ")" : "ROM(>" + hex4(base) + "(>" + index + "))"
+                let index = ram(UInt16(next()))
+                source = base == 0 ? "ROM(@" + index + ")" : "ROM(" + grom(base) + "(" + index + "))"
             } else {
-                source = "ROM(>" + hex4(next16()) + ")"
+                source = "ROM(" + grom(next16()) + ")"
             }
             text = fmt("MOVE", countText + " FROM " + source + " TO " + destination)
         case 0x05, 0x06:
-            text = fmt(op == 0x05 ? "B" : "CALL", ">" + hex4(next16()))
+            text = fmt(op == 0x05 ? "B" : "CALL", grom(next16()))
         case 0x08:
             text = "FMT"
             fmtDepth = 0
@@ -179,22 +196,12 @@ enum GPLDisassembler {
             if let name = group0[op] {
                 text = name
             } else if let name = group0Immediate[op] {
-                text = fmt(name, ">" + hex2(next()))
+                text = fmt(name, immediate(double: false))
             } else {
                 text = data(op)
             }
         }
         return Line(address: address, bytes: bytes, text: text)
-    }
-
-    /// CPU RAM as an offset from >8300; the screen pointers by their names.
-    private static func cpuName(_ offset: UInt16) -> String {
-        switch offset {
-        case 0x7d: return "CB"
-        case 0x7e: return "YPT"
-        case 0x7f: return "XPT"
-        default: return "@>" + hex(offset)
-        }
     }
 
     /// FMT text: `:TEXT:` when every byte is a printable character, else hex bytes.

@@ -55,9 +55,10 @@ struct BreakpointsView: View {
     @State private var sortOrder: [KeyPathComparator<BreakpointRow>] = []
 
     private var rows: [BreakpointRow] {
+        _ = objectFiles.symbols   // show new labels at once
         let rows = model.breakpoints.map { bp in
             BreakpointRow(breakpoint: bp, hits: model.hits(.breakpoint(bp.id)),
-                          labelKey: bp.kind.hasLabel ? objectFiles.symbols.location(bp.address) ?? "" : "")
+                          labelKey: bp.kind.location(bp.address) ?? "")
         }
         return sortOrder.isEmpty ? rows : rows.sorted(using: sortOrder)
     }
@@ -193,11 +194,11 @@ struct BreakpointsView: View {
                 if (row.breakpoint.kind.hasLabel) {
                     // Typing a label sets the address; an unknown one changes nothing
                     CommitTextField(text: row.labelKey) { text in
-                        if let address = objectFiles.symbols.address(of: text) {
+                        if let address = row.breakpoint.kind.address(of: text) {
                             binding(row.id).wrappedValue.address = address
                         }
                     }
-                    .help("A label of the program loaded with Load E/A Program…, such as LOOP or LOOP+4")
+                    .help("A label of the program loaded with Load E/A Program…, or of a console listing from Load Symbols…, such as LOOP or LOOP+4")
                 }
             }
             .width(min: 90, ideal: 110)

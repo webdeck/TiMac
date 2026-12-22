@@ -21,11 +21,13 @@ final class ObjectFileModel {
     private(set) var symbols = SymbolTable() {
         didSet { SymbolTable.current = symbols }
     }
+    var hasSymbols: Bool { !symbols.isEmpty || !romListings.isEmpty }
     @ObservationIgnored private var program: ObjectLoader.Program?
     @ObservationIgnored private var symbolFiles: [(fileName: String, file: SymbolFile, base: Int)] = []
-    /// The console ROM's listings, kept when a program is loaded and remembered between launches
-    @ObservationIgnored private var consoleFiles: [(fileName: String, file: SymbolFile, bookmark: Data?)] = []
-    private static let consoleSymbolBookmarks = "ConsoleSymbolBookmarks"
+    /// Listings of the console's and cartridges' ROM and GROMs, kept when a program is loaded and remembered between launches
+    private var romListings: [(fileName: String, file: SymbolFile, bookmark: Data?)] = []
+    // Named when there were only the console's
+    private static let bookmarksKey = "ConsoleSymbolBookmarks"
 
     /// What to start once loaded
     enum Start {
@@ -180,15 +182,20 @@ final class ObjectFileModel {
     /// Relocates a file's symbols and shows them. Returns what was added.
     private func addSymbols(_ url: URL, _ file: SymbolFile) throws -> String {
         let fileName = url.lastPathComponent
-        if (file.isConsole) {
-            guard file.matches(consoleROM: Self.consoleROM()) else {
-                throw ObjectLoaderError("\(fileName) doesn't match the \(Console.current.title)'s console ROM.")
+        if (file.isConsole || file.isCartridge) {
+            let kind = (file.isCartridge ? "cartridge " : "console ") + (file.isGPL ? "GROM" : "ROM")
+            guard Self.matches(file) else {
+                throw ObjectLoaderError(file.isCartridge
+                    ? "\(fileName) is the listing of a cartridge's \(file.isGPL ? "GROMs" : "ROM"), and "
+                        + (MemoryBus.shared.module.map { "\($0.displayName) doesn't match it\(file.isGPL ? "" : " in every ROM bank")." }
+                            ?? "no cartridge is inserted. Insert it first.")
+                    : "\(fileName) doesn't match the \(Console.current.title)'s \(kind)\(file.isGPL ? "s" : "").")
             }
-            consoleFiles.removeAll { $0.fileName == fileName }
-            consoleFiles.append((fileName, file, Self.bookmark(url)))
-            saveConsoleFiles()
+            romListings.removeAll { $0.fileName == fileName }
+            romListings.append((fileName, file, Self.bookmark(url)))
+            saveROMListings()
             showSymbols()
-            return "Loaded \(file.symbols.count) console ROM symbols from \(fileName)"
+            return "Loaded \(file.symbols.count) \(kind) symbols from \(fileName)"
         }
         let base = try file.base(in: program, fileName: fileName)
         symbolFiles.removeAll { $0.fileName == fileName }
@@ -199,17 +206,27 @@ final class ObjectFileModel {
     }
 
     private func showSymbols() {
-        let rom = consoleFiles.isEmpty ? [] : Self.consoleROM()
-        symbols = SymbolTable(program: program, files: symbolFiles.map { ($0.file, $0.base) },
-                              console: consoleFiles.map(\.file).filter { $0.matches(consoleROM: rom) })
+        // The cartridge's first: its names come before the console's
+        let listings = romListings.map(\.file).filter { $0.isCartridge && Self.matches($0) }
+            + romListings.map(\.file).filter { $0.isConsole && Self.matches($0) }
+        SymbolTable.currentGPL = SymbolTable(gpl: listings.filter(\.isGPL))
+        symbols = SymbolTable(program: program, files: symbolFiles.map { ($0.file, $0.base) }, firmware: listings.filter { !$0.isGPL })
         if (!TMS9900CPU.shared.isRunning) {
             AppModel.shared.refreshAllModels(force: true)
         }
     }
 
-    private static func consoleROM() -> [UInt8] {
-        TMS9900CPU.shared.synchronized {
-            (0..<0x2000).map { MemoryBus.shared.mainMemory.getByte(UInt16($0)) }
+    /// Whether a console listing is of the ROM or GROMs fitted, or a cartridge's of the one inserted
+    private static func matches(_ file: SymbolFile) -> Bool {
+        let bus = MemoryBus.shared
+        return TMS9900CPU.shared.synchronized {
+            guard file.isCartridge else {
+                let grom = bus.gromMemory.consoleGROMBytes
+                return file.matches([(0, file.isGPL ? grom.count : 0x2000)]) { file.isGPL ? grom[$1] : bus.mainMemory.getByte(UInt16($1)) }
+            }
+            guard let module = bus.module else { return false }
+            let banks = module.inspectionBanks().filter { $0.isGROM == file.isGPL }
+            return file.matches(banks.map { ($0.address, $0.size) }) { module.inspectByte(banks[$0], $1) }
         }
     }
 
@@ -220,29 +237,29 @@ final class ObjectFileModel {
         }
     }
 
-    private func saveConsoleFiles() {
-        UserDefaults.standard.set(consoleFiles.compactMap(\.bookmark), forKey: Self.consoleSymbolBookmarks)
+    private func saveROMListings() {
+        UserDefaults.standard.set(romListings.compactMap(\.bookmark), forKey: Self.bookmarksKey)
     }
 
-    /// Loads the console ROM's listings again at launch, as they are now. One that can't be read stays
-    /// remembered, since its disk may only be missing; one that doesn't match the ROM stays hidden.
-    func restoreConsoleSymbols() {
-        for bookmark in UserDefaults.standard.array(forKey: Self.consoleSymbolBookmarks) as? [Data] ?? [] {
+    /// Loads the console's and cartridges' listings again at launch, as they are now. One that can't be read
+    /// stays remembered, since its disk may only be missing; one that doesn't match the ROM stays hidden.
+    func restoreROMListings() {
+        for bookmark in UserDefaults.standard.array(forKey: Self.bookmarksKey) as? [Data] ?? [] {
             var isStale = false
             guard let url = try? URL(resolvingBookmarkData: bookmark, options: [.withSecurityScope],
                                      relativeTo: nil, bookmarkDataIsStale: &isStale),
-                  let file = Self.readSymbols(url), file.isConsole else {
-                print("ObjectFileModel: Unable to read a remembered console ROM listing")
+                  let file = Self.readSymbols(url), file.isConsole || file.isCartridge else {
+                print("ObjectFileModel: Unable to read a remembered ROM listing")
                 continue
             }
-            consoleFiles.append((url.lastPathComponent, file, isStale ? Self.bookmark(url) ?? bookmark : bookmark))
+            romListings.append((url.lastPathComponent, file, isStale ? Self.bookmark(url) ?? bookmark : bookmark))
         }
-        consoleROMChanged()
+        romsChanged()
     }
 
-    /// Another console model or ROM set: its source's labels show only while the ROM matches
-    func consoleROMChanged() {
-        if (!consoleFiles.isEmpty) {
+    /// Another console model, ROM set or cartridge: a listing's labels show only while the ROM matches
+    func romsChanged() {
+        if (!romListings.isEmpty) {
             showSymbols()
         }
     }
@@ -252,13 +269,13 @@ final class ObjectFileModel {
         let panel = NSOpenPanel()
         panel.title = "Load Symbols"
         panel.prompt = "Load"
-        panel.message = "Choose xas99 listings (-L) or symbol files (-E) of the program in memory, or the console ROM's listing."
+        panel.message = "Choose xas99 listings (-L) or symbol files (-E) of the program in memory, or a listing of the ROM or GROMs of the console or the cartridge inserted."
         panel.allowsMultipleSelection = true
         panel.canChooseDirectories = false
         for url in Automation.run(panel) {
             do {
                 guard let file = Self.readSymbols(url) else {
-                    throw ObjectLoaderError("It isn't an assembler listing (xas99's -L, or the TI assembler's) or an xas99 symbol file (-E).")
+                    throw ObjectLoaderError("It isn't an assembler listing (xas99's -L, or TI's) or an xas99 symbol file (-E).")
                 }
                 Automation.report(try addSymbols(url, file))
             } catch {
@@ -270,8 +287,8 @@ final class ObjectFileModel {
     func removeSymbols() {
         program = nil
         symbolFiles = []
-        consoleFiles = []
-        saveConsoleFiles()
+        romListings = []
+        saveROMListings()
         showSymbols()
     }
 
