@@ -83,7 +83,7 @@ Console: Geneve 9640 GenMod, with `genmod.zip` in the ROMs folder. Boot ROM 2.00
 
 ## Debuggers
 
-1. In GPL mode at the cartridge menu, GPL Explorer, Step: >02F7 `RAND >FF`, >02F9 `SCAN`, >02FA `BR >02F7`, round and round.
+1. In GPL mode at the cartridge menu, GPL Explorer, Step: >02F7 `RAND >FF`, >02F9 `SCAN`, >02FA `BR >02F7`, round and round. In TI BASIC, a GPL PC breakpoint at >2C75 stops on a CALL as a line is entered; Step Over goes to >2C78.
 2. Extended BASIC in GPL mode: a breakpoint on GPL PC >6AB1 stops at its prompt, one on GROM read >6000->7FFF names the byte, and one on BASIC line 20 stops there.
 3. `heatmap` `record` in Parsec: spaces CPU, VRAM, GROM and Geneve RAM; >833E in CPU is >1DC33E in Geneve RAM (block 4 is page >EE).
 4. All of the "Break on" checks, at the MDOS prompt and during `DIR`: no hit. All but five are disabled in the window.
@@ -97,6 +97,8 @@ Console: Geneve 9640 GenMod, with `genmod.zip` in the ROMs folder. Boot ROM 2.00
 2. A space, then `joystick` Fire starts it, and Up and Down steer.
 3. The same with `XB24` to `XB246` from `genevecarts/XB.dsk`. `type` a three-line program: no key is lost. `CALL JOYST` prints the arrow keys and a held `joystick`; I, J, K and M still type at the prompt. `CALL SAY("HELLO")` speaks.
 4. `&TI2{ENTER}`: the 80-column menu.
+5. With a cartridge loaded, F1 and F2 on GPL's screen switch between "protect" and "unprotect" for >6000 and >7000, and `state`'s "writable" follows.
+6. `EA`, and `MOON-MINE` and `TE2` to `TE24` from `genevecarts`, run too. If a file of a set is missing, GPL goes back to its question.
 
 ## Timing
 
