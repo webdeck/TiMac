@@ -200,7 +200,8 @@ struct MCPTools {
             Types text on the TI keyboard, as the emulator's Paste to TI Keyboard does, with escapes: \
             {ENTER}, {SPACE}, {FCTN+X}, {CTRL+M}, {SHIFT+E}, {WAIT 500} (ms), {READY} (waits until the TI \
             scans the keyboard steadily, as at a prompt), {ALPHA ON}/{ALPHA OFF}, {HOLD X}/{RELEASE X}, \
-            {{ for a literal {. A newline is ENTER. Each key waits for the TI's keyboard scan to see it, \
+            {{ for a literal {, and on a Geneve {ALT+X}, {F1}-{F12}, {ESC}, {TAB}, {BACKSPACE}, {UP}, {PGUP} and so on. \
+            A newline is ENTER. Each key waits for the TI's keyboard scan to see it, \
             in turbo, so no waits are needed between lines. With wait (the default), returns once the \
             last key has been seen. Pass turbo false for software that doesn't scan the keyboard again \
             after the last key, which would otherwise stay in turbo. Pass key_ms for software that reads \

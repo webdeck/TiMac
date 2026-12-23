@@ -235,6 +235,13 @@ final class MyarcHFDC: DSRMemoryPool, HDC9234Host {
         TMS9901CRU.shared.setPeripheralInterrupt(.hfdc, asserted: false)
     }
 
+    /// Makes the DSR copy its code to >5000 again. It does so only when these marks (>5038, >503A) are missing, but
+    /// after a failed boot the Geneve's boot ROM 0.98 has written over the code and left them, so a retry ran
+    /// garbage. MAME hides it: its card isn't reset, so the retry doesn't find it.
+    func forgetDSRCode() {
+        for offset in 0x2038...0x203b { bufferRAM[offset] = 0 }
+    }
+
     private func deviceReset() {
         romPage = 0
         ramPage = [0x08, 0, 0, 0]

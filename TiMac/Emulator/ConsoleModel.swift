@@ -112,6 +112,14 @@ enum ConsoleModel: String, CaseIterable, Identifiable {
     var hasFortyKeyKeyboard: Bool {
         self == .ti99_4
     }
+
+    var keyboard: KeyboardKind {
+        switch self {
+        case .ti99_4a, .ti99_4qi: return .ti99_4a
+        case .ti99_4: return .ti99_4
+        case .geneve: return .geneve
+        }
+    }
 }
 
 

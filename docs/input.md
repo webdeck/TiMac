@@ -21,7 +21,7 @@ Testing with `open -g -a` and `app_type` is in CLAUDE.md (**Debugging the runnin
 
 ## Key event pacing
 
-- **Key map** (Settings > Keyboard; `Emulator/KeyMap.swift`). `KeyMap` is `[MacKey: TIKey]`: a `MacKey` is a key code plus Shift/Control/Option bits, a `TIKey` a matrix cell plus a layer (alone, SHIFT, FCTN, CTRL), or `paperFeed`. There's one for the 4A's keyboard and one for the 99/4's (`macKeyMap(fortyKey:)`), with defaults derived from `KeyboardMatrix`'s built-in tables. They aren't in saved states.
+- **Key map** (Settings > Keyboard; `Emulator/KeyMap.swift`). `KeyMap` is `[MacKey: TIKey]`: a `MacKey` is a key code plus Shift/Control/Option bits, a `TIKey` a matrix cell plus a layer (alone, SHIFT, FCTN, CTRL), or `paperFeed`. There's one each for the 4A's, the 99/4's and the Geneve's keyboard (`KeyboardKind`; the Geneve's has key numbers instead of cells, one layer, and its own path, see `docs/geneve.md`), with defaults derived from `KeyboardMatrix`'s built-in tables. They aren't in saved states.
   - Four layers are enough: the 4A's KSCAN (>03EC) uses one modifier's table, CTRL's, else FCTN's, else SHIFT's. The legends in `TIKeyboardLayout` are from the consoles' KSCAN tables in GROM 0 (4A >1700, 99/4 >17A6).
   - Lookup tries the key with all the modifiers held, then with only Shift, then alone. Modifiers that aren't part of the entry stay TI keys, so ⌥2 is FCTN-2 with no entry. Those that are part of it stop pressing their TI keys while the key is down.
   - The entry found at key-down is the one released (`heldKeys`), whatever the modifiers are by then.

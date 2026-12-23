@@ -64,6 +64,7 @@ final class GeneveBoard: TMS9995Bus {
 
     private let scheduler = EmulatedScheduler()
     private let clock: MM58274C
+    let keyboard: GeneveKeyboard
 
     /// What each 8K of the CPU's space reaches when no device answers there.
     private struct Page {
@@ -80,6 +81,7 @@ final class GeneveBoard: TMS9995Bus {
         memory.initialize(repeating: 0, count: Self.pageCount * Self.pageSize)
         // MAME's geneve.cpp: 24-hour mode, the week starts on Sunday
         clock = MM58274C(scheduler: scheduler, mode24: 1, day1: 0)
+        keyboard = GeneveKeyboard(scheduler: scheduler) { TMS9901CRU.shared.setInterruptLine(level: 8, asserted: $0) }
         chip = TMS9995(bus: self)
         updatePages()
     }
@@ -112,6 +114,7 @@ final class GeneveBoard: TMS9995Bus {
         hasVideoWaitStates = false
         outputPins = 0
         chip.reset()
+        keyboard.reset()
         updatePages()
     }
 
@@ -212,7 +215,8 @@ final class GeneveBoard: TMS9995Bus {
             holdNextAccess()
             return value
         case .mapper: return map[Int(address & 7)]
-        case .keyboard, .sound: return 0
+        case .keyboard: return keyboard.scanCode
+        case .sound: return 0
         case .clock: return clock.read(Int(address & 0xf)) | clockHighNibble(address)
         case .gromData:
             guard hasGROMs else { return 0 }
@@ -286,6 +290,7 @@ final class GeneveBoard: TMS9995Bus {
         }
         switch device {
         case .mapper: return map[Int(address & 7)]
+        case .keyboard: return keyboard.scanCode
         case .clock: return clock.peek(Int(address & 0xf)) | clockHighNibble(address)
         case .cartridge: return memory[cartridgeOffset(address)]
         case .gromData: return hasGROMs ? memory[gromOffset] : 0
@@ -374,13 +379,19 @@ final class GeneveBoard: TMS9995Bus {
     /// The gate array listens to writes to the TMS9995's own flags, CRU >1EE0 + 2n.
     private func writeControl(_ flag: Int, _ value: Bool) {
         switch flag {
+        case 8:
+            keyboard.setClock(value)
+            return
+        case 9:
+            keyboard.setShiftRegisterEnabled(value)
+            return
         case 10: isNativeMode = value
         case 11: isUnmapped = value
         case 12: isCartridgeBanked = !value
         case 13: isCartridge6Writable = value
         case 14: isCartridge7Writable = value
         case 15: hasExtraWaitState = !value
-        default: return   // 5: PAL video, 7: Caps Lock (software only), 8-9: keyboard
+        default: return   // 5: PAL video, 7: Caps Lock (software only)
         }
         updatePages()
     }
@@ -396,7 +407,10 @@ final class GeneveBoard: TMS9995Bus {
         guard ((outputPins & bit) != 0) != value else { return }
         outputPins ^= bit
         switch pin {
-        case 0: if (value) { memoryBus.resetDSRs() }
+        case 0:
+            guard value else { return }
+            memoryBus.resetDSRs()
+            (memoryBus.dsrMemory[MyarcHFDC.cruAddress] as? MyarcHFDC)?.forgetDSRCode()
         case 1: if (value) { VDP.current.reset(); memoryBus.forgetVDPLatch() }
         case 9: hasVideoWaitStates = value
         default: break
@@ -432,6 +446,8 @@ final class GeneveBoard: TMS9995Bus {
                 + "\(Self.hex(Int(chip.decrementerStart), 4))",
             "GROM address \(Self.hex(Int(gromAddress), 4))  cartridge bank \(isCartridgeSecondBank ? 2 : 1) of \(isCartridgeBanked ? 2 : 1)  "
                 + "writable >6000 \(isCartridge6Writable) >7000 \(isCartridge7Writable)",
+            "keyboard shift register \(keyboard.isShiftRegisterEnabled ? "on" : "off")  scan code \(Self.hex(Int(keyboard.scanCode), 2))"
+                + "\(keyboard.hasScanCode ? " waiting" : "")  \(keyboard.queueLength) queued",
         ]
     }
 

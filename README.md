@@ -18,7 +18,7 @@ On first launch, you will need to select a folder that contains all the ROM imag
 
 TiMac can emulate the original TI-99/4, the popular TI-99/4A, and the updated TI-99/4QI (Quality Improved, which removed support for ROM-only cartridges).  You can select the console to emulate in the **Emulator** tab of the **Settings** window.
 
-It is also starting to emulate the Geneve 9640, Myarc's computer on a card for the Peripheral Expansion Box, with a TMS9995 CPU, 512K of RAM and a V9938.  So far it runs its boot ROM, up to the start screen: it has no keyboard and can't start from a disk yet.  It needs `geneve.zip` in the ROMs folder, and has no use for cartridges, tapes, memory expansion cards and the other devices that need a TI-99 console, so their menus and settings are disabled.
+It is also starting to emulate the Geneve 9640, Myarc's computer on a card for the Peripheral Expansion Box, with a TMS9995 CPU, 512K of RAM and a V9938.  So far it runs its boot ROM and its menus, with its own keyboard, but it can't start from a disk yet.  It needs `geneve.zip` in the ROMs folder, and has no use for cartridges, tapes, memory expansion cards and the other devices that need a TI-99 console, so their menus and settings are disabled.
 
 ## Video Display Processors (VDP)
 
@@ -118,6 +118,7 @@ To change any of this, open the **Keyboard** tab of the **Settings** window:
 - Combinations in gray work by themselves: with `Option` as `FCTN`, `⌥2` is `FCTN-2` (INS).
 - **Paper Feed**: the Mac keys that work the Thermal Printer's paper-feed button (`End` by default) while the printer is on.
 - **Restore Defaults** puts back the original keys for the keyboard shown.  The TI-99/4, which has no `FCTN`, `CTRL` or `ALPHA LOCK`, keeps its own set of keys.
+- On a Geneve 9640 the picture is its 101-key PC keyboard, with its own set of keys: `F1`–`F12`, the arrows and the keypad are themselves, `Option` is `Alt`, the keypad's `Clear` is `Num Lock`, `F13`–`F15` are `PrtSc`, `ScrLk` and `Pause`, and `Help` is `Ins`.  `Caps Lock` follows the Mac's.
 
 Keys that work the joysticks are set in the **Joysticks** tab, and can be TI keys too.  Pasting always uses the original keys, whatever you choose here.  `ALPHA LOCK` makes pasted lower case into upper case, as it does typed text.
 
@@ -803,7 +804,8 @@ TiMac builds on the work of many people and would not be possible without their 
 | `rtc65271.cpp` | `RTCChips.swift` | BSD-3-Clause | Raphael Nabet, R. Belmont |
 | `atahle.cpp`, `atastorage.cpp` | `ATADrive.swift` | BSD-3-Clause | smf |
 | `pcode.cpp` | `PCodeCard.swift` | LGPL-2.1+ | Michael Zapf |
-| `geneve.cpp`, `genboard.cpp` | `GeneveBoard.swift` | LGPL-2.1+ | Michael Zapf |
+| `geneve.cpp`, `genboard.cpp` | `GeneveBoard.swift`, `GeneveKeyboard.swift` | LGPL-2.1+ | Michael Zapf |
+| `genkbd.cpp` | `GeneveKeyboard.swift` | BSD-3-Clause | Michael Zapf |
 | `tms9995.cpp` | `TMS9995.swift` | BSD-3-Clause | Michael Zapf |
 | `hfdc.cpp` | `MyarcHFDC.swift` | LGPL-2.1+ | Michael Zapf |
 | `ti99_dsk.cpp` | `TI99DiskFormats.swift` | LGPL-2.1+ | Michael Zapf |

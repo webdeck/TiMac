@@ -95,6 +95,9 @@ import Observation
     /// - `{HOLD X}`, `{HOLD FCTN+S}`: presses that key (and modifiers) until `{RELEASE X}`, or
     ///   `{RELEASE}` for every held key, for games that read a key held down. Typing another key
     ///   hides held ones for one scan pass.
+    /// - On the Geneve, FCTN is also `ALT`, and `{F1}` to `{F12}`, `{ESC}`, `{TAB}`, `{BACKSPACE}`, `{UP}`, `{DOWN}`, `{LEFT}`,
+    ///   `{RIGHT}`, `{INS}`, `{DEL}`, `{HOME}`, `{END}`, `{PGUP}`, `{PGDN}` and `{PAUSE}` are keys, with or without modifiers.
+    ///   Alpha Lock is its Caps Lock, until this typing ends.
     /// - `{{` types `{`. Anything else in braces is typed literally.
     /// Names are case-insensitive. Without `turbo`, the CPU keeps its normal speed while typing.
     func typeText(_ text: String, turbo: Bool = true) {
@@ -172,6 +175,7 @@ import Observation
         }
         if (!isPasting) && (!queue.isEmpty) {
             isPasting = true
+            keyboard.prepareForPaste()
             runNext(generation: generation)
         }
     }
@@ -192,7 +196,7 @@ import Observation
         case .ready:
             waitForReady(lastCount: keyboard.scanPassCount, steadyWindows: 0, waited: 0, generation: generation)
         case .alphaLock(let isLocked):
-            keyboard.setAlphaLock(isLocked)
+            keyboard.setPastedAlphaLock(isLocked)
             after(Self.releaseTime, generation: generation) { [self] in runNext(generation: generation) }
         case .key(let stroke):
             if let keyTime {
@@ -217,21 +221,27 @@ import Observation
     // the TI scans steadily, as {READY} does (at most 3 s from the reset). Not for typeKeys, whose
     // software may never scan with KSCAN.
     static let powerUpWait = 3000
+    // The Geneve's boot ROM takes this long to its prompt with a disk controller fitted, and drops earlier keys.
+    // A {HOLD} goes down at once, for the boot ROMs that look for a key being held.
+    static let genevePowerUpWait = 20000
     private var handledReset: UInt64 = 0
 
     private func waitsForPowerUp(before step: Step, generation: Int) -> Bool {
+        let isGeneve = Console.current.isGeneve
         switch step {
-        case .key, .hold: break
+        case .key: break
+        case .hold where !isGeneve: break
         default: return false
         }
+        let powerUpWait = isGeneve ? Self.genevePowerUpWait : Self.powerUpWait
         let reset = keyboard.lastSystemReset
         guard (keyTime == nil) && (reset != handledReset) else { return false }
         handledReset = reset
         let elapsed = Int((DispatchTime.now().uptimeNanoseconds &- reset) / 1_000_000)
-        guard elapsed < Self.powerUpWait else { return false }
+        guard elapsed < powerUpWait else { return false }
         queue.insert(step, at: 0)
         waitForReady(lastCount: keyboard.scanPassCount, steadyWindows: 0,
-                     waited: Self.readyTimeout - (Self.powerUpWait - elapsed), generation: generation)
+                     waited: Self.readyTimeout - (powerUpWait - elapsed), generation: generation)
         return true
     }
 
@@ -420,6 +430,8 @@ import Observation
         if character.isLetter, character.isASCII, let lower = character.lowercased().first,
            let keyCode = letterKeys[lower] {
             return [.key(Stroke(keyCode: keyCode, shift: !fortyKey && character.isUppercase))]
+        } else if character == "\t" && Console.current.isGeneve {
+            return [.key(Stroke(keyCode: .kVK_Tab, shift: false))]
         } else if let keyCode = plainKeys[character] {
             return [.key(Stroke(keyCode: keyCode, shift: false))]
         } else if let keyCode = shiftedKeys[character] {
@@ -430,6 +442,15 @@ import Observation
 
     private static let modifierKeys: [String: CGKeyCode] = [
         "FCTN": .kVK_Option, "CTRL": .kVK_Control, "SHIFT": .kVK_Shift,
+    ]
+
+    /// The Geneve's keys that type no character
+    private static let geneveKeys: [String: CGKeyCode] = [
+        "ESC": .kVK_Escape, "TAB": .kVK_Tab, "BACKSPACE": .kVK_Delete, "UP": .kVK_UpArrow, "DOWN": .kVK_DownArrow,
+        "LEFT": .kVK_LeftArrow, "RIGHT": .kVK_RightArrow, "INS": .kVK_Help, "DEL": .kVK_ForwardDelete, "HOME": .kVK_Home,
+        "END": .kVK_End, "PGUP": .kVK_PageUp, "PGDN": .kVK_PageDown, "PAUSE": .kVK_F15,
+        "F1": .kVK_F1, "F2": .kVK_F2, "F3": .kVK_F3, "F4": .kVK_F4, "F5": .kVK_F5, "F6": .kVK_F6, "F7": .kVK_F7, "F8": .kVK_F8,
+        "F9": .kVK_F9, "F10": .kVK_F10, "F11": .kVK_F11, "F12": .kVK_F12,
     ]
 
     /// The step for the text between braces, or nil to type it literally
@@ -468,7 +489,7 @@ import Observation
         guard let keyName = parts.last else { return nil }
         var modifiers: [CGKeyCode] = []
         for part in parts.dropLast() {
-            guard let modifier = modifierKeys[part], !modifiers.contains(modifier) else { return nil }
+            guard let modifier = modifierKeys[(part == "ALT") && Console.current.isGeneve ? "FCTN" : part], !modifiers.contains(modifier) else { return nil }
             modifiers.append(modifier)
         }
         let keyCode: CGKeyCode
@@ -477,6 +498,8 @@ import Observation
             keyCode = .kVK_Return
         case "SPACE":
             keyCode = .kVK_Space
+        case _ where Console.current.isGeneve && geneveKeys[keyName] != nil:
+            keyCode = geneveKeys[keyName]!
         default:
             guard keyName.count == 1, let character = keyName.first else { return nil }
             if let letter = letterKeys[Character(character.lowercased())] {

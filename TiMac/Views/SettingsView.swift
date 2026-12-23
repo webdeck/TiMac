@@ -1035,6 +1035,7 @@ final class KeyRecorder {
         case .kVK_ANSI_KeypadEnter: return "Keypad Enter"
         case .kVK_ANSI_KeypadClear: return "Keypad Clear"
         case .kVK_ForwardDelete:    return "Forward Delete"
+        case .kVK_Help:             return "Help"
         case .kVK_Home:             return "Home"
         case .kVK_End:              return "End"
         case .kVK_PageUp:           return "Page Up"

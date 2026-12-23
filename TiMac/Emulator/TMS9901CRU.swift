@@ -255,6 +255,7 @@ class TMS9901CRU {
         case 0:
             return isTimerMode
         case 1...15:
+            if (bit == 8 && !peek) { KeyboardMatrix.shared.countGeneveScan() }
             return isTimerMode ? readClockModeBit(bit) : geneve.readPin(bit, isInterruptAsserted: isInterruptLineAsserted(bit))
         case 16...31:
             // P7-P15 share pins with INT15-INT7; one that was written drives its pin

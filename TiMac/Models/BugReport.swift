@@ -183,8 +183,8 @@ enum BugReport {
     }
 
     private static func settingText(_ key: String, _ value: Any) -> String {
-        if let index = KeyboardMatrix.keyMapKeys.firstIndex(of: key), let map = KeyMap(saved: value, fortyKey: index == 1) {
-            return keyMapText(map, fortyKey: index == 1)
+        if let keyboard = KeyboardMatrix.keyMapKeys.firstIndex(of: key).flatMap(KeyboardKind.init), let map = KeyMap(saved: value, keyboard) {
+            return keyMapText(map, keyboard)
         }
         guard !key.contains("Bookmark") else { return "set" }
         guard let data = value as? Data else { return "\(withoutLocations(value))" }
@@ -208,9 +208,9 @@ enum BugReport {
     }
 
     /// The Mac keys that differ from the built-in map
-    private static func keyMapText(_ map: KeyMap, fortyKey: Bool) -> String {
-        let layout = TIKeyboardLayout(fortyKey: fortyKey)
-        let standard = KeyboardMatrix.defaultKeyMap(fortyKey: fortyKey).keys
+    private static func keyMapText(_ map: KeyMap, _ keyboard: KeyboardKind) -> String {
+        let layout = TIKeyboardLayout(keyboard)
+        let standard = KeyboardMatrix.defaultKeyMap(keyboard).keys
         return Set(map.keys.keys).union(standard.keys).filter { map.keys[$0] != standard[$0] }
             .sorted { $0.rawValue < $1.rawValue }
             .map { "\(KeyRecorder.name($0.rawValue)) = \(map.keys[$0].map(layout.name) ?? "nothing")" }

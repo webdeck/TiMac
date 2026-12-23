@@ -115,6 +115,7 @@
 		BC99380430BB740B005CC9EF /* V9938TableRenderer.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC99380330BB740B005CC9EF /* V9938TableRenderer.swift */; };
 		BC93DB1E30BB741F005CC9EF /* VDPMemoryMapView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC93DB1D30BB741F005CC9EF /* VDPMemoryMapView.swift */; };
 		9E9640000000000000000B01 /* GeneveBoard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9E9640000000000000000A01 /* GeneveBoard.swift */; };
+		9E9640000000000000000B03 /* GeneveKeyboard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9E9640000000000000000A03 /* GeneveKeyboard.swift */; };
 		9E9640000000000000000B02 /* TMS9995.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9E9640000000000000000A02 /* TMS9995.swift */; };
 		BC99B3EA30B126FA003EE9BE /* ConsoleModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC99B3E930B126FA003EE9BE /* ConsoleModel.swift */; };
 		BC99B3EC30B13388003EE9BE /* CartridgeBank.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC99B3EB30B13388003EE9BE /* CartridgeBank.swift */; };
@@ -319,6 +320,7 @@
 		BC99380330BB740B005CC9EF /* V9938TableRenderer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = V9938TableRenderer.swift; sourceTree = "<group>"; };
 		BC93DB1D30BB741F005CC9EF /* VDPMemoryMapView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VDPMemoryMapView.swift; sourceTree = "<group>"; };
 		9E9640000000000000000A01 /* GeneveBoard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GeneveBoard.swift; sourceTree = "<group>"; };
+		9E9640000000000000000A03 /* GeneveKeyboard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GeneveKeyboard.swift; sourceTree = "<group>"; };
 		9E9640000000000000000A02 /* TMS9995.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TMS9995.swift; sourceTree = "<group>"; };
 		BC99B3E930B126FA003EE9BE /* ConsoleModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConsoleModel.swift; sourceTree = "<group>"; };
 		BC99B3EB30B13388003EE9BE /* CartridgeBank.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CartridgeBank.swift; sourceTree = "<group>"; };
@@ -524,6 +526,7 @@
 				BC99B3E930B126FA003EE9BE /* ConsoleModel.swift */,
 				9E9640000000000000000A02 /* TMS9995.swift */,
 				9E9640000000000000000A01 /* GeneveBoard.swift */,
+				9E9640000000000000000A03 /* GeneveKeyboard.swift */,
 				BC99B3EB30B13388003EE9BE /* CartridgeBank.swift */,
 				BC99B41930B13D08003EE9BE /* TextPaster.swift */,
 				BC99B41D30B14CA2003EE9BE /* MechatronicsMouse.swift */,
@@ -910,6 +913,7 @@
 				BC99B3EA30B126FA003EE9BE /* ConsoleModel.swift in Sources */,
 				9E9640000000000000000B02 /* TMS9995.swift in Sources */,
 				9E9640000000000000000B01 /* GeneveBoard.swift in Sources */,
+				9E9640000000000000000B03 /* GeneveKeyboard.swift in Sources */,
 				BCA3482B30B8E2E400C23F6F /* TIPILocalServer.swift in Sources */,
 				BCBABF432B6B4B7B0023DA5D /* TMS9901CRU.swift in Sources */,
 				BCBABF3F2B6B1BA90023DA5D /* TiMacView.swift in Sources */,

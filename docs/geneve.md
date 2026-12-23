@@ -1,12 +1,13 @@
 # Geneve 9640
 
-Settings > Emulator > Console: Geneve 9640 (`ConsoleModel.geneve`). Needs `geneve.zip` in the ROMs folder (`docs/roms.md`). It's built in stages; so far the CPU, the board, the clock, the V9938 and the sound chip run, and the boot ROM draws its start screen and waits for a key.
+Settings > Emulator > Console: Geneve 9640 (`ConsoleModel.geneve`). Needs `geneve.zip` in the ROMs folder (`docs/roms.md`). It's built in stages; so far the CPU, the board, the clock, the V9938, the sound chip and the keyboard run, and the boot ROM's screens and menus work.
 
-**Not yet:** the keyboard, booting from disk, GPL mode's TI keyboard, mouse, saved states (`EmulatorStateModel.save` refuses), heat map, PFM 512, GenMod and MEMEX.
+**Not yet:** booting from disk, GPL mode's TI keyboard, joystick keys, mouse, saved states (`EmulatorStateModel.save` refuses), heat map, PFM 512, GenMod and MEMEX.
 
 | File | Holds |
 |---|---|
 | `Emulator/GeneveBoard.swift` | Mapper, DRAM, SRAM, boot ROM, GROM simulation, cartridge pages, clock, CRU flags and 9901 pins. From MAME `ti/geneve.cpp`, `bus/ti99/internal/genboard.cpp` |
+| `Emulator/GeneveKeyboard.swift` | The 101-key keyboard and the board's shift register. From MAME `genkbd.cpp`, `genboard.cpp` |
 | `Emulator/TMS9995.swift` | What a TMS9995 has that a TMS9900 doesn't. From MAME `tms9995.cpp` and the data manual (`manuals/TMS9995.pdf`) |
 
 ## How it fits in
@@ -48,6 +49,16 @@ The TMS9900's cycle counts and waits don't apply. `TMS9995.now` counts cycles of
 | Video write from on-chip registers | not held | held |
 
 `tools/tms9995-check/run.sh` checks the CPU alone: results, traps, interrupts and Table 9, with stubs.
+
+## Keyboard
+
+- The keyboard is polled 120 times a second and sends one XT scan code a poll, a bit every 100 µs. The code is at >F118 (>8008 in TI mode), with INT8 on the 9901 while one waits. CRU >1EF2 = 0 clears it, CRU >1EF0 = 0 for 25 ms resets the keyboard, which answers >AA.
+- **Threads.** Key events come from the main thread under a lock (`setKey`); everything else runs in emulated time on the CPU's.
+- **After a reset, keys still down are sent again**, since ROM 1.00 looks for a held space bar. A pasted key isn't: the boot ROM resets the keyboard on a retry, so one space retried forever.
+- **Typing** (`TextPaster`) goes on to the next key once the software has taken all of a key's codes (`whenAccepted`), not on a KSCAN pass. After a reset, keys wait up to 20 s for a steady scan (`genevePowerUpWait`), as the boot ROM drops earlier ones; a `{HOLD}` goes down at once.
+- **Caps Lock** is the keyboard's own toggle, so it's tapped when the Mac's differs. Num Lock starts off.
+- **HFDC and the boot ROM.** ROM 0.98 writes >AA55 over the HFDC DSR's code at >5000 after a failed boot, and the DSR copies it again only when its marks are gone. The box's reset clears them (`forgetDSRCode`), or a retry runs garbage.
+- The boot screens are bitmaps, so `read_screen` shows only dots; use `screenshot`.
 
 ## Interrupts
 

@@ -12,6 +12,16 @@ Test build with `-MCPServer YES -AutomationMenu YES`, `geneve.zip` in the ROMs f
 4. The same with the HFDC chosen and the IDE card turned on before switching to the Geneve.
 5. Quit and relaunch: it's still a Geneve and boots.
 
+## Keyboard
+
+With the HFDC chosen and no disk. The menus compare with MAME's `-peb:slot8 hfdc`.
+
+1. ROM 0.98: at "PRESS ANY KEY TO RETRY", `type` a space. The swan comes back once, then the same prompt, and it stays there.
+2. ROM 1.00: `reset`, then `type` `{HOLD SPACE}` with `wait` false. "Geneve Boot Menu" appears, with 1 to 5.
+3. `type` `{RELEASE SPACE}5`: "CAN NOT READ FROM FLOPPY DISK". Again from step 2 with 1: "SYSTEM/SYS NOT FOUND ON RAMDISK". Any key retries.
+4. Settings > Keyboard shows the 101-key keyboard. Give A another Mac key, and it alone presses A; Restore Defaults undoes it, and the TI-99/4A's map is unchanged.
+5. Click the emulator window and press keys on the Mac's own keyboard: the prompt retries.
+
 ## Timing
 
 Disk Controller None, boot ROM 0.98.

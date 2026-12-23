@@ -224,44 +224,79 @@ class KeyboardMatrix {
     ]
 
     private var keyMap: [CGKeyCode: [KeyboardMatrixLocation]] {
-        Console.current.hasFortyKeyKeyboard ? Self.keyMatrixMap994 : Self.keyMatrixMap
+        [Self.keyMatrixMap, Self.keyMatrixMap994, Self.geneveKeys][Console.current.keyboard.rawValue]
     }
 
     private var keyShiftMap: [CGKeyCode: [KeyboardMatrixLocation]] {
-        Console.current.hasFortyKeyKeyboard ? Self.keyShiftMatrixMap994 : Self.keyShiftMatrixMap
+        [Self.keyShiftMatrixMap, Self.keyShiftMatrixMap994, [:]][Console.current.keyboard.rawValue]
     }
 
     private init() {
-        keyMaps = [false, true].map { KeyMap(saved: UserDefaults.standard.object(forKey: Self.keyMapKey($0)), fortyKey: $0) ?? Self.defaultKeyMap(fortyKey: $0) }
+        keyMaps = KeyboardKind.allCases.map { KeyMap(saved: UserDefaults.standard.object(forKey: Self.keyMapKey($0)), $0) ?? Self.defaultKeyMap($0) }
         joystickKeyCodes = Self.savedJoystickKeyCodes()
         joystickKeys = Self.joystickKeys(from: joystickKeyCodes, keyMaps: keyMaps)
     }
     
     
+    // MARK: - The Geneve's keyboard
+
+    private var geneveKeyboard: GeneveKeyboard? { MemoryBus.shared.geneve?.keyboard }
+
+    /// The Mac keys at the places of a PC's (US layout), Option as Alt, as "cells": key number >> 4, & 0xF.
+    /// The Mac's Clear is where Num Lock is; F13-F15 and Help are Print Screen, Scroll Lock, Pause and Insert.
+    private static let geneveKeys: [CGKeyCode: [KeyboardMatrixLocation]] = {
+        let rows: [(first: Int, keys: [CGKeyCode])] = [
+            (0x01, [.kVK_Escape, .kVK_ANSI_1, .kVK_ANSI_2, .kVK_ANSI_3, .kVK_ANSI_4, .kVK_ANSI_5, .kVK_ANSI_6, .kVK_ANSI_7, .kVK_ANSI_8,
+                    .kVK_ANSI_9, .kVK_ANSI_0, .kVK_ANSI_Minus, .kVK_ANSI_Equal, .kVK_Delete, .kVK_Tab]),
+            (0x10, [.kVK_ANSI_Q, .kVK_ANSI_W, .kVK_ANSI_E, .kVK_ANSI_R, .kVK_ANSI_T, .kVK_ANSI_Y, .kVK_ANSI_U, .kVK_ANSI_I, .kVK_ANSI_O,
+                    .kVK_ANSI_P, .kVK_ANSI_LeftBracket, .kVK_ANSI_RightBracket, .kVK_Return, .kVK_Control]),
+            (0x1e, [.kVK_ANSI_A, .kVK_ANSI_S, .kVK_ANSI_D, .kVK_ANSI_F, .kVK_ANSI_G, .kVK_ANSI_H, .kVK_ANSI_J, .kVK_ANSI_K, .kVK_ANSI_L,
+                    .kVK_ANSI_Semicolon, .kVK_ANSI_Quote, .kVK_ANSI_Grave, .kVK_Shift, .kVK_ANSI_Backslash]),
+            (0x2c, [.kVK_ANSI_Z, .kVK_ANSI_X, .kVK_ANSI_C, .kVK_ANSI_V, .kVK_ANSI_B, .kVK_ANSI_N, .kVK_ANSI_M, .kVK_ANSI_Comma,
+                    .kVK_ANSI_Period, .kVK_ANSI_Slash]),
+            (0x37, [.kVK_ANSI_KeypadMultiply, .kVK_Option, .kVK_Space]),
+            (0x3b, [.kVK_F1, .kVK_F2, .kVK_F3, .kVK_F4, .kVK_F5, .kVK_F6, .kVK_F7, .kVK_F8, .kVK_F9, .kVK_F10, .kVK_ANSI_KeypadClear, .kVK_F14,
+                    .kVK_ANSI_Keypad7, .kVK_ANSI_Keypad8, .kVK_ANSI_Keypad9, .kVK_ANSI_KeypadMinus, .kVK_ANSI_Keypad4, .kVK_ANSI_Keypad5,
+                    .kVK_ANSI_Keypad6, .kVK_ANSI_KeypadPlus, .kVK_ANSI_Keypad1, .kVK_ANSI_Keypad2, .kVK_ANSI_Keypad3, .kVK_ANSI_Keypad0,
+                    .kVK_ANSI_KeypadDecimal]),
+            (0x56, [.kVK_ISO_Section, .kVK_F11, .kVK_F12]),
+            (0x60, [.kVK_ANSI_KeypadEnter]),
+            (0x63, [.kVK_ANSI_KeypadDivide, .kVK_Home, .kVK_UpArrow, .kVK_PageUp, .kVK_LeftArrow, .kVK_RightArrow, .kVK_End, .kVK_DownArrow,
+                    .kVK_PageDown, .kVK_Help, .kVK_ForwardDelete, .kVK_F13, .kVK_F15]),
+        ]
+        return Dictionary(uniqueKeysWithValues: rows.flatMap { row in
+            row.keys.enumerated().map { ($1, [KeyboardMatrixLocation(row: (row.first + $0) >> 4, col: (row.first + $0) & 0xf)]) }
+        })
+    }()
+
+
     // MARK: - The Mac keyboard's map (Settings > Keyboard)
 
-    static let keyMapKeys = ["KeyboardMap", "KeyboardMap994"]
-    static func keyMapKey(_ fortyKey: Bool) -> String { keyMapKeys[fortyKey ? 1 : 0] }
+    static let keyMapKeys = ["KeyboardMap", "KeyboardMap994", "KeyboardMapGeneve"]
+    static func keyMapKey(_ keyboard: KeyboardKind) -> String { keyMapKeys[keyboard.rawValue] }
 
-    static func defaultKeyMap(fortyKey: Bool) -> KeyMap {
-        fortyKey ? KeyMap(plain: keyMatrixMap994, shifted: keyShiftMatrixMap994, fortyKey: true)
-                 : KeyMap(plain: keyMatrixMap, shifted: keyShiftMatrixMap, fortyKey: false)
+    static func defaultKeyMap(_ keyboard: KeyboardKind) -> KeyMap {
+        switch keyboard {
+        case .ti99_4a: return KeyMap(plain: keyMatrixMap, shifted: keyShiftMatrixMap, keyboard)
+        case .ti99_4: return KeyMap(plain: keyMatrixMap994, shifted: keyShiftMatrixMap994, keyboard)
+        case .geneve: return KeyMap(plain: geneveKeys, shifted: [:], keyboard)
+        }
     }
 
-    /// For the TI-99/4A's keyboard and the TI-99/4's. Main thread.
+    /// One per KeyboardKind. Main thread.
     private var keyMaps: [KeyMap]
 
-    func macKeyMap(fortyKey: Bool) -> KeyMap { keyMaps[fortyKey ? 1 : 0] }
+    func macKeyMap(_ keyboard: KeyboardKind) -> KeyMap { keyMaps[keyboard.rawValue] }
 
-    func setMacKeyMap(_ map: KeyMap, fortyKey: Bool) {
+    func setMacKeyMap(_ map: KeyMap, _ keyboard: KeyboardKind) {
         releaseAllKeys()
-        keyMaps[fortyKey ? 1 : 0] = map
+        keyMaps[keyboard.rawValue] = map
         let keys = Self.joystickKeys(from: joystickKeyCodes, keyMaps: keyMaps)
         TMS9900CPU.shared.synchronized { joystickKeys = keys }
-        if (map == Self.defaultKeyMap(fortyKey: fortyKey)) {
-            UserDefaults.standard.removeObject(forKey: Self.keyMapKey(fortyKey))
+        if (map == Self.defaultKeyMap(keyboard)) {
+            UserDefaults.standard.removeObject(forKey: Self.keyMapKey(keyboard))
         } else {
-            UserDefaults.standard.set(map.saved, forKey: Self.keyMapKey(fortyKey))
+            UserDefaults.standard.set(map.saved, forKey: Self.keyMapKey(keyboard))
         }
     }
 
@@ -277,7 +312,9 @@ class KeyboardMatrix {
     /// A Mac key going down or up. The entry found when it went down is the one released, whatever
     /// the modifiers are by then. Returns false if it's no TI key.
     private func setMacKeyPressed(keyCode: CGKeyCode, isPressed: Bool, modifierFlags: NSEvent.ModifierFlags) -> Bool {
-        let joystickKey = joystickKeys.firstIndex { $0.code == keyCode }
+        let isGeneve = geneveKeyboard != nil
+        // shortcut: the Geneve's joysticks have no Mac keys yet, until its joystick port is emulated (stage 4)
+        let joystickKey = isGeneve ? nil : joystickKeys.firstIndex { $0.code == keyCode }
         if let joystickKey {
             matrix[joystickKeys[joystickKey].row][6 + joystickKeys[joystickKey].stick] = isPressed
             if (!isPressed) {
@@ -292,7 +329,7 @@ class KeyboardMatrix {
         }
         guard heldKeys[keyCode] == nil else { return true }
         let fortyKey = Console.current.hasFortyKeyKeyboard
-        let found = macKeyMap(fortyKey: fortyKey).lookup(keyCode, modifiers: Self.modifierBits(modifierFlags))
+        let found = macKeyMap(Console.current.keyboard).lookup(keyCode, modifiers: Self.modifierBits(modifierFlags))
         if (found?.ti == .paperFeed) {
             guard MemoryBus.shared.thermalPrinter.isEnabled else { return joystickKey != nil }
             MemoryBus.shared.thermalPrinter.pressFeed(true)
@@ -321,20 +358,28 @@ class KeyboardMatrix {
 
     /// Presses the held keys' cells. A Mac modifier that's part of a held key's entry isn't a TI key meanwhile.
     private func updateHeldCells() {
-        let fortyKey = Console.current.hasFortyKeyKeyboard
+        let keyboard = Console.current.keyboard
         let usedModifiers = heldKeys.values.reduce(0) { $0 | $1.mac.modifierBits }
         var modifierCells: [KeyboardMatrixLocation] = []
         var keyCells: [KeyboardMatrixLocation] = []
         for (code, held) in heldKeys where !MacKey.modifiers.contains(where: { ($0.key == code) && (usedModifiers & $0.bit != 0) }) {
-            let cells = held.ti.cells(fortyKey: fortyKey)
+            let cells = held.ti.cells(keyboard)
             modifierCells += cells.dropLast()
             if (!held.isKeyDelayed) { keyCells += cells.suffix(1) }
         }
         let cells = modifierCells + keyCells
         // Keys go up before modifiers, and down after them
-        for loc in heldCells.reversed() where !cells.contains(loc) { matrix[loc.row][loc.col] = false }
-        for loc in cells where !heldCells.contains(loc) { matrix[loc.row][loc.col] = true }
+        for loc in heldCells.reversed() where !cells.contains(loc) { setCell(loc, false) }
+        for loc in cells where !heldCells.contains(loc) { setCell(loc, true) }
         heldCells = cells
+    }
+
+    private func setCell(_ loc: KeyboardMatrixLocation, _ isPressed: Bool) {
+        if let geneveKeyboard {
+            geneveKeyboard.setKey(UInt8(loc.row << 4 | loc.col), isPressed)
+        } else {
+            matrix[loc.row][loc.col] = isPressed
+        }
     }
 
     private static func modifierBits(_ flags: NSEvent.ModifierFlags) -> Int {
@@ -345,6 +390,11 @@ class KeyboardMatrix {
 
     // Returns false if key is not part of the emulated keyboard
     func setKeyPressed(keyCode: CGKeyCode, isPressed: Bool, modifierFlags: NSEvent.ModifierFlags) -> Bool {
+        if (geneveKeyboard != nil) {
+            guard let key = Self.geneveKeys[keyCode]?.last else { return false }
+            setCell(key, isPressed)
+            return true
+        }
         let joystickKey = joystickKeys.firstIndex { $0.code == keyCode }
         if let joystickKey {
             // The joystick line goes in the matrix; the key's own cells are read through joystickKeyPressTime
@@ -430,9 +480,14 @@ class KeyboardMatrix {
     /// a burst of events is typed one key at a time and in order. Ordinary typing isn't delayed.
     /// Returns false if the key isn't part of the emulated keyboard.
     func applyKeyEvent(keyCode: CGKeyCode, isPressed: Bool, modifierFlags: NSEvent.ModifierFlags, isModifier: Bool = false) -> Bool {
+        if let geneveKeyboard {
+            // It sends every change, so nothing needs pacing
+            if (isPressed) { geneveKeyboard.setCapsLock(modifierFlags.contains(.capsLock)) }
+            return setMacKeyPressed(keyCode: keyCode, isPressed: isPressed, modifierFlags: modifierFlags)
+        }
         // A release goes with its press, which may have been found with modifiers that are up now
         let isMapped = (!isPressed && (keyPressStart[keyCode] != nil)) || joystickKeys.contains { $0.code == keyCode }
-            || (macKeyMap(fortyKey: Console.current.hasFortyKeyKeyboard).lookup(keyCode, modifiers: Self.modifierBits(modifierFlags)) != nil)
+            || (macKeyMap(Console.current.keyboard).lookup(keyCode, modifiers: Self.modifierBits(modifierFlags)) != nil)
         guard isMapped else {
             return setMacKeyPressed(keyCode: keyCode, isPressed: isPressed, modifierFlags: modifierFlags)
         }
@@ -504,6 +559,7 @@ class KeyboardMatrix {
     // elsewhere. Alpha Lock is a latch rather than a held key, so it's left alone. Writes each
     // element in place, so the CPU thread reading the matrix never sees it reallocated.
     func releaseAllKeys() {
+        geneveKeyboard?.releaseAll()
         lastShiftedKey = nil
         pacingEpoch += 1
         if heldKeys.values.contains(where: { $0.ti == .paperFeed }) { MemoryBus.shared.thermalPrinter.pressFeed(false) }
@@ -527,10 +583,23 @@ class KeyboardMatrix {
 
     /// Caps Lock's state, from the Mac (or the setting changed)
     func setCapsLock(_ isOn: Bool) {
+        geneveKeyboard?.setCapsLock(isOn)
         setAlphaLock(isOn != UserDefaults.standard.bool(forKey: Self.alphaLockOppositeKey))
     }
 
-    func setAlphaLock(_ isLocked: Bool) {
+    /// TextPaster's {ALPHA ON}, which is the Geneve's Caps Lock
+    func setPastedAlphaLock(_ isLocked: Bool) {
+        geneveKeyboard?.setCapsLock(isLocked)
+        setAlphaLock(isLocked)
+    }
+
+    /// TextPaster is about to type: the Geneve's Caps Lock would swap the letters' case, so it goes off
+    /// until the next key on the Mac's keyboard
+    func prepareForPaste() {
+        geneveKeyboard?.setCapsLock(false)
+    }
+
+    private func setAlphaLock(_ isLocked: Bool) {
         matrix[Self.alphaLock.row][Self.alphaLock.col] = isLocked
     }
 
@@ -573,7 +642,7 @@ class KeyboardMatrix {
             let (stick, row) = (slot / joystickKeysPerLine).quotientAndRemainder(dividingBy: GameControllerJoysticks.rowNames.count)
             let key = CGKeyCode(code)
             return JoystickKey(code: key, stick: stick, row: row,
-                               cells: [false, true].map { keyMaps[$0 ? 1 : 0].keys[MacKey(key)]?.cells(fortyKey: $0) ?? [] },
+                               cells: [.ti99_4a, .ti99_4].map { (keyboard: KeyboardKind) in keyMaps[keyboard.rawValue].keys[MacKey(key)]?.cells(keyboard) ?? [] },
                                pasteCells: [keyMatrixMap[key] ?? [], keyMatrixMap994[key] ?? []])
         }
     }
@@ -717,13 +786,25 @@ class KeyboardMatrix {
     /// the last of its key cells, after any modifier
     func pasteCell(for keyCode: CGKeyCode, shift: Bool) -> KeyboardMatrixLocation? {
         let locs = (shift ? keyShiftMap[keyCode] : nil) ?? keyMap[keyCode]
-        return locs?.last { $0.col < 6 }
+        return locs?.last { $0.col < 6 || geneveKeyboard != nil }
     }
 
     /// TextPaster has pressed the key at `cell`; reports passes through onPasteScan with the returned id.
     /// A held key ({HOLD}) reports only .seen and never closes the gate, so it stays down for the TI.
     func watchPastedKey(_ cell: KeyboardMatrixLocation, hold: Bool = false) -> Int {
         pasteWatchID += 1
+        if let geneveKeyboard {
+            // Its software takes scan codes, so the key is seen once its code is taken, and its release
+            // needs no wait: the next key's code follows it
+            let id = pasteWatchID
+            geneveKeyboard.whenAccepted(repeats: hold) { [self] in
+                DispatchQueue.main.async { [self] in
+                    onPasteScan?(.seen, id)
+                    if (!hold) { onPasteScan?(.released, id) }
+                }
+            }
+            return id
+        }
         isPasteHold = hold
         pastePasses = 0
         scanSawKey = false
@@ -735,12 +816,17 @@ class KeyboardMatrix {
     }
 
     func endPasteWatch() {
+        geneveKeyboard?.endWatch()
         pasteWatchCell = -1
         pastePhase = 0
         isPasteGateClosed = false
     }
 
-    // CPU thread
+    /// The Geneve's software looked whether a scan code is there (CPU thread)
+    func countGeneveScan() {
+        scanPassCount &+= 1
+    }
+
     // CPU thread: counts KSCAN-style passes (TextPaster's {READY}), and paces a pasted key
     private func trackScan(row: Int, col: Int, isPressed: Bool) -> Bool {
         let isSeen = isPressed && !isPasteGateClosed
