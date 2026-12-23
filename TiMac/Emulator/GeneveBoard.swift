@@ -18,9 +18,10 @@ final class GeneveBoard: TMS9995Bus {
     static let bootROMPages = 0xf0...0xff
     static let bootROMKey = "GeneveBootROM"
 
-    /// The boot ROM versions in MAME's set, newest last.
+    /// The boot ROM versions in MAME's set, newest last, and the flash memories that replace them.
     enum BootROM: String, CaseIterable, Identifiable {
         case v0_98 = "0.98", v1_00 = "1.00", v2_00 = "2.00"
+        case pfm512 = "PFM 512", pfm512A = "PFM 512A"
         var id: String { rawValue }
         static let defaultVersion = BootROM.v0_98
 
@@ -32,7 +33,15 @@ final class GeneveBoard: TMS9995Bus {
             switch self {
             case .v0_98: return .geneveBoot098
             case .v1_00: return .geneveBoot100
-            case .v2_00: return .geneveBoot200
+            case .v2_00, .pfm512, .pfm512A: return .geneveBoot200   // a new PFM starts with a copy
+            }
+        }
+
+        var pfm: PFM512.Chip? {
+            switch self {
+            case .pfm512: return .at29c040
+            case .pfm512A: return .at29c040a
+            default: return nil
             }
         }
     }
@@ -65,6 +74,9 @@ final class GeneveBoard: TMS9995Bus {
     private let scheduler = EmulatedScheduler()
     private let clock: MM58274C
     let keyboard: GeneveKeyboard
+    let pfm: PFM512
+    /// The PFM is in the boot ROM's socket
+    private(set) var hasPFM = false
 
     /// What each 8K of the CPU's space reaches when no device answers there.
     private struct Page {
@@ -82,6 +94,7 @@ final class GeneveBoard: TMS9995Bus {
         // MAME's geneve.cpp: 24-hour mode, the week starts on Sunday
         clock = MM58274C(scheduler: scheduler, mode24: 1, day1: 0)
         keyboard = GeneveKeyboard(scheduler: scheduler) { TMS9901CRU.shared.setInterruptLine(level: 8, asserted: $0) }
+        pfm = PFM512(scheduler: scheduler)
         chip = TMS9995(bus: self)
         updatePages()
     }
@@ -93,12 +106,25 @@ final class GeneveBoard: TMS9995Bus {
     }
 
     func loadBootROM() {
-        guard let data = BIOSStore.shared.data(BootROM.saved.rom) else { return }
+        let data = BIOSStore.shared.data(BootROM.saved.rom)
+        hasPFM = BootROM.saved.pfm != nil
+        updatePages()
+        if let chip = BootROM.saved.pfm {
+            pfm.load(chip, bootROM: data)
+            return
+        }
+        pfm.saveNow()
+        guard let data = data else { return }
         for page in Self.bootROMPages {
             for offset in 0..<Self.pageSize {
                 memory[page * Self.pageSize + offset] = data[data.startIndex + ((page & 1) * Self.pageSize + offset) % data.count]
             }
         }
+    }
+
+    /// Makes the PFM as new: a copy of boot ROM 2.00. The CPU must be resetting.
+    func erasePFM() {
+        pfm.erase(bootROM: BIOSStore.shared.data(BootROM.saved.rom))
     }
 
     /// The reset switch, and power-up. The DRAM and SRAM keep their contents.
@@ -115,6 +141,7 @@ final class GeneveBoard: TMS9995Bus {
         gromAddressHasByte = false
         hasVideoWaitStates = false
         outputPins = 0
+        pfm.reset()
         chip.reset()
         keyboard.reset()
         updatePages()
@@ -133,9 +160,10 @@ final class GeneveBoard: TMS9995Bus {
 
     private func page(_ number: Int) -> Page {
         let isSRAM = (0xe8...0xef).contains(number)
+        let isPFM = hasPFM && Self.bootROMPages.contains(number)
         return Page(number: number,
-                    memory: Self.isMemory(number) ? memory + number * Self.pageSize : nil,
-                    isWritable: number < 0x40 || isSRAM,
+                    memory: Self.isMemory(number) && !isPFM ? memory + number * Self.pageSize : nil,
+                    isWritable: number < 0x40 || isSRAM || isPFM,
                     cycles: byteCycles(isSRAM: isSRAM))
     }
 
@@ -143,6 +171,17 @@ final class GeneveBoard: TMS9995Bus {
     private func byteCycles(isSRAM: Bool) -> Int {
         return hasExtraWaitState ? 3 : isSRAM ? 1 : 2
     }
+
+    /// Where the PFM shows the byte at `offset` of the physical space, or nil if that isn't its. Pages >F0->FF are one
+    /// of its four banks (P4 and P13).
+    @inline(__always)
+    private func pfmOffset(_ offset: Int) -> Int? {
+        guard hasPFM, offset >= Self.savedBytes else { return nil }
+        return offset - Self.savedBytes + ((outputPins & 0x0010) != 0 ? 0x20000 : 0) + ((outputPins & 0x2000) != 0 ? 0x40000 : 0)
+    }
+
+    /// P5 turns off its output, but not its writes.
+    private func readPFM(_ offset: Int) -> UInt8 { (outputPins & 0x0020) == 0 ? pfm.read(offset) : 0 }
 
     private func updatePages() {
         for block in 0..<8 { pages[block] = page(isUnmapped ? 0xf8 : Int(map[block])) }
@@ -209,6 +248,7 @@ final class GeneveBoard: TMS9995Bus {
             let page = pages[Int(address >> 13)]
             let offset = Int(address & 0x1fff)
             if let memory = page.memory { return memory[offset] }
+            if let offset = pfmOffset(page.number * Self.pageSize + offset) { return readPFM(offset) }
             return boxAddress(page: page.number, address).map(readBox) ?? 0
         }
         switch device {
@@ -231,7 +271,9 @@ final class GeneveBoard: TMS9995Bus {
             gromAddress = (gromAddress & 0xff) * 0x0101
             gromAddressHasByte = false
             return value
-        case .cartridge: return memory[cartridgeOffset(address)]
+        case .cartridge:
+            let offset = cartridgeOffset(address)
+            return pfmOffset(offset).map(readPFM) ?? memory[offset]
         case .box: return readBox(address)
         }
     }
@@ -241,6 +283,8 @@ final class GeneveBoard: TMS9995Bus {
             let page = pages[Int(address >> 13)]
             if let memory = page.memory {
                 if (page.isWritable) { memory[Int(address & 0x1fff)] = value }
+            } else if let offset = pfmOffset(page.number * Self.pageSize + Int(address & 0x1fff)) {
+                pfm.write(offset, value)
             } else if let boxAddress = boxAddress(page: page.number, address) {
                 writeBox(boxAddress, value)
             }
@@ -286,7 +330,7 @@ final class GeneveBoard: TMS9995Bus {
     func peek(_ address: UInt16) -> UInt8 {
         guard let device = device(address, isRead: true) else {
             let page = pages[Int(address >> 13)]
-            if let memory = page.memory { return memory[Int(address & 0x1fff)] }
+            if (page.memory != nil || page.isWritable) { return physicalByte(page.number * Self.pageSize + Int(address & 0x1fff)) }
             guard let boxAddress = boxAddress(page: page.number, address) else { return 0 }
             if ((0x6000..<0x8000).contains(boxAddress)) { return readBox(boxAddress) }
             guard (0x4000..<0x6000).contains(boxAddress), let card = memoryBus.activeDSRMemory else { return 0 }
@@ -297,7 +341,7 @@ final class GeneveBoard: TMS9995Bus {
         case .mapper: return map[Int(address & 7)]
         case .keyboard: return keyboard.scanCode
         case .clock: return clock.peek(Int(address & 0xf)) | clockHighNibble(address)
-        case .cartridge: return memory[cartridgeOffset(address)]
+        case .cartridge: return physicalByte(cartridgeOffset(address))
         case .gromData: return hasGROMs ? memory[gromOffset] : 0
         default: return 0
         }
@@ -501,16 +545,18 @@ final class GeneveBoard: TMS9995Bus {
                 + "\(Self.hex(Int(chip.decrementerStart), 4))",
             "GROM address \(Self.hex(Int(gromReadAddress), 4))  cartridge bank \(isCartridgeSecondBank ? 2 : 1) of \(isCartridgeBanked ? 2 : 1)  "
                 + "writable >6000 \(isCartridge6Writable) >7000 \(isCartridge7Writable)",
+            BootROM.saved.pfm == nil ? "boot ROM \(BootROM.saved.rawValue)"
+                : "boot ROM \(BootROM.saved.rawValue) bank \((pfmOffset(Self.savedBytes) ?? 0) >> 17)  output \((outputPins & 0x0020) == 0 ? "on" : "off")",
             "keyboard shift register \(keyboard.isShiftRegisterEnabled ? "on" : "off")  scan code \(Self.hex(Int(keyboard.scanCode), 2))"
                 + "\(keyboard.hasScanCode ? " waiting" : "")  \(keyboard.queueLength) queued",
         ]
     }
 
-    /// Whether the debugger can edit the byte: any memory, the boot ROM included, until it's next loaded.
+    /// Whether the debugger can edit the byte: any memory, the boot ROM included, until it's next loaded (the PFM keeps it).
     func canEdit(_ address: UInt16) -> Bool {
         if (TMS9995.isOnChip(address)) { return true }
         switch device(address, isRead: true) {
-        case nil: return pages[Int(address >> 13)].memory != nil
+        case nil: return pages[Int(address >> 13)].memory != nil || pages[Int(address >> 13)].isWritable
         case .mapper, .cartridge: return true
         default: return false
         }
@@ -544,13 +590,16 @@ extension GeneveBoard: PagedCardRAM {
     }
 
     func physicalByte(_ offset: Int) -> UInt8 {
-        return offset < Self.physicalSize ? memory[offset] : 0
+        guard offset < Self.physicalSize else { return 0 }
+        return pfmOffset(offset).map(pfm.peek) ?? memory[offset]
     }
 
     func setPhysicalByte(_ offset: Int, _ value: UInt8) {
         let page = offset / Self.pageSize
         guard page < Self.pageCount, Self.isMemory(page) else { return }
-        if (Self.bootROMPages.contains(page)) {
+        if let offset = pfmOffset(offset) {
+            pfm.poke(offset, value)
+        } else if (Self.bootROMPages.contains(page)) {
             // One 16K chip, seen eight times
             for mirror in stride(from: 0xf0 | (page & 1), through: 0xff, by: 2) {
                 memory[mirror * Self.pageSize + offset % Self.pageSize] = value
@@ -579,7 +628,7 @@ extension GeneveBoard: PagedCardRAM {
         switch device(address, isRead: isRead) {
         case nil:
             let page = pages[Int(address >> 13)]
-            if (page.memory != nil) { return .memory(page.number * Self.pageSize + Int(address & 0x1fff)) }
+            if (page.memory != nil || page.isWritable) { return .memory(page.number * Self.pageSize + Int(address & 0x1fff)) }
             return boxAddress(page: page.number, address).map(Place.box) ?? .register
         case .cartridge:
             // A write to a banked cartridge switches it

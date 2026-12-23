@@ -373,7 +373,8 @@ extension VideoDisplayProcessor {
     /// a space). Their edge character (31) fills the margins and shows as a space, the cursor (30) as _.
     func screenText() -> String {
         if let v9938 = v9938State?.registers {
-            return screenText(vram: Array(PICO9918VDP.shared.v9938VRAM.bytes), base: v9938.nameTable,
+            // The screen comes from the 128K, not the expansion RAM after it
+            return screenText(vram: Array(PICO9918VDP.shared.v9938VRAM.bytes.prefix(0x20000)), base: v9938.nameTable,
                               columns: v9938.columns, rowCount: v9938.lines / 8)
         }
         let registers = self.registers

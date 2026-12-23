@@ -32,6 +32,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         MovieRecorder.shared.finishBeforeQuitting()
         TIPILocalServer.shared.stop()
         GRAMKracker.shared.saveNow()
+        MemoryBus.shared.geneve?.pfm.saveNow()
         MemoryBus.shared.horizon.saveNow()
         MemoryBus.shared.ide.saveNow()
         MemoryBus.shared.myarcMemory.saveNow()

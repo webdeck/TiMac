@@ -60,6 +60,16 @@ Use copies of the images. Boot ROM 2.00 unless it says otherwise.
 2. Quit, launch, `load_state` the Parsec one: the same picture, and the game goes on.
 3. Switch to the TI-99/4A, then load it again: the Geneve is back.
 
+## PFM 512
+
+Make a disk with MDOS 7.46, `LOAD-MFM` and the files of the distribution's `PFM` folder. Settings > Emulator > Boot ROM: PFM 512.
+
+1. **Erase PFM…**, then boot from the disk as with ROM 2.00. `PFMPROD` prints `1F5B 0200 0400 Atmel 29c040 PFM512` (`1FA4 0100 0800 Atmel 29c040a` on a PFM 512A).
+2. `PFMCOREUP COREV802`, `Y`, Escape; `PFMSYS SYSTEM-SYS`, `Y`. `PFMCRC` says "Geneve OS integrity confirmed".
+3. Eject the disks and `reset`: "GENEVE 9640 PFM BOOT BIOS Version 8.02", then MDOS starts in a few seconds. The same after TiMac is quit and opened again.
+4. `reset`, then `type` `{HOLD SPACE}` with `wait` false: "Select PFM PLUS Option", which `read_screen` shows too.
+5. With a 360K disk in DSK2, `PFM512F DSK2.`, `Y`, `REMAP 6T`, `ASSIGN F=DSK6:`: `DIR F:` lists it, and a program on it runs.
+
 ## Debuggers
 
 1. In GPL mode at the cartridge menu, GPL Explorer, Step: >02F7 `RAND >FF`, >02F9 `SCAN`, >02FA `BR >02F7`, round and round.

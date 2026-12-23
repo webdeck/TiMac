@@ -2,11 +2,12 @@
 
 Settings > Emulator > Console: Geneve 9640 (`ConsoleModel.geneve`). Needs `geneve.zip` in the ROMs folder (`docs/roms.md`). It's built in stages; so far the CPU, the board, the clock, the V9938, the sound chip, the keyboard and the mouse run, MDOS boots from floppies and hard disks, and its GPL mode runs TI software.
 
-**Not yet:** PFM 512, GenMod and MEMEX.
+**Not yet:** GenMod and MEMEX.
 
 | File | Holds |
 |---|---|
 | `Emulator/GeneveBoard.swift` | Mapper, DRAM, SRAM, boot ROM, GROM simulation, cartridge pages, clock, CRU flags and 9901 pins. From MAME `ti/geneve.cpp`, `bus/ti99/internal/genboard.cpp` |
+| `Emulator/PFM512.swift` | The flash memory in place of the boot ROM. From MAME `at29x.cpp` |
 | `Emulator/GeneveKeyboard.swift` | The 101-key keyboard and the board's shift register. From MAME `genkbd.cpp`, `genboard.cpp` |
 | `Emulator/TMS9995.swift` | What a TMS9995 has that a TMS9900 doesn't. From MAME `tms9995.cpp` and the data manual (`manuals/TMS9995.pdf`) |
 
@@ -17,7 +18,7 @@ Settings > Emulator > Console: Geneve 9640 (`ConsoleModel.geneve`). Needs `genev
 - **State a window reads is in fixed storage** (`fixedStorage`), never a Swift array: MDOS rewrites the mapper all the time, and the Heat Map copying the page array as the CPU thread replaced it crashed the app.
 - The V9938 is required (`requiredVDP`). The Cartridges and Tapes menus, E/A programs and the settings a Geneve has no use for are disabled (`notOnGeneve()`).
 - `MemoryBus.fit` keeps cards other than the RS232 cards, the Horizon and the IDE card off its bus.
-- Boot ROM 0.98 (default), 1.00 or 2.00: `GeneveBoard.BootROM`, saved as `GeneveBootROM`.
+- Boot ROM 0.98 (default), 1.00 or 2.00, or a PFM 512 or 512A: `GeneveBoard.BootROM`, saved as `GeneveBootROM`.
 
 ## Memory
 
@@ -28,9 +29,21 @@ Settings > Emulator > Console: Geneve 9640 (`ConsoleModel.geneve`). Needs `genev
 | >00–>3F | DRAM, 512K (>36, >37 the cartridge, >38–>3F the GROMs in TI mode) |
 | >B8–>BF | the Peripheral Expansion Box |
 | >E8–>EF | SRAM, 64K (32K and the 32K upgrade) |
-| >F0–>FF | the boot ROM, 16K repeated |
+| >F0–>FF | the boot ROM, 16K repeated, or a 128K bank of the PFM |
 
 The Memory Explorer shows the pages, and MCP `peek` and `poke` take them as `space` `physical` (page × >2000 + offset).
+
+## PFM 512
+
+A 512K Atmel AT29C040 (PFM 512, 512-byte sectors) or AT29C040A (PFM 512A, 256-byte sectors) in the boot ROM's socket.
+
+- P4 (CRU >0028) and P13 (>003A) pick the bank in pages >F0–>FF, 1 and 2 of its number; P5 (>002A) at 1 turns the output off. Bank 0 is the core and most of MDOS, 1–3 the flash disk. After a reset it's bank 0.
+- The chip's commands (AA to >5555, 55 to >2AAA, a code) are MAME's: unlock and program a sector, protection on and off, ID, erase, boot block lockout. A sector takes 7 ms, and reads meanwhile toggle a bit. The timers run in the board's emulated time.
+- Its pages have no `Page.memory` pointer, so a read reaches `PFM512.read`, which has side effects. `physicalByte` and the debuggers use `peek`, and an edit is kept in the file.
+- **New.** It holds boot ROM 2.00 in every page of bank 0, write-protected, so it boots as that ROM and MDOS's own tools can program it. A real one came with its core. **Erase PFM…** does the same.
+- **File.** `Application Support/Geneve/pfm512.nvram` and `pfm512a.nvram`, in MAME's layout: version, flags (1 protected, 2 and 4 the locked boot blocks), then the flash. Saved 5 s after a sector is written, on changing the boot ROM or console and on quit. A saved state doesn't hold it, as with the Grommy2's flash.
+- MDOS boots from it in about 6 s. Its menu's name table is at VRAM >10000.
+- `ASSIGN` wants the colon: `ASSIGN F=DSK6:`. `F=DSK6` doubles the device name, and `DIR F:` says "Device error".
 
 ## Timing
 
@@ -111,7 +124,7 @@ Settings > Joysticks > **Geneve Mouse** (`GeneveMouse.defaultsKey`). It doesn't 
 
 `EmulatorSnapshot.geneve` (`GeneveBoard.SavedState`) holds pages >00->EF, the gate array, the clock chip, the keyboard with the scan codes on their way, and the TMS9995 (on-chip RAM, flags, decrementer, latched interrupts, the prefetched word). Stepping 1000 instructions after a save and after a load ends in the same registers.
 
-- The boot ROM's pages come from its file, by the `GeneveBootROM` setting saved with the state.
+- The boot ROM's or the PFM's pages come from its file, by the `GeneveBootROM` setting saved with the state.
 - The chip's clock counts from the app's start, so its times are saved relative to it. `TMS9900CPU.restore` decodes the next instruction again, and takes the time of that fetch back.
 - Keys held at the save are released after the load.
 

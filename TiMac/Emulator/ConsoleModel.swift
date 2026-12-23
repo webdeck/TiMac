@@ -171,6 +171,7 @@ enum Console {
             board.loadBootROM()
             bus.geneve = board
         } else {
+            bus.geneve?.pfm.saveNow()
             bus.geneve = nil
         }
         TMS9900CPU.shared.tms9995 = bus.geneve?.chip

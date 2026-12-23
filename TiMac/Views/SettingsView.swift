@@ -332,7 +332,20 @@ struct EmulatorSettingsView: View {
                     }
                     .automationPickerStyle()
                     .fixedSize()
-                    .help("The Geneve's boot EPROM; 0.98 is the usual one")
+                    .help("The Geneve's boot EPROM (0.98 is the usual one), or the flash memory that replaces it and can hold MDOS")
+
+                    if (geneveBootROM.pfm != nil) {
+                        HStack {
+                            Text("A new PFM holds boot ROM 2.00. Program it with MDOS's PFM tools.")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                            Button("Erase PFM…") {
+                                guard SettingsModel.confirmResettingChange("Erase the \(geneveBootROM.rawValue) and put boot ROM 2.00 back in it?") else { return }
+                                TMS9900CPU.shared.resetSystem { MemoryBus.shared.geneve?.erasePFM() }
+                            }
+                            .help("Makes the flash memory as new, for when the Geneve no longer starts from it")
+                        }
+                    }
                 }
 
                 grommy2Group
