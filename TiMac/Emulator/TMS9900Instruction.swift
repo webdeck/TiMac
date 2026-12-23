@@ -267,7 +267,11 @@ class TMS9900Instruction: CustomStringConvertible, NSCopying {
         else {
             let opcodeSecondNybble: UInt16 = opcode & UInt16(0x0f00)
             
-            if (opcodeSecondNybble >= UInt16(0x0800)) {
+            if (opcode >= UInt16(0x0c00) || (UInt16(0x0780)...UInt16(0x07ff)).contains(opcode)) {
+                // Undefined, one word: don't decode (and fetch) operands
+                invalidInstruction()
+            }
+            else if (opcodeSecondNybble >= UInt16(0x0800)) {
                 // 00 01 02 03 04 05 06 07 08 09 10 11 12 13 14 15
                 //  0  0  0  0  1  0 OP OP  C  C  C  C  W  W  W  W
                 decodeFormat5Instruction()
@@ -742,9 +746,11 @@ class TMS9900Instruction: CustomStringConvertible, NSCopying {
                 let op1Address = instr.getEffectiveAddress(operand: instr.operand1!)
                 let blwpAddress = instr.getEffectiveAddress(operand: instr.operand2!)
                 instr.performBLWP(blwpAddress, xopArgumentAddress: op1Address)
+                // Set after the old ST is saved; execute() writes stAfter to the CPU
+                instr.stAfter.setBit(.X, true)
                 if (instr.cpu.tms9995 != nil) {
-                    // ST6 set, ST7-ST11 cleared
-                    instr.stAfter.setRawBits((instr.stAfter.getRawBits() & 0xfe0f) | TMS9900StatusBit.X.rawValue)
+                    // ST7-ST11 cleared
+                    instr.stAfter.setRawBits(instr.stAfter.getRawBits() & 0xfe0f)
                 }
             }
         case 0x04:
