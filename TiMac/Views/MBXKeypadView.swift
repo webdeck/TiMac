@@ -19,9 +19,12 @@ struct MBXKeypadView: View {
     private static let keySize: CGFloat = 45
 
     @AppStorage(MBX.defaultsKey) private var isPluggedIn = false
+    @AppStorage(ConsoleModel.defaultsKey) private var consoleModel = ConsoleModel.defaultModel
     @AppStorage(MBX.microphoneKey) private var usesMicrophone = false
     @State private var overlay: NSImage?
     @State private var overlayName = ""
+
+    private var isGeneve: Bool { consoleModel.isGeneve && consoleModel.isAvailable }
 
     var body: some View {
         VStack(spacing: 10) {
@@ -50,10 +53,10 @@ struct MBXKeypadView: View {
         }
         .padding()
         .frame(width: Self.size.width + 32)
-        .disabled(!isPluggedIn || !MBX.hasROM)
+        .disabled(!isPluggedIn || !MBX.hasROM || isGeneve)
         .overlay {
-            if (!isPluggedIn || !MBX.hasROM) {
-                Text(MBX.hasROM ? "Plug in the MBX in Settings > Joysticks." : "The MBX's ROM isn't in the ROMs folder.")
+            if (!isPluggedIn || !MBX.hasROM || isGeneve) {
+                Text(isGeneve ? "The Geneve 9640 doesn't use the MBX." : MBX.hasROM ? "Plug in the MBX in Settings > Joysticks." : "The MBX's ROM isn't in the ROMs folder.")
                     .padding()
                     .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8))
             }

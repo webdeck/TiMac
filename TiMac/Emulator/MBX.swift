@@ -22,7 +22,7 @@ enum JoystickPortDevice: String, CaseIterable {
     }
 
     static var current: JoystickPortDevice {
-        if (UserDefaults.standard.bool(forKey: MBX.defaultsKey) && MBX.hasROM) {
+        if (UserDefaults.standard.bool(forKey: MBX.defaultsKey) && MBX.isAvailable) {
             return .mbx
         }
         return UserDefaults.standard.bool(forKey: MechatronicsMouse.defaultsKey) ? .mechatronicsMouse : .joysticks
@@ -41,6 +41,8 @@ final class MBX {
     static let microphoneKey = "MBXMicrophone"
 
     static var hasROM: Bool { BIOSStore.shared.data(.mbxROM) != nil }
+    /// It works with its cartridges, which the Geneve has no slot for; the saved choice is kept for a TI
+    static var isAvailable: Bool { hasROM && !Console.current.isGeneve }
 
     /// Read on the CPU and main threads without a lock, as the console model is.
     private(set) var isAttached = false

@@ -118,7 +118,7 @@ To change any of this, open the **Keyboard** tab of the **Settings** window:
 - Combinations in gray work by themselves: with `Option` as `FCTN`, `⌥2` is `FCTN-2` (INS).
 - **Paper Feed**: the Mac keys that work the Thermal Printer's paper-feed button (`End` by default) while the printer is on.
 - **Restore Defaults** puts back the original keys for the keyboard shown.  The TI-99/4, which has no `FCTN`, `CTRL` or `ALPHA LOCK`, keeps its own set of keys.
-- On a Geneve 9640 the picture is its 101-key PC keyboard, with its own set of keys: `F1`–`F12`, the arrows and the keypad are themselves, `Option` is `Alt`, the keypad's `Clear` is `Num Lock`, `F13`–`F15` are `PrtSc`, `ScrLk` and `Pause`, and `Help` is `Ins`.  `Caps Lock` follows the Mac's.
+- On a Geneve 9640 the picture is its 101-key PC keyboard, with its own set of keys: `F1`–`F12`, the arrows and the keypad are themselves, `Option` is `Alt`, the keypad's `Clear` is `Num Lock`, `F13`–`F15` are `PrtSc`, `ScrLk` and `Pause`, and `Help` is `Ins`.  `Caps Lock` follows the Mac's, or its opposite, as `ALPHA LOCK` does.
 
 Keys that work the joysticks are set in the **Joysticks** tab, and can be TI keys too.  Pasting always uses the original keys, whatever you choose here.  `ALPHA LOCK` makes pasted lower case into upper case, as it does typed text.
 
@@ -258,7 +258,7 @@ The TI Thermal Printer (PHP1900) is a sidecar on the console's side.  Attach it 
 
 The MBX adds a keypad, analog joysticks, speech and voice recognition to the games made for it.  To use it:
 1. Put `mbx_MM52664MBX-N_ROM.bin` in your ROMs folder
-2. Set **Joystick Port** to **MBX** in the **Joysticks** tab of **Settings**.  The MBX says "Ready"
+2. Set **Joystick Port** to **MBX** in the **Joysticks** tab of **Settings** (not on a Geneve 9640).  The MBX says "Ready"
 3. Open **Window** > **MBX Keypad** (`⌥⌘K`)
 
 In the **MBX Keypad** window:

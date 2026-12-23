@@ -2093,8 +2093,8 @@ struct MCPTools {
             if (action == "set") {
                 let enable = arguments["enabled"] as? Bool
                 let microphone = arguments["microphone"] as? Bool
-                guard (enable != nil || microphone != nil) && (enable != true || MBX.hasROM) else {
-                    reply(text("set needs enabled (and the MBX's ROM in the ROMs folder) or microphone"), true)
+                guard (enable != nil || microphone != nil) && (enable != true || MBX.isAvailable) else {
+                    reply(text("set needs enabled (with the MBX's ROM in the ROMs folder, and not on a Geneve) or microphone"), true)
                     return
                 }
                 var done: [String] = []

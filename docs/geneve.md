@@ -57,7 +57,7 @@ The TMS9900's cycle counts and waits don't apply. `TMS9995.now` counts cycles of
 - **Threads.** Key events come from the main thread under a lock (`setKey`); everything else runs in emulated time on the CPU's.
 - **After a reset, keys still down are sent again**, since ROM 1.00 looks for a held space bar. A pasted key isn't: the boot ROM resets the keyboard on a retry, so one space retried forever.
 - **Typing** (`TextPaster`) goes on to the next key once the software has taken all of a key's codes (`whenAccepted`), not on a KSCAN pass. After a reset, keys wait up to 20 s for a steady scan (`genevePowerUpWait`), as the boot ROM drops earlier ones; a `{HOLD}` goes down at once.
-- **Caps Lock** is the keyboard's own toggle, so it's tapped when the Mac's differs. Num Lock starts off.
+- **Caps Lock** is the keyboard's own toggle, so it's tapped when it differs from the Mac's (or its opposite: the ALPHA LOCK setting applies here too). Num Lock starts off.
 - **HFDC and the boot ROM.** ROM 0.98 writes >AA55 over the HFDC DSR's code at >5000 after a failed boot, and the DSR copies it again only when its marks are gone. The box's reset clears them (`forgetDSRCode`), or a retry runs garbage.
 - The boot screens are bitmaps, so `read_screen` shows only dots; use `screenshot`.
 

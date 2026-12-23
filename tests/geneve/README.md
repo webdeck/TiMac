@@ -21,6 +21,7 @@ With the HFDC chosen and no disk. The menus compare with MAME's `-peb:slot8 hfdc
 3. `type` `{RELEASE SPACE}5`: "CAN NOT READ FROM FLOPPY DISK". Again from step 2 with 1: "SYSTEM/SYS NOT FOUND ON RAMDISK". Any key retries.
 4. Settings > Keyboard shows the 101-key keyboard. Give A another Mac key, and it alone presses A; Restore Defaults undoes it, and the TI-99/4A's map is unchanged.
 5. Click the emulator window and press keys on the Mac's own keyboard: the prompt retries.
+6. Settings > Keyboard > Geneve Caps Lock: with Opposite, letters typed at the MDOS prompt are upper case while the Mac's Caps Lock is off, and the picture's key says "not ⇪". Same as Caps Lock: lower case again.
 
 ## MDOS
 
@@ -60,6 +61,7 @@ timing.py /tmp/ours.txt /tmp/mame.txt
 - Menus: all of Cartridges and Tapes, Load E/A Program…, Save State….
 - `save_state`: "The Geneve can't be saved yet." `open` of a cartridge and `load_object`: "The Geneve 9640 is running…".
 - Settings: Cartridges, Memory, Grommy2, Thermal Printer, P-Code card, single-step board, IDE and CF7+.
+- Settings > Joysticks: MBX can't be chosen. With MBX chosen on a TI, the Geneve shows Joysticks and the MBX is unplugged, also after a restart; back on the TI, it's plugged in again.
 
 ## Back to a TI
 

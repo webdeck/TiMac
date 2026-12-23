@@ -480,9 +480,9 @@ class KeyboardMatrix {
     /// a burst of events is typed one key at a time and in order. Ordinary typing isn't delayed.
     /// Returns false if the key isn't part of the emulated keyboard.
     func applyKeyEvent(keyCode: CGKeyCode, isPressed: Bool, modifierFlags: NSEvent.ModifierFlags, isModifier: Bool = false) -> Bool {
-        if let geneveKeyboard {
+        if (geneveKeyboard != nil) {
             // It sends every change, so nothing needs pacing
-            if (isPressed) { geneveKeyboard.setCapsLock(modifierFlags.contains(.capsLock)) }
+            if (isPressed) { setCapsLock(modifierFlags.contains(.capsLock)) }
             return setMacKeyPressed(keyCode: keyCode, isPressed: isPressed, modifierFlags: modifierFlags)
         }
         // A release goes with its press, which may have been found with modifiers that are up now
@@ -583,8 +583,9 @@ class KeyboardMatrix {
 
     /// Caps Lock's state, from the Mac (or the setting changed)
     func setCapsLock(_ isOn: Bool) {
-        geneveKeyboard?.setCapsLock(isOn)
-        setAlphaLock(isOn != UserDefaults.standard.bool(forKey: Self.alphaLockOppositeKey))
+        let isLocked = isOn != UserDefaults.standard.bool(forKey: Self.alphaLockOppositeKey)
+        geneveKeyboard?.setCapsLock(isLocked)
+        setAlphaLock(isLocked)
     }
 
     /// TextPaster's {ALPHA ON}, which is the Geneve's Caps Lock

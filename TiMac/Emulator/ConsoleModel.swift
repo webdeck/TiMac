@@ -150,6 +150,7 @@ enum Console {
         selectVDP()
         DispatchQueue.main.async {
             KeyboardMatrix.shared.releaseAllKeys()
+            MBX.shared.setAttached(JoystickPortDevice.current == .mbx)    // not on a Geneve
             ObjectFileModel.shared.romsChanged()
         }
     }

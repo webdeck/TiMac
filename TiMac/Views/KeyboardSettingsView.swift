@@ -27,15 +27,15 @@ struct KeyboardSettingsView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Picker("ALPHA LOCK:", selection: $alphaLockOpposite) {
+            Picker(isGeneve ? "Geneve Caps Lock:" : "ALPHA LOCK:", selection: $alphaLockOpposite) {
                 Text("Same as Caps Lock").tag(false)
                 Text("Opposite of Caps Lock").tag(true)
             }
             .pickerStyle(.radioGroup)
             .horizontalRadioGroupLayout()
             .fixedSize()
-            .disabled(keyboard != .ti99_4a)
-            .help(keyboard == .ti99_4 ? "The TI-99/4 has no ALPHA LOCK" : isGeneve ? "The Geneve's Caps Lock follows the Mac's" : "Opposite: ALPHA LOCK is down while Caps Lock is off")
+            .disabled(keyboard == .ti99_4)
+            .help(keyboard == .ti99_4 ? "The TI-99/4 has no ALPHA LOCK" : isGeneve ? "Opposite: the Geneve's Caps Lock is on while the Mac's is off" : "Opposite: ALPHA LOCK is down while Caps Lock is off")
             .onChange(of: alphaLockOpposite) {
                 KeyboardMatrix.shared.setCapsLock(NSEvent.modifierFlags.contains(.capsLock))
             }
@@ -113,7 +113,7 @@ struct KeyboardSettingsView: View {
         let legend = isShifted ? key.legends[layer] : key.label
         let assigned = key.isAlphaLock ? [] : map.macKeys(for: tiKey)
         let automatic = isShifted ? automaticKeys(tiKey) : []
-        let shown = key.isAlphaLock ? (alphaLockOpposite && !isGeneve ? "not ⇪" : "⇪") : (assigned.isEmpty ? automatic : assigned.map { KeyCap.shortName($0) }).joined(separator: " ")
+        let shown = key.isAlphaLock ? (alphaLockOpposite ? "not ⇪" : "⇪") : (assigned.isEmpty ? automatic : assigned.map { KeyCap.shortName($0) }).joined(separator: " ")
         let name = key.isAlphaLock ? key.label : layout.name(tiKey)
         let width = keySize.width * key.width + 4 * (key.width - 1)
         if key.isGap {
