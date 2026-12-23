@@ -2,7 +2,7 @@
 //  ConsoleModel.swift
 //  TiMac
 //
-//  The console emulated: TI-99/4A, TI-99/4QI, TI-99/4 or Geneve 9640. The TIs' differences follow MAME ti99_4x.cpp.
+//  The console emulated: TI-99/4A, TI-99/4QI, TI-99/4 or Geneve 9640, stock or with the GenMod. The TIs' differences follow MAME ti99_4x.cpp.
 //
 
 import Foundation
@@ -17,13 +17,16 @@ import Foundation
 ///   keyboard: columns 0-4, no Alpha Lock, joysticks on columns 5 and 6.
 /// - Geneve 9640: another computer, on a card in the Peripheral Expansion Box (`GeneveBoard`), with
 ///   its boot ROM in `geneve.zip`, a TMS9995 and a V9938. It has no cartridge port or console GROMs.
+/// - Geneve 9640 GenMod: that card modified to reach a MEMEX card's 2 MB, with boot ROMs of its own (`genmod.zip`).
 enum ConsoleModel: String, CaseIterable, Identifiable {
     case ti99_4a
     case ti99_4qi
     case ti99_4
     case geneve
+    case genmod
 
-    var isGeneve: Bool { self == .geneve }
+    /// Either Geneve
+    var isGeneve: Bool { self == .geneve || self == .genmod }
 
     /// Why a cartridge, E/A program or saved state is refused on a Geneve
     static let notOnGeneveMessage = "The Geneve 9640 is running. Choose a TI-99 in Settings > Emulator first."
@@ -34,7 +37,7 @@ enum ConsoleModel: String, CaseIterable, Identifiable {
     /// with the bits the TMS9918A ignores set in R2, R4, R5 and R6.
     var bootVDPRegisterTable: ClosedRange<UInt16> {
         switch self {
-        case .ti99_4a, .geneve: return 0x0451...0x0458  // unused on the Geneve
+        case .ti99_4a, .geneve, .genmod: return 0x0451...0x0458  // unused on the Geneve
         case .ti99_4qi: return 0x042a...0x0431
         case .ti99_4:   return 0x0403...0x040a
         }
@@ -46,6 +49,7 @@ enum ConsoleModel: String, CaseIterable, Identifiable {
         case .ti99_4qi: return "TI-99/4QI"
         case .ti99_4:   return "TI-99/4"
         case .geneve:   return "Geneve 9640"
+        case .genmod:   return "Geneve 9640 GenMod"
         }
     }
 
@@ -64,6 +68,7 @@ enum ConsoleModel: String, CaseIterable, Identifiable {
         case .ti99_4qi: return [.console, .console4QI]
         case .ti99_4:   return [.console4]
         case .geneve:   return [.geneve]
+        case .genmod:   return [.genmod]
         }
     }
 
@@ -80,7 +85,7 @@ enum ConsoleModel: String, CaseIterable, Identifiable {
     /// The console ROM's even (high) and odd (low) byte files. The Geneve has none; the 4A's stay loaded, unseen.
     var consoleROMs: (high: BIOSStore.ROM, low: BIOSStore.ROM) {
         switch self {
-        case .ti99_4a, .ti99_4qi, .geneve: return (.consoleHigh, .consoleLow)
+        case .ti99_4a, .ti99_4qi, .geneve, .genmod: return (.consoleHigh, .consoleLow)
         case .ti99_4:             return (.console4High, .console4Low)
         }
     }
@@ -88,7 +93,7 @@ enum ConsoleModel: String, CaseIterable, Identifiable {
     /// GROMs 0-2.
     var groms: [BIOSStore.ROM] {
         switch self {
-        case .ti99_4a, .geneve: return [.grom0, .grom1, .grom2]
+        case .ti99_4a, .geneve, .genmod: return [.grom0, .grom1, .grom2]
         case .ti99_4qi: return [.grom0QI, .grom1, .grom2]
         case .ti99_4:   return [.grom0_4, .grom1_4, .grom2_4]
         }
@@ -99,7 +104,7 @@ enum ConsoleModel: String, CaseIterable, Identifiable {
         switch self {
         case .ti99_4a, .ti99_4qi: return nil
         case .ti99_4: return .tms9918
-        case .geneve: return .v9938
+        case .geneve, .genmod: return .v9938
         }
     }
 
@@ -117,7 +122,7 @@ enum ConsoleModel: String, CaseIterable, Identifiable {
         switch self {
         case .ti99_4a, .ti99_4qi: return .ti99_4a
         case .ti99_4: return .ti99_4
-        case .geneve: return .geneve
+        case .geneve, .genmod: return .geneve
         }
     }
 }
@@ -168,7 +173,7 @@ enum Console {
         let wasGeneve = bus.geneve != nil
         if (current.isGeneve) {
             let board = bus.geneve ?? GeneveBoard(memoryBus: bus)
-            board.loadBootROM()
+            board.applySettings()
             bus.geneve = board
         } else {
             bus.geneve?.pfm.saveNow()

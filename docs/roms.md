@@ -6,6 +6,7 @@
   - `ti99_complete.zip` (MAME's TI-99 sets, each a zip inside it) also works: a set's own zip in the folder is read first, and the complete zip's copy is used when that one is missing or lacks the ROMs. Settings then shows "Found in ti99_complete.zip".
   - `ti99_4qi.zip`: `994qi_grom0.u29`, the 4QI's GROM 0 (its CPU ROM and GROMs 1–2 are the 4A's). `ti99_4.zip`: `994_rom_hb/lb.u610/611` and `994_grom0–2.u500–502`. Neither is required; without them Settings disables that console.
   - `geneve.zip`: `genbt098.bin`, `genbt100.bin`, `genbt200.bin`, the Geneve 9640's boot ROMs (all three; Settings > Emulator > Boot ROM picks one). Not required (`docs/geneve.md`).
+  - `genmod.zip`: `gnmbt100.bin`, `gnmbt200.bin`, the same for a Geneve with the GenMod. Not required.
   - `ti99_4a.zip`: the console ROM as two 4K halves, `994a_rom_hb.u610` (even bytes) and `994a_rom_lb.u611` (odd), interleaved on load like ROM_LOAD16_BYTE; the 6K GROMs `994a_grom0.u500`–`994a_grom2.u502`. A 6K TMC0430 answers >1800–>1FFF with the OR of the bytes at >0800 and >1000 below, so the loader builds that part.
   - `ti99_speech.zip`: `cd2325a.vsm` and `cd2326a.vsm`, 16K each, joined into the 32K speech ROM. They're in chip bit order (first byte >55). `TMS5220Speech.loadROM()` swaps it under the speech lock, which the audio callback takes too.
   - `ti99_fdc.zip`: `fdc_dsr.u26` and `fdc_dsr.u27`, the TI Disk Controller's 8K DSR (4K each).

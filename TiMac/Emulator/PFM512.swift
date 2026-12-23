@@ -15,8 +15,8 @@ final class PFM512 {
     static let size = 512 * 1024
 
     /// The two chips differ in what they program at once and in their ID.
-    enum Chip: String {
-        case at29c040 = "pfm512", at29c040a = "pfm512a"
+    enum Chip {
+        case at29c040, at29c040a
         fileprivate var sectorSize: Int { self == .at29c040 ? 512 : 256 }
         fileprivate var deviceID: UInt8 { self == .at29c040 ? 0x5b : 0xa4 }
     }
@@ -43,7 +43,8 @@ final class PFM512 {
     private var lastOffset = 0
     private var timer: EmulatedTimer!
 
-    private var fileLoaded = false
+    /// The file it was loaded from, without its extension
+    private var fileName: String?
     private var saveScheduled = false
 
     init(scheduler: EmulatedScheduler) {
@@ -194,23 +195,24 @@ final class PFM512 {
     // MARK: File
 
     /// MAME's layout: a version byte (0), the protection flags, then the flash.
-    private func fileURL(_ chip: Chip) -> URL? {
+    private func fileURL(_ name: String) -> URL? {
         guard let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first else { return nil }
-        return support.appendingPathComponent("Geneve", isDirectory: true).appendingPathComponent(chip.rawValue + ".nvram")
+        return support.appendingPathComponent("Geneve", isDirectory: true).appendingPathComponent(name + ".nvram")
     }
 
-    /// Fits `chip` with what its file holds. A new one gets the boot EPROM's 16K in every page of bank 0, so the
+    /// Fits `chip` with what its file holds; a GenMod has its own. A new one gets the boot EPROM's 16K in every page of bank 0, so the
     /// Geneve starts and MDOS can program it.
-    func load(_ chip: Chip, bootROM: Data?) {
+    func load(_ chip: Chip, isGenMod: Bool, bootROM: Data?) {
         saveNow()
-        guard !fileLoaded || chip != self.chip else { return }
-        fileLoaded = true
+        let name = (isGenMod ? "genmod-" : "") + (chip == .at29c040 ? "pfm512" : "pfm512a")
+        guard name != fileName else { return }
+        fileName = name
         self.chip = chip
         reset()
         isLowerBlockLocked = false
         isUpperBlockLocked = false
         isProtected = true
-        if let url = fileURL(chip), let data = try? Data(contentsOf: url), data.count == Self.size + 2 {
+        if let url = fileURL(name), let data = try? Data(contentsOf: url), data.count == Self.size + 2 {
             isProtected = (data[1] & 0x01) != 0
             isUpperBlockLocked = (data[1] & 0x02) != 0
             isLowerBlockLocked = (data[1] & 0x04) != 0
@@ -233,13 +235,13 @@ final class PFM512 {
 
     /// Writes the file now (quit, changing the boot ROM or the console, the timer).
     func saveNow() {
-        let saved: (chip: Chip, data: Data)? = TMS9900CPU.shared.synchronized {
-            guard saveScheduled else { return nil }
+        let saved: (name: String, data: Data)? = TMS9900CPU.shared.synchronized {
+            guard saveScheduled, let name = fileName else { return nil }
             saveScheduled = false
             let flags = (isProtected ? 0x01 : 0) | (isUpperBlockLocked ? 0x02 : 0) | (isLowerBlockLocked ? 0x04 : 0)
-            return (chip, Data([0, UInt8(flags)]) + Data(buffer: flash))
+            return (name, Data([0, UInt8(flags)]) + Data(buffer: flash))
         }
-        guard let saved = saved, let url = fileURL(saved.chip) else { return }
+        guard let saved = saved, let url = fileURL(saved.name) else { return }
         try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         do {
             try saved.data.write(to: url, options: .atomic)
@@ -248,11 +250,10 @@ final class PFM512 {
         }
     }
 
-    /// Erases the file and the chip, which is then as new. The CPU must be resetting.
-    func erase(bootROM: Data?) {
+    /// Erases the file, so the next `load` finds a new chip. The CPU must be resetting.
+    func erase() {
         saveScheduled = false
-        fileLoaded = false
-        if let url = fileURL(chip) { try? FileManager.default.removeItem(at: url) }
-        load(chip, bootROM: bootROM)
+        if let url = fileName.flatMap(fileURL) { try? FileManager.default.removeItem(at: url) }
+        fileName = nil
     }
 }

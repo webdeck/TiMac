@@ -5,7 +5,7 @@
 //  The Myarc Geneve 9640: its memory mapper, memories, clock and 9901 pins, around a TMS9995 and a V9938.
 //  See docs/geneve.md.
 //
-//  From MAME ti/geneve.cpp and bus/ti99/internal/genboard.cpp (LGPL-2.1+, Michael Zapf). The gate array's
+//  From MAME ti/geneve.cpp, bus/ti99/internal/genboard.cpp and bus/ti99/peb/memex.cpp (LGPL-2.1+, Michael Zapf). The gate array's
 //  logic is known only from measurements.
 //
 
@@ -16,6 +16,8 @@ final class GeneveBoard: TMS9995Bus {
     static let pageSize = 0x2000
     static let pageCount = 256
     static let bootROMPages = 0xf0...0xff
+    /// The 64K a TI-99/4A gives the Peripheral Expansion Box
+    static let boxPages = 0xb8...0xbf
     static let bootROMKey = "GeneveBootROM"
 
     /// The boot ROM versions in MAME's set, newest last, and the flash memories that replace them.
@@ -25,15 +27,23 @@ final class GeneveBoard: TMS9995Bus {
         var id: String { rawValue }
         static let defaultVersion = BootROM.v0_98
 
-        static var saved: BootROM {
-            UserDefaults.standard.string(forKey: GeneveBoard.bootROMKey).flatMap(BootROM.init(rawValue:)) ?? defaultVersion
+        /// There's no GenMod 0.98 in MAME's set.
+        static func versions(for model: ConsoleModel) -> [BootROM] {
+            model == .genmod ? allCases.filter { $0 != .v0_98 } : allCases
         }
 
-        var rom: BIOSStore.ROM {
+        /// The version chosen in Settings, or 1.00 if `model` doesn't have that.
+        static func saved(for model: ConsoleModel) -> BootROM {
+            let version = UserDefaults.standard.string(forKey: GeneveBoard.bootROMKey).flatMap(BootROM.init(rawValue:)) ?? defaultVersion
+            return versions(for: model).contains(version) ? version : .v1_00
+        }
+
+        func rom(for model: ConsoleModel) -> BIOSStore.ROM {
             switch self {
             case .v0_98: return .geneveBoot098
-            case .v1_00: return .geneveBoot100
-            case .v2_00, .pfm512, .pfm512A: return .geneveBoot200   // a new PFM starts with a copy
+            case .v1_00: return model == .genmod ? .genmodBoot100 : .geneveBoot100
+            // A new PFM starts with a copy
+            case .v2_00, .pfm512, .pfm512A: return model == .genmod ? .genmodBoot200 : .geneveBoot200
             }
         }
 
@@ -77,6 +87,19 @@ final class GeneveBoard: TMS9995Bus {
     let pfm: PFM512
     /// The PFM is in the boot ROM's socket
     private(set) var hasPFM = false
+    private var bootROM = BootROM.defaultVersion
+
+    // The GenMod: a daughterboard that puts a MEMEX card's 2 MB in the physical space, and a box with two switches
+    static let turboKey = "GenModTurbo"
+    static let tiModeKey = "GenModTIMode"
+    private(set) var hasGenMod = false
+    /// No wait states for the MEMEX
+    private(set) var isTurbo = true
+    /// Pages >00->3F are the board's DRAM, which the gate array needs for GROMs, rather than the MEMEX
+    private(set) var isTIMode = true
+
+    static var savedTurbo: Bool { UserDefaults.standard.object(forKey: turboKey) as? Bool ?? true }
+    static var savedTIMode: Bool { UserDefaults.standard.object(forKey: tiModeKey) as? Bool ?? true }
 
     /// What each 8K of the CPU's space reaches when no device answers there.
     private struct Page {
@@ -84,6 +107,8 @@ final class GeneveBoard: TMS9995Bus {
         var memory: UnsafeMutablePointer<UInt8>?
         var isWritable: Bool
         var cycles: Int
+        /// The GenMod's Turbo switch takes its waits off
+        var skipsWaits = false
     }
     private let pages = fixedStorage(Page(number: 0, memory: nil, isWritable: false, cycles: 2), count: 8)
 
@@ -105,12 +130,20 @@ final class GeneveBoard: TMS9995Bus {
         pages.deallocate()
     }
 
-    func loadBootROM() {
-        let data = BIOSStore.shared.data(BootROM.saved.rom)
-        hasPFM = BootROM.saved.pfm != nil
+    /// Fits the boot ROM and the GenMod as Settings says. A reset must follow.
+    func applySettings() {
+        let model = Console.current
+        bootROM = BootROM.saved(for: model)
+        let data = BIOSStore.shared.data(bootROM.rom(for: model))
+        hasGenMod = model == .genmod
+        isTurbo = Self.savedTurbo
+        // shortcut: the DRAM and the MEMEX's first 512K share `memory`, until software shows the difference
+        // after the TI mode switch, which resets the machine
+        isTIMode = Self.savedTIMode
+        hasPFM = bootROM.pfm != nil
         updatePages()
-        if let chip = BootROM.saved.pfm {
-            pfm.load(chip, bootROM: data)
+        if let chip = bootROM.pfm {
+            pfm.load(chip, isGenMod: hasGenMod, bootROM: data)
             return
         }
         pfm.saveNow()
@@ -124,7 +157,14 @@ final class GeneveBoard: TMS9995Bus {
 
     /// Makes the PFM as new: a copy of boot ROM 2.00. The CPU must be resetting.
     func erasePFM() {
-        pfm.erase(bootROM: BIOSStore.shared.data(BootROM.saved.rom))
+        pfm.erase()
+        applySettings()
+    }
+
+    /// The Turbo switch, which works at any time. CPU lock held.
+    func setTurbo(_ value: Bool) {
+        isTurbo = value
+        updatePages()
     }
 
     /// The reset switch, and power-up. The DRAM and SRAM keep their contents.
@@ -154,17 +194,29 @@ final class GeneveBoard: TMS9995Bus {
 
     // MARK: Mapper
 
-    private static func isMemory(_ page: Int) -> Bool {
+    private func isMemory(_ page: Int) -> Bool {
+        if (hasGenMod && !(isTIMode && page < 0x40)) {
+            // The MEMEX is everywhere but in the boot ROM's pages, page >BA, where cards have their DSRs, and its mirrors
+            return page >= 0xf0 || (page & 0x3f) != 0x3a
+        }
         return page < 0x40 || page >= 0xe8
+    }
+
+    /// The MEMEX has no wait states with Turbo on. The board's own memories and page >BA keep theirs.
+    private func skipsWaits(_ page: Int) -> Bool {
+        return hasGenMod && isTurbo && !(isTIMode && page < 0x40) && page < 0xe8 && page != 0xba
     }
 
     private func page(_ number: Int) -> Page {
         let isSRAM = (0xe8...0xef).contains(number)
         let isPFM = hasPFM && Self.bootROMPages.contains(number)
+        let isMemory = isMemory(number)
+        // Those with side effects have no `memory`
         return Page(number: number,
-                    memory: Self.isMemory(number) && !isPFM ? memory + number * Self.pageSize : nil,
-                    isWritable: number < 0x40 || isSRAM || isPFM,
-                    cycles: byteCycles(isSRAM: isSRAM))
+                    memory: isMemory && !isPFM && !Self.boxPages.contains(number) ? memory + number * Self.pageSize : nil,
+                    isWritable: isMemory && (isPFM || !Self.bootROMPages.contains(number)),
+                    cycles: skipsWaits(number) ? 1 : byteCycles(isSRAM: isSRAM),
+                    skipsWaits: skipsWaits(number))
     }
 
     /// One cycle for a byte in the SRAM, two anywhere else, and three everywhere with CRU >1EFE at 0.
@@ -234,10 +286,20 @@ final class GeneveBoard: TMS9995Bus {
     }
 
     func cycles(for address: UInt16, isRead: Bool) -> Int {
-        if (device(address, isRead: isRead) != nil) {
-            return byteCycles(isSRAM: false)
+        if let device = device(address, isRead: isRead) {
+            return hasGenMod && !isUnmapped && skipsWaits(device, address) ? 1 : byteCycles(isSRAM: false)
         }
         return pages[Int(address >> 13)].cycles
+    }
+
+    /// The GenMod knows only the page, but for the gate array's own devices.
+    private func skipsWaits(_ device: Device, _ address: UInt16) -> Bool {
+        switch device {
+        case .mapper, .keyboard, .clock, .gromAddress: return false
+        case .video, .sound: return pages[Int(address >> 13)].skipsWaits
+        case .gromData, .cartridge: return skipsWaits(0x36)
+        case .box: return skipsWaits(Self.boxPages.lowerBound + Int(address >> 13))
+        }
     }
 
 
@@ -249,7 +311,7 @@ final class GeneveBoard: TMS9995Bus {
             let offset = Int(address & 0x1fff)
             if let memory = page.memory { return memory[offset] }
             if let offset = pfmOffset(page.number * Self.pageSize + offset) { return readPFM(offset) }
-            return boxAddress(page: page.number, address).map(readBox) ?? 0
+            return boxAddress(page: page.number, address).map(readBoxOrMemex) ?? 0
         }
         switch device {
         case .video:
@@ -262,7 +324,7 @@ final class GeneveBoard: TMS9995Bus {
         case .clock: return clock.read(Int(address & 0xf)) | clockHighNibble(address)
         case .gromData:
             guard hasGROMs else { return 0 }
-            let value = memory[gromOffset]
+            let value = memory[gromOffset(address)]
             memoryBus.watchGeneveGROM(gromReadAddress, value, isWrite: false)
             advanceGROMAddress()
             return value
@@ -274,7 +336,7 @@ final class GeneveBoard: TMS9995Bus {
         case .cartridge:
             let offset = cartridgeOffset(address)
             return pfmOffset(offset).map(readPFM) ?? memory[offset]
-        case .box: return readBox(address)
+        case .box: return readBoxOrMemex(address)
         }
     }
 
@@ -307,7 +369,7 @@ final class GeneveBoard: TMS9995Bus {
             // The simulated GROMs are DRAM, so they can be written
             guard hasGROMs else { return }
             memoryBus.watchGeneveGROM(gromReadAddress, value, isWrite: true)
-            memory[gromOffset] = value
+            memory[gromOffset(address)] = value
             advanceGROMAddress()
         case .gromAddress:
             gromAddress = gromAddress << 8 | UInt16(value)
@@ -332,7 +394,7 @@ final class GeneveBoard: TMS9995Bus {
             let page = pages[Int(address >> 13)]
             if (page.memory != nil || page.isWritable) { return physicalByte(page.number * Self.pageSize + Int(address & 0x1fff)) }
             guard let boxAddress = boxAddress(page: page.number, address) else { return 0 }
-            if ((0x6000..<0x8000).contains(boxAddress)) { return readBox(boxAddress) }
+            if ((0x6000..<0x8000).contains(boxAddress)) { return readBox(boxAddress) ?? 0 }
             guard (0x4000..<0x6000).contains(boxAddress), let card = memoryBus.activeDSRMemory else { return 0 }
             let word = card.peekWord((boxAddress - DSRMemoryPool.dsrMemoryOffset) & 0xfffe)
             return UInt8(truncatingIfNeeded: (address & 1) != 0 ? word : word >> 8)
@@ -342,7 +404,7 @@ final class GeneveBoard: TMS9995Bus {
         case .keyboard: return keyboard.scanCode
         case .clock: return clock.peek(Int(address & 0xf)) | clockHighNibble(address)
         case .cartridge: return physicalByte(cartridgeOffset(address))
-        case .gromData: return hasGROMs ? memory[gromOffset] : 0
+        case .gromData: return hasGROMs ? memory[gromOffset(address)] : 0
         default: return 0
         }
     }
@@ -375,8 +437,12 @@ final class GeneveBoard: TMS9995Bus {
         KeyboardMatrix.shared.geneveKSCANStarted(half: Int(chip.peek(0x8374)))
     }
 
-    /// GROMs are in DRAM pages >38->3F.
-    private var gromOffset: Int { 0x38 * Self.pageSize + Int(gromAddress) }
+    /// GROMs are in DRAM pages >38->3F. A GenMod out of TI mode has the MEMEX there, which doesn't see the gate
+    /// array's counter but the CPU's address, so GROMs don't work.
+    private func gromOffset(_ address: UInt16) -> Int {
+        if (hasGenMod && !isTIMode) { return (0x38 + Int(gromAddress >> 13)) * Self.pageSize + Int(address & 0x1fff) }
+        return 0x38 * Self.pageSize + Int(gromAddress)
+    }
 
     private static func stepGROM(_ address: UInt16, by step: UInt16) -> UInt16 {
         return (address & 0xe000) | ((address &+ step) & 0x1fff)
@@ -402,15 +468,25 @@ final class GeneveBoard: TMS9995Bus {
 
     // MARK: Peripheral Expansion Box
 
-    /// Pages >B8->BF are the 64K a TI-99/4A gives the box.
     private func boxAddress(page: Int, _ address: UInt16) -> UInt16? {
-        return (0xb8...0xbf).contains(page) ? UInt16(page & 7) << 13 | (address & 0x1fff) : nil
+        return Self.boxPages.contains(page) ? UInt16(page & 7) << 13 | (address & 0x1fff) : nil
     }
 
-    private func readBox(_ address: UInt16) -> UInt8 {
+    /// Where the MEMEX has the byte at an address of the box, or nil
+    private func memexOffset(_ address: UInt16) -> Int? {
+        let offset = Self.boxPages.lowerBound * Self.pageSize + Int(address)
+        return hasGenMod && isMemory(offset / Self.pageSize) ? offset : nil
+    }
+
+    /// A card that answers comes before the MEMEX.
+    private func readBoxOrMemex(_ address: UInt16) -> UInt8 {
+        return readBox(address) ?? memexOffset(address).map { memory[$0] } ?? 0
+    }
+
+    private func readBox(_ address: UInt16) -> UInt8? {
         switch address {
         case 0x4000..<0x6000:
-            guard let card = memoryBus.activeDSRMemory else { return 0 }
+            guard let card = memoryBus.activeDSRMemory else { return nil }
             let value = card.getByte(address - DSRMemoryPool.dsrMemoryOffset)
             chip.now += card.takeWaitCycles()
             return value
@@ -418,15 +494,16 @@ final class GeneveBoard: TMS9995Bus {
             for card in memoryBus.mainMemory.ramboCards {
                 if let value = card.ramboRead(address) { return value }
             }
-            return 0
-        case 0x9000..<0x9400 where (address & 1) == 0:
+            return nil
+        case 0x9000..<0x9400 where (address & 1) == 0 && TMS5220Speech.shared.isPresent:
             return memoryBus.mappedRead(address)
         default:
-            return 0
+            return nil
         }
     }
 
     private func writeBox(_ address: UInt16, _ value: UInt8) {
+        if let offset = memexOffset(address) { memory[offset] = value }
         switch address {
         case 0x4000..<0x6000:
             let sid = SIDMaster99.shared
@@ -545,8 +622,9 @@ final class GeneveBoard: TMS9995Bus {
                 + "\(Self.hex(Int(chip.decrementerStart), 4))",
             "GROM address \(Self.hex(Int(gromReadAddress), 4))  cartridge bank \(isCartridgeSecondBank ? 2 : 1) of \(isCartridgeBanked ? 2 : 1)  "
                 + "writable >6000 \(isCartridge6Writable) >7000 \(isCartridge7Writable)",
-            BootROM.saved.pfm == nil ? "boot ROM \(BootROM.saved.rawValue)"
-                : "boot ROM \(BootROM.saved.rawValue) bank \((pfmOffset(Self.savedBytes) ?? 0) >> 17)  output \((outputPins & 0x0020) == 0 ? "on" : "off")",
+            "boot ROM \(bootROM.rawValue)"
+                + (hasPFM ? " bank \((pfmOffset(Self.savedBytes) ?? 0) >> 17)  output \((outputPins & 0x0020) == 0 ? "on" : "off")" : "")
+                + (hasGenMod ? "  GenMod turbo \(isTurbo ? "on" : "off")  TI mode \(isTIMode ? "on" : "off")" : ""),
             "keyboard shift register \(keyboard.isShiftRegisterEnabled ? "on" : "off")  scan code \(Self.hex(Int(keyboard.scanCode), 2))"
                 + "\(keyboard.hasScanCode ? " waiting" : "")  \(keyboard.queueLength) queued",
         ]
@@ -596,7 +674,7 @@ extension GeneveBoard: PagedCardRAM {
 
     func setPhysicalByte(_ offset: Int, _ value: UInt8) {
         let page = offset / Self.pageSize
-        guard page < Self.pageCount, Self.isMemory(page) else { return }
+        guard page < Self.pageCount, isMemory(page) else { return }
         if let offset = pfmOffset(offset) {
             pfm.poke(offset, value)
         } else if (Self.bootROMPages.contains(page)) {

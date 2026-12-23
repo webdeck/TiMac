@@ -189,6 +189,8 @@ struct EmulatorSettingsView: View {
     @AppStorage(SettingsModel.appearance) var appearance = SettingsModel.Appearance.auto
     @AppStorage(ConsoleModel.defaultsKey) var consoleModel = ConsoleModel.defaultModel
     @AppStorage(GeneveBoard.bootROMKey) private var geneveBootROM = GeneveBoard.BootROM.defaultVersion
+    @AppStorage(GeneveBoard.turboKey) private var genModTurbo = true
+    @AppStorage(GeneveBoard.tiModeKey) private var genModTIMode = true
     @AppStorage(AppModel.explorerUpdatesPerSecondKey) var explorerUpdatesPerSecond = 20
     @AppStorage(PCodeCard.enabledKey) private var pcodeCardEnabled = false
     @AppStorage(RS232Card.enabledKeys[0]) private var rs232Card1Enabled = false
@@ -220,12 +222,30 @@ struct EmulatorSettingsView: View {
 
     /// The Geneve's boot ROM; changing it resets the machine, so it's asked first.
     private var geneveBootROMSelection: Binding<GeneveBoard.BootROM> {
-        Binding(get: { geneveBootROM }, set: { newValue in
-            guard newValue != geneveBootROM else { return }
+        Binding(get: { GeneveBoard.BootROM.saved(for: consoleModel) }, set: { newValue in
+            guard newValue != GeneveBoard.BootROM.saved(for: consoleModel) else { return }
             DispatchQueue.main.async {
                 guard SettingsModel.confirmResettingChange("Change the Geneve's boot ROM to \(newValue.rawValue)?") else { return }
                 geneveBootROM = newValue
-                TMS9900CPU.shared.resetSystem { MemoryBus.shared.geneve?.loadBootROM() }
+                TMS9900CPU.shared.resetSystem { MemoryBus.shared.geneve?.applySettings() }
+            }
+        })
+    }
+
+    private var genModTurboSelection: Binding<Bool> {
+        Binding(get: { genModTurbo }, set: { newValue in
+            genModTurbo = newValue
+            TMS9900CPU.shared.synchronized { MemoryBus.shared.geneve?.setTurbo(newValue) }
+        })
+    }
+
+    /// The real switch resets the machine too.
+    private var genModTIModeSelection: Binding<Bool> {
+        Binding(get: { genModTIMode }, set: { newValue in
+            DispatchQueue.main.async {
+                guard SettingsModel.confirmResettingChange("Turn the GenMod's TI mode \(newValue ? "on" : "off")?") else { return }
+                genModTIMode = newValue
+                TMS9900CPU.shared.resetSystem { MemoryBus.shared.geneve?.applySettings() }
             }
         })
     }
@@ -328,11 +348,20 @@ struct EmulatorSettingsView: View {
 
                 if (consoleModel.isGeneve) {
                     Picker("Boot ROM:", selection: geneveBootROMSelection) {
-                        ForEach(GeneveBoard.BootROM.allCases) { Text($0.rawValue).tag($0) }
+                        ForEach(GeneveBoard.BootROM.versions(for: consoleModel)) { Text($0.rawValue).tag($0) }
                     }
                     .automationPickerStyle()
                     .fixedSize()
                     .help("The Geneve's boot EPROM (0.98 is the usual one), or the flash memory that replaces it and can hold MDOS")
+
+                    if (consoleModel == .genmod) {
+                        HStack(spacing: 16) {
+                            Toggle("Turbo", isOn: genModTurboSelection)
+                                .help("Runs the MEMEX card's memory without wait states")
+                            Toggle("TI mode", isOn: genModTIModeSelection)
+                                .help("Uses the Geneve's own 512K for the first 512K, which GPL needs; off, the MEMEX has it")
+                        }
+                    }
 
                     if (geneveBootROM.pfm != nil) {
                         HStack {

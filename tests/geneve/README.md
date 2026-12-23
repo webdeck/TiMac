@@ -70,6 +70,17 @@ Make a disk with MDOS 7.46, `LOAD-MFM` and the files of the distribution's `PFM`
 4. `reset`, then `type` `{HOLD SPACE}` with `wait` false: "Select PFM PLUS Option", which `read_screen` shows too.
 5. With a 360K disk in DSK2, `PFM512F DSK2.`, `Y`, `REMAP 6T`, `ASSIGN F=DSK6:`: `DIR F:` lists it, and a program on it runs.
 
+## GenMod
+
+Console: Geneve 9640 GenMod, with `genmod.zip` in the ROMs folder. Boot ROM 2.00, MDOS 7.46.
+
+1. It boots with TI mode on and off. `MEM` says 237 pages with it on, 236 off (229 in MAME, whose MEMEX switch 2 is off); the stock Geneve has 72. Boot ROM 1.00 says "GenMod version" and boots MDOS 6.50.
+2. TI mode off: `&TI1` says "not configured for GPL (TIMODE/TIMODE2) emulation!". On: Parsec runs and speaks.
+3. Turbo off and on while MDOS runs.
+4. Timing, as below but with boot ROM 1.00 and TI mode off; in MAME `genmod`, and `:peb:slot2:memex:ram2meg` for `:dram` in `timing.lua`. The same 693 of 918 agree.
+5. `poke` and `peek` `physical` at >172000 (page >B9), >178000 (>BC) and >1A0000 (>D0) agree; >0F4000 (>7A) and >174000 (>BA) stay 0.
+6. The PFM steps above.
+
 ## Debuggers
 
 1. In GPL mode at the cartridge menu, GPL Explorer, Step: >02F7 `RAND >FF`, >02F9 `SCAN`, >02FA `BR >02F7`, round and round.

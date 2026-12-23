@@ -1,8 +1,6 @@
 # Geneve 9640
 
-Settings > Emulator > Console: Geneve 9640 (`ConsoleModel.geneve`). Needs `geneve.zip` in the ROMs folder (`docs/roms.md`). It's built in stages; so far the CPU, the board, the clock, the V9938, the sound chip, the keyboard and the mouse run, MDOS boots from floppies and hard disks, and its GPL mode runs TI software.
-
-**Not yet:** GenMod and MEMEX.
+Settings > Emulator > Console: Geneve 9640 (`ConsoleModel.geneve`). Needs `geneve.zip` in the ROMs folder (`docs/roms.md`). MDOS boots from floppies, hard disks and the PFM 512, its GPL mode runs TI software, and the PEB cards under **Cards** work. **Geneve 9640 GenMod** (`.genmod`, `genmod.zip`) is the same board with more memory.
 
 | File | Holds |
 |---|---|
@@ -44,6 +42,24 @@ A 512K Atmel AT29C040 (PFM 512, 512-byte sectors) or AT29C040A (PFM 512A, 256-by
 - **File.** `Application Support/Geneve/pfm512.nvram` and `pfm512a.nvram`, in MAME's layout: version, flags (1 protected, 2 and 4 the locked boot blocks), then the flash. Saved 5 s after a sector is written, on changing the boot ROM or console and on quit. A saved state doesn't hold it, as with the Grommy2's flash.
 - MDOS boots from it in about 6 s. Its menu's name table is at VRAM >10000.
 - `ASSIGN` wants the colon: `ASSIGN F=DSK6:`. `F=DSK6` doubles the device name, and `DIR F:` says "Device error".
+
+## GenMod and MEMEX
+
+`ConsoleModel.genmod`: a daughterboard on the gate array brings out the upper two page bits, so a MEMEX card fills the physical space, and a box holds two switches. From MAME `genboard.cpp` (`genmod_decoder_device`), `memex.cpp` and `manuals/GENMOD.pdf`. `GeneveBoard.applySettings` fits it (`hasGenMod`); it has boot ROMs of its own, 1.00 and 2.00, and PFM files of its own.
+
+| Pages | |
+|---|---|
+| >00–>3F | the board's DRAM with TI mode on, else the MEMEX |
+| >40–>EF | the MEMEX |
+| >BA | the box's >4000–>5FFF, for card DSRs. The MEMEX isn't there, nor in its mirrors >3A (DRAM in TI mode) and >7A |
+| >F0–>FF | the boot ROM or PFM |
+
+- Speech (page >BC), FORTi and the Horizon's RAMBO answer before the MEMEX, which still takes their writes.
+- **Turbo** (`GenModTurbo`, default on) makes every MEMEX byte 1 cycle, >1EFE's extra waits included. The board's memories, page >BA and the gate array's devices keep theirs. A video or sound access has the waits of the page mapped at its address, as in MAME.
+- **TI mode** (`GenModTIMode`, default on, as the manual says for an unplugged switch box; MAME's is off). The gate array reads its GROMs from the DRAM, so with it off GROM accesses reach the MEMEX at the CPU's address, and MDOS says "not configured for GPL". Changing it resets.
+- The MEMEX's switch 2 is on, as the GenMod manual asks: only >BA's mirrors are blocked. MAME's default also blocks >82, >8A… >B2, 7 pages.
+- The DRAM and the MEMEX's first 512K are one array here, so what one held shows in the other after the TI mode switch.
+- Checked against MAME: `MEM` has the same fast memory and 7 pages more; `timing.a99` agrees as it does on the stock Geneve.
 
 ## Timing
 
