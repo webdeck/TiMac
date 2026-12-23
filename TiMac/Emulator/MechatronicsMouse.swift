@@ -21,7 +21,7 @@ final class MechatronicsMouse {
 
     /// Whether the mouse is plugged in instead of the joysticks. Read on the CPU and main
     /// threads without a lock, as the console model is.
-    private(set) var isAttached = UserDefaults.standard.bool(forKey: MechatronicsMouse.defaultsKey)
+    private(set) var isAttached = false
 
     /// Mouse counts per Mac point (MAME's mouse sensitivity is 50%).
     static let countsPerPoint = 0.5
@@ -44,7 +44,6 @@ final class MechatronicsMouse {
     private init() {}
 
     func setAttached(_ attached: Bool) {
-        UserDefaults.standard.set(attached, forKey: Self.defaultsKey)
         if (!attached) {
             Task { @MainActor in
                 MouseCapture.shared.releaseUnlessWanted(mechatronics: false)

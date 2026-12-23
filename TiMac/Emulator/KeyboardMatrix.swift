@@ -313,8 +313,7 @@ class KeyboardMatrix {
     /// the modifiers are by then. Returns false if it's no TI key.
     private func setMacKeyPressed(keyCode: CGKeyCode, isPressed: Bool, modifierFlags: NSEvent.ModifierFlags) -> Bool {
         let isGeneve = geneveKeyboard != nil
-        // shortcut: the Geneve's joysticks have no Mac keys yet, until its joystick port is emulated (stage 4)
-        let joystickKey = isGeneve ? nil : joystickKeys.firstIndex { $0.code == keyCode }
+        let joystickKey = joystickKeys.firstIndex { $0.code == keyCode }
         if let joystickKey {
             matrix[joystickKeys[joystickKey].row][6 + joystickKeys[joystickKey].stick] = isPressed
             if (!isPressed) {
@@ -334,10 +333,16 @@ class KeyboardMatrix {
             guard MemoryBus.shared.thermalPrinter.isEnabled else { return joystickKey != nil }
             MemoryBus.shared.thermalPrinter.pressFeed(true)
         } else if let joystickKey, (found?.mac.modifierBits ?? 0) == 0 {
-            // Its own cells are read through joystickKeyPressTime
-            isJoystickKeyPasted[joystickKey] = false
-            joystickKeyPressTime[joystickKey] = max(DispatchTime.now().uptimeNanoseconds, 1)
-            return true
+            if (isGeneve) {
+                // Its keyboard sends the key too, unless software is reading that joystick
+                let sinceScan = DispatchTime.now().uptimeNanoseconds &- lastJoystickScanTime[joystickKeys[joystickKey].stick]
+                if (sinceScan < Self.joystickScanWindowNanoseconds) { return true }
+            } else {
+                // Its own cells are read through joystickKeyPressTime
+                isJoystickKeyPasted[joystickKey] = false
+                joystickKeyPressTime[joystickKey] = max(DispatchTime.now().uptimeNanoseconds, 1)
+                return true
+            }
         }
         guard let found else { return false }
         var held = HeldKey(mac: found.mac, ti: found.ti)
@@ -480,11 +485,7 @@ class KeyboardMatrix {
     /// a burst of events is typed one key at a time and in order. Ordinary typing isn't delayed.
     /// Returns false if the key isn't part of the emulated keyboard.
     func applyKeyEvent(keyCode: CGKeyCode, isPressed: Bool, modifierFlags: NSEvent.ModifierFlags, isModifier: Bool = false) -> Bool {
-        if (geneveKeyboard != nil) {
-            // It sends every change, so nothing needs pacing
-            if (isPressed) { setCapsLock(modifierFlags.contains(.capsLock)) }
-            return setMacKeyPressed(keyCode: keyCode, isPressed: isPressed, modifierFlags: modifierFlags)
-        }
+        if (geneveKeyboard != nil && isPressed) { setCapsLock(modifierFlags.contains(.capsLock)) }
         // A release goes with its press, which may have been found with modifiers that are up now
         let isMapped = (!isPressed && (keyPressStart[keyCode] != nil)) || joystickKeys.contains { $0.code == keyCode }
             || (macKeyMap(Console.current.keyboard).lookup(keyCode, modifiers: Self.modifierBits(modifierFlags)) != nil)
@@ -792,16 +793,27 @@ class KeyboardMatrix {
 
     /// TextPaster has pressed the key at `cell`; reports passes through onPasteScan with the returned id.
     /// A held key ({HOLD}) reports only .seen and never closes the gate, so it stays down for the TI.
-    func watchPastedKey(_ cell: KeyboardMatrixLocation, hold: Bool = false) -> Int {
+    func watchPastedKey(_ cell: KeyboardMatrixLocation, hold: Bool = false, isModifier: Bool = false) -> Int {
         pasteWatchID += 1
         if let geneveKeyboard {
             // Its software takes scan codes, so the key is seen once its code is taken, and its release
             // needs no wait: the next key's code follows it
             let id = pasteWatchID
+            func report(_ events: PasteScanEvent...) {
+                DispatchQueue.main.async { [self] in events.forEach { onPasteScan?($0, id) } }
+            }
             geneveKeyboard.whenAccepted(repeats: hold) { [self] in
-                DispatchQueue.main.async { [self] in
-                    onPasteScan?(.seen, id)
-                    if (!hold) { onPasteScan?(.released, id) }
+                guard !isModifier, MemoryBus.shared.geneve?.runsTISoftware == true else {
+                    if (hold) { report(.seen) } else { report(.seen, .released) }
+                    return
+                }
+                // GPL mode's KSCAN tells which key is down when it's called, as the TI's does, so it has to see
+                // the key both down and up
+                afterGeneveKSCAN { [self] in
+                    report(.seen)
+                    guard !hold else { return }
+                    geneveKeyboard.setKey(UInt8(cell.row << 4 | cell.col), false)
+                    geneveKeyboard.whenAccepted(repeats: false) { [self] in afterGeneveKSCAN { report(.released) } }
                 }
             }
             return id
@@ -826,6 +838,27 @@ class KeyboardMatrix {
     /// The Geneve's software looked whether a scan code is there (CPU thread)
     func countGeneveScan() {
         scanPassCount &+= 1
+    }
+
+    // CPU thread: what to do once a whole KSCAN has run, and the calls until then
+    private var geneveKSCANHandler: (() -> Void)?
+    private var geneveKSCANsLeft = 0
+
+    /// Two calls: the first may already be running, so the second starting means one saw the keys as they are
+    private func afterGeneveKSCAN(_ handler: @escaping () -> Void) {
+        geneveKSCANsLeft = 2
+        geneveKSCANHandler = handler
+    }
+
+    /// TI software on the Geneve called KSCAN (CPU thread) for `half` of the keyboard (>8374): 1 and 2 read a joystick
+    func geneveKSCANStarted(half: Int) {
+        scanPassCount &+= 1
+        if (half == 1 || half == 2) { lastJoystickScanTime[half - 1] = DispatchTime.now().uptimeNanoseconds }
+        guard let handler = geneveKSCANHandler else { return }
+        geneveKSCANsLeft -= 1
+        guard geneveKSCANsLeft == 0 else { return }
+        geneveKSCANHandler = nil
+        handler()
     }
 
     // CPU thread: counts KSCAN-style passes (TextPaster's {READY}), and paces a pasted key

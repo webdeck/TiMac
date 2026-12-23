@@ -35,6 +35,15 @@ Use copies of the disks. DSK1 holds MDOS 6.50 (`GeneveOpSys650-redistributionper
 6. MDOS 6.50 with boot ROM 1.00.
 7. MDOS 7.46 with boot ROM 2.00, on the HFDC and the CorComp Rev A. From a copy of its distribution (TIFILES): `xdm99.py mdos746.dsk -X DSDD -n MDOS746 -t -a MDOS/SYSTEM-SYS EPROM/LOAD-MFM`.
 
+## GPL mode
+
+`make-gpl-disk.sh` makes the disk: MDOS 7.46, GPL and Parsec. Boot ROM 2.00, the HFDC.
+
+1. `&TI1{ENTER}`: "Which cartridge do you want to load?". `A:PARSEC{ENTER}`, then ENTER, a space and `2`: Parsec's title, as on a TI.
+2. A space, then `joystick` Fire starts it, and Up and Down steer.
+3. The same with `XB24` to `XB246` from `genevecarts/XB.dsk`. `type` a three-line program: no key is lost. `CALL JOYST` prints the arrow keys and a held `joystick`; I, J, K and M still type at the prompt. `CALL SAY("HELLO")` speaks.
+4. `&TI2{ENTER}`: the 80-column menu.
+
 ## Timing
 
 Disk Controller None, boot ROM 0.98.
@@ -61,7 +70,7 @@ timing.py /tmp/ours.txt /tmp/mame.txt
 - Menus: all of Cartridges and Tapes, Load E/A Program…, Save State….
 - `save_state`: "The Geneve can't be saved yet." `open` of a cartridge and `load_object`: "The Geneve 9640 is running…".
 - Settings: Cartridges, Memory, Grommy2, Thermal Printer, P-Code card, single-step board, IDE and CF7+.
-- Settings > Joysticks: MBX can't be chosen. With MBX chosen on a TI, the Geneve shows Joysticks and the MBX is unplugged, also after a restart; back on the TI, it's plugged in again.
+- Settings > Joysticks: MBX and the Mechatronics Mouse can't be chosen. With MBX chosen on a TI, the Geneve shows Joysticks and the MBX is unplugged, also after a restart; back on the TI, it's plugged in again.
 
 ## Back to a TI
 

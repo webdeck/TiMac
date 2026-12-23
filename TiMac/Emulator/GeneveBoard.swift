@@ -318,6 +318,15 @@ final class GeneveBoard: TMS9995Bus {
 
     /// The gate array answers GROM data accesses only while page 6 is mapped to >03.
     private var hasGROMs: Bool { map[6] == 0x03 }
+
+    /// TI software is running in GPL mode, so keys are read by calling KSCAN. GPL's own title screen reads scan
+    /// codes, in TI mode but without the GROMs.
+    var runsTISoftware: Bool { !isNativeMode && hasGROMs }
+
+    func willScanKeyboard() {
+        guard runsTISoftware else { return }
+        KeyboardMatrix.shared.geneveKSCANStarted(half: Int(chip.peek(0x8374)))
+    }
     /// GROMs are in DRAM pages >38->3F.
     private var gromOffset: Int { 0x38 * Self.pageSize + Int(gromAddress) }
 
@@ -399,7 +408,12 @@ final class GeneveBoard: TMS9995Bus {
     }
 
     /// An input pin of the 9901, CRU bits 1-15. Interrupts are active low.
-    func readPin(_ bit: UInt16, isInterruptAsserted: Bool) -> Bool {
+    func readPin(_ bit: UInt16, isInterruptAsserted: Bool, peek: Bool) -> Bool {
+        if (3...7).contains(bit) {      // the joystick P2 selects: fire, left, right, down, up
+            let stick = (outputPins & 0x0004) != 0 ? 0 : 1
+            // The TI's QUIT check reads these lines too, so in GPL mode only KSCAN says a stick is in use
+            return !KeyboardMatrix.shared.isKeyPressed(row: Int(bit) - 3, col: 6 + stick, peek: peek || !isNativeMode)
+        }
         return !isInterruptAsserted
     }
 

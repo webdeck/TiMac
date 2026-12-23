@@ -44,6 +44,7 @@ final class StubBus: TMS9995Bus {
     func peek(_ address: UInt16) -> UInt8 { bytes[Int(address)] }
     func readCRUBit(_ bit: UInt16) -> Bool { cru[bit] ?? false }
     func writeCRUBit(_ bit: UInt16, _ value: Bool) { cru[bit] = value }
+    func willScanKeyboard() {}
 }
 
 /// The parts of the app's CPU that run one instruction on a TMS9995.

@@ -255,12 +255,12 @@ class TMS9901CRU {
         case 0:
             return isTimerMode
         case 1...15:
-            if (bit == 8 && !peek) { KeyboardMatrix.shared.countGeneveScan() }
-            return isTimerMode ? readClockModeBit(bit) : geneve.readPin(bit, isInterruptAsserted: isInterruptLineAsserted(bit))
+            if (bit == 8 && !peek && !geneve.runsTISoftware) { KeyboardMatrix.shared.countGeneveScan() }
+            return isTimerMode ? readClockModeBit(bit) : geneve.readPin(bit, isInterruptAsserted: isInterruptLineAsserted(bit), peek: peek)
         case 16...31:
             // P7-P15 share pins with INT15-INT7; one that was written drives its pin
             if (!wasWritten[Int(bit)] && bit >= 23) {
-                return geneve.readPin(38 - bit, isInterruptAsserted: isInterruptLineAsserted(38 - bit))
+                return geneve.readPin(38 - bit, isInterruptAsserted: isInterruptLineAsserted(38 - bit), peek: peek)
             }
             return wasWritten[Int(bit)] && getRawBit(bit)
         case 0x800...0xfff:

@@ -23,6 +23,8 @@ protocol TMS9995Bus: AnyObject {
     /// CRU by bit address (R12 / 2), 15 bits. Writes to the chip's own flags also appear here.
     func readCRUBit(_ bit: UInt16) -> Bool
     func writeCRUBit(_ bit: UInt16, _ value: Bool)
+    /// The instruction at >02B2 is being fetched: the TI's KSCAN, which GPL mode's console ROM keeps there
+    func willScanKeyboard()
 }
 
 
@@ -332,6 +334,8 @@ final class TMS9995 {
         return prefetched.word
     }
 
+    private static let kscanAddress: UInt16 = 0x02b2
+
     func forgetPrefetch() {
         prefetched = nil
     }
@@ -352,6 +356,7 @@ final class TMS9995 {
         }
         let address = instruction.cpu.pc
         prefetched = (address, readWord(address))
+        if (address == Self.kscanAddress) { bus.willScanKeyboard() }
     }
 
     /// An undefined opcode traps to level 2, whatever the mask.

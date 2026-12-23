@@ -678,8 +678,7 @@ class SettingsModel {
         TMS5220Speech.shared.isEnabled = getSpeechEnabled()
         CassettePort.shared.isAudioEnabled = getCassetteAudioEnabled()
         TMS9901CRU.shared.alphaLockBlocksJoystickUp = UserDefaults.standard.bool(forKey: TMS9901CRU.alphaLockBlocksJoystickUpKey)
-        MechatronicsMouse.shared.setAttached(JoystickPortDevice.current == .mechatronicsMouse)
-        MBX.shared.setAttached(JoystickPortDevice.current == .mbx)
+        JoystickPortDevice.plugIn()
         SIDMaster99.shared.reloadSettings()
         FORTi.shared.reloadSettings()
         VDPRenderClock.refreshRate = UserDefaults.standard.integer(forKey: VDPRenderClock.refreshRateKey) == 50 ? 50 : 60

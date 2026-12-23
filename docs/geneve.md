@@ -1,8 +1,8 @@
 # Geneve 9640
 
-Settings > Emulator > Console: Geneve 9640 (`ConsoleModel.geneve`). Needs `geneve.zip` in the ROMs folder (`docs/roms.md`). It's built in stages; so far the CPU, the board, the clock, the V9938, the sound chip and the keyboard run, and MDOS boots from a floppy on the HFDC or the CorComp controller.
+Settings > Emulator > Console: Geneve 9640 (`ConsoleModel.geneve`). Needs `geneve.zip` in the ROMs folder (`docs/roms.md`). It's built in stages; so far the CPU, the board, the clock, the V9938, the sound chip and the keyboard run, MDOS boots from a floppy on the HFDC or the CorComp controller, and its GPL mode runs TI software.
 
-**Not yet:** hard disks and the other cards, GPL mode's TI keyboard, joystick keys, mouse, saved states (`EmulatorStateModel.save` refuses), heat map, PFM 512, GenMod and MEMEX.
+**Not yet:** hard disks and the other cards, mouse, saved states (`EmulatorStateModel.save` refuses), heat map, PFM 512, GenMod and MEMEX.
 
 | File | Holds |
 |---|---|
@@ -59,6 +59,7 @@ The TMS9900's cycle counts and waits don't apply. `TMS9995.now` counts cycles of
 - **Typing** (`TextPaster`) goes on to the next key once the software has taken all of a key's codes (`whenAccepted`), not on a KSCAN pass. After a reset, keys wait up to 20 s for a steady scan (`genevePowerUpWait`), as the boot ROM drops earlier ones; a `{HOLD}` goes down at once.
 - **Caps Lock** is the keyboard's own toggle, so it's tapped when it differs from the Mac's (or its opposite: the ALPHA LOCK setting applies here too). Num Lock starts off.
 - **HFDC and the boot ROM.** ROM 0.98 writes >AA55 over the HFDC DSR's code at >5000 after a failed boot, and the DSR copies it again only when its marks are gone. The box's reset clears them (`forgetDSRCode`), or a retry runs garbage.
+- **Mac keys** go through the same pacing as a TI's (`applyKeyEvent`), so a tap too short for the software to see is stretched.
 - The boot screens are bitmaps, so `read_screen` shows only dots; use `screenshot`.
 
 ## MDOS
@@ -67,6 +68,16 @@ The TMS9900's cycle counts and waits don't apply. `TMS9995.now` counts cycles of
 - Tested on the HFDC: 6.50 (360K; ROMs 0.98 and 1.00), 6.70 (720K; 0.98) and 7.46 (360K; 2.00). On the CorComp Rev A: 7.46 (2.00). `disks/mess_disks/mdos650.dsk` boots in neither MAME nor TiMac.
 - Text comes from MDOS in 40 and 80 columns, so `read_screen` works. `VER` clears the screen first.
 - MDOS's `COPY` within one drive asks for a key twice, which eats the next two pasted keys.
+
+## GPL mode
+
+MDOS's `GPL` program maps the TI's memory, loads a console ROM and GROMs of its own and a module dumped as 8K files, and runs it at the Geneve's speed. `tests/geneve/make-gpl-disk.sh` makes a disk with MDOS 7.46, GPL and modules. `&TI1` runs the title screen version, `&TI2` the 80-column menu, whose labels are cut off in MAME too.
+
+- Pages >38–>3F are the GROMs while map register 6 is >03 (`hasGROMs`); >36 and >37 are the cartridge, write-protected by CRU >1EF8 and >1EFA (F1 and F2 on GPL's screen).
+- **KSCAN.** GPL's console ROM has its own, but enters it at >02B2 as the TI's does. `TMS9995.prefetch` reports that fetch (`willScanKeyboard`). It counts as a scan pass, and a pasted key is held for a whole KSCAN and up for another, as on a TI. `runsTISoftware` tells this from GPL's title screen, which takes scan codes.
+- **Joysticks** are on 9901 pins INT3–INT7, chosen by P2 (1 = joystick 1). The joystick keys also type their characters, unless software read that stick in the last 500 ms: with KSCAN of its half of the keyboard (>8374 = 1 or 2) in GPL mode, on the pins in native mode. The TI's QUIT check reads joystick 2's pins at every interrupt, so the pins can't tell in GPL mode.
+- The joystick port takes only joysticks, as in MAME (`JoystickPortDevice.fitsConsole`); the choice saved for a TI is kept.
+- Tested: Parsec, Extended BASIC 2.4 with `CALL JOYST`, `CALL KEY` and `CALL SAY`, TI BASIC.
 
 ## Interrupts
 

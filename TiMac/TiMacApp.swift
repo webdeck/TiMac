@@ -21,7 +21,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSWindow.allowsAutomaticWindowTabbing = false
         TIPILocalServer.shared.update()
-        MBX.shared.setAttached(JoystickPortDevice.current == .mbx)
+        JoystickPortDevice.plugIn()
         MCPServer.shared.start()
         SerialConnections.restoreAll()
         ObjectFileModel.shared.restoreROMListings()

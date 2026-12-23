@@ -306,7 +306,7 @@ import Observation
         }
         if let modifierCell = modifiers.last.flatMap({ keyboard.pasteCell(for: $0, shift: false) }) {
             pendingKeyCell = cell
-            watchID = keyboard.watchPastedKey(modifierCell)
+            watchID = keyboard.watchPastedKey(modifierCell, isModifier: true)
         } else {
             pressKey(stroke, cell: cell)
         }

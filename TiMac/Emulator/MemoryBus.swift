@@ -802,7 +802,7 @@ class MemoryBus {
         corcompMemory.loadDSR(preferred: SettingsModel.getCorCompMemVersion())
         fitMemoryCards()   // the P-Code card is fitted only with its ROMs
         TMS5220Speech.shared.loadROM()
-        MBX.shared.setAttached(JoystickPortDevice.current == .mbx)
+        JoystickPortDevice.plugIn()
     }
     
     /// Clocks the cards that run in emulated time; called by the CPU after each instruction.
