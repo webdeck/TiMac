@@ -1,8 +1,8 @@
 # Geneve 9640
 
-Settings > Emulator > Console: Geneve 9640 (`ConsoleModel.geneve`). Needs `geneve.zip` in the ROMs folder (`docs/roms.md`). It's built in stages; so far the CPU, the board, the clock, the V9938, the sound chip and the keyboard run, and the boot ROM's screens and menus work.
+Settings > Emulator > Console: Geneve 9640 (`ConsoleModel.geneve`). Needs `geneve.zip` in the ROMs folder (`docs/roms.md`). It's built in stages; so far the CPU, the board, the clock, the V9938, the sound chip and the keyboard run, and MDOS boots from a floppy on the HFDC.
 
-**Not yet:** booting from disk, GPL mode's TI keyboard, joystick keys, mouse, saved states (`EmulatorStateModel.save` refuses), heat map, PFM 512, GenMod and MEMEX.
+**Not yet:** hard disks and the other cards, GPL mode's TI keyboard, joystick keys, mouse, saved states (`EmulatorStateModel.save` refuses), heat map, PFM 512, GenMod and MEMEX.
 
 | File | Holds |
 |---|---|
@@ -14,6 +14,7 @@ Settings > Emulator > Console: Geneve 9640 (`ConsoleModel.geneve`). Needs `genev
 
 - `TMS9900CPU.shared` runs both chips. `cpu.tms9995` and `MemoryBus.geneve` are nil on a TI. `Console.selectBoard` sets them, inside a system reset or at launch, before the first one.
 - `MemoryBus` hands every CPU access to the board when there is one; the TI path is otherwise untouched.
+- **State a window reads is in fixed storage** (`fixedStorage`), never a Swift array: MDOS rewrites the mapper all the time, and the Heat Map copying the page array as the CPU thread replaced it crashed the app.
 - The V9938 is required (`requiredVDP`). The Cartridges and Tapes menus, E/A programs and the settings a Geneve has no use for are disabled (`notOnGeneve()`).
 - `MemoryBus.fit` keeps cards other than the RS232 cards off its bus. The IDE card's TI-mode DSR answers for the boot file and returns no data, and the boot ROM then jumps into empty memory.
 - Boot ROM 0.98 (default), 1.00 or 2.00: `GeneveBoard.BootROM`, saved as `GeneveBootROM`.
@@ -59,6 +60,13 @@ The TMS9900's cycle counts and waits don't apply. `TMS9995.now` counts cycles of
 - **Caps Lock** is the keyboard's own toggle, so it's tapped when the Mac's differs. Num Lock starts off.
 - **HFDC and the boot ROM.** ROM 0.98 writes >AA55 over the HFDC DSR's code at >5000 after a failed boot, and the DSR copies it again only when its marks are gone. The box's reset clears them (`forgetDSRCode`), or a retry runs garbage.
 - The boot screens are bitmaps, so `read_screen` shows only dots; use `screenshot`.
+
+## MDOS
+
+- Boot ROM 0.98 loads `SYSTEM/SYS` from DSK1. The prompt comes after 42 s, as in MAME. ROMs 1.00 and 2.00 say "CAN NOT READ FROM FLOPPY DISK" for the same disks, in MAME too.
+- Tested: 6.50 (360K) and 6.70 (720K). `disks/mess_disks/mdos650.dsk` boots in neither MAME nor TiMac.
+- Text comes from MDOS in 40 and 80 columns, so `read_screen` works. `VER` clears the screen first.
+- MDOS's `COPY` within one drive asks for a key twice, which eats the next two pasted keys.
 
 ## Interrupts
 

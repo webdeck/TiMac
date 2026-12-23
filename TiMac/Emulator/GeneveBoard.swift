@@ -45,7 +45,7 @@ final class GeneveBoard: TMS9995Bus {
     private let memory: UnsafeMutablePointer<UInt8>
 
     // The gate array
-    private(set) var map = [UInt8](repeating: 0, count: 8)
+    let map = fixedStorage(UInt8(0), count: 8)
     /// Memory-mapped devices at >F100->F13F, rather than at the TI-99/4A's addresses
     private(set) var isNativeMode = false
     /// Every page shows the boot ROM (until the mapper is set up)
@@ -73,7 +73,7 @@ final class GeneveBoard: TMS9995Bus {
         var isWritable: Bool
         var cycles: Int
     }
-    private var pages: [Page] = []
+    private let pages = fixedStorage(Page(number: 0, memory: nil, isWritable: false, cycles: 2), count: 8)
 
     init(memoryBus: MemoryBus) {
         self.memoryBus = memoryBus
@@ -88,6 +88,8 @@ final class GeneveBoard: TMS9995Bus {
 
     deinit {
         memory.deallocate()
+        map.deallocate()
+        pages.deallocate()
     }
 
     func loadBootROM() {
@@ -101,7 +103,7 @@ final class GeneveBoard: TMS9995Bus {
 
     /// The reset switch, and power-up. The DRAM and SRAM keep their contents.
     func reset() {
-        map = [UInt8](repeating: 0, count: 8)
+        map.update(repeating: 0)
         isNativeMode = false
         isUnmapped = true
         hasExtraWaitState = false
@@ -143,7 +145,7 @@ final class GeneveBoard: TMS9995Bus {
     }
 
     private func updatePages() {
-        pages = map.map { page(isUnmapped ? 0xf8 : Int($0)) }
+        for block in 0..<8 { pages[block] = page(isUnmapped ? 0xf8 : Int(map[block])) }
     }
 
 

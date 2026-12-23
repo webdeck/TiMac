@@ -26,6 +26,14 @@ protocol TMS9995Bus: AnyObject {
 }
 
 
+/// Storage that never moves, for state the CPU thread writes while a window reads it: an array written while another
+/// thread copies it can be freed under the reader.
+func fixedStorage<T>(_ value: T, count: Int) -> UnsafeMutableBufferPointer<T> {
+    let storage = UnsafeMutableBufferPointer<T>.allocate(capacity: count)
+    storage.initialize(repeating: value)
+    return storage
+}
+
 /// Cycles are counted on an absolute clock (`now`), access by access in the order the chip makes
 /// them, so a wait that outlasts its access (the V9938's) holds only the next access off the chip.
 final class TMS9995 {
@@ -56,9 +64,9 @@ final class TMS9995 {
     /// The cycle at which READY returns: the next access off the chip waits for it
     var readyAt = 0
     /// >F000->F0FB and >FFFC->FFFF, indexed by the address's low byte
-    private(set) var ram = [UInt8](repeating: 0, count: 256)
+    let ram = fixedStorage(UInt8(0), count: 256)
     /// The internal flags but 2 and 4, which `flag(_:)` adds
-    private var flags = [Bool](repeating: false, count: 16)
+    private let flags = fixedStorage(false, count: 16)
     private(set) var hasMIDFlag = false
 
     private(set) var decrementer: UInt16 = 0
@@ -84,8 +92,13 @@ final class TMS9995 {
         self.bus = bus
     }
 
+    deinit {
+        ram.deallocate()
+        flags.deallocate()
+    }
+
     func reset() {
-        flags = [Bool](repeating: false, count: 16)
+        flags.update(repeating: false)
         isInt1Latched = false
         isInt4Latched = false
         hasMIDFlag = false

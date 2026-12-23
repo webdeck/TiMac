@@ -81,7 +81,9 @@ final class GeneveKeyboard {
 
     // MARK: CPU thread's side
 
-    private var queue: [UInt8] = []
+    private var queue: [UInt8] = [] { didSet { queueLength = queue.count } }
+    /// For the state panel, which can't read the queue itself while the CPU thread changes it
+    private(set) var queueLength = 0
     private var repeatingKey: UInt8 = 0
     private var repeatTimer = 0
     private var isNumLocked = false
@@ -114,8 +116,6 @@ final class GeneveKeyboard {
 
     /// The start bit has reached the end of the shift register, so a whole code is there
     var hasScanCode: Bool { (shiftRegister & 1) != 0 }
-
-    var queueLength: Int { queue.count }
 
     /// The console's reset
     func reset() {

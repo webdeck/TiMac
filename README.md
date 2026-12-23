@@ -18,7 +18,7 @@ On first launch, you will need to select a folder that contains all the ROM imag
 
 TiMac can emulate the original TI-99/4, the popular TI-99/4A, and the updated TI-99/4QI (Quality Improved, which removed support for ROM-only cartridges).  You can select the console to emulate in the **Emulator** tab of the **Settings** window.
 
-It is also starting to emulate the Geneve 9640, Myarc's computer on a card for the Peripheral Expansion Box, with a TMS9995 CPU, 512K of RAM and a V9938.  So far it runs its boot ROM and its menus, with its own keyboard, but it can't start from a disk yet.  It needs `geneve.zip` in the ROMs folder, and has no use for cartridges, tapes, memory expansion cards and the other devices that need a TI-99 console, so their menus and settings are disabled.
+It is also starting to emulate the Geneve 9640, Myarc's computer on a card for the Peripheral Expansion Box, with a TMS9995 CPU, 512K of RAM and a V9938.  So far it starts MDOS from a floppy disk in **DSK1** with the Myarc HFDC and boot ROM 0.98 (it takes about 40 seconds), and runs its commands, but not TI-99/4A software yet.  It needs `geneve.zip` in the ROMs folder, and has no use for cartridges, tapes, memory expansion cards and the other devices that need a TI-99 console, so their menus and settings are disabled.
 
 ## Video Display Processors (VDP)
 

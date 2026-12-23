@@ -22,6 +22,16 @@ With the HFDC chosen and no disk. The menus compare with MAME's `-peb:slot8 hfdc
 4. Settings > Keyboard shows the 101-key keyboard. Give A another Mac key, and it alone presses A; Restore Defaults undoes it, and the TI-99/4A's map is unchanged.
 5. Click the emulator window and press keys on the Mac's own keyboard: the prompt retries.
 
+## MDOS
+
+Use copies of the disks. DSK1 holds MDOS 6.50 (`GeneveOpSys650-redistributionpermitted2020.dsk`), boot ROM 0.98, HFDC.
+
+1. `reset`. After about 42 seconds: "GENEVE OS Version 6.50" and `A:\>`. The Heat Map, Memory and CPU Explorers can be open.
+2. `type` `DIR{ENTER}`, `MODE 40{ENTER}`, `MODE 80{ENTER}`; `read_screen` shows each.
+3. `COPY CON NOTE{ENTER}First{ENTER}Second{ENTER}{CTRL+Z}`, then quit, relaunch, and `TYPE NOTE`: both lines. MAME (`-flop1`) lists the file too.
+4. With a second disk in DSK2: `COPY A:NOTE B:HI`, then `FORMAT B: /18`: "0 bad sectors", and `DIR B:` is empty.
+5. The same with MDOS 6.70 on a 720K disk.
+
 ## Timing
 
 Disk Controller None, boot ROM 0.98.
