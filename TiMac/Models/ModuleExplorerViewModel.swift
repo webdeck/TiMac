@@ -331,7 +331,8 @@ final class ModuleExplorerViewModel: RefreshableViewModel, HexEditable {
                 : decode(start, count)
         }
         // Right for any bank: a cartridge's listing matches all of them
-        let symbols = SymbolTable.current
+        let module = MemoryBus.shared.module
+        let symbols = SymbolTable.all.inBank(module?.romBankNumber(bank) ?? module?.currentRomBank)
         func decode(_ start: UInt16, _ count: Int) -> [MemoryPoolViewModel.DisassemblyLine] {
             TMS9900Disassembler.disassemble(from: start, count: count, f18a: false, symbol: symbols.operand) { address in
                 UInt16(byte(address)) << 8 | UInt16(byte(address &+ 1))

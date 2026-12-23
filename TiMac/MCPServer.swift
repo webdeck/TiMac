@@ -323,10 +323,17 @@ struct MCPTools {
     /// An address: a label its kind can have (`LOOP`, `LOOP+4`; a GROM listing's for GROM
     /// addresses), or hex. >BEEF is always hex.
     static func labelArgument(_ value: Any?, _ kind: BreakpointKind?) -> Int? {
-        if let string = value as? String, let address = kind?.address(of: string) {
-            return Int(address)
+        if let string = value as? String, let label = kind?.address(of: string) {
+            return Int(label.address)
         }
         return hexArgument(value)
+    }
+
+    /// Why a label can't be read or written now: its cartridge ROM bank isn't selected
+    static func bankError(_ value: Any?, _ space: String) -> String? {
+        guard space == "cpu", let string = value as? String, let bank = BreakpointKind.memoryRead.address(of: string)?.bank,
+              let selected = MemoryBus.shared.module?.currentRomBank, bank != selected else { return nil }
+        return "\(string) is in cartridge ROM bank \(bank), and bank \(selected) is selected"
     }
 
     static let peek = MCPTools(
@@ -348,6 +355,10 @@ struct MCPTools {
         run: { arguments, reply in
             let space = arguments["space"] as? String ?? "cpu"
             let length = arguments["length"] as? Int ?? 256
+            if let error = bankError(arguments["address"], space) {
+                reply(text(error), true)
+                return
+            }
             guard let start = labelArgument(arguments["address"], space == "cpu" ? .memoryRead : space == "grom" ? .gromRead : nil), (1...4096).contains(length) else {
                 reply(text("address must be hex and length 1-4096"), true)
                 return
@@ -394,6 +405,10 @@ struct MCPTools {
                 let bytes = stride(from: 0, to: digits.count, by: 2).compactMap { offset -> UInt8? in
                     let start = digits.index(digits.startIndex, offsetBy: offset)
                     return UInt8(digits[start..<(digits.index(start, offsetBy: 2, limitedBy: digits.endIndex) ?? digits.endIndex)], radix: 16)
+                }
+                if let error = bankError(arguments["address"], space) {
+                    reply(text(error), true)
+                    return
                 }
                 guard let start = labelArgument(arguments["address"], space == "cpu" ? .memoryRead : space == "grom" ? .gromRead : nil),
                       !digits.isEmpty, digits.count % 2 == 0,
@@ -477,7 +492,7 @@ struct MCPTools {
             + "in the granted folder. xas99 listings (-L) and symbol files (-E) in files, or beside the program with its name "
             + "(.lst, .sym, .equ), give the debugger labels: in state, breakpoint hits and disassemblies, and as addresses in peek, "
             + "poke and breakpoints. Symbol files alone are added to the program already loaded; a listing of the ROM or GROMs (GPL, xga99's too) "
-            + "of the console, or of the cartridge inserted, labels those.",
+            + "of the console, or of the cartridge inserted, labels those. Labels in one ROM bank (xas99's BANK) show while it's selected, and a breakpoint on one gets its bank.",
         inputSchema: ["type": "object", "properties": [
             "files": ["type": "array", "items": ["type": "string"], "description": "Paths; for an option 5 program, its first file is enough"],
             "start": ["type": "string", "description": "A DEF's name, or a hex address with >"],
@@ -1867,9 +1882,14 @@ struct MCPTools {
                         var breakpoint = breakpoint.merging(["id": UUID().uuidString, "isEnabled": true, "address": 0]) { given, _ in given }
                         for key in ["address", "endAddress"] {
                             if let name = breakpoint[key] as? String {
-                                let address = labelArgument(name, (breakpoint["kind"] as? Int).flatMap(BreakpointKind.init(rawValue:)))
+                                let kind = (breakpoint["kind"] as? Int).flatMap(BreakpointKind.init(rawValue:))
+                                let label = kind?.address(of: name, bank: breakpoint["bank"] as? Int)
+                                let address = label.map { Int($0.address) } ?? hexArgument(name)
                                 unknown = address == nil ? name : unknown
                                 breakpoint[key] = address
+                                if (key == "address" && breakpoint["bank"] == nil) {
+                                    breakpoint["bank"] = label?.bank
+                                }
                             }
                         }
                         return breakpoint
@@ -1897,7 +1917,7 @@ struct MCPTools {
                     case .basicLine:     "\(breakpoint.address)"
                     case .basicVariable: "\(breakpoint.variable ?? "?") \(breakpoint.basicConditionText)"
                     default:             String(format: ">%04X", breakpoint.address)
-                        + (breakpoint.kind.location(breakpoint.address).map { " (\($0))" } ?? "")
+                        + (breakpoint.kind.location(breakpoint.address, bank: breakpoint.bank).map { " (\($0))" } ?? "")
                     }
                     return "\(breakpoint.kind.label) \(target): \(model.hits(.breakpoint(breakpoint.id)))"
                 } + model.checks.sorted { $0.rawValue < $1.rawValue }.map { "Check \($0.rawValue) \($0.label): \(model.hits(.check($0)))" }

@@ -176,6 +176,11 @@ class CartridgeBoard {
         return bank.storage == .boardROM && romBankCount > 1 && (bank.offset / bankSize) == romPage
     }
 
+    /// The `currentRomBank` that selects a ROM bank; nil for ROM that's always there, and for RAM
+    func romBankNumber(_ bank: CartridgeBank) -> Int? {
+        return bank.storage == .boardROM && !bank.isGROM && romBankCount > 1 ? bank.offset / bankSize : nil
+    }
+
     /// The selected banks, for boards with too many to test one by one; nil to test each with `isMapped`.
     func mappedBanks() -> [CartridgeBank]? {
         return nil
@@ -247,6 +252,10 @@ final class Paged12kBoard: CartridgeBoard {
 
     override func isMapped(_ bank: CartridgeBank) -> Bool {
         return bank.offset >= 0x2000 && ((bank.offset - 0x2000) >> 12) == romPage
+    }
+
+    override func romBankNumber(_ bank: CartridgeBank) -> Int? {
+        return bank.offset >= 0x2000 ? (bank.offset - 0x2000) >> 12 : nil
     }
 
     override func inspectionStateRows() -> [ModuleInfoRow] {
@@ -383,6 +392,10 @@ final class MBXBoard: CartridgeBoard {
         return bank.storage == .boardROM && (bank.offset >> 12) == romPage
     }
 
+    override func romBankNumber(_ bank: CartridgeBank) -> Int? {
+        return fourKBankNumber(bank)
+    }
+
     override func inspectionStateRows() -> [ModuleInfoRow] {
         return [ModuleInfoRow(label: "ROM bank at >7000", value: "\(romPage) of \(romBankCount)")]
     }
@@ -390,6 +403,11 @@ final class MBXBoard: CartridgeBoard {
 
 
 /// MBX and paged7 ROM: bank 0 is always at >6000, and any bank can be selected at >7000.
+/// The bank at >6000 is always there
+private func fourKBankNumber(_ bank: CartridgeBank) -> Int? {
+    return bank.storage == .boardROM && bank.address == 0x7000 ? bank.offset >> 12 : nil
+}
+
 private func fourKBanks(_ board: CartridgeBoard) -> [CartridgeBank] {
     return (0..<board.romBankCount).map { bank in
         CartridgeBank(storage: .boardROM, offset: bank << 12, size: 0x1000, title: "ROM bank \(bank)",
@@ -423,6 +441,10 @@ final class Paged7Board: CartridgeBoard {
 
     override func isMapped(_ bank: CartridgeBank) -> Bool {
         return (bank.offset >> 12) == romPage
+    }
+
+    override func romBankNumber(_ bank: CartridgeBank) -> Int? {
+        return fourKBankNumber(bank)
     }
 
     override func inspectionStateRows() -> [ModuleInfoRow] {

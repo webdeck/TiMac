@@ -82,16 +82,17 @@ enum BreakpointKind: Int, Codable, CaseIterable, Identifiable {
     /// An address the loaded program's or the console's labels can name
     var hasLabel: Bool { hasGPLLabel || self == .pc || self == .memoryRead || self == .memoryWrite || self == .memoryReadWord || self == .memoryWriteWord }
 
-    /// `LOOP+4`, the label of an address of this kind
-    func location(_ address: UInt16) -> String? {
+    /// `LOOP+4`, the label of an address of this kind. Without a bank, one in a cartridge's ROM has to be right in all.
+    func location(_ address: UInt16, bank: Int? = nil) -> String? {
         return hasGPLLabel ? SymbolTable.currentGPL.gplLocation(address, read: { MemoryBus.shared.gromMemory.getByte($0) })
-            : hasLabel ? SymbolTable.current.location(address) : nil
+            : hasLabel ? SymbolTable.all.location(address, bank: bank) : nil
     }
 
-    /// The address a label of this kind names
-    func address(of label: String) -> UInt16? {
-        return hasGPLLabel ? SymbolTable.currentGPL.gplAddress(of: label, read: { MemoryBus.shared.gromMemory.getByte($0) })
-            : hasLabel ? SymbolTable.current.address(of: label) : nil
+    /// The address a label of this kind names, and the cartridge ROM bank if it's in only one. `bank`'s labels, or
+    /// those of the one selected, come first.
+    func address(of label: String, bank: Int? = nil) -> (address: UInt16, bank: Int?)? {
+        return hasGPLLabel ? SymbolTable.currentGPL.gplAddress(of: label, read: { MemoryBus.shared.gromMemory.getByte($0) }).map { ($0, nil) }
+            : hasLabel ? SymbolTable.all.find(label, bank: bank ?? MemoryBus.shared.module?.currentRomBank) : nil
     }
 
     /// The address is a register number, shown in decimal after "#"

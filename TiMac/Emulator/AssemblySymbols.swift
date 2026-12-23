@@ -19,6 +19,8 @@ struct SymbolFile {
         var isRelocatable: Bool
         /// An EQU's number, which may be no address at all; in an -E file, any absolute name
         var isEquate = false
+        /// xas99's `BANK n`, for an address in that bank; nil for one in `BANK ALL`, in RAM, or without banks
+        var bank: Int? = nil
     }
 
     /// Without its extension, as `ObjectLoader.File.name`
@@ -27,6 +29,8 @@ struct SymbolFile {
     /// The bytes a listing shows that linking doesn't change: address, then byte
     private(set) var relocatableBytes: [Int: UInt8] = [:]
     private(set) var absoluteBytes: [Int: UInt8] = [:]
+    /// The bytes in each `BANK n`; `absoluteBytes` has those in all of them
+    private(set) var bankBytes: [Int: [Int: UInt8]] = [:]
 
     /// A source line of a GPL listing, and the names its operands use
     struct GPLLine {
@@ -52,6 +56,8 @@ struct SymbolFile {
         var isRelocatable = false
         /// DATA, BYTE, TEXT or BSS of 9900 code, which the program may change
         var isData = false
+        /// As `Symbol.bank`
+        var bank: Int? = nil
         let text: String
         /// The lines before it that make no code: comments, EQUs, labels on lines of their own
         var above: [String]
@@ -76,6 +82,7 @@ struct SymbolFile {
         let lines = text.split(omittingEmptySubsequences: false) { $0.isNewline }.map { Array($0) }
         if (text.hasPrefix("XAS99 CROSS-ASSEMBLER")) {
             readListing(lines.dropFirst(), isTI: false)
+            placeBanks()
             placeCartridge()
         } else if (lines.prefix(4).contains { String($0).contains("99/4 ASSEMBLER") }) {
             readListing(lines[...], isTI: true)
@@ -96,7 +103,7 @@ struct SymbolFile {
 
     private mutating func addSource(_ line: SourceLine) {
         var line = line
-        if let last = source.last, last.length == 0, last.isRelocatable == line.isRelocatable {
+        if let last = source.last, last.length == 0, last.isRelocatable == line.isRelocatable, last.bank == line.bank {
             if (last.address == line.address) {
                 line.above = last.above + [last.text] + line.above
                 source.removeLast()
@@ -111,8 +118,12 @@ struct SymbolFile {
 
     /// Columns: line number, address, word (5, with r or e after one the linker changes), cycles (3), source
     private mutating func readListing(_ lines: ArraySlice<[Character]>, isTI: Bool) {
-        enum Section { case relocatable, absolute, dummy, displaced, banked }
+        enum Section { case relocatable, absolute, dummy, displaced }
         var section = Section.relocatable
+        /// Whether linking moves the code: an XORG's as the section before it
+        var isMoving = true
+        /// It stays through an AORG or RORG, until the next BANK
+        var bank: Int? = nil
         /// Labels on lines of their own, which get the next line's address
         var pending: [String] = []
         var table: [Symbol] = []
@@ -127,7 +138,7 @@ struct SymbolFile {
             if (section == .relocatable) {
                 symbols.append(Symbol(name: name, value: unitBase + address, isRelocatable: true))
             } else if (section == .absolute || section == .dummy) {
-                symbols.append(Symbol(name: name, value: address, isRelocatable: false))
+                symbols.append(Symbol(name: name, value: address, isRelocatable: false, bank: section == .dummy ? nil : bank))
             }
         }
 
@@ -151,6 +162,8 @@ struct SymbolFile {
                     unitEnd = 0
                     hasEnded = false
                     section = .relocatable
+                    isMoving = true
+                    bank = nil
                 }
                 continue
             }
@@ -158,15 +171,14 @@ struct SymbolFile {
             let address = Int(column(5..<9), radix: 16)
             let word = column(10..<14), mark = column(14..<15)
             if let address = address {
-                addBytes(word, mark, at: address, section == .relocatable || section == .displaced ? unitBase : nil,
-                         isLoaded: section != .dummy && section != .banked)
-                if (section == .relocatable || section == .displaced) {
+                addBytes(word, mark, at: address, isMoving ? unitBase : nil, bank: bank, isLoaded: section != .dummy)
+                if (isMoving && section != .dummy) {
                     unitEnd = max(unitEnd, address + (word == "    " ? 0 : 2))
                 }
             }
 
             // Words after a line's first have no line number, and no source
-            let end = address.map { unitBase * (section == .absolute ? 0 : 1) + $0 + (word == "    " ? 0 : word.contains(" ") ? 1 : 2) }
+            let end = address.map { (isMoving ? unitBase : 0) + $0 + (word == "    " ? 0 : word.contains(" ") ? 1 : 2) }
             if let end = end, isOpen, line.first?.isNumber != true {
                 self.source[self.source.count - 1].length = end - self.source[self.source.count - 1].address
             }
@@ -206,8 +218,15 @@ struct SymbolFile {
                 case "DORG": section = .dummy
                 // Listed where it's loaded, not where it runs: only the symbol table has its labels
                 case "XORG": section = .displaced
-                case "BANK": section = fields.dropFirst().first?.uppercased().hasPrefix("ALL") == true ? .absolute : .banked
-                default: section = .relocatable
+                case "BANK":
+                    section = .absolute
+                    // A decimal number, or ALL
+                    bank = fields.dropFirst().first?.split(separator: ",").first.flatMap { Int($0) }
+                // In a bank it's from the bank's address on
+                default: section = bank == nil ? .relocatable : .absolute
+                }
+                if (section != .displaced && section != .dummy) {
+                    isMoving = section == .relocatable
                 }
                 pending = []
                 continue
@@ -223,12 +242,12 @@ struct SymbolFile {
                 pending.forEach { add($0, address) }
                 pending = []
                 let text = above.removeLast()
-                if (section != .dummy && section != .banked) {
-                    let start = section == .absolute ? address : unitBase + address
+                if (section != .dummy) {
+                    let start = (isMoving ? unitBase : 0) + address
                     // One at the end has no next statement to tell its size
                     let size = directive == "BSS" ? fields.dropFirst().first?.split(separator: " ").first.flatMap { $0.hasPrefix(">") ? Int($0.dropFirst(), radix: 16) : Int($0) } ?? 0 : 0
-                    addSource(SourceLine(address: start, length: max(size, end - start), isRelocatable: section != .absolute,
-                                         isData: ["DATA", "BYTE", "TEXT", "BSS", "BES"].contains(directive), text: text, above: above))
+                    addSource(SourceLine(address: start, length: max(size, end - start), isRelocatable: isMoving,
+                                         isData: ["DATA", "BYTE", "TEXT", "BSS", "BES"].contains(directive), bank: bank, text: text, above: above))
                     isOpen = true
                 }
                 above = []
@@ -240,7 +259,7 @@ struct SymbolFile {
         for entry in table {
             let key = entry.name.uppercased()
             let symbol = Symbol(name: sourceNames[key] ?? key, value: entry.value + (entry.isRelocatable ? unitBase : 0),
-                                isRelocatable: entry.isRelocatable, isEquate: equates.contains(key) && !entry.isRelocatable)
+                                isRelocatable: entry.isRelocatable, isEquate: equates.contains(key) && !entry.isRelocatable, bank: entry.bank)
             if let index = indexes[key] {
                 symbols[index] = symbol
             } else {
@@ -492,7 +511,7 @@ struct SymbolFile {
     }
 
     /// The bytes of a listing's word: `0201`, or one byte in its place, `35  ` or `  36`
-    private mutating func addBytes(_ word: String, _ mark: String, at address: Int, _ base: Int?, isLoaded: Bool) {
+    private mutating func addBytes(_ word: String, _ mark: String, at address: Int, _ base: Int?, bank: Int? = nil, isLoaded: Bool) {
         guard isLoaded else { return }
         let digits = Array(word)
         let isWord = !digits.contains(" ")
@@ -500,6 +519,8 @@ struct SymbolFile {
             let at = isWord ? (address & ~1) + index : address
             if let base = base {
                 relocatableBytes[base + at] = mark == " " ? UInt8(text, radix: 16) ?? relocatableBytes[base + at] : nil
+            } else if let bank = bank {
+                bankBytes[bank, default: [:]][at] = mark == " " ? UInt8(text, radix: 16) ?? bankBytes[bank]?[at] : nil
             } else {
                 absoluteBytes[at] = mark == " " ? UInt8(text, radix: 16) ?? absoluteBytes[at] : nil
             }
@@ -517,8 +538,14 @@ struct SymbolFile {
         while (name.hasSuffix(".")) {
             name.removeLast()
         }
-        guard let value = value, !name.isEmpty, !flags.contains(where: { $0.hasPrefix("B>") }) else { return nil }
-        return Symbol(name: name, value: value, isRelocatable: flags.contains("REL"))
+        guard let value = value, !name.isEmpty else { return nil }
+        let bank = bank(flags)
+        return Symbol(name: name, value: value, isRelocatable: flags.contains("REL") && bank == nil, bank: bank)
+    }
+
+    /// xas99's flag for an address in a bank, `B>01`
+    private static func bank<S: Sequence>(_ flags: S) -> Int? where S.Element == String {
+        flags.first { $0.hasPrefix("B>") }.flatMap { Int($0.dropFirst(2), radix: 16) }
     }
 
     /// A line of the TI assembler's listing in xas99's columns: it's two to the right, without the
@@ -566,13 +593,106 @@ struct SymbolFile {
                   let value = Int(fields[1].dropFirst(), radix: 16), value <= 0xffff else { return false }
             label = nil
             let flags = fields.dropFirst(2)
-            // In one of several banks at the same address
-            if (!flags.contains { $0.hasPrefix("B>") }) {
-                let isRelocatable = flags.contains("REL")
-                symbols.append(Symbol(name: name, value: value, isRelocatable: isRelocatable, isEquate: !isRelocatable))
-            }
+            let bank = Self.bank(flags)
+            let isRelocatable = flags.contains("REL") && bank == nil
+            symbols.append(Symbol(name: name, value: value, isRelocatable: isRelocatable, isEquate: !isRelocatable && bank == nil, bank: bank))
         }
         return label == nil && !symbols.isEmpty
+    }
+
+    // MARK: Banks
+
+    private static let romWindow = 0x6000..<0x8000
+
+    /// Banks are the cartridge's. Others (SAMS pages, which only the program knows) are left out, and an
+    /// address outside the ROM window is RAM all banks share.
+    private mutating func placeBanks() {
+        let isROM = bankBytes.values.allSatisfy { $0.keys.allSatisfy(Self.romWindow.contains) }
+        symbols = symbols.compactMap { symbol in
+            var symbol = symbol
+            if let bank = symbol.bank, !Self.romWindow.contains(symbol.value) {
+                guard isROM || bankBytes[bank]?[symbol.value] == nil else { return nil }
+                symbol.bank = nil
+            }
+            return isROM || symbol.bank == nil ? symbol : nil
+        }
+        if (!isROM) {
+            bankBytes = [:]
+            source.removeAll { $0.bank != nil }
+        }
+    }
+
+    /// The banks the symbols of an -E file are in, which has no code to find them by
+    var symbolBanks: Set<Int> { Set(symbols.compactMap(\.bank)) }
+
+    /// What's in `bank`, or without one in all of them
+    func inBank(_ bank: Int?) -> SymbolFile {
+        guard !bankBytes.isEmpty || !symbolBanks.isEmpty else { return self }
+        var file = self
+        file.symbols = symbols.filter { $0.bank == nil || $0.bank == bank }
+        file.source = source.filter { $0.bank == nil || $0.bank == bank }
+        file.absoluteBytes.merge(bank.flatMap { bankBytes[$0] } ?? [:]) { $1 }
+        file.bankBytes = [:]
+        return file
+    }
+
+    /// A listing of one bank alone, assembled without BANK, which `romBanks` found in only some
+    func ofOneBank() -> SymbolFile {
+        guard bankBytes.isEmpty else { return self }
+        var file = self
+        for index in symbols.indices where !symbols[index].isEquate && Self.romWindow.contains(symbols[index].value) {
+            file.symbols[index].bank = 0
+        }
+        file.source.indices.forEach { file.source[$0].bank = 0 }
+        (file.bankBytes, file.absoluteBytes) = ([0: absoluteBytes], [:])
+        return file
+    }
+
+    /// The labels in RAM, which stay while a bank the listing doesn't have is selected
+    var ramLabels: SymbolFile {
+        var file = SymbolFile(name: name)
+        file.symbols = symbols.filter { !$0.isEquate && !Self.romWindow.contains($0.value) }
+        return file
+    }
+
+    private init(name: String) {
+        self.name = name
+    }
+
+    /// The listing's bank in each of the cartridge's ROM banks, nil if it isn't this cartridge's. They're found by
+    /// their code: an inverted board has them in reverse, and an image may repeat them. Areas without a number are
+    /// always there. Up to one byte in 256 may differ, as in `matches`.
+    func romBanks(_ areas: [(number: Int?, address: Int, size: Int)], read: (Int, Int) -> UInt8) -> [Int: Int]? {
+        let listed = (bankBytes.isEmpty ? [0: [:]] : bankBytes).mapValues { bytes in
+            absoluteBytes.merging(bytes) { $1 }.sorted { $0.key < $1.key }
+        }
+        let fixed = areas.indices.filter { areas[$0].number == nil }
+        var numbered = Dictionary(grouping: areas.indices.filter { areas[$0].number != nil }) { areas[$0].number! }
+        if (numbered.isEmpty) {
+            numbered[0] = []
+        }
+        func isBank(_ bank: Int, at number: Int) -> Bool {
+            guard let bytes = listed[bank] else { return false }
+            let indexes = fixed + numbered[number]!
+            var differing = 0
+            for (address, byte) in bytes {
+                let holding = indexes.filter { areas[$0].address <= address && address < areas[$0].address + areas[$0].size }
+                if (holding.isEmpty || holding.contains { read($0, address - areas[$0].address) != byte }) {
+                    differing += 1
+                    if (differing > bytes.count / 256) {
+                        return false
+                    }
+                }
+            }
+            return true
+        }
+        var banks: [Int: Int] = [:]
+        for number in numbered.keys {
+            // The same number first: two banks may have the same code
+            banks[number] = isBank(number, at: number) ? number : listed.keys.sorted().first { isBank($0, at: number) }
+        }
+        let missing = Set(listed.keys).subtracting(banks.values)
+        return missing.allSatisfy { bank in numbered.keys.contains { isBank(bank, at: $0) } } ? banks : nil
     }
 
     // MARK: Relocation
@@ -591,15 +711,15 @@ struct SymbolFile {
 
     /// The console ROM's or GROMs' own listing: its names stay when a program is loaded
     var isConsole: Bool {
-        !isCartridge && (isGPL || !needsModule && !absoluteBytes.isEmpty && absoluteBytes.keys.allSatisfy { $0 < 0x2000 })
+        !isCartridge && (isGPL || !needsModule && bankBytes.isEmpty && !absoluteBytes.isEmpty && absoluteBytes.keys.allSatisfy { $0 < 0x2000 })
     }
 
     /// A cartridge's ROM or GROMs' listing, whose names stay as well
     var isCartridge: Bool {
-        !needsModule && !absoluteBytes.isEmpty && absoluteBytes.keys.allSatisfy { (0x6000..<(isGPL ? 0x10000 : 0x8000)).contains($0) }
+        !needsModule && !(absoluteBytes.isEmpty && bankBytes.isEmpty) && absoluteBytes.keys.allSatisfy { (0x6000..<(isGPL ? 0x10000 : 0x8000)).contains($0) }
     }
 
-    /// Whether it describes the ROM, or for a GPL listing the GROMs, in `areas`. TI's source differs from
+    /// Whether it describes the console ROM, or for a GPL listing the GROMs, in `areas`. TI's source differs from
     /// the 99/4A's ROM in 8 bytes, patches that move nothing, and from the 99/4's in thousands. Of the
     /// GROMs it describes at least half: a fifth of the 4QI's differ, whose labels `SymbolTable.isListed`
     /// leaves out. `read` takes an area's index and an offset in it.
@@ -611,8 +731,7 @@ struct SymbolFile {
                 area.address <= $0.key && $0.key < area.address + area.size && read(index, $0.key - area.address) != $0.value
             }.count
             guard differing + count <= allowed else { return false }
-            // GROMs are side by side. ROM banks share their addresses, so each has to match by itself.
-            differing += isGPL ? count : 0
+            differing += count
         }
         return differing <= allowed
     }
@@ -686,11 +805,77 @@ struct SymbolTable {
     private var listedBytes: [Int: UInt8] = [:]
     /// The listings' statements, by address
     private var source: [UInt16: SymbolFile.SourceLine] = [:]
-    var hasSource: Bool { !source.isEmpty }
+    /// Of this table or any bank's, so views don't change their layout as the program switches banks
+    private(set) var hasSource = false
+    private(set) var isEmpty = true
 
-    var isEmpty: Bool { addresses.isEmpty && firmwareAddresses.isEmpty }
+    /// A table for each ROM bank a listing has, with everything this one has; ROM banks with the same code share one
+    private var tables: [SymbolTable] = []
+    private var tableIndexes: [Int: Int] = [:]
+    /// Upper-case names of this bank's only
+    private var bankNames: Set<String> = []
 
     init() {}
+
+    /// With banks. A listing's `banks` are its bank in each of the cartridge's, or nil for one that's the same in all
+    init(program: ObjectLoader.Program?, files: [(file: SymbolFile, base: Int)], listings firmware: [(file: SymbolFile, banks: [Int: Int]?)]) {
+        // An -E file's are taken at their word
+        let numbers = Set(firmware.flatMap { ($0.banks ?? [:]).keys } + files.flatMap(\.file.symbolBanks))
+        func table(_ number: Int?) -> SymbolTable {
+            let own = firmware.compactMap { entry in
+                number.flatMap { entry.banks?[$0] }.map { entry.file.inBank($0) } ?? (entry.banks == nil ? entry.file : nil)
+            }
+            let others = firmware.filter { entry in entry.banks != nil && number.flatMap { entry.banks?[$0] } == nil }.map(\.file.ramLabels)
+            return SymbolTable(program: program, files: files.map { ($0.file.inBank(number), $0.base) }, firmware: own + others)
+        }
+        self = table(nil)
+        var indexes: [[Int?]: Int] = [:]
+        for number in numbers.sorted() {
+            let key = firmware.map { $0.banks?[number] } + files.map { $0.file.symbolBanks.contains(number) ? number : nil }
+            if (indexes[key] == nil) {
+                indexes[key] = tables.count
+                tables.append(table(number))
+            }
+            tableIndexes[number] = indexes[key]
+        }
+        hasSource = hasSource || tables.contains(where: \.hasSource)
+        isEmpty = isEmpty && tables.allSatisfy(\.isEmpty)
+        for index in tables.indices {
+            tables[index].hasSource = hasSource
+            tables[index].isEmpty = isEmpty
+        }
+    }
+
+    /// The labels and source while a cartridge ROM bank is selected
+    func inBank(_ bank: Int?) -> SymbolTable {
+        return bank.flatMap { tableIndexes[$0] }.map { tables[$0] } ?? self
+    }
+
+    /// The address a label names, and its bank if it's in only one. `bank`'s come first; a name several of the
+    /// others have is nil.
+    func find(_ text: String, bank: Int?) -> (address: UInt16, bank: Int?)? {
+        let name = text.trimmingCharacters(in: .whitespaces).uppercased().split(separator: "+").first.map { String($0) } ?? ""
+        let own = inBank(bank)
+        if let address = own.address(of: text) {
+            return (address, own.bankNames.contains(name) ? bank : nil)
+        }
+        let found = tables.indices.compactMap { index in tables[index].address(of: text).map { (index, $0) } }
+        guard let (index, address) = found.first else { return nil }
+        guard tables[index].bankNames.contains(name) else { return (address, nil) }
+        return found.count == 1 ? (address, tableIndexes.filter { $0.value == index }.keys.min()) : nil
+    }
+
+    /// A breakpoint's label: without a bank, only one that's right in every bank
+    func location(_ address: UInt16, bank: Int?) -> String? {
+        guard (0x6000..<0x8000).contains(address), !tables.isEmpty else { return location(address) }
+        if (bank != nil) {
+            return inBank(bank).location(address)
+        }
+        let labels = Set(tables.map { $0.location(address) })
+        guard labels.count == 1, let label = labels.first!, let name = label.split(separator: "+").first,
+              !tables[0].bankNames.contains(name.uppercased()) else { return nil }
+        return label
+    }
 
     /// The files' symbols, then the program's DEFs, and the utilities and ports it REFs; and the ROMs' listings, whose first
     /// has the say on names in several
@@ -713,6 +898,7 @@ struct SymbolTable {
                 }
             }
             firmwareAddresses.merge(Self.addresses(file.symbols)) { first, _ in first }
+            bankNames.formUnion(file.symbols.filter { $0.bank != nil }.map { $0.name.uppercased() })
             // A listing leaves out the words the linker changes, so a cartridge's runs have gaps
             if file.isCartridge, let first = file.absoluteBytes.keys.min(), let last = file.absoluteBytes.keys.max() {
                 ranges.append(first..<(last + 1))
@@ -721,6 +907,8 @@ struct SymbolTable {
             }
         }
         sortedLabels = labels.keys.sorted()
+        hasSource = !source.isEmpty
+        isEmpty = addresses.isEmpty && firmwareAddresses.isEmpty
     }
 
     /// The console and cartridge GROMs' labels, by GROM address. What's in the GROMs can change at any time (Grommy2,
@@ -739,6 +927,8 @@ struct SymbolTable {
         gplLines.sort { $0.address < $1.address }
         ranges = Self.runs(listedBytes.keys)
         sortedLabels = labels.keys.sorted()
+        hasSource = !source.isEmpty
+        isEmpty = addresses.isEmpty
     }
 
     private mutating func add(_ file: SymbolFile, base: Int, program: ObjectLoader.Program?) {
@@ -748,6 +938,9 @@ struct SymbolTable {
             let isLabel = !symbol.isEquate || (file.absoluteBytes.isEmpty && file.relocatableBytes.isEmpty
                                                && program?.memory[address] != nil)
             add(symbol.name, address, isLabel: isLabel)
+            if (symbol.bank != nil) {
+                bankNames.insert(symbol.name.uppercased())
+            }
         }
         ranges += Self.runs(file.absoluteBytes.keys)
         addSource(file, base: base)
@@ -884,8 +1077,8 @@ struct SymbolTable {
     private static var shown = SymbolTable()
     private static var shownGPL = SymbolTable()
 
-    /// Set by ObjectFileModel; read from the UI and the CPU thread
-    static var current: SymbolTable {
+    /// With every bank's. Set by ObjectFileModel; read from the UI and the CPU thread, mostly as `current`
+    static var all: SymbolTable {
         get { lock.withLock { shown } }
         set { lock.withLock { shown = newValue } }
     }

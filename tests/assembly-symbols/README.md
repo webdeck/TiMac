@@ -2,7 +2,7 @@
 
 Labels from xas99 and xga99 listings, and xas99 symbol files, in the CPU Explorer, Memory Explorer, Breakpoints window and MCP server. See **Symbols** in `docs/object-files.md`. The parser and relocation run without the app: `tools/object-loader-check/run.sh`.
 
-Last run: 2026-12-22, passed on the 4A, except step 38 (FinalGROM 99), last run before the source lines were added.
+Last run: 2026-12-22, passed on the 4A.
 
 ## Setup
 
@@ -89,6 +89,17 @@ Needs a cartridge's own listings, which aren't committed: here Parsec's (`Parsec
 50. Put a 100-character comment on an instruction in a copy of `ticker.gpl` and `hello.a99`, assemble and load them: every explorer that shows it keeps its width, and scrolls sideways to the comment's end.
 
 51. `con4ar0.txt` and `congrom.txt`, Listing: from >0060, `MOVB @R6LB,@GRMWA(R13) ) Load GROM address`, and the comment block above ABOPS; GROM >4DEB `EXEC20 CASE @ERRCOD+1         WHAT TYPE OF RETURN`. While running with the CPU, GPL, Memory and GROM Explorers open, >8379 still counts 60 a second. Parsec's listings: >6B24 `ENDCHK CB   KEYBRD,H02           KEY BOARD# A TWO ALREADY?`.
+
+## ROM banks
+
+52. `banks.rpk`, `load_object` `banks.lst`: 10 cartridge ROM symbols. `breakpoints` with `"address": "work1"`: bank 1. Start BANKS: it stops at >6038 (work1), `Source work1  li   r2,only1          ; in the other bank`. With `"work0"` it stops at the same address in bank 0, `inc  @count            ; one more`.
+53. Stopped in bank 1: `peek` `work0` says bank 1 is selected. Memory Explorer, Listing, `6026`: the shared code, then `bank 1` and its lines; in bank 0, bank 0's.
+54. Breakpoints window: typing `work1+4` as the label of a PC breakpoint sets >603C and bank 1. >6038 without a bank has no label; `main` needs none.
+55. Module Explorer: `ROM bank 1` shows `work1`, `ROM bank 0` `work0`, whichever is selected.
+56. While BANKS runs with the CPU and Memory Explorers open, nothing in them moves.
+57. `banksi.rpk` (inverted): `work0` is in bank 1, `work1` in bank 0. `banks.sym` alone with `banks.rpk`: `WORK1` at >6038 in bank 1.
+58. `one.rpk` and `one-bank.lst`: `second` at >6100 in bank 1 only. With `banks.rpk` it doesn't match.
+59. FinalGROM 99 with `banksc.bin` (from `banks.rpk`) in its folder: `main` and `work1` as in 52 while BANKS runs, none in the browser.
 
 ## Without `-AutomationMenu`
 

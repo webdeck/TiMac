@@ -346,6 +346,10 @@ final class FinalGROM99Board: CartridgeBoard {
         return page == self.bank
     }
 
+    override func romBankNumber(_ bank: CartridgeBank) -> Int? {
+        return bank.isGROM || bank.isWritable || bankMask == 0 ? nil : bank.offset >> 13
+    }
+
     override func inspectByte(_ bank: CartridgeBank, _ index: Int) -> UInt8 {
         switch bank.storage {
         case .boardRAM:

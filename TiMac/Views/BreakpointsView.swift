@@ -58,7 +58,7 @@ struct BreakpointsView: View {
         _ = objectFiles.symbols   // show new labels at once
         let rows = model.breakpoints.map { bp in
             BreakpointRow(breakpoint: bp, hits: model.hits(.breakpoint(bp.id)),
-                          labelKey: bp.kind.location(bp.address) ?? "")
+                          labelKey: bp.kind.location(bp.address, bank: bp.bank) ?? "")
         }
         return sortOrder.isEmpty ? rows : rows.sorted(using: sortOrder)
     }
@@ -192,13 +192,16 @@ struct BreakpointsView: View {
 
             TableColumn("Label", value: \.labelKey) { row in
                 if (row.breakpoint.kind.hasLabel) {
-                    // Typing a label sets the address; an unknown one changes nothing
+                    // Typing a label sets the address, and the bank if it's in one; an unknown one changes nothing
                     CommitTextField(text: row.labelKey) { text in
-                        if let address = row.breakpoint.kind.address(of: text) {
-                            binding(row.id).wrappedValue.address = address
+                        if let label = row.breakpoint.kind.address(of: text, bank: row.breakpoint.bank) {
+                            binding(row.id).wrappedValue.address = label.address
+                            if let bank = label.bank {
+                                binding(row.id).wrappedValue.bank = bank
+                            }
                         }
                     }
-                    .help("A label of the program loaded with Load E/A Program…, or of a console listing from Load Symbols…, such as LOOP or LOOP+4")
+                    .help("A label of the program loaded with Load E/A Program…, or of a listing from Load Symbols…, such as LOOP or LOOP+4. One in a single cartridge ROM bank sets Bank too.")
                 }
             }
             .width(min: 90, ideal: 110)

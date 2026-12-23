@@ -1,0 +1,34 @@
+* Two ROM banks, with code they share
+count  equ  >8300
+       bank all, >6000
+       data >aa01,0,0,menu,0,0,0,0
+menu   data 0,start
+       byte 5
+       text 'BANKS'
+       even
+start  limi 0
+       lwpi >8320
+       clr  @count
+main   clr  @>6000            ; select bank 0
+       bl   @x#work0
+       clr  @>6002            ; select bank 1
+       bl   @x#work1
+       jmp  main
+
+       bank 0
+* only in bank 0
+work0  inc  @count            ; one more
+!      dec  r1
+       jne  -!
+       rt
+only0  data 1,2,3
+
+       bank 1
+* only in bank 1
+work1  li   r2,only1          ; in the other bank
+       dec  @count
+loop1  dec  r2
+       jne  loop1
+       rt
+only1  text 'ONE'
+       end

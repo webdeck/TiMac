@@ -345,6 +345,15 @@ extension Module {
         return banks.filter { isMapped($0) }
     }
 
+    /// The `currentRomBank` that selects a ROM bank; nil for ROM that's always there, and for GROM and RAM
+    func romBankNumber(_ bank: CartridgeBank) -> Int? {
+        switch bank.storage {
+        case .moduleROM:  return (rom?.numBanks ?? 0) > 1 ? bank.offset / Module.bankSize : nil
+        case .moduleGROM: return nil
+        default:          return board?.romBankNumber(bank)
+        }
+    }
+
     /// Whether a banked area is the one selected in its window. Call with the CPU lock held.
     func isMapped(_ bank: CartridgeBank) -> Bool {
         switch bank.storage {

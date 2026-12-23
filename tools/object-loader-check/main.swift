@@ -394,6 +394,180 @@ check(bothGROMs.gplOperand(0x4a, .ram, at: 0x6000, read: readBoth) == "SCORE" &&
       && bothGROMs.gplAddress(of: "START", read: readBoth) == 0x6000 && bothGROMs.gplAddress(of: "EXIT", read: readBoth) == nil
       && bothGROMs.gplLocation(0x23, read: readBoth) == "START+3", "cartridge GPL labels beside the console's")
 
+// xas99's BANK (tests/assembly-symbols/banks.a99), found in the cartridge's banks by their code
+let bankListing = """
+XAS99 CROSS-ASSEMBLER   VERSION 3.6.5
+     **** ****     > banks.a99
+0001               * Two ROM banks, with shared code, and code that runs from RAM
+0002      8300     count  equ  >8300
+0003                      bank all, >6000
+0004 6000 AA01            data >aa01,0,0,menu,0,0,0,0
+     6002 0000     
+     6004 0000     
+     6006 6010     
+     6008 0000     
+     600A 0000     
+     600C 0000     
+     600E 0000     
+0005 6010 0000     menu   data 0,start
+     6012 601A     
+0006 6014 05              byte 5
+0007 6015   42            text 'BANKS'
+     6016 414E     
+     6018 4B53     
+0008                      even
+0009 601A 0300  22 start  limi 0
+     601C 0000     
+0010 601E 02E0  18        lwpi >8320
+     6020 8320     
+0011 6022 04E0  26        clr  @count
+     6024 8300     
+0012 6026 04E0  34 main   clr  @>6000            ; select bank 0
+     6028 6000     
+0013 602A 06A0  32        bl   @x#work0
+     602C 6038     
+0014 602E 04E0  34        clr  @>6002            ; select bank 1
+     6030 6002     
+0015 6032 06A0  32        bl   @x#work1
+     6034 6038     
+0016 6036 10F7  14        jmp  main
+0017               
+0018                      bank 0
+0019               * only in bank 0
+0020 6038 05A0  26 work0  inc  @count            ; one more
+     603A 8300     
+0021 603C 0601  14 !      dec  r1
+0022 603E 16FE  14        jne  -!
+0023 6040 045B  20        rt
+0024 6042 0001     only0  data 1,2,3
+     6044 0002     
+     6046 0003     
+0025               
+0026                      bank 1
+0027               * only in bank 1
+0028 6038 0202  20 work1  li   r2,only1          ; in the other bank
+     603A 6046     
+0029 603C 0620  26        dec  @count
+     603E 8300     
+0030 6040 0602  14 loop1  dec  r2
+0031 6042 16FE  14        jne  loop1
+0032 6044 045B  20        rt
+0033 6046 4F4E     only1  text 'ONE'
+     6048 45       
+0034                      end
+    count............... >8300 :     
+    loop1............... >6040 :     b>01
+    main................ >6026 :     
+    menu................ >6010 :     
+    only0............... >6042 :     b>00
+    only1............... >6046 :     b>01
+    start............... >601a :     
+    work0............... >6038 :     b>00
+    work1............... >6038 :     b>01
+
+"""
+let banked = symbolFile("BANKS", bankListing)
+func bankImage(_ file: SymbolFile, _ bank: Int) -> [UInt8] {
+    var bytes = [UInt8](repeating: 0, count: 0x2000)
+    file.inBank(bank).absoluteBytes.forEach { bytes[$0.key - 0x6000] = $0.value }
+    return bytes
+}
+func romBanks(_ file: SymbolFile, _ images: [[UInt8]]) -> [Int: Int]? {
+    file.romBanks(images.indices.map { ($0, 0x6000, 0x2000) }) { images[$0][$1] }
+}
+let bank0 = bankImage(banked, 0), bank1 = bankImage(banked, 1)
+check(banked.isCartridge && !banked.isConsole && banked.bankBytes.keys.sorted() == [0, 1] && bank0[0x38] == 0x05 && bank1[0x38] == 0x02, "BANK bytes")
+check(romBanks(banked, [bank0, bank1]) == [0: 0, 1: 1] && romBanks(banked, [bank1, bank0]) == [0: 1, 1: 0]
+      && romBanks(banked, [bank0, bank1, bank0, bank1]) == [0: 0, 1: 1, 2: 0, 3: 1], "banks in order, inverted, and repeated")
+check(romBanks(banked, [bank0, rom]) == nil && romBanks(banked, [bank0, bank1, rom]) == [0: 0, 1: 1], "a bank missing, and one the listing doesn't have")
+// 4K of ROM that's always there, and 4K banks at >7000
+let split = symbolFile("SPLIT", """
+XAS99 CROSS-ASSEMBLER   VERSION 3.6.5
+     **** ****     > s.a99
+0001                      bank all, >6000
+0002 6000 04C1  14 s0     clr  r1
+0003                      bank 1, >7000
+0004 7000 04C2  14 s1     clr  r2
+0005                      end
+""")
+check(split.romBanks([(nil, 0x6000, 0x1000), (1, 0x7000, 0x1000), (2, 0x7000, 0x1000)]) { [[4, 0xc1], [4, 0xc2], [0, 0]][$0][$1] } == [1: 1], "banks at >7000 beside fixed ROM")
+let banksTable = SymbolTable(program: nil, files: [], listings: [(banked, [0: 1, 1: 0, 3: 1])])
+let first = banksTable.inBank(1), second = banksTable.inBank(0)
+check(first.label(at: 0x6038) == "work0" && second.label(at: 0x6038) == "work1" && first.location(0x603a) == "work0+2" && second.location(0x6040) == "loop1"
+      && banksTable.inBank(3).label(at: 0x6038) == "work1" && first.label(at: 0x6026) == "main" && second.label(at: 0x6026) == "main", "labels by ROM bank")
+check(first.sourceLine(at: 0x6038) { bank0[Int($0 - 0x6000)] }?.text == "work0  inc  @count            ; one more"
+      && second.sourceLine(at: 0x6038) { bank1[Int($0 - 0x6000)] }?.above.contains("* only in bank 1") == true
+      && second.sourceLine(at: 0x6038) { bank0[Int($0 - 0x6000)] } == nil, "source lines by ROM bank")
+check(banksTable.inBank(2).label(at: 0x6026) == nil && banksTable.inBank(2).hasSource && !banksTable.inBank(2).isEmpty, "a ROM bank without a listing")
+let found = [banksTable.find("WORK1+4", bank: 1), banksTable.find("work0", bank: 1), banksTable.find("main", bank: 1), banksTable.find("main", bank: 2), banksTable.find("nope", bank: 0)]
+check(found.map { $0?.address } == [0x603c, 0x6038, 0x6026, 0x6026, nil] && found.map { $0?.bank } == [0, 1, nil, nil, nil], "a label's bank: \(found)")
+check(banksTable.location(0x6038, bank: 1) == "work0" && banksTable.location(0x6038, bank: nil) == nil && banksTable.location(0x6028, bank: nil) == "main+2", "breakpoint labels by bank")
+
+// One bank assembled by itself
+let alone = symbolFile("ONE", """
+XAS99 CROSS-ASSEMBLER   VERSION 3.6.5
+     **** ****     > one-bank.a99
+0001               * Bank 1 of one.rpk assembled by itself, without BANK
+0002                      aorg >6100
+0003 6100 0203  20 second li   r3,>1234          ; only in this bank
+     6102 1234     
+0004 6104 045B  20        rt
+0005                      end
+
+""")
+let aloneBank = bankImage(alone, 0)
+check(romBanks(alone, [rom, aloneBank]) == [1: 0] && romBanks(alone, [aloneBank, aloneBank]) == [0: 0, 1: 0] && romBanks(alone, [rom, rom]) == nil, "a listing of one bank")
+let aloneTable = SymbolTable(program: nil, files: [], listings: [(alone.ofOneBank(), [1: 0])])
+check(aloneTable.inBank(1).label(at: 0x6100) == "second" && aloneTable.inBank(0).label(at: 0x6100) == nil && aloneTable.find("second", bank: 0)?.bank == 1
+      && aloneTable.location(0x6100, bank: nil) == nil && aloneTable.inBank(1).sourceLine(at: 0x6100) { aloneBank[Int($0 - 0x6000)] } != nil, "labels in one bank only")
+
+// Its -E file, and code that runs from RAM or is in banks elsewhere
+let bankSymbols = symbolFile("BANKS", """
+count:
+       equ  >8300  ;     
+loop1:
+       equ  >6040  ;     b>01
+main:
+       equ  >6026  ;     
+menu:
+       equ  >6010  ;     
+only0:
+       equ  >6042  ;     b>00
+only1:
+       equ  >6046  ;     b>01
+start:
+       equ  >601a  ;     
+work0:
+       equ  >6038  ;     b>00
+work1:
+       equ  >6038  ;     b>01
+
+""")
+let bankSymbolTable = SymbolTable(program: nil, files: [(bankSymbols, 0)], listings: [])
+check(bankSymbolTable.inBank(1).label(at: 0x6038) == "WORK1" && bankSymbolTable.inBank(0).label(at: 0x6038) == "WORK0"
+      && bankSymbolTable.find("work1", bank: 0)?.bank == 1 && bankSymbolTable.inBank(0).address(of: "count") == 0x8300, "banks in an -E file")
+let moved = symbolFile("MOVED", """
+XAS99 CROSS-ASSEMBLER   VERSION 3.6.5
+     **** ****     > m.a99
+0001                      bank 1, >6000
+0002 6000 04C1  14 s1     clr  r1
+0003                      xorg >8320
+0004 6002 0581  10 fast   inc  r1
+0005                      end
+    fast................ >8320 :     b>01
+    s1.................. >6000 :     b>01
+""")
+check(moved.isCartridge && moved.bankBytes[1]?.count == 4 && SymbolTable(program: nil, files: [], listings: [(moved, [1: 1])]).inBank(0).label(at: 0x8320) == "fast", "XORG code in a bank")
+let paged = symbolFile("PAGED", """
+XAS99 CROSS-ASSEMBLER   VERSION 3.6.5
+     **** ****     > p.a99
+0001                      bank 1, >c000
+0002 C000 04C1  14 s1     clr  r1
+0003                      end
+    s1.................. >C000 :     b>01
+""")
+check(paged.symbols.isEmpty && paged.bankBytes.isEmpty && paged.source.isEmpty, "banks outside the cartridge")
+
 // xga99's, whose CPU RAM addresses are the CPU's; without -S, and with it
 let xgaLines = """
 XGA99 CROSS-ASSEMBLER   VERSION 3.6.5

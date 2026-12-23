@@ -1,0 +1,5 @@
+* Bank 1 of one.rpk assembled by itself, without BANK
+       aorg >6100
+second li   r3,>1234          ; only in this bank
+       rt
+       end

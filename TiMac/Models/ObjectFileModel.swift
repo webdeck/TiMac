@@ -19,7 +19,7 @@ final class ObjectFileModel {
 
     /// The labels in the explorers and breakpoints: the last program's, and its symbol files'
     private(set) var symbols = SymbolTable() {
-        didSet { SymbolTable.current = symbols }
+        didSet { SymbolTable.all = symbols }
     }
     var hasSymbols: Bool { !symbols.isEmpty || !romListings.isEmpty }
     @ObservationIgnored private var program: ObjectLoader.Program?
@@ -184,10 +184,10 @@ final class ObjectFileModel {
         let fileName = url.lastPathComponent
         if (file.isConsole || file.isCartridge) {
             let kind = (file.isCartridge ? "cartridge " : "console ") + (file.isGPL ? "GROM" : "ROM")
-            guard Self.matches(file) else {
+            guard Self.placed(file) != nil else {
                 throw ObjectLoaderError(file.isCartridge
                     ? "\(fileName) is the listing of a cartridge's \(file.isGPL ? "GROMs" : "ROM"), and "
-                        + (MemoryBus.shared.module.map { "\($0.displayName) doesn't match it\(file.isGPL ? "" : " in every ROM bank")." }
+                        + (MemoryBus.shared.module.map { "\($0.displayName) doesn't match it\(file.bankBytes.isEmpty ? "" : " in every bank")." }
                             ?? "no cartridge is inserted. Insert it first.")
                     : "\(fileName) doesn't match the \(Console.current.title)'s \(kind)\(file.isGPL ? "s" : "").")
             }
@@ -207,26 +207,33 @@ final class ObjectFileModel {
 
     private func showSymbols() {
         // The cartridge's first: its names come before the console's
-        let listings = romListings.map(\.file).filter { $0.isCartridge && Self.matches($0) }
-            + romListings.map(\.file).filter { $0.isConsole && Self.matches($0) }
-        SymbolTable.currentGPL = SymbolTable(gpl: listings.filter(\.isGPL))
-        symbols = SymbolTable(program: program, files: symbolFiles.map { ($0.file, $0.base) }, firmware: listings.filter { !$0.isGPL })
+        let files = romListings.map(\.file)
+        let listings = (files.filter(\.isCartridge) + files.filter(\.isConsole)).compactMap { Self.placed($0) }
+        SymbolTable.currentGPL = SymbolTable(gpl: listings.map(\.file).filter(\.isGPL))
+        symbols = SymbolTable(program: program, files: symbolFiles.map { ($0.file, $0.base) }, listings: listings.filter { !$0.file.isGPL })
         if (!TMS9900CPU.shared.isRunning) {
             AppModel.shared.refreshAllModels(force: true)
         }
     }
 
-    /// Whether a console listing is of the ROM or GROMs fitted, or a cartridge's of the one inserted
-    private static func matches(_ file: SymbolFile) -> Bool {
+    /// A console listing if it's of the ROM or GROMs fitted, a cartridge's if it's of the one inserted; else nil.
+    /// `banks` has the listing's bank in each of the cartridge's ROM banks, nil if it's the same in all.
+    private static func placed(_ file: SymbolFile) -> (file: SymbolFile, banks: [Int: Int]?)? {
         let bus = MemoryBus.shared
         return TMS9900CPU.shared.synchronized {
             guard file.isCartridge else {
                 let grom = bus.gromMemory.consoleGROMBytes
-                return file.matches([(0, file.isGPL ? grom.count : 0x2000)]) { file.isGPL ? grom[$1] : bus.mainMemory.getByte(UInt16($1)) }
+                return file.matches([(0, file.isGPL ? grom.count : 0x2000)]) { file.isGPL ? grom[$1] : bus.mainMemory.getByte(UInt16($1)) } ? (file, nil) : nil
             }
-            guard let module = bus.module else { return false }
-            let banks = module.inspectionBanks().filter { $0.isGROM == file.isGPL }
-            return file.matches(banks.map { ($0.address, $0.size) }) { module.inspectByte(banks[$0], $1) }
+            guard let module = bus.module else { return nil }
+            let areas = module.inspectionBanks().filter { $0.isGROM == file.isGPL }
+            if (file.isGPL) {
+                return file.matches(areas.map { ($0.address, $0.size) }) { module.inspectByte(areas[$0], $1) } ? (file, nil) : nil
+            }
+            let numbers = areas.map { module.romBankNumber($0) }
+            guard let banks = file.romBanks(zip(numbers, areas).map { ($0, $1.address, $1.size) }, read: { module.inspectByte(areas[$0], $1) }) else { return nil }
+            let isEverywhere = file.bankBytes.isEmpty && banks.count == max(1, Set(numbers.compactMap { $0 }).count)
+            return isEverywhere ? (file, nil) : (file.ofOneBank(), banks)
         }
     }
 
@@ -529,4 +536,10 @@ final class ObjectFileModel {
             setWord(address, word)
         }
     }
+}
+
+
+extension SymbolTable {
+    /// The labels and source as memory is now, with the cartridge's ROM bank selected
+    static var current: SymbolTable { all.inBank(MemoryBus.shared.module?.currentRomBank) }
 }

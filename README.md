@@ -386,7 +386,9 @@ For linked object files, load each one's listing: TiMac works out where each was
 
 It takes a listing of the console's GROMs too: TI's GPL source, assembled 08/25/82 with GPL Assembler 79.150, as one text file (TiMac doesn't include it).  The GPL Explorer, the GROM Explorer's disassembly and the **Breakpoints** window then show TI's names, for example `EXEC20 CASE @ERRCOD+1`.  On the TI-99/4QI, labels show only where its GROMs hold the same code.
 
-Listings of a cartridge work the same way: its ROM (an xas99 listing, or one in the TI assembler's format) and its GROMs (an xga99 listing, or one in the same format as the console's).  Insert the cartridge first, then load them.  The labels, which the Module Explorer's disassembly shows too, stay while that cartridge is inserted, whether from an `.rpk` or as a FinalGROM 99 image, disappear when you remove it, and come back when you insert it again or restart TiMac.  A ROM listing has to match every bank of the cartridge, so one bank of a bank-switched cartridge is refused.
+Listings of a cartridge work the same way: its ROM (an xas99 listing, or one in the TI assembler's format) and its GROMs (an xga99 listing, or one in the same format as the console's).  Insert the cartridge first, then load them.  The labels, which the Module Explorer's disassembly shows too, stay while that cartridge is inserted, whether from an `.rpk` or as a FinalGROM 99 image, disappear when you remove it, and come back when you insert it again or restart TiMac.
+
+For a bank-switched cartridge, load the listing of a program that uses xas99's `BANK` (assembled with `-b`), or the listing of each bank assembled by itself.  TiMac finds which of the cartridge's ROM banks each part is in by its code, so boards with inverted banks work too.  Labels and source lines then follow the bank the program has selected, and the Module Explorer shows those of the bank you pick.  Typing a label in the **Breakpoints** window also sets **Bank** if the label is in only one.  In code that all banks share, an address in another bank gets the name it has in the bank selected now.
 
 For your own GPL program, assemble it with xga99's `-L` and `-S` options, for example `xga99.py -c game.gpl -L game.lst -S`, insert the cartridge it makes, and load `game.lst`.  Without `-S`, an `EQU` that isn't a plain number has no name.  xga99's symbol files (`-E`) are refused, because they have no code to check against the cartridge.
 
@@ -532,7 +534,7 @@ Breakpoints, with a few exceptions, support the following attributes:
 - **End**: Optional ending address for triggering the breakpoint - if provided, all addresses between **Address** and **End** (including **Address** and **End** themselves) trigger the breakpoint.
 - **Value**: Optional value for triggering the breakpoint.  The value read or written must match this value in order to trigger the breakpoint.
 - **Mask**: Optional mask to apply to the value.  The mask is `AND`ed with the value being read or written and then is compared to **Value**.  For example, a value of `>80` and a mask of `>80` would match all values from `>80` through `>FF`.
-- **Bank**: Optional bank number - only relevant if the address is within a banked memory space.
+- **Bank**: Optional bank number - only relevant if the address is within a banked memory space.  A cartridge ROM address that's different code in each bank shows a **Label** only with a bank.
 
 The types of breakpoints are:
 - **PC at**: When the Program Counter matches the provided address range and optional bank.  Value and mask do not apply.
