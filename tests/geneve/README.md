@@ -31,6 +31,8 @@ Use copies of the disks. DSK1 holds MDOS 6.50 (`GeneveOpSys650-redistributionper
 3. `COPY CON NOTE{ENTER}First{ENTER}Second{ENTER}{CTRL+Z}`, then quit, relaunch, and `TYPE NOTE`: both lines. MAME (`-flop1`) lists the file too.
 4. With a second disk in DSK2: `COPY A:NOTE B:HI`, then `FORMAT B: /18`: "0 bad sectors", and `DIR B:` is empty.
 5. The same with MDOS 6.70 on a 720K disk.
+6. MDOS 6.50 with boot ROM 1.00.
+7. MDOS 7.46 with boot ROM 2.00, on the HFDC and the CorComp Rev A. From a copy of its distribution (TIFILES): `xdm99.py mdos746.dsk -X DSDD -n MDOS746 -t -a MDOS/SYSTEM-SYS EPROM/LOAD-MFM`.
 
 ## Timing
 

@@ -1,6 +1,6 @@
 # Geneve 9640
 
-Settings > Emulator > Console: Geneve 9640 (`ConsoleModel.geneve`). Needs `geneve.zip` in the ROMs folder (`docs/roms.md`). It's built in stages; so far the CPU, the board, the clock, the V9938, the sound chip and the keyboard run, and MDOS boots from a floppy on the HFDC.
+Settings > Emulator > Console: Geneve 9640 (`ConsoleModel.geneve`). Needs `geneve.zip` in the ROMs folder (`docs/roms.md`). It's built in stages; so far the CPU, the board, the clock, the V9938, the sound chip and the keyboard run, and MDOS boots from a floppy on the HFDC or the CorComp controller.
 
 **Not yet:** hard disks and the other cards, GPL mode's TI keyboard, joystick keys, mouse, saved states (`EmulatorStateModel.save` refuses), heat map, PFM 512, GenMod and MEMEX.
 
@@ -63,8 +63,8 @@ The TMS9900's cycle counts and waits don't apply. `TMS9995.now` counts cycles of
 
 ## MDOS
 
-- Boot ROM 0.98 loads `SYSTEM/SYS` from DSK1. The prompt comes after 42 s, as in MAME. ROMs 1.00 and 2.00 say "CAN NOT READ FROM FLOPPY DISK" for the same disks, in MAME too.
-- Tested: 6.50 (360K) and 6.70 (720K). `disks/mess_disks/mdos650.dsk` boots in neither MAME nor TiMac.
+- ROMs 0.98 and 1.00 boot MDOS up to 6.70 from `SYSTEM/SYS`, with `LOAD/SYS` on the disk for the HFDC. ROM 2.00 boots 7.30 and later from `SYSTEM-SYS` (a dash), with `LOAD-MFM` for the HFDC; those files come with MDOS 7.46. With the wrong files they say "CAN NOT READ FROM FLOPPY DISK". The prompt comes after about 42 s, as in MAME.
+- Tested on the HFDC: 6.50 (360K; ROMs 0.98 and 1.00), 6.70 (720K; 0.98) and 7.46 (360K; 2.00). On the CorComp Rev A: 7.46 (2.00). `disks/mess_disks/mdos650.dsk` boots in neither MAME nor TiMac.
 - Text comes from MDOS in 40 and 80 columns, so `read_screen` works. `VER` clears the screen first.
 - MDOS's `COPY` within one drive asks for a key twice, which eats the next two pasted keys.
 
