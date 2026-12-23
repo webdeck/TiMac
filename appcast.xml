@@ -3,6 +3,62 @@
     <channel>
         <title>TiMac</title>
         <item>
+            <title>2.0b1</title>
+            <pubDate>Wed, 23 Dec 2026 14:12:14 -0800</pubDate>
+            <link>https://github.com/webdeck/TiMac</link>
+            <sparkle:channel>beta</sparkle:channel>
+            <sparkle:version>12</sparkle:version>
+            <sparkle:shortVersionString>2.0b1</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>14.6</sparkle:minimumSystemVersion>
+            <description sparkle:format="markdown"><![CDATA[# TiMac 2.0 beta 1
+
+This is a beta, so expect some bugs. Please report them with **Help > Report a Bug**. To stay on the regular releases, leave **Include beta versions** off in **Settings > Updates**.
+
+## Geneve 9640
+
+TiMac now emulates Myarc's Geneve 9640, a computer on a card for the Peripheral Expansion Box, with a 12 MHz TMS9995, 512K of RAM and a V9938. **Its boot ROMs and MDOS are not included with TiMac.** Setup is below.
+
+- **MDOS** starts from a floppy, a hard disk on the Myarc HFDC, the TIPI, the Horizon RAMdisk or the IDE card.
+- **TI-99/4A software** runs from disk in GPL mode, with joysticks, speech and the Mechatronics Mouse.
+- **GenMod:** a Geneve with a MEMEX card's 2 MB, and its **Turbo** and **TI mode** switches.
+- **PFM 512 and PFM 512A:** flash memory in place of the boot ROM. MDOS starts from it in a few seconds, without a disk.
+- **Cards:** all the disk controllers, RS232/PIO, TIPI, Horizon RAMdisk, IDE, Speech Synthesizer, SID Master 99 and FORTi.
+- **Keyboard:** the full 101-key keyboard, with its own remappable keys in **Settings > Keyboard**.
+- **Geneve Mouse:** a three-button mouse, in **Settings > Joysticks**.
+- **Saved states** hold the whole Geneve.
+
+## V9938 from `pico9918-core` v2.0.0-alpha2
+
+- **Settings > Video** offers the V9938, on the TI-99/4A too, for software written for 80-column cards that use it. It has 80-column text, 256-color bitmap modes and 128K of video RAM.
+
+## Horizon RAMdisk
+
+- **Split** (in **Settings > Memory**) makes it two RAMdisks at two CRU addresses, or puts it in the Phoenix mode for old Geneve software. Current MDOS needs Split at **None**.
+- **Hide switch** takes it off the bus at once and keeps its RAM, so you can start the TI when its ROS is damaged.
+
+## For programmers
+
+- **Geneve:** the CPU, CRU and GPL Explorers, breakpoints, Memory Explorer and Heat Map work on it. The Memory Explorer and Heat Map also show its 2 MB of physical memory.
+- **V9938:** the VDP Explorer shows its registers, drawing commands, palette, status, sprites, bitmap pages and all its video RAM. There are new breakpoints for its palette writes and drawing commands.
+
+## Setting up the Geneve
+
+1. Put `geneve.zip` in your ROMs folder (**Settings > ROMs**). It holds the three boot ROMs: `genbt098.bin`, `genbt100.bin` and `genbt200.bin`. For the GenMod, add `genmod.zip`.
+2. In **Settings > Emulator**, set **Console** to **Geneve 9640**.
+3. Set **Boot ROM** to **2.00** for MDOS 7.30 and later, or to **0.98** or **1.00** for MDOS 6.70 and earlier. With the wrong one, the Geneve can say it can't read the floppy disk.
+4. Choose a disk controller in **Settings > Disks**, then insert an MDOS disk in **DSK1** or a hard disk in **WDS1**. A floppy takes about 40 seconds to start.
+5. To use the **Geneve Mouse** in MDOS, load its driver first: `BUSMOUSE`, in the `MOUSE\BUS` folder of MDOS 7.46.
+
+Notes:
+
+- MDOS needs the TIPI at CRU `>1800` and the IDE card at `>1900`. The Horizon RAMdisk was tested at `>1400`.
+- To start from the IDE card, use `LOAD-IDE` v3.05. The one in the MDOS 7.46 distribution doesn't work.
+- Cartridges, tapes, TI memory expansion cards, the MBX and the CF7+ and nanoPEB need a TI-99 console, so they're disabled on a Geneve.
+- For TI-99/4A software on a GenMod, leave **TI mode** on.
+]]></description>
+            <enclosure url="https://github.com/webdeck/TiMac/releases/download/v2.0b1/TiMac-2.0b1.dmg" length="68593385" type="application/octet-stream" sparkle:edSignature="r9oEsO3qxUBFatCV+cM6DOF11+MVuRejCGFOpsjbaoPfkA528l3/oKE9ofw8mb1uyxr5Egv/v+441/IfKWcyBQ=="/>
+        </item>
+        <item>
             <title>1.7.1</title>
             <pubDate>Wed, 23 Dec 2026 13:35:47 -0800</pubDate>
             <link>https://github.com/webdeck/TiMac</link>
