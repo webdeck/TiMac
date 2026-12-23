@@ -223,8 +223,8 @@ final class MouseCapture {
             return event
         }
         if (!isCaptured) {
-            if (event.type == .leftMouseDown), let view = window.contentView,
-               view.bounds.contains(view.convert(event.locationInWindow, from: nil)) {
+            // Not the content view's bounds, which reach under the title bar
+            if (event.type == .leftMouseDown), window.contentLayoutRect.contains(event.locationInWindow) {
                 capture(in: window)
                 return isCaptured ? nil : event
             }
