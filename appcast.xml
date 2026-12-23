@@ -3,6 +3,31 @@
     <channel>
         <title>TiMac</title>
         <item>
+            <title>1.7.1</title>
+            <pubDate>Wed, 23 Dec 2026 13:35:47 -0800</pubDate>
+            <link>https://github.com/webdeck/TiMac</link>
+            <sparkle:version>11</sparkle:version>
+            <sparkle:shortVersionString>1.7.1</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>14.6</sparkle:minimumSystemVersion>
+            <description sparkle:format="markdown"><![CDATA[# TiMac 1.7.1
+
+## Fixed
+
+- **Crashes:** TiMac could crash with the GROM Explorer, Module Explorer or another window open while a program used the Grommy2, FinalGROM 99, StrangeCart or a memory card.
+- **TIPI:** resetting the console while the TIPI's service was restarting no longer leaves the TI waiting forever.
+- **Speech:** some phrases came out garbled partway through.
+- **Mouse:** clicking the emulator window's title bar no longer captures the mouse, so you can drag the window.
+- **TMS9900:** `XOP` now sets its status bit, and undefined opcodes do nothing, as on the real chip.
+
+## For programmers
+
+- **Source lines in the debugger:** with a listing loaded, the CPU and GPL Explorers show the current instruction's source line, with its comments. Turn on **Listing** in the Memory, GROM or Module Explorer to see the source in the disassembly.
+- **GPL cartridges:** **Load Symbols…** now reads xga99 listings (made with `-L`), so your own GPL code gets labels too.
+- **Bank-switched cartridges:** each ROM bank gets its own labels from xas99 listings and symbol files. The CPU and Memory Explorers follow the bank that's selected, and a breakpoint set by a label stops only in that label's bank.
+]]></description>
+            <enclosure url="https://github.com/webdeck/TiMac/releases/download/v1.7.1/TiMac-1.7.1.dmg" length="68626373" type="application/octet-stream" sparkle:edSignature="GjGeFf2WOLaHZwkGhqmw7Y/H5Vpt5WxKjLr1Mk3Z75OcoMIdB4r1ossjHerr8uN1a0wyBKQ3yf1xL5Le4/c5DQ=="/>
+        </item>
+        <item>
             <title>1.7</title>
             <pubDate>Tue, 22 Dec 2026 15:46:24 -0800</pubDate>
             <link>https://github.com/webdeck/TiMac</link>
@@ -104,20 +129,6 @@ Notes:
 - **Import SRAM…** loads an SRAM image saved from a real card or another emulator. **Clear SRAM…** erases the SRAM.
 ]]></description>
             <enclosure url="https://github.com/webdeck/TiMac/releases/download/v1.6/TiMac-1.6.dmg" length="67287490" type="application/octet-stream" sparkle:edSignature="gdwMxeUYLpf+A/sMLGcyCAl6CMIIhjMTr9V88HPXlfbzW6ttajjMHyKsM1gBRHaMSQ7Q7JIo94AN4yMYJHz3DA=="/>
-        </item>
-        <item>
-            <title>1.5.1</title>
-            <pubDate>Sat, 19 Dec 2026 16:12:09 -0800</pubDate>
-            <link>https://github.com/webdeck/TiMac</link>
-            <sparkle:version>8</sparkle:version>
-            <sparkle:shortVersionString>1.5.1</sparkle:shortVersionString>
-            <sparkle:minimumSystemVersion>14.6</sparkle:minimumSystemVersion>
-            <description sparkle:format="markdown"><![CDATA[# TiMac 1.5.1
-
-- **Settings:** the Emulator tab scrolls when it's taller than the window. With Grommy2 on, its top and bottom rows were cut off.
-New in 1.5: the Thermal Printer, RS232/PIO cards, SID Master 99 and FORTi. See the [1.5 release notes](https://github.com/webdeck/TiMac/releases/tag/v1.5).
-]]></description>
-            <enclosure url="https://github.com/webdeck/TiMac/releases/download/v1.5.1/TiMac-1.5.1.dmg" length="67500341" type="application/octet-stream" sparkle:edSignature="xq6VhHKcMvxYpNrUh/etuhGq1DpssBd6VL4aYlIQCJSGj2GyfwOHFC4GRQlZwxR71xU6KjranzlYyhGgZSL0CQ=="/>
         </item>
     </channel>
 </rss>
