@@ -218,8 +218,11 @@ final class TMS9900CPU: @unchecked Sendable {
 
     /// The GPL instruction about to be fetched (paused at `GPL.fetchPC`), else the one in progress.
     var gplInstructionAddress: UInt16? {
-        lock.withLock { pc == GPL.fetchPC ? memory.gromCurrentByteAddress : gplPC }
+        lock.withLock { isAtGPLFetch ? memory.gromReadAddress : gplPC }
     }
+
+    /// The next instruction is the GPL interpreter's opcode fetch.
+    var isAtGPLFetch: Bool { pc == GPL.fetchPC && memory.runsGPL }
 
     /// Paused where Step Over applies: the GPL instruction about to run or in progress is a CALL.
     var isGPLCallAtPC: Bool {
@@ -232,7 +235,7 @@ final class TMS9900CPU: @unchecked Sendable {
     /// Moves the GPL PC while paused at `GPL.fetchPC`; returns the GPL PC that took effect.
     func setGPLPCIfPaused(_ address: UInt16) -> UInt16? {
         lock.withLock {
-            if (!isRunning && pc == GPL.fetchPC) {
+            if (!isRunning && isAtGPLFetch) {
                 memory.setGromReadAddress(address)
             }
             return gplInstructionAddress
@@ -253,7 +256,7 @@ final class TMS9900CPU: @unchecked Sendable {
     /// Runs until the interpreter is about to fetch the next GPL instruction.
     func stepGPL() {
         guard !isRunning else { return }
-        lock.withLock { gplStep = GPLStep(returnAddress: nil, subroutineStack: 0, hasLeftFetch: pc != GPL.fetchPC) }
+        lock.withLock { gplStep = GPLStep(returnAddress: nil, subroutineStack: 0, hasLeftFetch: !isAtGPLFetch) }
         resume()
     }
 
@@ -267,7 +270,7 @@ final class TMS9900CPU: @unchecked Sendable {
         }
         lock.withLock {
             gplStep = GPLStep(returnAddress: call &+ 3, subroutineStack: memory.readByte(GPL.subroutineStackPointer, ignoreSideEffects: true),
-                              hasLeftFetch: pc != GPL.fetchPC)
+                              hasLeftFetch: !isAtGPLFetch)
         }
         resume()
     }
@@ -275,7 +278,7 @@ final class TMS9900CPU: @unchecked Sendable {
     /// Before the instruction at `pc` runs, under the lock. True when the GPL step is done.
     private func isGPLStepDone() -> Bool {
         guard var step = gplStep else { return false }
-        if (pc != GPL.fetchPC) {
+        if (!isAtGPLFetch) {
             if (!step.hasLeftFetch) {
                 step.hasLeftFetch = true
                 gplStep = step
@@ -284,7 +287,7 @@ final class TMS9900CPU: @unchecked Sendable {
         }
         guard step.hasLeftFetch else { return false }
         if let returnAddress = step.returnAddress {
-            return memory.gromCurrentByteAddress == returnAddress
+            return memory.gromReadAddress == returnAddress
                 && memory.readByte(GPL.subroutineStackPointer, ignoreSideEffects: true) == step.subroutineStack
         }
         return true
@@ -648,9 +651,9 @@ final class TMS9900CPU: @unchecked Sendable {
         lock.withLock {
             tms9995?.beginInstruction(takesInterrupts: !isStepping)
             let instruction = decodeInstruction(isStepping: isStepping)
-            if (instruction.address == GPL.fetchPC) {
+            if (instruction.address == GPL.fetchPC && memory.runsGPL) {
                 previousGPLPC = gplPC
-                gplPC = memory.gromCurrentByteAddress
+                gplPC = memory.gromReadAddress
             }
             if (instruction.address == PME.fetchPC && isPCodeInterpreter) {
                 previousPCode = pcode
@@ -827,6 +830,8 @@ final class TMS9900CPU: @unchecked Sendable {
     // Returns word at PC and increments PC by 2
     internal func fetchAtPC(instruction: TMS9900Instruction? = nil) -> UInt16 {
         if let word = tms9995?.prefetchedWord(at: pc) {
+            // Counted now rather than at the prefetch, since an interrupt may still drop it
+            if (HeatMap.shared.isRecording) { memory.recordHeat(pc, isByte: false, .execute) }
             pc = pc &+ 2
             return word
         }
@@ -883,7 +888,7 @@ final class TMS9900CPU: @unchecked Sendable {
     func writeCRUBitIfPaused(_ cruAddress: UInt16, _ bit: Bool) -> Bool {
         lock.withLock {
             guard !isRunning else { return false }
-            cru.writeBit(cruAddress & 0x0fff, bit)
+            writeCRUBit(cruAddress & 0x0fff, bit)
             return true
         }
     }
@@ -891,9 +896,9 @@ final class TMS9900CPU: @unchecked Sendable {
     func setGromAddressIfPaused(_ addr: UInt16) -> UInt16 {
         lock.withLock {
             if (!isRunning) {
-                memory.gromAddress = addr
+                memory.gromCounter = addr
             }
-            return memory.gromAddress
+            return memory.gromCounter
         }
     }
     

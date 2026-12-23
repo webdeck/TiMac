@@ -33,7 +33,7 @@ Every hook is `if Breakpoints.shared.isArmed { ... }`, one Bool load when nothin
 | Hook | Where |
 |---|---|
 | PC | the run loop in `TMS9900CPU.resume()` |
-| GPL PC | `checkPC`, when the PC is >0078 (the interpreter's fetch): tests `MemoryBus.gromCurrentByteAddress`. No value or bank. See `docs/gpl-explorer.md` |
+| GPL PC | `checkPC`, when the PC is >0078 (the interpreter's fetch): tests `MemoryBus.gromReadAddress`, in GPL mode only on a Geneve. No value or bank. See `docs/gpl-explorer.md` |
 | p-Code PC | `checkPC`, when the CPU is at the p-System interpreter's fetch (`isAtPCodeFetch`): tests R8. `bank` is the memory the code is in (`PCodeLocation.Memory`: 0 CPU RAM, 1 VDP RAM, 2 P-Code GROM, 3 console GROM; a picker in the Bank column, cleared when the type changes). No value. See `docs/pcode-card.md` |
 | P-Code GROM read | `PCodeCard.readGROM` data reads, the byte the read returns. The card's GROMs have their own ports, so GROM/GRAM read never sees them. No write kind: they are ROM |
 | BASIC line, BASIC variable write | `checkPC`, when the PC is a line start (`BasicDialect.atHook`: the console ROM's, or XB's in its cartridge ROM); a variable write is noted by `vramWrite` (or `memoryWrite`, for XB's values in the 32K) and tested at the line done return, or the next line start. See `docs/basic-explorer.md` |
@@ -104,6 +104,8 @@ Kinds 20 (MBX PC), 21 (MBX read), 22 (MBX write) and 23 (MBX command). Addresses
 Kinds 16 (BASIC line) and 17 (BASIC variable write), detailed in `docs/basic-explorer.md`. Kind 16's Address is the decimal line number (1–32767). Kind 17 has no address; its own optional fields are `variable` (`X`, `A$`, `A`, `A(3)`), `condition` (`BasicCondition`), `number` or `text`, and `low`/`high` with `lowInclusive`/`highInclusive`. The Breakpoints window shows the variable in the Address column and the condition as a link in the Value column that opens `BasicConditionEditor`. A write is noted when it happens and tested when its line is done, so the hit names the line that wrote it and the CPU stops right after it.
 
 ## Checks
+
+On a Geneve only the checks that don't depend on the TI's memory map, ports and 9901 apply (`BreakpointCheck.appliesToGeneve`); the others stay chosen but are disabled in the window and never hit. **Write to read-only ROM** means the boot ROM's pages and a protected cartridge (`GeneveBoard.isReadOnlyMemory`).
 
 - **Write to read-only ROM:**
   - console ROM (<>2000);

@@ -154,7 +154,7 @@ final class GPLViewModel: RefreshableViewModel {
             }
 
             newIsRunning = cpu.isRunning
-            newIsAtFetch = !cpu.isRunning && cpu.pc == GPL.fetchPC
+            newIsAtFetch = !cpu.isRunning && cpu.isAtGPLFetch
             newCanStepOver = !cpu.isRunning && cpu.isGPLCallAtPC
             newCurrentAddress = cpu.gplInstructionAddress
             newPreviousAddress = newIsAtFetch ? cpu.gplPC : cpu.previousGPLPC

@@ -412,17 +412,31 @@ extension MemoryBus {
     /// A CPU read, write or fetch of a byte or word at `address`: the CPU space, and the banked
     /// memory behind it. Ports (>8400->9FFF), the SAMS mapper registers and card registers aren't memory.
     func recordHeat(_ address: UInt16, isByte: Bool, _ layer: HeatLayer) {
-        let addr = isByte ? address : (address & 0xfffe)
+        var addr = isByte ? address : (address & 0xfffe)
         let count = isByte ? 1 : 2
-        if (addr >= 0x8400 && addr < 0xa000) {
-            return
-        }
         var cpuAddr = addr
-        if (addr >= 0x8000 && addr < 0x8400) {
-            cpuAddr = 0x8300 | (addr & 0x00ff)   // the scratchpad mirrors
-        }
         let pc = TMS9900CPU.shared.instrPC
         var banked: (name: String, size: Int, offset: Int)? = nil
+        if let geneve {
+            switch geneve.place(addr, isRead: layer != .write) {
+            case .register:
+                return
+            case .onChip:
+                HeatMap.shared.record(HeatMap.shared.cpu, Int(addr), count: count, layer, pc: pc)
+                return
+            case .memory(let offset):
+                HeatMap.shared.record(HeatMap.shared.cpu, Int(addr), count: count, layer, pc: pc, banked: Self.geneveHeat(offset))
+                return
+            case .box(let address):
+                // Beside the cards' memory there are only registers
+                guard address >= 0x4000 && address < 0x8000 else { return }
+                addr = address
+            }
+        } else if (addr >= 0x8400 && addr < 0xa000) {
+            return
+        } else if (addr >= 0x8000 && addr < 0x8400) {
+            cpuAddr = 0x8300 | (addr & 0x00ff)   // the scratchpad mirrors
+        }
         func cardRAM(_ card: PagedCardRAM) -> (name: String, size: Int, offset: Int)? {
             guard let offset = card.ramHeatOffset(addr) else { return nil }
             let status = card.cardRAMStatus
@@ -458,11 +472,16 @@ extension MemoryBus {
         HeatMap.shared.record(HeatMap.shared.cpu, Int(cpuAddr), count: count, layer, pc: pc, banked: banked)
     }
 
+    private static func geneveHeat(_ offset: Int) -> (name: String, size: Int, offset: Int) {
+        ("Geneve RAM", GeneveBoard.physicalSize, offset)
+    }
+
     /// A GROM port read or write at `gromAddress`, through GROM base `base` (0-15).
     func recordGROMHeat(_ gromAddress: UInt16, base: Int, _ layer: HeatLayer) {
         let pc = TMS9900CPU.shared.instrPC
         HeatMap.shared.record(HeatMap.shared.grom, Int(gromAddress), layer, pc: pc,
-                              banked: ("GROM bases", 0x10000 * 16, base * 0x10000 + Int(gromAddress)))
+                              banked: geneve != nil ? Self.geneveHeat(GeneveBoard.physicalGROMOffset(gromAddress))
+                                  : ("GROM bases", 0x10000 * 16, base * 0x10000 + Int(gromAddress)))
     }
 
     /// A VRAM read or write through the VDP ports.

@@ -247,6 +247,14 @@ enum BreakpointCheck: Int, Codable, CaseIterable, Identifiable {
         }
     }
 
+    /// The other checks know the TI's memory map, ports and 9901
+    var appliesToGeneve: Bool {
+        switch self {
+        case .invalidInstruction, .unsupportedInstruction, .romWrite, .uninitializedVRAMRead, .reservedVDPRegisterBits: return true
+        default: return false
+        }
+    }
+
     var isUninitializedCheck: Bool {
         self == .uninitializedRAMRead || self == .uninitializedVRAMRead
     }
@@ -454,7 +462,7 @@ final class Breakpoints: @unchecked Sendable {
     }
 
     private func check(_ check: BreakpointCheck, _ what: @autoclosure () -> String) {
-        if (checks.contains(check)) {
+        if (checks.contains(check) && (check.appliesToGeneve || MemoryBus.shared.geneve == nil)) {
             hit(.check(check), what())
         }
     }
@@ -476,9 +484,9 @@ final class Breakpoints: @unchecked Sendable {
             // A PC breakpoint stops before its instruction runs
             hitIn(bp, Self.bank(at: pc), "PC reached >\(pc.hex())\(Self.location(pc))", byInstruction: false)
         }
-        if (pc == GPL.fetchPC) {
+        if (pc == GPL.fetchPC && MemoryBus.shared.runsGPL) {
             // The interpreter is about to fetch the GPL opcode at the prefetched GROM byte
-            let gplPC = MemoryBus.shared.gromCurrentByteAddress
+            let gplPC = MemoryBus.shared.gromReadAddress
             for bp in byKind[BreakpointKind.gplPC.rawValue] where bp.contains(gplPC) {
                 hit(.breakpoint(bp.id), "GPL PC reached >\(gplPC.hex())\(BreakpointKind.gplPC.location(gplPC).map { " (\($0))" } ?? "")", byInstruction: false)
             }
@@ -625,6 +633,10 @@ final class Breakpoints: @unchecked Sendable {
             }
         }
         if (checks.isEmpty) {
+            return
+        }
+        if let geneve = bus.geneve {
+            if (geneve.isReadOnlyMemory(addr)) { check(.romWrite, "\(wrote) read-only memory >\(address.hex())") }
             return
         }
         if (addr < 0x2000) {

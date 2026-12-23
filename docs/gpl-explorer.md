@@ -6,7 +6,8 @@ The GPL Explorer (`⌥⇧⌘E`, `GPLView`, `GPLViewModel`) shows the console ROM
 
 The interpreter fetches every GPL opcode at CPU **>0078** (`MOVB *R13,R9`), right after its `LIMI 2`/`LIMI 0` interrupt window at >0070. This is the same address in the 99/4A and 99/4 ROMs (the QI uses the 4A ROM). `GPL.fetchPC` in `TMS9900CPU.swift` holds it.
 
-- The GROM prefetches: at >0078 the next data read returns the byte prefetched from `MemoryBus.gromCurrentByteAddress` (`gromAddress` is already one past it). That address is the GPL PC.
+- The GROM prefetches: at >0078 the next data read returns the byte prefetched from `MemoryBus.gromCurrentByteAddress` (`gromAddress` is already one past it). That address is the GPL PC (`MemoryBus.gromReadAddress`).
+- **Geneve.** In GPL mode MDOS's console ROM has the same fetch at >0078, and `gromReadAddress` comes from the board's GROM counter. Outside GPL mode (`MemoryBus.runsGPL`) an instruction at >0078 is any program's, and nothing is recorded.
 - `executeCurrentInstruction` records it in `TMS9900CPU.gplPC` (and the one before in `previousGPLPC`) each time it runs >0078: one compare per instruction. A reset clears both.
 - `gplInstructionAddress`: paused at >0078, the instruction about to be fetched; anywhere else, the one in progress. The window's **At Fetch** light shows which. Paused elsewhere, the CPU is inside a GPL instruction, an interrupt, or a program outside the interpreter (an E/A program, a ROM cartridge).
 
@@ -39,6 +40,6 @@ All under the CPU lock, without side effects:
 
 ## Elsewhere
 
-- **Breakpoints:** kind `gplPC` ("GPL PC at", raw value 13). `Breakpoints.checkPC` tests it when the PC is >0078, against `gromCurrentByteAddress`; no value or bank. See `docs/breakpoints.md`.
+- **Breakpoints:** kind `gplPC` ("GPL PC at", raw value 13). `Breakpoints.checkPC` tests it when the PC is >0078, against `gromReadAddress`; no value or bank. See `docs/breakpoints.md`.
 - **MCP:** `state` has a `GPL PC … at fetch … STATUS … DATSTK … SUBSTK …` line; `open_window`/`close_window` take `gplExplorer`.
 - **Test:** `tests/gpl-explorer/`.

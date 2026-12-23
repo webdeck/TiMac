@@ -77,8 +77,8 @@ final class TMS9995 {
     private var decrementerTime = 0
 
     // Set from other threads (the VDP's, a card's), as `isInterruptRequested` is in `TMS9900CPU`
-    private var isInt1Asserted = false
-    private var isInt4Asserted = false
+    private(set) var isInt1Asserted = false
+    private(set) var isInt4Asserted = false
     /// Flags 2 and 4: an edge is remembered until its interrupt is serviced
     private var isInt1Latched = false
     private var isInt4Latched = false
@@ -498,5 +498,39 @@ extension TMS9995 {
         isInt4Latched = state.interruptLines[3]
         prefetched = state.prefetchedAddress.flatMap { address in state.prefetchedWord.map { (address, $0) } }
         pendingInterrupt = nil
+    }
+}
+
+
+/// The TMS9995's own registers, for the CPU and CRU Explorers. Take it under the CPU lock.
+struct TMS9995Display: Equatable {
+    var decrementer: UInt16
+    var decrementerStart: UInt16
+    var isDecrementerOn: Bool
+    var countsINT4: Bool
+    /// Asserted and latched
+    var int1: (Bool, Bool)
+    var int4: (Bool, Bool)
+    var isDecrementerPending: Bool
+    var hasMIDFlag: Bool
+
+    init(_ chip: TMS9995) {
+        (decrementer, decrementerStart) = (chip.decrementer, chip.decrementerStart)
+        (isDecrementerOn, countsINT4, isDecrementerPending) = (chip.flag(1), chip.flag(0), chip.flag(3))
+        (int1, int4) = ((chip.isInt1Asserted, chip.flag(2)), (chip.isInt4Asserted, chip.flag(4)))
+        hasMIDFlag = chip.hasMIDFlag
+    }
+
+    static func == (a: Self, b: Self) -> Bool { a.rows.map(\.value) == b.rows.map(\.value) }
+
+    var rows: [(name: String, value: String)] {
+        func line(_ state: (Bool, Bool)) -> String { (state.0 ? "asserted" : "—") + (state.1 ? ", latched" : "") }
+        return [
+            ("Decrementer:", ">\(decrementer.hex()) from >\(decrementerStart.hex()), " + (!isDecrementerOn ? "off" : countsINT4 ? "counts INT4" : "on")),
+            ("INT1 (level 1):", line(int1)),
+            ("Decrementer (level 3):", isDecrementerPending ? "pending" : "—"),
+            ("INT4 (level 4):", line(int4)),
+            ("Undefined opcode (MID):", hasMIDFlag ? "flagged" : "—"),
+        ]
     }
 }

@@ -2,7 +2,7 @@
 
 Settings > Emulator > Console: Geneve 9640 (`ConsoleModel.geneve`). Needs `geneve.zip` in the ROMs folder (`docs/roms.md`). It's built in stages; so far the CPU, the board, the clock, the V9938, the sound chip, the keyboard and the mouse run, MDOS boots from floppies and hard disks, and its GPL mode runs TI software.
 
-**Not yet:** heat map, PFM 512, GenMod and MEMEX.
+**Not yet:** PFM 512, GenMod and MEMEX.
 
 | File | Holds |
 |---|---|
@@ -89,6 +89,7 @@ MDOS's `GPL` program maps the TI's memory, loads a console ROM and GROMs of its 
 - **KSCAN.** GPL's console ROM has its own, but enters it at >02B2 as the TI's does. `TMS9995.prefetch` reports that fetch (`willScanKeyboard`). It counts as a scan pass, and a pasted key is held for a whole KSCAN and up for another, as on a TI. `runsTISoftware` tells this from GPL's title screen, which takes scan codes.
 - **Joysticks** are on 9901 pins INT3–INT7, chosen by P2 (1 = joystick 1). The joystick keys also type their characters, unless software read that stick in the last 500 ms: with KSCAN of its half of the keyboard (>8374 = 1 or 2) in GPL mode, on the pins in native mode. The TI's QUIT check reads joystick 2's pins at every interrupt, so the pins can't tell in GPL mode.
 - The joystick port takes only joysticks, as in MAME (`JoystickPortDevice.fitsConsole`); the choice saved for a TI is kept.
+- **GROM addresses.** Setting the gate array's counter steps it, so it's one ahead and GPL loads each GROM one byte up in its 8K page. The debugger shows the TI's addresses (`gromReadAddress`, `physicalGROMOffset`): the GROM and GPL Explorers, `peek`, GROM and GPL breakpoints, the heat map. The BASIC Explorer works as on a TI.
 - Tested: Parsec, Extended BASIC 2.4 with `CALL JOYST`, `CALL KEY` and `CALL SAY`, TI BASIC.
 
 ## Mouse
@@ -99,6 +100,12 @@ Settings > Joysticks > **Geneve Mouse** (`GeneveMouse.defaultsKey`). It doesn't 
 - The left button isn't on the V9938 but on the 9901's INT10, active low.
 - pico9918-core has no mouse, so `PICO9918VDP.mappedRead` puts the counts over what the core returns. The VDP Explorer shows the core's values, not the mouse's.
 - Half a count per point, MAME's 50% sensitivity.
+
+## Debuggers
+
+- CPU and CRU Explorers: `TMS9995Display` is the decrementer, INT1 and INT4 (asserted, latched), the decrementer's interrupt and the MID flag. The CPU Explorer's window is taller on a Geneve (`hasTMS9995`).
+- CRU Explorer: the 9901's pins by the Geneve's names, and the TMS9995's flags as a device at >1EE0. They're live, and flags 2-4 can't be written.
+- Heat map: `MemoryBus.recordHeat` asks `GeneveBoard.place` where an address lands (`docs/heatmap.md`). Breakpoint checks: `docs/breakpoints.md`.
 
 ## Saved states
 

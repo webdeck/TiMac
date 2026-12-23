@@ -194,7 +194,8 @@ struct TiMacApp: App {
 
         Window("CPU Explorer", id: AppWindowId.cpuExplorer.rawValue) {
             TMS9900View()
-                .fixedWindowContentSize(width: 560, height: 420)
+                // Room for the TMS9995's decrementer and interrupts
+                .fixedWindowContentSize(width: 560, height: model.cpuViewModel.hasTMS9995 ? 560 : 420)
                 .onAppear {
                     handleWindowOnAppear(.cpuExplorer)
                 }

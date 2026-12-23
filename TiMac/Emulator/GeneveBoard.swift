@@ -55,7 +55,7 @@ final class GeneveBoard: TMS9995Bus {
     private(set) var isCartridgeSecondBank = false
     private(set) var isCartridge6Writable = false
     private(set) var isCartridge7Writable = false
-    private(set) var gromAddress: UInt16 = 0
+    var gromAddress: UInt16 = 0
     private var gromAddressHasByte = false
     /// The PAL holds the CPU's next external access after one to the V9938 (CRU >0032)
     private(set) var hasVideoWaitStates = false
@@ -223,6 +223,7 @@ final class GeneveBoard: TMS9995Bus {
         case .gromData:
             guard hasGROMs else { return 0 }
             let value = memory[gromOffset]
+            memoryBus.watchGeneveGROM(gromReadAddress, value, isWrite: false)
             advanceGROMAddress()
             return value
         case .gromAddress:
@@ -261,6 +262,7 @@ final class GeneveBoard: TMS9995Bus {
         case .gromData:
             // The simulated GROMs are DRAM, so they can be written
             guard hasGROMs else { return }
+            memoryBus.watchGeneveGROM(gromReadAddress, value, isWrite: true)
             memory[gromOffset] = value
             advanceGROMAddress()
         case .gromAddress:
@@ -328,13 +330,30 @@ final class GeneveBoard: TMS9995Bus {
         guard runsTISoftware else { return }
         KeyboardMatrix.shared.geneveKSCANStarted(half: Int(chip.peek(0x8374)))
     }
+
     /// GROMs are in DRAM pages >38->3F.
     private var gromOffset: Int { 0x38 * Self.pageSize + Int(gromAddress) }
 
+    private static func stepGROM(_ address: UInt16, by step: UInt16) -> UInt16 {
+        return (address & 0xe000) | ((address &+ step) & 0x1fff)
+    }
+
     private func advanceGROMAddress() {
-        gromAddress = (gromAddress & 0xe000) | ((gromAddress &+ 1) & 0x1fff)
+        gromAddress = Self.stepGROM(gromAddress, by: 1)
         gromAddressHasByte = false
     }
+
+    /// The GROM address of the next data access. The counter is one ahead of it, as setting it steps it, so GROM
+    /// files are loaded one byte up in their 8K.
+    var gromReadAddress: UInt16 { Self.stepGROM(gromAddress, by: 0xffff) }
+
+    func setGROMReadAddress(_ address: UInt16) {
+        gromAddress = Self.stepGROM(address, by: 1)
+        gromAddressHasByte = false
+    }
+
+    /// Where the simulated GROMs keep the byte at a GROM address
+    static func physicalGROMOffset(_ address: UInt16) -> Int { 0x38 * pageSize + Int(stepGROM(address, by: 1)) }
 
 
     // MARK: Peripheral Expansion Box
@@ -419,12 +438,14 @@ final class GeneveBoard: TMS9995Bus {
         updatePages()
     }
 
+    /// The joystick P2 selects, 1 or 2
+    var joystick: Int { (outputPins & 0x0004) != 0 ? 1 : 2 }
+
     /// An input pin of the 9901, CRU bits 1-15. Interrupts are active low.
     func readPin(_ bit: UInt16, isInterruptAsserted: Bool, peek: Bool) -> Bool {
         if (3...7).contains(bit) {      // the joystick P2 selects: fire, left, right, down, up
-            let stick = (outputPins & 0x0004) != 0 ? 0 : 1
             // The TI's QUIT check reads these lines too, so in GPL mode only KSCAN says a stick is in use
-            return !KeyboardMatrix.shared.isKeyPressed(row: Int(bit) - 3, col: 6 + stick, peek: peek || !isNativeMode)
+            return !KeyboardMatrix.shared.isKeyPressed(row: Int(bit) - 3, col: 5 + joystick, peek: peek || !isNativeMode)
         }
         if (bit == 10) { return !GeneveMouse.shared.isLeftButtonDown }
         return !isInterruptAsserted
@@ -445,6 +466,11 @@ final class GeneveBoard: TMS9995Bus {
         default: break
         }
     }
+
+    /// The TMS9995's flags, CRU >1EE0 + 2n, most of which work the gate array too
+    static let flagNames = ["decrementer counts INT4 pulses", "decrementer on", "INT1 latched", "decrementer interrupt", "INT4 latched",
+                            "PAL video", "", "Caps Lock (software)", "keyboard clock", "keyboard shift register on", "native mode", "unmapped (boot ROM)",
+                            "cartridge not banked", "cartridge >6000 writable", "cartridge >7000 writable", "no extra wait state"]
 
     /// For the CRU Explorer: what the Geneve wires to 9901 bit 0-31.
     static func pinName(_ bit: UInt16) -> String {
@@ -473,7 +499,7 @@ final class GeneveBoard: TMS9995Bus {
                 + "  extra wait state \(hasExtraWaitState)  video wait states \(hasVideoWaitStates)",
             "TMS9995 flags 0-15 \(flags)  MID \(chip.hasMIDFlag)  decrementer \(Self.hex(Int(chip.decrementer), 4)) from "
                 + "\(Self.hex(Int(chip.decrementerStart), 4))",
-            "GROM address \(Self.hex(Int(gromAddress), 4))  cartridge bank \(isCartridgeSecondBank ? 2 : 1) of \(isCartridgeBanked ? 2 : 1)  "
+            "GROM address \(Self.hex(Int(gromReadAddress), 4))  cartridge bank \(isCartridgeSecondBank ? 2 : 1) of \(isCartridgeBanked ? 2 : 1)  "
                 + "writable >6000 \(isCartridge6Writable) >7000 \(isCartridge7Writable)",
             "keyboard shift register \(keyboard.isShiftRegisterEnabled ? "on" : "off")  scan code \(Self.hex(Int(keyboard.scanCode), 2))"
                 + "\(keyboard.hasScanCode ? " waiting" : "")  \(keyboard.queueLength) queued",
@@ -535,8 +561,42 @@ extension GeneveBoard: PagedCardRAM {
         chip.forgetPrefetch()
     }
 
-    /// The heat map doesn't record the Geneve yet.
-    func ramHeatOffset(_ address: UInt16) -> Int? { nil }
+    func ramHeatOffset(_ address: UInt16) -> Int? {
+        guard case .memory(let offset) = place(address, isRead: true) else { return nil }
+        return offset
+    }
+
+    /// Where a CPU access lands, for the heat map and the breakpoint checks
+    enum Place {
+        case register, onChip
+        case memory(Int)
+        /// The Peripheral Expansion Box, at the TI's address
+        case box(UInt16)
+    }
+
+    func place(_ address: UInt16, isRead: Bool) -> Place {
+        if (TMS9995.isOnChip(address)) { return .onChip }
+        switch device(address, isRead: isRead) {
+        case nil:
+            let page = pages[Int(address >> 13)]
+            if (page.memory != nil) { return .memory(page.number * Self.pageSize + Int(address & 0x1fff)) }
+            return boxAddress(page: page.number, address).map(Place.box) ?? .register
+        case .cartridge:
+            // A write to a banked cartridge switches it
+            return isRead || !isCartridgeBanked ? .memory(cartridgeOffset(address)) : .register
+        default:
+            return .register
+        }
+    }
+
+    /// A write that memory ignores: the boot ROM, or a cartridge that's protected
+    func isReadOnlyMemory(_ address: UInt16) -> Bool {
+        guard case .memory = place(address, isRead: false) else { return false }
+        if (device(address, isRead: false) == .cartridge) {
+            return isUnmapped || !((address & 0x1000) == 0 ? isCartridge6Writable : isCartridge7Writable)
+        }
+        return !pages[Int(address >> 13)].isWritable
+    }
 }
 
 

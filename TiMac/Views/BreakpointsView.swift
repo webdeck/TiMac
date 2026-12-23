@@ -288,6 +288,7 @@ struct BreakpointsView: View {
                             model.checks.remove(check)
                         }
                     }))
+                    .disabled(!check.appliesToGeneve && Console.current.isGeneve)
                 Spacer()
                 Text("\(model.hits(.check(check)))")
                     .monospacedDigit()

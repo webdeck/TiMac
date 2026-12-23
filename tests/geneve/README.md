@@ -60,6 +60,14 @@ Use copies of the images. Boot ROM 2.00 unless it says otherwise.
 2. Quit, launch, `load_state` the Parsec one: the same picture, and the game goes on.
 3. Switch to the TI-99/4A, then load it again: the Geneve is back.
 
+## Debuggers
+
+1. In GPL mode at the cartridge menu, GPL Explorer, Step: >02F7 `RAND >FF`, >02F9 `SCAN`, >02FA `BR >02F7`, round and round.
+2. Extended BASIC in GPL mode: a breakpoint on GPL PC >6AB1 stops at its prompt, one on GROM read >6000->7FFF names the byte, and one on BASIC line 20 stops there.
+3. `heatmap` `record` in Parsec: spaces CPU, VRAM, GROM and Geneve RAM; >833E in CPU is >1DC33E in Geneve RAM (block 4 is page >EE).
+4. All of the "Break on" checks, at the MDOS prompt and during `DIR`: no hit. All but five are disabled in the window.
+5. CRU Explorer: the TMS9995 flags at >1EE0. The CPU Explorer shows the decrementer and interrupts.
+
 ## GPL mode
 
 `make-gpl-disk.sh` makes the disk: MDOS 7.46, GPL and Parsec. Boot ROM 2.00, the HFDC.

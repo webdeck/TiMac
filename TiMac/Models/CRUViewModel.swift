@@ -43,6 +43,9 @@ struct CRUSnapshot: Equatable {
     var interruptLines: UInt16 = 0
     var interruptMask: UInt16 = 0
     var keyboardColumn = 0
+    /// The Geneve's joystick select, else nil
+    var geneveJoystick: Int?
+    var tms9995: TMS9995Display?
     var devices: [MemoryBus.CRUDevice] = []
     var rows: [CRUBitRow] = []
 
@@ -92,6 +95,8 @@ struct CRUSnapshot: Equatable {
             snapshot.interruptLines = cru.interruptLineBits
             snapshot.interruptMask = cru.interruptMask
             snapshot.keyboardColumn = cru.keyboardColumn()
+            snapshot.geneveJoystick = cpu.memory.geneve?.joystick
+            snapshot.tms9995 = cpu.tms9995.map(TMS9995Display.init)
             snapshot.devices = cpu.memory.installedCRUDevices
 
             for base in stride(from: UInt16(0), to: 32, by: 16) {
@@ -104,6 +109,12 @@ struct CRUSnapshot: Equatable {
             for device in snapshot.devices {
                 for base in stride(from: device.cruBase, to: device.cruBase + device.bitCount, by: 16) {
                     let cells = (base..<base + 16).map { bit in
+                        if let chip = cpu.tms9995, device.name == MemoryBus.CRUDevice.tms9995Name {
+                            // On the chip, so live. INT1's, INT4's and the decrementer's can't be written
+                            let flag = Int(bit - base)
+                            return CRUCell(bit: bit, read: chip.flag(flag), written: chip.flag(flag), isWritable: !(2...4).contains(flag),
+                                           name: Self.cardBitName(device, bit))
+                        }
                         let read = cru.lastRead[Int(bit)]
                         return CRUCell(bit: bit, read: (read == TMS9901CRU.neverRead) ? nil : (read != 0),
                                        written: cru.cruBits.getByte(bit) != 0, wasWritten: cru.wasWritten[Int(bit)],

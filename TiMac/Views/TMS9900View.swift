@@ -73,6 +73,8 @@ struct TMS9900View: View {
                         CPUHexField(model: model, value: \.gromAddress)
                         Spacer()
                     }
+
+                    CPUTMS9995(model: model)
                 }
 
                 Spacer()
@@ -93,6 +95,33 @@ private struct CPUHexField: View {
     var body: some View {
         HexField(value: Binding(get: { model[keyPath: value] }, set: { model[keyPath: value] = $0 }),
                  isEditable: !model.isRunning)
+    }
+}
+
+
+private struct CPUTMS9995: View {
+    let model: TMS9900ViewModel
+
+    var body: some View {
+        if let chip = model.tms9995 {
+            Spacer().frame(height: 20)
+            TMS9995Rows(chip: chip)
+        }
+    }
+}
+
+
+/// The Geneve's decrementer and interrupts, also in the CRU Explorer
+struct TMS9995Rows: View {
+    let chip: TMS9995Display
+
+    var body: some View {
+        Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 4) {
+            ForEach(chip.rows, id: \.name) { row in
+                GridRow { Text(row.name).bold(); Text(row.value) }
+            }
+        }
+        .fixedSize()
     }
 }
 

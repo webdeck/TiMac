@@ -44,6 +44,10 @@ final class TMS9900ViewModel: RefreshableViewModel {
     /// The current instruction's line in the listing loaded: empty for none, nil without a listing
     private(set) var sourceLine: String?
     private(set) var registers: [UInt16] = [UInt16](repeating: 0, count: 16)
+    /// The Geneve's CPU has a decrementer and interrupt latches of its own
+    private(set) var tms9995: TMS9995Display?
+    /// Sizes the window, which mustn't depend on values that change all the time
+    private(set) var hasTMS9995 = TMS9900CPU.shared.tms9995 != nil
 
     // MARK: Editable fields
     // User edits are applied to the CPU (which only honours them while paused) and
@@ -141,6 +145,7 @@ final class TMS9900ViewModel: RefreshableViewModel {
         var newRegisters = [UInt16](repeating: 0, count: 16)
         var newVdpAddress: UInt16 = 0
         var newGromAddress: UInt16 = 0
+        var newTMS9995: TMS9995Display?
 
         cpu.lock.withLock {
             newIsRunning = cpu.isRunning
@@ -159,7 +164,8 @@ final class TMS9900ViewModel: RefreshableViewModel {
                 newRegisters[register] = cpu.readRegister(UInt(register), instruction: nil, ignoreSideEffects: true)
             }
             newVdpAddress = VDP.current.address
-            newGromAddress = cpu.memory.gromAddress
+            newGromAddress = cpu.memory.gromCounter
+            newTMS9995 = cpu.tms9995.map(TMS9995Display.init)
         }
 
         isRefreshing = true
@@ -179,5 +185,7 @@ final class TMS9900ViewModel: RefreshableViewModel {
         update(\.registers, to: newRegisters)
         update(\.vdpAddress, to: newVdpAddress)
         update(\.gromAddress, to: newGromAddress)
+        update(\.tms9995, to: newTMS9995)
+        update(\.hasTMS9995, to: newTMS9995 != nil)
     }
 }

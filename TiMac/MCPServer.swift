@@ -827,7 +827,12 @@ struct MCPTools {
         lines.append("9901: \(mode) mode, clock register >\(s.clockRegister.hex()), decrementer >\(s.decrementer.hex()), " +
                      "read register >\(s.clockReadRegister.hex()), timer interrupt \(timer), INTREQ \(intreq)")
         lines.append("INT1-15 lines: \(bits(s.interruptLines))  mask: \(bits(s.interruptMask))")
-        lines.append("Keyboard column: \(s.keyboardColumn)")
+        if let joystick = s.geneveJoystick, let chip = s.tms9995 {
+            lines.append("Joystick select: \(joystick)")
+            lines.append("TMS9995: " + chip.rows.map { "\($0.name) \($0.value)" }.joined(separator: "; "))
+        } else {
+            lines.append("Keyboard column: \(s.keyboardColumn)")
+        }
         lines.append("Cards: " + (cards.isEmpty ? "none" : cards.joined(separator: "; ")))
         lines.append("Bits (bit 0 first; R = read, W = written, . = not yet):")
         for row in s.rows {

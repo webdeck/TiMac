@@ -79,7 +79,14 @@ private struct CRU9901Tab: View {
                 }
             }
 
-            if s.rows.count >= 2 {
+            if let joystick = s.geneveJoystick, let chip = s.tms9995 {
+                Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 4) {
+                    GridRow { Text("Joystick select:").bold(); Text("\(joystick)") }
+                    GridRow { Text("Video wait states:").bold(); Text(onOff(s.consoleCell(25).written)) }
+                }
+                Text("TMS9995").bold()
+                TMS9995Rows(chip: chip)
+            } else if s.rows.count >= 2 {
                 Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 4) {
                     GridRow { Text("Keyboard column:").bold(); Text(Self.columnName(s.keyboardColumn)) }
                     GridRow { Text("Alpha Lock select:").bold(); Text(onOff(!s.consoleCell(21).written)) }

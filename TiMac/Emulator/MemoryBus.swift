@@ -253,8 +253,10 @@ class GromMemoryPool: OverlayedModuleMemoryPool {
     static let gromSize: Int = 0x1800
     static let gromMemoryBanksRequired: Int = 3
     static let gromMemoryBanksMax: Int = 8
-    
-    
+
+    /// The Geneve's board, whose simulated GROMs then show in this pool's place
+    @ReadByWindows var geneve: GeneveBoard?
+
     init() {
         super.init(capacity: Self.gromMemorySize, readOnly: true)
         loadConsoleGROMs()
@@ -283,6 +285,7 @@ class GromMemoryPool: OverlayedModuleMemoryPool {
     }
 
     override func getByte(_ address: UInt16) -> UInt8 {
+        if let geneve { return geneve.physicalByte(GeneveBoard.physicalGROMOffset(address)) }
         // A GRAM Kracker answers where its switches say, unless the cartridge in its slot has a GROM there
         let gk = GRAMKracker.shared
         if gk.isEnabled, module?.decodesGrom(address) != true, let value = gk.readGrom(address) {
@@ -301,7 +304,7 @@ class GromMemoryPool: OverlayedModuleMemoryPool {
     }
     
     override func getWord(_ address: UInt16) -> UInt16 {
-        if GRAMKracker.shared.isEnabled {
+        if GRAMKracker.shared.isEnabled || geneve != nil {
             return UInt16(getByte(address)) << 8 | UInt16(getByte(address &+ 1))
         }
         if (address >= 0x6000) {
@@ -580,7 +583,10 @@ class MemoryBus {
 
     /// The Geneve's board, which then takes every CPU access (`Console.select` changes it, on the CPU thread)
     @ReadByWindows var geneve: GeneveBoard? {
-        didSet { mainMemory.geneve = geneve }
+        didSet {
+            mainMemory.geneve = geneve
+            gromMemory.geneve = geneve
+        }
     }
     
     /// The VDP fitted (`VDP.select` changes it, on the CPU thread).
@@ -861,6 +867,9 @@ class MemoryBus {
     public func readByte(_ address: UInt16, instruction: TMS9900Instruction? = nil, ignoreSideEffects: Bool = false) -> UInt8 {
         if let geneve {
             guard !ignoreSideEffects else { return geneve.chip.peek(address) }
+            if (HeatMap.shared.isRecording && instruction != nil && !isFetching) {
+                recordHeat(address, isByte: true, .read)
+            }
             let byte = geneve.chip.readByte(address)
             if (isBreakpointDataRead(instruction, false)) {
                 // `word` as on the TI: the byte in its half
@@ -890,6 +899,13 @@ class MemoryBus {
         if let geneve {
             let even = address & 0xfffe
             guard !ignoreSideEffects else { return UInt16(geneve.chip.peek(even)) << 8 | UInt16(geneve.chip.peek(even | 1)) }
+            if (HeatMap.shared.isRecording) {
+                if (isInstructionFetch) {
+                    recordHeat(address, isByte: false, .execute)
+                } else if (instruction != nil && !isFetching) {
+                    recordHeat(address, isByte: false, .read)
+                }
+            }
             let word = geneve.chip.readWord(address)
             if (isBreakpointDataRead(instruction, false)) {
                 Breakpoints.shared.memoryRead(address, isByte: false, value: word, word: word)
@@ -972,6 +988,9 @@ class MemoryBus {
                 // An 8-bit bus: no read before the write, so the other byte of `word` is 0
                 Breakpoints.shared.memoryWrite(address, isByte: true, value: UInt16(value), word: (address & 1) != 0 ? UInt16(value) : UInt16(value) << 8)
             }
+            if (HeatMap.shared.isRecording && instruction != nil) {
+                recordHeat(address, isByte: true, .write)
+            }
             geneve.chip.writeByte(address, value)
             return
         }
@@ -1015,6 +1034,9 @@ class MemoryBus {
         if let geneve {
             if (Breakpoints.shared.isArmed && instruction != nil) {
                 Breakpoints.shared.memoryWrite(address, isByte: false, value: value, word: value)
+            }
+            if (HeatMap.shared.isRecording && instruction != nil) {
+                recordHeat(address, isByte: false, .write)
             }
             geneve.chip.writeWord(address, value)
             return
@@ -1170,6 +1192,7 @@ class MemoryBus {
         var isROMMapped: Bool?
         /// What each bit does, "" where unknown, for tooltips
         var bitNames: [String] = []
+        static let tms9995Name = "TMS9995 flags"
     }
 
     /// The installed CRU devices, in address order. Call under the CPU lock or while paused.
@@ -1177,6 +1200,9 @@ class MemoryBus {
         var devices = dsrMemory.values.filter { $0.isEnabled }.map {
             CRUDevice(name: Self.cruDeviceName($0), cruBase: $0.cruAddress, bitCount: 0x80,
                       isROMMapped: $0 === activeDSRMemory, bitNames: Self.names(0x80, $0.cruBitName))
+        }
+        if (geneve != nil) {
+            devices.append(CRUDevice(name: CRUDevice.tms9995Name, cruBase: TMS9995.flagCRUBase, bitCount: 0x10, bitNames: GeneveBoard.flagNames))
         }
         if (sams.isEnabled) {
             devices.append(CRUDevice(name: "SuperAMS \(sams.sizeInMB) MB", cruBase: SAMSMemory.cruAddress, bitCount: 0x80,
@@ -1215,6 +1241,28 @@ class MemoryBus {
         case let card as RS232Card: return "RS232/PIO card \(card.cardIndex + 1)"
         case is ThermalPrinter: return "Thermal Printer"
         default: return String(describing: type(of: dsr))
+        }
+    }
+
+    /// The GROM address of the next data read: the GPL PC, when the interpreter is about to fetch an opcode
+    var gromReadAddress: UInt16 { geneve?.gromReadAddress ?? gromCurrentByteAddress }
+
+    /// The GROM address counter, for the CPU Explorer: one ahead of `gromReadAddress`
+    var gromCounter: UInt16 {
+        get { geneve?.gromAddress ?? gromAddress }
+        set { if let geneve { geneve.gromAddress = newValue } else { gromAddress = newValue } }
+    }
+
+    /// The GPL interpreter is in memory: always on a TI, and in GPL mode on a Geneve
+    var runsGPL: Bool { geneve?.runsTISoftware ?? true }
+
+    /// A data access to the Geneve's simulated GROMs
+    func watchGeneveGROM(_ address: UInt16, _ value: UInt8, isWrite: Bool) {
+        if (Breakpoints.shared.isArmed) {
+            if (isWrite) { Breakpoints.shared.gromWrite(address, value) } else { Breakpoints.shared.gromRead(address, value) }
+        }
+        if (HeatMap.shared.isRecording) {
+            recordGROMHeat(address, base: 0, isWrite ? .write : .read)
         }
     }
 
@@ -1588,7 +1636,7 @@ extension MemoryBus {
     /// Whether the GROM Explorer can edit this byte: the console GROMs (>0000->5FFF), patched in
     /// memory until the BIOS is next loaded. Cartridge GROMs aren't editable.
     func canEditGROMByte(_ address: UInt16) -> Bool {
-        return address < 0x6000 || isGRAMKrackerGRAM(address)
+        return address < 0x6000 || geneve != nil || isGRAMKrackerGRAM(address)
     }
 
     /// A GRAM Kracker GRAM byte the console reads (the cartridge in its slot has no GROM there)
@@ -1598,7 +1646,9 @@ extension MemoryBus {
 
     func editGROMByte(_ address: UInt16, _ value: UInt8) {
         guard canEditGROMByte(address) else { return }
-        if isGRAMKrackerGRAM(address) {
+        if let geneve {
+            geneve.setPhysicalByte(GeneveBoard.physicalGROMOffset(address), value)
+        } else if isGRAMKrackerGRAM(address) {
             GRAMKracker.shared.patch(Int(address), value)
         } else if Grommy2.shared.isEnabled {
             Grommy2.shared.patch(address, value)
@@ -1610,6 +1660,10 @@ extension MemoryBus {
     /// A GPL Explorer edit of the GPL PC: sets the GROM address as the CPU does (address then
     /// prefetch), so the next data read returns the byte at `address`.
     func setGromReadAddress(_ address: UInt16) {
+        if let geneve {
+            geneve.setGROMReadAddress(address)
+            return
+        }
         gromAddressChanging = false
         gromCurrentByte = gromMemory.getByte(address)
         gromCurrentByteAddress = address
