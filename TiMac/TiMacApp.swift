@@ -223,7 +223,7 @@ struct TiMacApp: App {
 
         Window("GPL Explorer", id: AppWindowId.gplExplorer.rawValue) {
             GPLView()
-                .fixedWindowContentSize(width: 640, height: 540)
+                .fixedWindowContentSize(width: 640, height: 565)
                 .onAppear {
                     handleWindowOnAppear(.gplExplorer)
                 }
@@ -233,7 +233,7 @@ struct TiMacApp: App {
 
         Window("GROM Explorer", id: AppWindowId.gromExplorer.rawValue) {
             MemoryPoolView(model: model.gromMemoryViewModel, id: .gromExplorer, title: "GROM")
-                .frame(width: 670, alignment: .topLeading)
+                .frame(width: model.gromMemoryViewModel.isListing ? 860 : 670, alignment: .topLeading)
                 .fixedSize(horizontal: false, vertical: true)   // as tall as its rows
                 .onAppear {
                     handleWindowOnAppear(.gromExplorer)

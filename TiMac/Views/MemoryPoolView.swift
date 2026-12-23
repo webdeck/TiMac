@@ -125,6 +125,9 @@ private struct MemoryPoolHeader: View {
             Spacer()
             PagingButtons(isDisassembly: model.showsDisassembly, canGoBack: model.canPageBack,
                           canGoForward: model.canPageForward, back: model.pageBack, forward: model.pageForward)
+            if (model.showsDisassembly && model.hasListing) {
+                ListingToggle(isOn: $model.showsListing)
+            }
             if (model.canDisassemble) {
                 Picker("", selection: $model.showsDisassembly) {
                     Text("Hex").tag(false)
@@ -163,7 +166,16 @@ private struct MemoryPoolRows: View {
 
     var body: some View {
         if (model.showsDisassembly) {
-            MemoryDisassemblyView(lines: model.disassembly, pc: model.pc, finder: model.disassemblyFinder)
+            if (model.isListing) {
+                ListingScroller {
+                    MemoryDisassemblyView(lines: model.disassembly, pc: model.pc, finder: model.disassemblyFinder,
+                                          minimumRows: MemoryPoolViewModel.disassemblyLines)
+                }
+                // The rows and a scroll bar, so the window keeps its height without one
+                .frame(minHeight: 447, alignment: .top)
+            } else {
+                MemoryDisassemblyView(lines: model.disassembly, pc: model.pc, finder: model.disassemblyFinder)
+            }
         } else {
             ForEach(model.rows) { row in
                 MemoryRowView(row: row, focus: focus) { text in
@@ -293,16 +305,57 @@ private struct MemoryFindBar: View {
 }
 
 
-/// TMS9900 or GPL disassembly from the start address; what doesn't decode shows as DATA.
+/// Scrolls source lines sideways when they're longer than the view
+struct ListingScroller<Content: View>: View {
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        ScrollView(.horizontal) {
+            content
+        }
+        .scrollIndicators(.visible)
+        .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+    }
+}
+
+
+/// Shown once a listing is loaded
+struct ListingToggle: View {
+    @Binding var isOn: Bool
+
+    var body: some View {
+        Toggle("Listing", isOn: $isOn)
+            .toggleStyle(.checkbox)
+            .help("Show the source lines and comments of the listing loaded with Load Symbols…")
+    }
+}
+
+
+/// TMS9900 or GPL disassembly from the start address; what doesn't decode shows as DATA. With a listing,
+/// its source lines instead.
 struct MemoryDisassemblyView: View {
     let lines: [MemoryPoolViewModel.DisassemblyLine]
     let pc: UInt16?
     let finder: TextFinder
+    /// Blank rows fill the view up to these, so that a window as tall as its rows keeps its size
+    var minimumRows = 0
 
     var body: some View {
         let found = finder.found as? Int
+        let rows = lines.reduce(0) { $0 + 1 + $1.above.count }
         VStack(alignment: .leading, spacing: 2) {
             ForEach(lines) { entry in
+                ForEach(Array(entry.above.enumerated()), id: \.offset) { _, line in
+                    HStack(spacing: 8) {
+                        Text(" ")
+                        Text(verbatim: entry.label).hidden()
+                        Text(" ").frame(width: 130)
+                        Text(verbatim: line)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .help(line)
+                    }
+                }
                 HStack(spacing: 8) {
                     Text(entry.address == pc ? "▶" : " ")
                         .foregroundStyle(Color.accentColor)
@@ -319,8 +372,12 @@ struct MemoryDisassemblyView: View {
                     }
                     Text(verbatim: entry.text)
                         .lineLimit(1)
+                        .help(entry.source ?? "")
                 }
                 .background(Int(entry.address) == found ? HexRowMetrics.selectionColor : Color.clear)
+            }
+            ForEach(0..<max(0, minimumRows - rows), id: \.self) { _ in
+                Text(" ")
             }
         }
     }
@@ -333,7 +390,7 @@ struct MemoryExplorerWindowContent: View {
 
     var body: some View {
         MemoryPoolView(model: model, id: .memoryExplorer, title: "CPU")
-            .frame(width: 610, alignment: .topLeading)
+            .frame(width: model.isListing ? 860 : 610, alignment: .topLeading)
             .fixedSize(horizontal: false, vertical: true)
     }
 }

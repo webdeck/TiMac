@@ -282,6 +282,13 @@ check(matches(console, [(0, rom)]), "console ROM matches")
 rom[6] = 5
 check(!matches(console, [(0, rom)]), "another console ROM doesn't")
 let withConsole = SymbolTable(program: nil, files: [(odd, 0xa000)], firmware: [console])
+let readROM: (UInt16) -> UInt8 = { rom.indices.contains(Int($0)) ? rom[Int($0)] : 0 }
+rom[6] = 4
+let fetch = withConsole.sourceLine(at: 6, read: readROM)
+check(fetch?.text == "       CLR  @KEYBRD" && fetch?.above == ["FETCH"] && fetch?.length == 4
+      && withConsole.sourceLine(at: 0xa, read: readROM)?.text == "       JMP  FETCH", "TI 9900 source lines: \(String(describing: fetch))")
+rom[6] = 5
+check(withConsole.sourceLine(at: 6, read: readROM) == nil, "no source line where the ROM differs")
 check(withConsole.label(at: 6) == "FETCH" && withConsole.address(of: "keybrd") == 0x8374, "console labels beside a program's")
 check(withConsole.operand(0x8374, .address, at: 6) == "KEYBRD" && withConsole.operand(0x8374, .address, at: 0xa000) == nil, "console EQUs only in the console's code")
 check(withConsole.operand(6, .address, at: 0xa000) == "FETCH" && withConsole.operand(6, .address, at: 10) == "FETCH" && withConsole.operand(6, .number, at: 6) == nil, "a small number isn't a console label")
@@ -386,6 +393,98 @@ let readBoth: (UInt16) -> UInt8 = { $0 < 0x6000 ? groms[Int($0)] : gameGROM[Int(
 check(bothGROMs.gplOperand(0x4a, .ram, at: 0x6000, read: readBoth) == "SCORE" && bothGROMs.gplOperand(0x6000, .grom, at: 0x6003, read: readBoth) == "START"
       && bothGROMs.gplAddress(of: "START", read: readBoth) == 0x6000 && bothGROMs.gplAddress(of: "EXIT", read: readBoth) == nil
       && bothGROMs.gplLocation(0x23, read: readBoth) == "START+3", "cartridge GPL labels beside the console's")
+
+// xga99's, whose CPU RAM addresses are the CPU's; without -S, and with it
+let xgaLines = """
+XGA99 CROSS-ASSEMBLER   VERSION 3.6.5
+              > game.gpl
+0001          count   equ  >8310              ; CPU RAM
+0002          corner  equ  33
+0003          size_x  equ  corner-27
+0004 6030 31  start:  move size_x, g@title, v@corner
+     6031 00  
+     6032 06
+     6033 A0  
+     6034 21
+     6035 60  
+     6036 45
+0005          loop
+              > BUMP
+0001 6037 90          inc  @COUNT
+     6038 10  
+              < game.gpl
+0006 6039 D6          ceq  ';', @count         ; CORNER no label
+     603A 10  
+     603B 3B  
+0007 603C 40          br   !
+     603D 3E  
+0008 603E BC  !       st   @count, v@corner+1(@count)
+     603F E0  
+     6040 22
+     6041 10
+     6042 10  
+9999          before
+10000 6043405          br   loop
+     6044 37  
+10001 6045 54  title   text 'T'
+0011                  grom >8000
+0012 8000 00          data 0
+     8001 00
+0013                  end
+
+"""
+let xgaPlain = symbolFile("GAME", xgaLines)
+let xga = symbolFile("GAME", xgaLines + """
+    COUNT............... >8310
+    CORNER.............. >0021
+    SIZE_X.............. >0006
+    BEFORE.............. >6043
+    LOOP................ >6037
+    START............... >6030
+    TITLE............... >6045
+""")
+var xgaGROM = [UInt8](repeating: 0, count: 0x2002)
+xga.absoluteBytes.forEach { xgaGROM[$0.key - 0x6000] = $0.value }
+let readXGA: (UInt16) -> UInt8 = { $0 >= 0x6000 && $0 < 0x8002 ? xgaGROM[Int($0 - 0x6000)] : 0 }
+check(xga.absoluteBytes.count == 24 && xga.absoluteBytes[0x6043] == 0x40 && xga.isCartridge && !xga.isConsole, "xga99 listing: \(xga.absoluteBytes.count) bytes")
+let xgaTable = SymbolTable(gpl: [xga])
+let xgaText = GPLDisassembler.disassemble(from: 0x6030, count: 6, symbol: { xgaTable.gplOperand($0, $1, at: $2, read: readXGA) }, read: readXGA).map(\.text)
+check(xgaText == ["MOVE SIZE_X FROM ROM(TITLE) TO RAM(CORNER)", "INC  @COUNT", "CEQ  >3B,@COUNT", "BR   !", "ST   @COUNT,RAM(CORNER+1(COUNT))", "BR   LOOP"],
+      "xga99 operands: \(xgaText)")
+check(xgaTable.gplAddress(of: "loop", read: readXGA) == 0x6037 && xgaTable.gplAddress(of: "count", read: readXGA) == nil
+      && xgaTable.gplLabel(at: 0x603e, read: readXGA) == "!", "xga99 addresses")
+check(!xgaPlain.symbols.contains { $0.name == "SIZE_X" } && Set(xgaPlain.symbols.map(\.name)).union(["SIZE_X"]) == Set(xga.symbols.map(\.name)), "xga99 listing without -S")
+check(SymbolFile(name: "GAME", bytes: Array("COUNT:\n       EQU  >8310\nLOOP:\n       EQU  >6037".utf8)) == nil
+      && SymbolFile(name: "GAME", bytes: Array("COUNT  EQU >8310\n".utf8)) != nil, "an xga99 symbol file is refused")
+
+// Source lines, with the comments above them
+let xgaSource = xgaTable.sourceLine(at: 0x6037, read: readXGA)
+check(xgaSource?.text == "        inc  @COUNT" && xgaSource?.above == ["loop"] && xgaSource?.length == 2, "xga99 source line: \(String(describing: xgaSource))")
+check(xgaTable.sourceLine(at: 0x6030, read: readXGA)?.above.first == "count   equ  >8310              ; CPU RAM"
+      && xgaTable.sourceLine(at: 0x6030, read: readXGA)?.length == 7 && xgaTable.sourceLine(at: 0x6031, read: readXGA) == nil
+      && xgaTable.sourceLine(at: 0x6037, read: { _ in 0 }) == nil, "source lines only where the code matches")
+check(gplTable.sourceLine(at: 0x20, read: readGROM)?.text.contains("FIVE,@FAC+2") == true, "TI GPL source line")
+let sourceFile = symbolFile("PROG", """
+XAS99 CROSS-ASSEMBLER   VERSION 3.6.5
+     **** ****     > prog.a99
+0001               * Start here
+0002 0000 02E0  10 START  LWPI WS      ; workspace
+     0002 0010r    
+0003 0004 10FF  10        JMP  $
+0004 0006 41       MSG    BYTE 'A'     one byte
+0005                      EVEN
+0006 0008 4142     TWO    TEXT 'ABC'
+     000A 43       
+0007 000C          BUF    BSS  4
+0008 0010          WS     BSS  32
+
+""")
+let sourceTable = SymbolTable(program: nil, files: [(sourceFile, 0xa000)])
+let sourceMemory: [UInt8] = [2, 0xe0, 0xa0, 0x10, 0x10, 0xff, 9, 0, 0x41, 0x42, 0x43]
+let readSource: (UInt16) -> UInt8 = { let i = Int($0) - 0xa000; return sourceMemory.indices.contains(i) ? sourceMemory[i] : 0 }
+let sourceLines = [0, 4, 6, 8, 0xc, 0x10].map { sourceTable.sourceLine(at: 0xa000 + $0, read: readSource) }
+check(sourceLines.map { $0?.length } == [4, 2, 1, 3, 4, 32] && sourceLines[0]?.text == "START  LWPI WS      ; workspace"
+      && sourceLines[0]?.above == ["* Start here"] && sourceLines[3]?.above == ["       EVEN"], "xas99 source lines, relocated: \(sourceLines.map { $0?.length })")
 
 // With `-gpl listing`, a real one: every label against its cross-reference, if it has one
 if let index = CommandLine.arguments.firstIndex(of: "-gpl"), let data = FileManager.default.contents(atPath: CommandLine.arguments[index + 1]) {

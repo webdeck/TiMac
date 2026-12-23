@@ -1,0 +1,34 @@
+* A GPL cartridge that counts on the screen, for xga99 -c. See README.md.
+
+        grom >6000
+        aorg >0030              ; after the header -c makes
+
+count   equ  >8310              ; CPU RAM
+row     equ  >8312
+corner  equ  33                 ; VDP RAM
+text_len equ 6
+
+        .defm bump
+        inc  @$1
+        .endm
+
+start:
+        all  32
+        clr  @count
+        clr  @row
+        move text_len, g@title, v@corner
+loop    scan
+        .bump count
+        ceq  ';', @count        ; COUNT is no label here
+        br   !
+        clr  @count
+!       st   @count, v@corner+text_len
+        st   @count, v@corner+text_len+1(@row)
+        call wait
+        b    loop
+
+wait    ceq  @count+1, @count
+        rtn
+
+title   text 'TICKER'
+        end

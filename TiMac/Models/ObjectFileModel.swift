@@ -269,13 +269,13 @@ final class ObjectFileModel {
         let panel = NSOpenPanel()
         panel.title = "Load Symbols"
         panel.prompt = "Load"
-        panel.message = "Choose xas99 listings (-L) or symbol files (-E) of the program in memory, or a listing of the ROM or GROMs of the console or the cartridge inserted."
+        panel.message = "Choose xas99 listings (-L) or symbol files (-E) of the program in memory, or a listing (xas99's or xga99's -L, or TI's) of the ROM or GROMs of the console or the cartridge inserted."
         panel.allowsMultipleSelection = true
         panel.canChooseDirectories = false
         for url in Automation.run(panel) {
             do {
                 guard let file = Self.readSymbols(url) else {
-                    throw ObjectLoaderError("It isn't an assembler listing (xas99's -L, or TI's) or an xas99 symbol file (-E).")
+                    throw ObjectLoaderError("It isn't an assembler listing (xas99's or xga99's -L, or TI's) or an xas99 symbol file (-E).")
                 }
                 Automation.report(try addSymbols(url, file))
             } catch {

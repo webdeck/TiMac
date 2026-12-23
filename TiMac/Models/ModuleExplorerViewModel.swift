@@ -73,6 +73,18 @@ final class ModuleExplorerViewModel: RefreshableViewModel, HexEditable {
         }
     }
 
+    /// Shows the listing's source lines, where one is loaded, in the disassembly
+    var showsListing = false {
+        didSet {
+            if (showsListing != oldValue) {
+                refresh(force: true)
+            }
+        }
+    }
+    /// A listing of the bank's kind is loaded
+    private(set) var hasListing = false
+    var isListing: Bool { showsDisassembly && showsListing && hasListing }
+
     private(set) var disassembly: [MemoryPoolViewModel.DisassemblyLine] = []
     /// Find in the disassembly: `found` is the address of the line found
     @ObservationIgnored private(set) lazy var disassemblyFinder: TextFinder = {
@@ -241,6 +253,7 @@ final class ModuleExplorerViewModel: RefreshableViewModel, HexEditable {
         }
 
         if (showsDisassembly) {
+            update(\.hasListing, to: (bank.isGROM ? SymbolTable.currentGPL : SymbolTable.current).hasSource)
             update(\.disassembly, to: buildDisassembly(bank: bank, image: image))
         }
 
@@ -305,19 +318,31 @@ final class ModuleExplorerViewModel: RefreshableViewModel, HexEditable {
             let symbols = SymbolTable.currentGPL
             // A branch can go to a label in another GROM
             func grom(_ address: UInt16) -> UInt8 { isInBank(address) ? byte(address) : MemoryBus.shared.gromMemory.getByte(address) }
-            return GPLDisassembler.disassemble(from: start, count: count,
-                                               symbol: { symbols.gplOperand($0, $1, at: $2, read: grom) }, read: byte)
-                .prefix { isInBank($0.address) }
-                .map { .init(label: ">" + $0.address.hex() + ":", line: $0,
-                             symbol: symbols.isEmpty ? nil : symbols.gplLabel(at: $0.address, read: grom) ?? "") }
+            func decode(_ start: UInt16, _ count: Int) -> [MemoryPoolViewModel.DisassemblyLine] {
+                GPLDisassembler.disassemble(from: start, count: count,
+                                            symbol: { symbols.gplOperand($0, $1, at: $2, read: grom) }, read: byte)
+                    .prefix { isInBank($0.address) }
+                    .map { .init(label: ">" + $0.address.hex() + ":", line: $0,
+                                 symbol: symbols.isEmpty ? nil : symbols.gplLabel(at: $0.address, read: grom) ?? "") }
+            }
+            return showsListing && symbols.hasSource
+                ? MemoryPoolViewModel.DisassemblyLine.listing(from: start, rows: count, symbols: symbols, wordAligned: false, read: byte) { decode($0, 1).first }
+                    .filter { isInBank($0.address) }
+                : decode(start, count)
         }
         // Right for any bank: a cartridge's listing matches all of them
         let symbols = SymbolTable.current
-        return TMS9900Disassembler.disassemble(from: start, count: count, f18a: false, symbol: symbols.operand) { address in
-            UInt16(byte(address)) << 8 | UInt16(byte(address &+ 1))
-        }.prefix { isInBank($0.address) }
-            .map { .init(label: ">" + $0.address.hex() + ":", line: $0,
-                         symbol: symbols.isEmpty ? nil : symbols.label(at: $0.address) ?? "") }
+        func decode(_ start: UInt16, _ count: Int) -> [MemoryPoolViewModel.DisassemblyLine] {
+            TMS9900Disassembler.disassemble(from: start, count: count, f18a: false, symbol: symbols.operand) { address in
+                UInt16(byte(address)) << 8 | UInt16(byte(address &+ 1))
+            }.prefix { isInBank($0.address) }
+                .map { .init(label: ">" + $0.address.hex() + ":", line: $0,
+                             symbol: symbols.isEmpty ? nil : symbols.label(at: $0.address) ?? "") }
+        }
+        return showsListing && symbols.hasSource
+            ? MemoryPoolViewModel.DisassemblyLine.listing(from: start, rows: count, symbols: symbols, wordAligned: true, read: byte) { decode($0, 1).first }
+                .filter { isInBank($0.address) }
+            : decode(start, count)
     }
 
     /// Finds text in the bank's disassembly, from the line found (or the first shown) to the
@@ -341,7 +366,7 @@ final class ModuleExplorerViewModel: RefreshableViewModel, HexEditable {
                 guard !chunk.isEmpty else { break }
                 for line in chunk {
                     guard address < to else { break }
-                    if "\(line.label) \(line.code) \(line.text)".localizedCaseInsensitiveContains(text) {
+                    if line.searchText.localizedCaseInsensitiveContains(text) {
                         hit = address
                         if (!last) { return hit }
                     }

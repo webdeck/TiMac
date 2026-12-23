@@ -13,3 +13,5 @@ python3 "$xas" -q -R -i five.a99 -L "$out/GAME.lst" -o "$out/FIVE"
 # A listing of an older sub.a99
 cp "$out/sub.obj" "$out/old/sub.obj"
 sed 's/ 0585 / 0586 /' "$out/sub.lst" > "$out/old/sub.lst"
+# A GPL cartridge, with the xga99.py beside xas99.py
+python3 "$(dirname "$xas")/xga99.py" -q -c -n TICKER ../assembly-symbols/ticker.gpl -L "$out/ticker.lst" -S -E "$out/ticker.sym" -o "$out/ticker.rpk"

@@ -16,7 +16,7 @@ All under the CPU lock, without side effects:
 
 | Section | Source |
 |---|---|
-| GPL PC, previous and current instruction | `gplInstructionAddress`; the previous is `gplPC` at a fetch, else `previousGPLPC`. `GPLDisassembler`, one line each, from `gromMemory`; names and the label at the right from a listing of the console's or cartridge's GROMs (**Symbols** in `docs/object-files.md`) |
+| GPL PC, previous and current instruction | `gplInstructionAddress`; the previous is `gplPC` at a fetch, else `previousGPLPC`. `GPLDisassembler`, one line each, from `gromMemory`; names and the label at the right from a listing of the console's or cartridge's GROMs (**Symbols** in `docs/object-files.md`), and the current instruction's source line under it (**Source lines** there) |
 | STATUS | >837C. Bits 7–3: H, GT, COND, CARRY, OVF |
 | Status Block | >8370–>837F (GPL Programmer's Guide table 3.5): MAXMEM, DATSTK, SUBSTK, KEYBRD, KEY, JOYY, JOYX, RANDOM, TIMER, MOTION, VDPSTT, STATUS, CB, YPT, XPT |
 | Subroutine stack | Three lines reserved (`lineLimit(3, reservesSpace: true)`), so the window doesn't resize as the stacks grow and shrink. Words from >8300+SUBSTK down to >8380 (empty at SUBSTK >7E), top first. CALL, MOVE and SCAN push the return GROM address |

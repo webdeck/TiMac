@@ -229,6 +229,18 @@ final class MemoryPoolViewModel: RefreshableViewModel, HexEditable {
         }
     }
 
+    /// Shows the listing's source lines, where one is loaded, in the disassembly
+    var showsListing = false {
+        didSet {
+            if (showsListing != oldValue) {
+                refresh(force: true)
+            }
+        }
+    }
+    /// A listing of what this view shows is loaded
+    private(set) var hasListing = false
+    var isListing: Bool { showsDisassembly && showsListing && hasListing }
+
     /// Start positions left by the forward arrow, for the back arrow: a CPU address, or a card's
     /// physical address in the card page view. Any other change of start empties it.
     private(set) var disassemblyHistory: [Int] = []
@@ -313,10 +325,57 @@ final class MemoryPoolViewModel: RefreshableViewModel, HexEditable {
         let code: String
         let text: String
         /// Bytes in the instruction
-        let length: Int
+        private(set) var length: Int
         /// The loaded program's label at the address, empty for none; nil in views without labels
         var symbol: String? = nil
+        /// The listing's own line, in place of `text`, and the comments and other lines before it
+        private(set) var source: String? = nil
+        private(set) var above: [String] = []
         var id: UInt16 { address }
+        /// What Find looks in
+        var searchText: String { ([label, code, symbol ?? "", source ?? text] + above).joined(separator: " ") }
+
+        private init(_ line: SymbolFile.SourceLine, at address: UInt16, read: (UInt16) -> UInt8) {
+            label = ">" + address.hex() + ":"
+            self.address = address
+            length = max(1, line.length)
+            code = (0..<min(7, length)).map { read(address &+ UInt16($0)).hex() }.joined() + (length > 7 ? "…" : "")
+            text = line.text
+            source = line.text
+            above = line.above
+        }
+
+        /// The listing from `start` in up to `rows` rows, one for each source line. What no listing has, or no
+        /// longer matches, is disassembled by `line`.
+        static func listing(from start: UInt16, rows: Int, symbols: SymbolTable, wordAligned: Bool,
+                            read: (UInt16) -> UInt8, line: (UInt16) -> DisassemblyLine?) -> [DisassemblyLine] {
+            var result: [DisassemblyLine] = []
+            var address = Int(start), left = rows
+            while (left > 0 && address <= 0xffff) {
+                let at = UInt16(address)
+                var entry: DisassemblyLine
+                if let source = symbols.sourceLine(at: at, read: read) {
+                    entry = DisassemblyLine(source, at: at, read: read)
+                } else {
+                    guard let decoded = line(at) else { break }
+                    entry = decoded
+                    // Data that decodes as an instruction can run into the next statement
+                    entry.length = (1..<max(1, entry.length)).first { symbols.sourceLine(at: at &+ UInt16($0), read: read) != nil } ?? max(1, entry.length)
+                }
+                // An EVEN after BYTE or TEXT
+                if (wordAligned && (address + entry.length) & 1 != 0 && symbols.sourceLine(at: at &+ UInt16(entry.length), read: read) == nil) {
+                    entry.length += 1
+                }
+                if (entry.above.count >= left) {
+                    guard result.isEmpty else { break }
+                    entry.above = entry.above.suffix(left - 1)
+                }
+                result.append(entry)
+                left -= entry.above.count + 1
+                address += entry.length
+            }
+            return result
+        }
 
         init(label: String, line: TMS9900Disassembler.Line, symbol: String? = nil) {
             self.label = label
@@ -433,6 +492,7 @@ final class MemoryPoolViewModel: RefreshableViewModel, HexEditable {
         }
 
         if (showsDisassembly) {
+            update(\.hasListing, to: hasSource(showsCardPage: showsCardPage))
             update(\.disassembly, to: buildDisassembly(showsCardPage: showsCardPage))
             if (disassembler == .m6809) {
                 update(\.pc, to: TMS9900CPU.shared.synchronized { MBX.shared.board?.cpu.r.pc })
@@ -444,6 +504,14 @@ final class MemoryPoolViewModel: RefreshableViewModel, HexEditable {
         guard force || modeChanged || newBytes != bytes else { return }
         bytes = newBytes
         rows = buildRows()
+    }
+
+    private func hasSource(showsCardPage: Bool) -> Bool {
+        switch disassembler {
+        case .gpl: return SymbolTable.currentGPL.hasSource
+        case .m6809, nil: return false
+        default: return !showsCardPage && SymbolTable.current.hasSource
+        }
     }
 
     /// Decodes plain TMS9900 (no F18A GPU opcodes). In a card page view it runs on into the next
@@ -469,7 +537,7 @@ final class MemoryPoolViewModel: RefreshableViewModel, HexEditable {
             while (address < to) {
                 for line in disassemble(from: UInt16(truncatingIfNeeded: address), count: 512, showsCardPage: showsCardPage) {
                     guard address < to else { break }
-                    if "\(line.label) \(line.code) \(line.symbol ?? "") \(line.text)".localizedCaseInsensitiveContains(text) {
+                    if line.searchText.localizedCaseInsensitiveContains(text) {
                         hit = address
                         if (!last) { return hit }
                     }
@@ -512,10 +580,15 @@ final class MemoryPoolViewModel: RefreshableViewModel, HexEditable {
             let capacity = pool.capacity
             let symbols = SymbolTable.currentGPL
             func read(_ address: UInt16) -> UInt8 { poolByte(pool, UInt16(Int(address) % capacity)) }
-            return GPLDisassembler.disassemble(from: start, count: count,
-                                               symbol: { symbols.gplOperand($0, $1, at: $2, read: read) }, read: read)
-                .map { DisassemblyLine(label: ">" + $0.address.hex() + ":", line: $0,
-                                       symbol: symbols.isEmpty ? nil : symbols.gplLabel(at: $0.address, read: read) ?? "") }
+            func decode(_ start: UInt16, _ count: Int) -> [DisassemblyLine] {
+                GPLDisassembler.disassemble(from: start, count: count,
+                                            symbol: { symbols.gplOperand($0, $1, at: $2, read: read) }, read: read)
+                    .map { DisassemblyLine(label: ">" + $0.address.hex() + ":", line: $0,
+                                           symbol: symbols.isEmpty ? nil : symbols.gplLabel(at: $0.address, read: read) ?? "") }
+            }
+            return showsListing && symbols.hasSource
+                ? DisassemblyLine.listing(from: start, rows: count, symbols: symbols, wordAligned: false, read: read) { decode($0, 1).first }
+                : decode(start, count)
         }
         if (disassembler == .m6809) {
             let pool = pool
@@ -536,11 +609,16 @@ final class MemoryPoolViewModel: RefreshableViewModel, HexEditable {
         let pool = pool
         let capacity = pool.capacity
         let symbols = SymbolTable.current
-        return TMS9900Disassembler.disassemble(from: start, count: count, f18a: false, symbol: symbols.operand) { address in
-            let a = Int(address) % capacity
-            return UInt16(pool.getByte(UInt16(a))) << 8 | UInt16(pool.getByte(UInt16((a + 1) % capacity)))
-        }.map { DisassemblyLine(label: ">" + $0.address.hex() + ":", line: $0,
-                                symbol: symbols.isEmpty ? nil : symbols.label(at: $0.address) ?? "") }
+        func read(_ address: UInt16) -> UInt8 { pool.getByte(UInt16(Int(address) % capacity)) }
+        func decode(_ start: UInt16, _ count: Int) -> [DisassemblyLine] {
+            TMS9900Disassembler.disassemble(from: start, count: count, f18a: false, symbol: symbols.operand) { address in
+                UInt16(read(address)) << 8 | UInt16(read(address &+ 1))
+            }.map { DisassemblyLine(label: ">" + $0.address.hex() + ":", line: $0,
+                                    symbol: symbols.isEmpty ? nil : symbols.label(at: $0.address) ?? "") }
+        }
+        return showsListing && symbols.hasSource
+            ? DisassemblyLine.listing(from: start, rows: count, symbols: symbols, wordAligned: true, read: read) { decode($0, 1).first }
+            : decode(start, count)
     }
 
     /// A card's physical address as page and offset: >2A:F00: (SAMS), >0F:7FE0: (Myarc)

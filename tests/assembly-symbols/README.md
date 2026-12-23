@@ -1,8 +1,8 @@
 # Assembly symbols
 
-Labels from xas99 listings and symbol files in the CPU Explorer, Memory Explorer, Breakpoints window and MCP server. See **Symbols** in `docs/object-files.md`. The parser and relocation run without the app: `tools/object-loader-check/run.sh`.
+Labels from xas99 and xga99 listings, and xas99 symbol files, in the CPU Explorer, Memory Explorer, Breakpoints window and MCP server. See **Symbols** in `docs/object-files.md`. The parser and relocation run without the app: `tools/object-loader-check/run.sh`.
 
-Last run: 2026-12-22, passed on the 4A.
+Last run: 2026-12-22, passed on the 4A, except step 38 (FinalGROM 99), last run before the source lines were added.
 
 ## Setup
 
@@ -67,6 +67,28 @@ Needs a cartridge's own listings, which aren't committed: here Parsec's (`Parsec
 37. `save_state`, `remove_cartridge`, `load_state`: `WRTBYT` works. `quit` and launch: it still does.
 38. FinalGROM 99 with a folder of Parsec (`PARSECC.BIN`, `PARSECG.BIN`) and another image: no `WRTBYT` in the browser, >7338 once Parsec runs, none after Cartridges > Reset FinalGROM99.
 39. Remove Symbols, `quit`, launch: `WRTBYT` is an error.
+
+## xga99 listing
+
+`make-files.sh` makes `ticker.rpk`, `ticker.lst` and `ticker.sym` from `ticker.gpl`. Start with no cartridge and no symbols.
+
+40. `load_object` `ticker.lst`: "no cartridge is inserted". `ticker.sym`: an error. `open` `ticker.rpk`, `ticker.lst` again: 9 cartridge GROM symbols.
+41. `peek` grom `LOOP` is >603D (`03 90 10`), `TITLE` is `TICKER`; `COUNT` is an error, as it's an EQU.
+42. `breakpoints` with a GPL PC breakpoint (kind 13) at `"WAIT"`, start TICKER from the menu: it stops at "GPL PC reached >6056 (WAIT)".
+43. GROM Explorer, Disassembly from >6036: `MOVE TEXT_LEN FROM ROM(TITLE) TO RAM(CORNER)`, LOOP `SCAN`, `INC  @COUNT`, `BR   !`, `ST   @COUNT,RAM(CORNER+TEXT_LEN)`. The GPL Explorer shows WAIT and `CEQ  @COUNT+1,@COUNT`. Module Explorer, Disassembly: the same lines.
+44. `remove_cartridge`: `LOOP` is an error. `quit`, launch, `open` `ticker.rpk`: >603D again. Remove Symbols afterwards.
+
+## Source lines
+
+45. Editor/Assembler inserted, paused: `load_object` `hello.obj`, `step`. `state` has `Source HELLO  LWPI WS`, and the CPU Explorer the same under the instruction. While running, the rows below it stay in place.
+46. Memory Explorer, Disassembly, `A000`, check Listing: IDT, REF and DEF without addresses, then `HELLO  LWPI WS` marked ▶; `MSG    TEXT 'HELLO FROM TIMAC!'` is one row, and `WS     BSS  32` is followed by >A05A. The window is wider, and back to its width with Listing off.
+47. `poke` >A014 `0000` while paused: that row is disassembly, the others stay. 
+48. `ticker.rpk` and `ticker.lst`, GROM Explorer, Listing, `6030`: the comments and EQUs, then `all  32`. `Forward` starts after the last row, `Back` returns. Find `no label` selects >6040. Module Explorer: the same rows.
+49. A GPL PC breakpoint at `"LOOP+3"`: the GPL Explorer shows `ceq  ';', @count        ; COUNT is no label here`.
+
+50. Put a 100-character comment on an instruction in a copy of `ticker.gpl` and `hello.a99`, assemble and load them: every explorer that shows it keeps its width, and scrolls sideways to the comment's end.
+
+51. `con4ar0.txt` and `congrom.txt`, Listing: from >0060, `MOVB @R6LB,@GRMWA(R13) ) Load GROM address`, and the comment block above ABOPS; GROM >4DEB `EXEC20 CASE @ERRCOD+1         WHAT TYPE OF RETURN`. While running with the CPU, GPL, Memory and GROM Explorers open, >8379 still counts 60 a second. Parsec's listings: >6B24 `ENDCHK CB   KEYBRD,H02           KEY BOARD# A TWO ALREADY?`.
 
 ## Without `-AutomationMenu`
 

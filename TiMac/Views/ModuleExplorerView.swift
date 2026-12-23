@@ -162,6 +162,9 @@ private struct ModuleBankDump: View {
                     Spacer()
                     PagingButtons(isDisassembly: model.showsDisassembly, canGoBack: model.canPageBack,
                                   canGoForward: model.canPageForward, back: model.pageBack, forward: model.pageForward)
+                    if (model.showsDisassembly && model.hasListing) {
+                        ListingToggle(isOn: $model.showsListing)
+                    }
                     Picker("", selection: $model.showsDisassembly) {
                         Text("Hex").tag(false)
                         Text("Disassembly").tag(true)
@@ -176,7 +179,11 @@ private struct ModuleBankDump: View {
                 ModuleFindBar(model: model)
 
                 VStack(alignment: .leading) {
-                    if (model.showsDisassembly) {
+                    if (model.isListing) {
+                        ListingScroller {
+                            MemoryDisassemblyView(lines: model.disassembly, pc: nil, finder: model.disassemblyFinder)
+                        }
+                    } else if (model.showsDisassembly) {
                         MemoryDisassemblyView(lines: model.disassembly, pc: nil, finder: model.disassemblyFinder)
                     } else {
                         ForEach(model.rows) { row in

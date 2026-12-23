@@ -170,6 +170,8 @@ private struct GPLInstructions: View {
                 Spacer()
             }
         }
+
+        InstructionSource(line: model.sourceLine)
     }
 }
 

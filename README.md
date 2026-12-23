@@ -386,7 +386,16 @@ For linked object files, load each one's listing: TiMac works out where each was
 
 It takes a listing of the console's GROMs too: TI's GPL source, assembled 08/25/82 with GPL Assembler 79.150, as one text file (TiMac doesn't include it).  The GPL Explorer, the GROM Explorer's disassembly and the **Breakpoints** window then show TI's names, for example `EXEC20 CASE @ERRCOD+1`.  On the TI-99/4QI, labels show only where its GROMs hold the same code.
 
-Listings of a cartridge work the same way: its ROM (an xas99 listing, or one in the TI assembler's format) and its GROMs (GPL source, in the same format as the console's).  Insert the cartridge first, then load them.  The labels, which the Module Explorer's disassembly shows too, stay while that cartridge is inserted, whether from an `.rpk` or as a FinalGROM 99 image, disappear when you remove it, and come back when you insert it again or restart TiMac.  A ROM listing has to match every bank of the cartridge, so one bank of a bank-switched cartridge is refused.
+Listings of a cartridge work the same way: its ROM (an xas99 listing, or one in the TI assembler's format) and its GROMs (an xga99 listing, or one in the same format as the console's).  Insert the cartridge first, then load them.  The labels, which the Module Explorer's disassembly shows too, stay while that cartridge is inserted, whether from an `.rpk` or as a FinalGROM 99 image, disappear when you remove it, and come back when you insert it again or restart TiMac.  A ROM listing has to match every bank of the cartridge, so one bank of a bank-switched cartridge is refused.
+
+For your own GPL program, assemble it with xga99's `-L` and `-S` options, for example `xga99.py -c game.gpl -L game.lst -S`, insert the cartridge it makes, and load `game.lst`.  Without `-S`, an `EQU` that isn't a plain number has no name.  xga99's symbol files (`-E`) are refused, because they have no code to check against the cartridge.
+
+**See your source, with its comments.** Once a listing is loaded, for 9900 or GPL code:
+
+- The CPU Explorer and GPL Explorer show the current instruction's source line under it.
+- In the Memory, GROM and Module Explorers, choose **Disassembly**, then check **Listing**.  Your source lines replace the disassembly, with the comments, `EQU`s and labels before each one, and Find searches them too.
+
+Code that no longer matches the listing shows as disassembly.  A symbol file (`-E`) has no source to show.
 
 ## Saved States
 

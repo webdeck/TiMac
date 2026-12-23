@@ -41,6 +41,8 @@ final class TMS9900ViewModel: RefreshableViewModel {
     private(set) var pc: UInt16 = 0
     private(set) var currentInstruction: InstructionDisplay?
     private(set) var previousInstruction: InstructionDisplay?
+    /// The current instruction's line in the listing loaded: empty for none, nil without a listing
+    private(set) var sourceLine: String?
     private(set) var registers: [UInt16] = [UInt16](repeating: 0, count: 16)
 
     // MARK: Editable fields
@@ -134,6 +136,7 @@ final class TMS9900ViewModel: RefreshableViewModel {
         var newInstrPC: UInt16 = 0
         var newCurrent: InstructionDisplay?
         var newPrevious: InstructionDisplay?
+        var newSourceLine: String?
         var newDebug = false
         var newRegisters = [UInt16](repeating: 0, count: 16)
         var newVdpAddress: UInt16 = 0
@@ -149,6 +152,8 @@ final class TMS9900ViewModel: RefreshableViewModel {
             newInstrPC = cpu.instrPC
             newCurrent = cpu.currentInstruction.map { InstructionDisplay($0) }
             newPrevious = cpu.previousInstruction.map { InstructionDisplay($0) }
+            let symbols = SymbolTable.current
+            newSourceLine = symbols.hasSource ? symbols.sourceLine(at: newInstrPC) { cpu.memory.readByte($0, ignoreSideEffects: true) }?.text ?? "" : nil
             newDebug = cpu.debugInstructions
             for register in 0..<16 {
                 newRegisters[register] = cpu.readRegister(UInt(register), instruction: nil, ignoreSideEffects: true)
@@ -169,6 +174,7 @@ final class TMS9900ViewModel: RefreshableViewModel {
         update(\.instrPC, to: newInstrPC)
         update(\.currentInstruction, to: newCurrent)
         update(\.previousInstruction, to: newPrevious)
+        update(\.sourceLine, to: newSourceLine)
         update(\.debugInstructions, to: newDebug)
         update(\.registers, to: newRegisters)
         update(\.vdpAddress, to: newVdpAddress)

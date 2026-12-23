@@ -3,7 +3,7 @@
 //  TiMac
 //
 //  Labels for the debugger: reads xas99's listing (-L, with or without -S) and symbol file (-E), and
-//  the TI assembler's listing (such as the console ROM's source), and the console GROMs' GPL listing,
+//  the TI assembler's listing (such as the console ROM's source), the console GROMs' GPL listing and xga99's,
 //  finds which module of a loaded program each belongs to, and relocates it. No emulator state,
 //  so tools/object-loader-check compiles it alone. See docs/object-files.md.
 //
@@ -28,11 +28,12 @@ struct SymbolFile {
     private(set) var relocatableBytes: [Int: UInt8] = [:]
     private(set) var absoluteBytes: [Int: UInt8] = [:]
 
-    /// A source line of the console GROMs' GPL listing, and the names its operands use
+    /// A source line of a GPL listing, and the names its operands use
     struct GPLLine {
         struct Name {
             /// As written: `FAC+2`
             let text: String
+            /// As in the code: CPU RAM counts from >8300
             let value: UInt16
             /// `@NAME`, `*NAME`, or inside `RAM(…)` or an index
             let isRAM: Bool
@@ -42,11 +43,30 @@ struct SymbolFile {
         let names: [Name]
     }
     private(set) var gplLines: [GPLLine] = []
+
+    /// A statement as the listing has it, comment and all
+    struct SourceLine: Equatable {
+        var address: Int
+        /// Its bytes; 0 at first for a BSS, which lists none
+        var length: Int
+        var isRelocatable = false
+        /// DATA, BYTE, TEXT or BSS of 9900 code, which the program may change
+        var isData = false
+        let text: String
+        /// The lines before it that make no code: comments, EQUs, labels on lines of their own
+        var above: [String]
+    }
+    private(set) var source: [SourceLine] = []
     var isGPL: Bool { !gplLines.isEmpty }
 
     /// nil if it's neither kind
     init?(name: String, bytes: [UInt8]) {
         self.name = name
+        if (bytes.starts(with: "XGA99 CROSS-ASSEMBLER".utf8)) {
+            readXGA99Listing(bytes)
+            guard isGPL else { return nil }
+            return
+        }
         if (bytes.prefix(4096).firstRange(of: Array("GPL ASSEMBLER ".utf8)) != nil) {
             readGPLListing(bytes)
             guard isGPL else { return nil }
@@ -65,6 +85,30 @@ struct SymbolFile {
         }
     }
 
+    /// A line's source column, as shown
+    private static func shown(_ text: String) -> String {
+        var text = text.replacingOccurrences(of: "\t", with: "        ")
+        while (text.last?.isWhitespace == true) {
+            text.removeLast()
+        }
+        return text
+    }
+
+    private mutating func addSource(_ line: SourceLine) {
+        var line = line
+        if let last = source.last, last.length == 0, last.isRelocatable == line.isRelocatable {
+            if (last.address == line.address) {
+                line.above = last.above + [last.text] + line.above
+                source.removeLast()
+            } else if (last.address < line.address) {
+                source[source.count - 1].length = line.address - last.address
+            }
+        }
+        // A file's worth of EQUs would fill the view
+        line.above = line.above.filter { !$0.isEmpty }.suffix(40)
+        source.append(line)
+    }
+
     /// Columns: line number, address, word (5, with r or e after one the linker changes), cycles (3), source
     private mutating func readListing(_ lines: ArraySlice<[Character]>, isTI: Bool) {
         enum Section { case relocatable, absolute, dummy, displaced, banked }
@@ -76,6 +120,8 @@ struct SymbolFile {
         var equates = Set<String>()
         // Several sources assembled at once are linked one after another, each listed from >0000
         var unitBase = 0, unitEnd = 0, hasEnded = false
+        /// Source lines without code, and whether the last with code can go on
+        var above: [String] = [], isOpen = false
 
         func add(_ name: String, _ address: Int) {
             if (section == .relocatable) {
@@ -120,7 +166,13 @@ struct SymbolFile {
             }
 
             // Words after a line's first have no line number, and no source
+            let end = address.map { unitBase * (section == .absolute ? 0 : 1) + $0 + (word == "    " ? 0 : word.contains(" ") ? 1 : 2) }
+            if let end = end, isOpen, line.first?.isNumber != true {
+                self.source[self.source.count - 1].length = end - self.source[self.source.count - 1].address
+            }
             guard line.first?.isNumber == true, let first = source.first else { continue }
+            above.append(Self.shown(String(source)))
+            isOpen = false
             let hasLabel = !first.isWhitespace && !"*;.".contains(first)
             var fields = source.split(maxSplits: 2, omittingEmptySubsequences: true) { $0.isWhitespace }.map { String($0) }
             var label: String? = nil
@@ -167,9 +219,19 @@ struct SymbolFile {
             if let label = label {
                 pending.append(label)
             }
-            if let address = address {
+            if let address = address, let end = end {
                 pending.forEach { add($0, address) }
                 pending = []
+                let text = above.removeLast()
+                if (section != .dummy && section != .banked) {
+                    let start = section == .absolute ? address : unitBase + address
+                    // One at the end has no next statement to tell its size
+                    let size = directive == "BSS" ? fields.dropFirst().first?.split(separator: " ").first.flatMap { $0.hasPrefix(">") ? Int($0.dropFirst(), radix: 16) : Int($0) } ?? 0 : 0
+                    addSource(SourceLine(address: start, length: max(size, end - start), isRelocatable: section != .absolute,
+                                         isData: ["DATA", "BYTE", "TEXT", "BSS", "BES"].contains(directive), text: text, above: above))
+                    isOpen = true
+                }
+                above = []
             }
         }
 
@@ -199,15 +261,20 @@ struct SymbolFile {
         var names: [Text: (name: String, value: Int)] = [:]
         var pending: [Text] = []
         var statements: [(address: Int, length: Int, source: Text)] = []
+        /// The statements' lines, and lines without code since the last
+        var listed: [(text: String, above: [String])] = [], above: [String] = []
 
         func finishSection() {
-            for statement in statements {
+            for (statement, line) in zip(statements, listed) {
+                addSource(SourceLine(address: statement.address, length: statement.length, text: line.text, above: line.above))
                 gplLines.append(GPLLine(address: UInt16(statement.address), length: statement.length,
                                         names: Self.gplNames(statement.source, names)))
             }
             names = [:]
             pending = []
             statements = []
+            listed = []
+            above = []
         }
 
         for line in bytes.split(whereSeparator: { $0 == 10 || $0 == 13 }) {
@@ -243,6 +310,7 @@ struct SymbolFile {
                 continue
             }
             var source = line.dropFirst(19)
+            above.append(Self.shown(String(decoding: source, as: UTF8.self)))
             if let first = source.first, first != 32, first != UInt8(ascii: "*") {
                 let label = source.prefix { $0 != 32 }
                 source = source.dropFirst(label.count).drop(while: { $0 == 32 })
@@ -264,18 +332,115 @@ struct SymbolFile {
             }
             pending = []
             statements.append((address, code.count / 2, source))
+            listed.append((above.removeLast(), above))
+            above = []
         }
         finishSection()
         gplLines.sort { $0.address < $1.address }
+    }
+
+    /// xga99's listing (-L, best with -S). Columns: line number (4, or 5 from line 10000), GROM address (5), one code
+    /// byte (10), source (14). The statement's other bytes follow on lines of their own.
+    private mutating func readXGA99Listing(_ bytes: [UInt8]) {
+        typealias Text = ArraySlice<UInt8>
+        let space = UInt8(ascii: " "), quote = UInt8(ascii: "'")
+        var found: [(name: String, value: Int?, isEquate: Bool)] = []
+        var pending: [Int] = []
+        var table: [String: Int] = [:]
+        var statements: [(address: Int, length: Int, source: Text)] = []
+        var listed: [(text: String, above: [String])] = [], above: [String] = []
+
+        for line in bytes.split(whereSeparator: { $0 == 10 || $0 == 13 }) {
+            // The -S table: `    LOOP................ >6002`, xas99's without its flags
+            if line.starts(with: "    ".utf8), let entry = Self.tableEntry(Array(String(decoding: line, as: UTF8.self) + " :")) {
+                table[entry.name] = entry.value
+                continue
+            }
+            let digits = line.prefix { (48...57).contains($0) }.count
+            let shift = max(0, digits - 4)
+            let address = Self.hex(line.dropFirst(5 + shift).prefix(4).filter { $0 != space })
+            // xga99 puts a BR or BS one column early from line 10000
+            let isEarly = shift > 0 && line.dropFirst(10).first != space
+            let code = Self.hex(line.dropFirst(10 + (isEarly ? 0 : shift)).prefix(2).filter { $0 != space })
+            if let address = address, let code = code {
+                absoluteBytes[address] = UInt8(code)
+            }
+            guard digits > 0 else {
+                if let address = address, let last = statements.last {
+                    statements[statements.count - 1].length = address + 1 - last.address
+                }
+                continue
+            }
+
+            above.append(Self.shown(String(decoding: line.dropFirst(14 + shift), as: UTF8.self)))
+            // Upper case, without the comment and what's in quotes, which could look like names or a comment
+            var source: [UInt8] = [], isText = false
+            for byte in line.dropFirst(14 + shift) {
+                if (byte == quote) {
+                    isText.toggle()
+                } else if (isText) {
+                    continue
+                } else if (byte == UInt8(ascii: ";")) {
+                    break
+                }
+                source += byte == 9 ? [space, space] : [(97...122).contains(byte) ? byte - 32 : byte]
+            }
+            guard source.first != UInt8(ascii: "*") else { continue }
+            var label = source.prefix { $0 != space }
+            let statement = source[label.endIndex...].drop { $0 == space }
+            let mnemonic = String(decoding: statement.prefix { $0 != space }, as: UTF8.self)
+            if (label.last == UInt8(ascii: ":")) {
+                label.removeLast()
+            }
+            if (!label.isEmpty) {
+                pending.append(found.count)
+                found.append((String(decoding: label, as: UTF8.self), nil, false))
+            }
+            if (mnemonic == "EQU") {
+                if let index = pending.popLast() {
+                    let operand = String(decoding: statement.dropFirst(3).drop { $0 == space }.prefix { $0 != space }, as: UTF8.self)
+                    found[index].isEquate = true
+                    found[index].value = operand.hasPrefix(">") ? Int(operand.dropFirst(), radix: 16) : Int(operand)
+                }
+                continue
+            }
+            if (["GROM", "AORG", "ORG"].contains(mnemonic)) {
+                // A label on a line before is where the code was, which only the table tells
+                pending = label.isEmpty ? [] : pending.suffix(1)
+            }
+            guard let address = address, code != nil else { continue }
+            pending.forEach { found[$0].value = address }
+            pending = []
+            statements.append((address, 1, statement))
+            listed.append((above.removeLast(), above))
+            above = []
+        }
+        for (statement, line) in zip(statements, listed) {
+            addSource(SourceLine(address: statement.address, length: statement.length, text: line.text, above: line.above))
+        }
+
+        var names: [Text: (name: String, value: Int)] = [:]
+        // The table has no local labels. A name only there may be a number.
+        for (name, value, isEquate) in found + Set(table.keys).subtracting(found.map(\.name)).sorted().map({ ($0, nil, true) }) {
+            guard let value = table[name] ?? value else { continue }
+            symbols.append(Symbol(name: name, value: value, isRelocatable: false, isEquate: isEquate))
+            names[Array(name.utf8)[...]] = (name, value)
+        }
+        gplLines = statements.map {
+            GPLLine(address: UInt16($0.address), length: $0.length, names: Self.gplNames($0.source, names, isXGA99: true))
+        }.sorted { $0.address < $1.address }
     }
 
     private static func hex<T: Collection>(_ digits: T) -> Int? where T.Element == UInt8 {
         digits.isEmpty ? nil : Int(String(decoding: digits, as: UTF8.self), radix: 16)
     }
 
-    /// The names, and names with offsets, in a statement's operands, up to its comment
-    private static func gplNames(_ source: ArraySlice<UInt8>, _ names: [ArraySlice<UInt8>: (name: String, value: Int)]) -> [GPLLine.Name] {
-        func isNameByte(_ byte: UInt8) -> Bool { (65...90).contains(byte) || (48...57).contains(byte) || "$?%".utf8.contains(byte) }
+    /// The names, and names with offsets, in a statement's operands, up to its comment. xga99's names count in
+    /// full, and its CPU RAM addresses are the CPU's: `@>8310`, beside `V@` and `G@` for VDP RAM and GROM.
+    private static func gplNames(_ source: ArraySlice<UInt8>, _ names: [ArraySlice<UInt8>: (name: String, value: Int)],
+                                 isXGA99: Bool = false) -> [GPLLine.Name] {
+        let nameMarks = Array((isXGA99 ? "$?%_." : "$?%").utf8)
+        func isNameByte(_ byte: UInt8) -> Bool { (65...90).contains(byte) || (48...57).contains(byte) || nameMarks.contains(byte) }
         var text = source.drop(while: { $0 == 32 })
         let operands = text.drop(while: { $0 != 32 }).drop(while: { $0 == 32 })
         if let comment = operands.firstRange(of: [32, 32]) {
@@ -292,7 +457,7 @@ struct SymbolFile {
             if let value = Int(word, radix: isHex ? 16 : 10) {
                 return (name: (isHex ? ">" : "") + word, value: value)
             }
-            return isHex ? nil : names[digits.prefix(6)]
+            return isHex ? nil : names[isXGA99 ? digits : digits.prefix(6)]
         }
 
         while let byte = text.first {
@@ -301,6 +466,7 @@ struct SymbolFile {
                 text = text.dropFirst()
                 continue
             }
+            let start = text.startIndex
             let isName = !(48...57).contains(byte) && byte != UInt8(ascii: ">")
             guard var (name, value) = term(), isName else { continue }
             while let sign = text.first, sign == UInt8(ascii: "+") || sign == UInt8(ascii: "-") {
@@ -309,7 +475,18 @@ struct SymbolFile {
                 name += (sign == UInt8(ascii: "+") ? "+" : "-") + next.name
                 value += sign == UInt8(ascii: "+") ? next.value : -next.value
             }
-            found.append(.init(text: name, value: UInt16(truncatingIfNeeded: value), isRAM: "@*(".utf8.contains(previous)))
+            var isRAM = "@*(".utf8.contains(previous)
+            if (isXGA99 && isRAM) {
+                let marks = String(decoding: source[..<start].suffix(2), as: UTF8.self)
+                if (marks == "G@") {
+                    isRAM = false
+                } else if (marks.hasSuffix("(") || marks == "(@") {
+                    value &= 0xff
+                } else if (marks != "V@") {
+                    value -= 0x8300
+                }
+            }
+            found.append(.init(text: name, value: UInt16(truncatingIfNeeded: value), isRAM: isRAM))
         }
         return found
     }
@@ -364,7 +541,13 @@ struct SymbolFile {
     }
 
     /// `SUB1   EQU  >0012    * REL`, or the label on a line before, and `; rel`. False if anything else is in it.
+    /// Not xga99's -E file, which has GROM addresses and no code to check them by: `SUB1:`, and `EQU >6012` without flags.
     private mutating func readEquates(_ lines: [[Character]]) -> Bool {
+        let words = lines.lazy.map { String($0).split { $0.isWhitespace } }.filter { !$0.isEmpty }.prefix(2)
+        if words.count == 2, let first = words.first, first.count == 1, first[0].hasSuffix(":"), first[0] == first[0].uppercased(),
+           words.last!.count == 2, words.last![0] == "EQU" {
+            return false
+        }
         var label: String? = nil
         for line in lines {
             var fields = String(line).split { $0.isWhitespace }.map { $0.uppercased() }
@@ -400,6 +583,7 @@ struct SymbolFile {
               relocatableBytes.keys.allSatisfy({ (0x6000..<0x8000).contains($0) }) else { return }
         (absoluteBytes, relocatableBytes) = (relocatableBytes, [:])
         symbols = symbols.map { Symbol(name: $0.name, value: $0.value, isRelocatable: false, isEquate: $0.isEquate) }
+        source.indices.forEach { source[$0].isRelocatable = false }
     }
 
     /// Whether anything in it moves with the program
@@ -499,7 +683,10 @@ struct SymbolTable {
     private var firmwareAddresses: [String: Set<UInt16>] = [:]
     /// The console and cartridge GROMs' source lines and code, in a table of GROM addresses
     private var gplLines: [SymbolFile.GPLLine] = []
-    private var gplBytes: [Int: UInt8] = [:]
+    private var listedBytes: [Int: UInt8] = [:]
+    /// The listings' statements, by address
+    private var source: [UInt16: SymbolFile.SourceLine] = [:]
+    var hasSource: Bool { !source.isEmpty }
 
     var isEmpty: Bool { addresses.isEmpty && firmwareAddresses.isEmpty }
 
@@ -515,6 +702,7 @@ struct SymbolTable {
             program.externals.forEach { add($0.name, $0.address, isLabel: false) }
         }
         for file in firmware {
+            addSource(file, base: 0)
             let block: UInt16 = file.isCartridge ? 3 : 0
             for symbol in file.symbols {
                 let at = UInt16(symbol.value & 0xffff)
@@ -546,10 +734,10 @@ struct SymbolTable {
             }
             addresses.merge(Self.addresses(symbols)) { first, _ in first }
             gplLines += file.gplLines
-            gplBytes.merge(file.absoluteBytes) { first, _ in first }
+            addSource(file, base: 0)
         }
         gplLines.sort { $0.address < $1.address }
-        ranges = Self.runs(gplBytes.keys)
+        ranges = Self.runs(listedBytes.keys)
         sortedLabels = labels.keys.sorted()
     }
 
@@ -562,6 +750,25 @@ struct SymbolTable {
             add(symbol.name, address, isLabel: isLabel)
         }
         ranges += Self.runs(file.absoluteBytes.keys)
+        addSource(file, base: base)
+    }
+
+    private mutating func addSource(_ file: SymbolFile, base: Int) {
+        listedBytes.merge(file.absoluteBytes) { first, _ in first }
+        listedBytes.merge(file.relocatableBytes.map { (($0.key + base) & 0xffff, $0.value) }) { first, _ in first }
+        for var line in file.source {
+            line.address = (line.address + (line.isRelocatable ? base : 0)) & 0xffff
+            let at = UInt16(line.address)
+            source[at] = source[at] ?? line
+        }
+    }
+
+    /// The listing's statement at an address, while memory holds its code
+    func sourceLine(at address: UInt16, read: (UInt16) -> UInt8) -> SymbolFile.SourceLine? {
+        guard let line = source[address], line.isData || (0..<line.length).allSatisfy({ offset in
+            listedBytes[Int(address) + offset].map { $0 == read(address &+ UInt16(offset)) } ?? true
+        }) else { return nil }
+        return line
     }
 
     private mutating func add(_ name: String, _ address: Int, isLabel: Bool) {
@@ -637,8 +844,8 @@ struct SymbolTable {
 
     /// Whether the GROMs hold the listing's code at an address
     private func isListed(_ address: UInt16, _ read: (UInt16) -> UInt8) -> Bool {
-        return gplBytes[Int(address)] != nil && (0..<4).allSatisfy { offset in
-            gplBytes[Int(address) + offset].map { $0 == read(address &+ UInt16(offset)) } ?? true
+        return listedBytes[Int(address)] != nil && (0..<4).allSatisfy { offset in
+            listedBytes[Int(address) + offset].map { $0 == read(address &+ UInt16(offset)) } ?? true
         }
     }
 

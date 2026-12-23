@@ -218,6 +218,9 @@ struct AutomationStateView: View {
             if let instruction = cpu.currentInstruction {
                 lines.append("Instruction \(hex(instruction.address, 4))\(symbols.location(instruction.address).map { " (\($0))" } ?? "")  \(instruction.symbolicDescription)")
             }
+            if let source = symbols.sourceLine(at: cpu.instrPC, read: { memory.readByte($0, ignoreSideEffects: true) }) {
+                lines.append("Source \(source.text)")
+            }
             let registers = (0..<16).map { hex(cpu.readRegister(UInt($0), instruction: nil, ignoreSideEffects: true), 4) }
             lines.append("R0-R7  " + registers[0..<8].joined(separator: " "))
             lines.append("R8-R15 " + registers[8..<16].joined(separator: " "))
@@ -227,6 +230,9 @@ struct AutomationStateView: View {
             lines.append("GPL PC \(gplPC)  at fetch \(cpu.pc == GPL.fetchPC)  STATUS \(hex(memory.readByte(GPL.status, ignoreSideEffects: true), 2))  "
                          + "DATSTK \(hex(memory.readByte(GPL.dataStackPointer, ignoreSideEffects: true), 2))  "
                          + "SUBSTK \(hex(memory.readByte(GPL.subroutineStackPointer, ignoreSideEffects: true), 2))")
+            if let source = cpu.gplInstructionAddress.flatMap({ SymbolTable.currentGPL.sourceLine(at: $0, read: { memory.gromMemory.getByte($0) }) }) {
+                lines.append("GPL source \(source.text)")
+            }
             // TI BASIC or Extended BASIC: the program line being run, and whether paused where the ROM starts it
             let basic = BasicMemory.live
             let dialect = BasicDialect.active(pc: cpu.pc)

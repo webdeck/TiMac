@@ -180,6 +180,8 @@ private struct TMS9900Instructions: View {
                 Spacer()
             }
         }
+
+        InstructionSource(line: model.sourceLine)
     }
 }
 
@@ -193,6 +195,24 @@ struct InstructionLocation: View {
         Text(verbatim: location ?? "")
             .foregroundColor(.gray)
             .lineLimit(1)
+    }
+}
+
+
+/// The current instruction's line in the listing, a row that stays while one is loaded
+struct InstructionSource: View {
+    let line: String?
+
+    var body: some View {
+        if let line = line {
+            ListingScroller {
+                Text(verbatim: line.isEmpty ? " " : line)
+                    .foregroundStyle(.secondary)
+            }
+            // Back to its start at each instruction, and as tall with the scroll bar as without
+            .id(line)
+            .frame(height: 34, alignment: .top)
+        }
     }
 }
 

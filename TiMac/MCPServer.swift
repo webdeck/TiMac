@@ -476,7 +476,7 @@ struct MCPTools {
             + "but not started. While paused it stops at the entry. Lists the modules, DEFs and addresses. Relative paths are "
             + "in the granted folder. xas99 listings (-L) and symbol files (-E) in files, or beside the program with its name "
             + "(.lst, .sym, .equ), give the debugger labels: in state, breakpoint hits and disassemblies, and as addresses in peek, "
-            + "poke and breakpoints. Symbol files alone are added to the program already loaded; a listing of the ROM or GROMs (GPL) "
+            + "poke and breakpoints. Symbol files alone are added to the program already loaded; a listing of the ROM or GROMs (GPL, xga99's too) "
             + "of the console, or of the cartridge inserted, labels those.",
         inputSchema: ["type": "object", "properties": [
             "files": ["type": "array", "items": ["type": "string"], "description": "Paths; for an option 5 program, its first file is enough"],

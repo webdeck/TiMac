@@ -54,6 +54,8 @@ final class GPLViewModel: RefreshableViewModel {
     private(set) var hasGPLPC = false
     private(set) var currentInstruction: GPLInstructionDisplay?
     private(set) var previousInstruction: GPLInstructionDisplay?
+    /// The current instruction's line in the listing loaded: empty for none, nil without a listing
+    private(set) var sourceLine: String?
     /// >8370->837F
     private(set) var statusBlock = [UInt8](repeating: 0, count: 16)
     /// Return addresses, top first
@@ -129,6 +131,7 @@ final class GPLViewModel: RefreshableViewModel {
         var newPreviousAddress: UInt16?
         var newCurrent: GPLInstructionDisplay?
         var newPrevious: GPLInstructionDisplay?
+        var newSourceLine: String?
         var newStatusBlock = [UInt8](repeating: 0, count: 16)
         var newSubroutineStack: [UInt16] = []
         var newDataStack: [UInt8] = []
@@ -157,6 +160,7 @@ final class GPLViewModel: RefreshableViewModel {
             newPreviousAddress = newIsAtFetch ? cpu.gplPC : cpu.previousGPLPC
             newCurrent = line(newCurrentAddress)
             newPrevious = line(newPreviousAddress)
+            newSourceLine = symbols.hasSource ? newCurrentAddress.flatMap { symbols.sourceLine(at: $0, read: read)?.text } ?? "" : nil
 
             for i in 0..<16 {
                 newStatusBlock[i] = byte(Self.statusBlockStart + UInt16(i))
@@ -192,6 +196,7 @@ final class GPLViewModel: RefreshableViewModel {
         update(\.gplPC, to: newCurrentAddress ?? 0)
         update(\.currentInstruction, to: newCurrent)
         update(\.previousInstruction, to: newPrevious)
+        update(\.sourceLine, to: newSourceLine)
         update(\.statusBlock, to: newStatusBlock)
         update(\.status, to: newStatusBlock[Int(GPL.status - Self.statusBlockStart)])
         update(\.dataStackPointer, to: newStatusBlock[Int(GPL.dataStackPointer - Self.statusBlockStart)])
