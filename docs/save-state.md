@@ -35,7 +35,7 @@ A binary plist (`PropertyListEncoder`) of `EmulatorSnapshot`: `version` (1; a ne
 
 ## What is not exact
 
-- **PICO9918 / F18A** goes through the public `pico9918_debug_*` API: reset, replay the GLASSWORK unlock (R57 = >1C twice) when unlocked, write VRAM/GPU RAM/palette, re-arm the GPU, set the 64 registers, GPU WP/status/PC, the VRAM address, render a frame, then the status registers. Lost: a half-written address or palette write and the read-ahead byte. The core's reset re-arms its splash, so the PICO splash overlay shows after a restore, as after Reset.
+- **PICO9918 / F18A** goes through the public `pico9918_debug_*` API: reset, replay the GLASSWORK unlock (R57 = >1C twice) when unlocked, write VRAM/GPU RAM/palette, re-arm the GPU, set the 64 registers, GPU registers/status/PC, the VRAM address, render a frame, then the status registers. Lost: a half-written address or palette write and the read-ahead byte. The core's reset re-arms its splash, so the PICO splash overlay shows after a restore, as after Reset. A V9938 also keeps all its VRAM, port latches and command engine (`timac_v9938_save`, a copy of the core's struct, dropped with a message if a later core changes its size). States from before pico9918-core 2.0 hold the GPU's registers in the memory map at `gpuWP`; `savedGPURegisters` reads them.
 - **TIPI** reconnects fresh; a message in flight is lost.
 - **The clock chip** comes back with the saved time.
 - **The keyboard matrix** isn't saved (keys come up released).

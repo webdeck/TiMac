@@ -1,0 +1,112 @@
+// Checks what TiMac adds to pico9918-core's V9938 (Packages/PICO9918Core/shim): fitting it, the
+// ports, commands paced by rendered lines, double rows, saving and loading, and changing back.
+// Run with tools/v9938-check/run.sh.
+
+#include "PICO9918Core.h"
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+static int failures;
+#define CHECK(what, want, got) check(what, (long)(want), (long)(got))
+static void check(const char* what, long want, long got)
+{
+  if (want == got) return;
+  ++failures;
+  printf("FAIL %s: want %ld got %ld\n", what, want, got);
+}
+
+static void reg(pico9918_t* v, uint8_t r, uint8_t value)
+{
+  pico9918_write_port(v, 1, value);
+  pico9918_write_port(v, 1, 0x80 | r);
+}
+
+static uint16_t rows = 240;
+
+static void frame(pico9918_t* v)
+{
+  static uint16_t line[552];
+  pico9918_scanline_params_t scan = {552, rows, false, 0};
+  for (uint16_t y = 0; y < rows; ++y)
+  {
+    pico9918_frame_scanline(v, y, &scan, line);
+    pico9918_cmd_step(v, UINT32_MAX);
+  }
+  pico9918_frame_end_of_scanline(v);
+  pico9918_frame_porch(v);
+  pico9918_frame_display_t display = {480, false, 2, rows};
+  pico9918_frame_end(v, 25.0f, 60.0f, &display);
+  rows = display.vVirtualPixels;
+}
+
+int main(void)
+{
+  pico9918_t* const v = pico9918_new();
+  timac_v9938_fit(v);
+  pico9918_reset(v);
+  CHECK("active after a reset", 1, timac_v9938_active(v));
+  CHECK("ports 2 and 3", 1, timac_v9938_has_ports(v));
+
+  // An F18A unlock doesn't take
+  for (int i = 0; i < 2; ++i) reg(v, 57, PICO9918_R57_UNLOCK);
+  CHECK("no F18A unlock", 0, pico9918_unlocked(v));
+
+  // Palette through port 2: entry 5, red 7, blue 3, green 1
+  reg(v, 16, 5);
+  pico9918_write_port(v, 2, 0x73);
+  pico9918_write_port(v, 2, 0x01);
+  CHECK("palette entry", 0xF26, pico9918_debug_palette(v, 5) & 0xFFF);
+
+  // Graphic 4, display on, then HMMV fills 256 x 256 with >5A through the indirect port
+  reg(v, 0, 0x06);
+  reg(v, 1, 0x40);
+  reg(v, 17, 36);
+  const uint8_t fill[] = {0, 0, 0, 0, 0, 1, 0, 1, 0x5A, 0, 0xC0};
+  for (size_t i = 0; i < sizeof(fill); ++i) pico9918_write_port(v, 3, fill[i]);
+  CHECK("command running", 1, timac_v9938_status(v, 2) & 1);
+  frame(v);
+  CHECK("still running after a frame", 1, timac_v9938_status(v, 2) & 1);
+
+  // Saved mid-command: the rest of the command gives the same VRAM after loading
+  uint8_t* const vram   = timac_v9938_vram(v);
+  uint8_t* const memory = malloc(TIMAC_V9938_VRAM_BYTES);
+  void* const state     = malloc(timac_v9938_state_size());
+  memcpy(memory, vram, TIMAC_V9938_VRAM_BYTES);
+  timac_v9938_save(v, state);
+  int frames = 1;
+  while ((timac_v9938_status(v, 2) & 1) && frames < 60) frame(v), ++frames;
+  CHECK("command ends", 0, timac_v9938_status(v, 2) & 1);
+  CHECK("filled to the end", 0x5A, vram[0x7FFF]);
+  CHECK("nothing past it", 0, vram[0x8000]);
+  memcpy(vram, memory, TIMAC_V9938_VRAM_BYTES);
+  timac_v9938_load(v, state);
+  CHECK("loaded mid-command", 1, timac_v9938_status(v, 2) & 1);
+  CHECK("not filled yet", 0, vram[0x7FFF]);
+  for (int i = 1; i < frames; ++i) frame(v);
+  CHECK("filled again", 0x5A, vram[0x7FFF]);
+
+  // R#14's bank, and the byte a read returns next
+  reg(v, 14, 5);
+  pico9918_write_port(v, 1, 0x34);
+  pico9918_write_port(v, 1, 0x40 | 0x12);
+  CHECK("write address", 0x15234, timac_v9938_address(v, 0));
+  pico9918_write_port(v, 0, 0x77);
+  CHECK("written", 0x77, vram[0x15234]);
+  CHECK("address behind", 0x15234, timac_v9938_address(v, -1));
+
+  // IL and EO: twice the rows
+  reg(v, 9, 0x8C);
+  frame(v);
+  CHECK("double rows", 480, rows);
+
+  // Any other chip drops the V9938
+  pico9918_set_chip(v, PICO9918_CHIP_TMS9918A);
+  pico9918_config_apply_now(v, true);
+  pico9918_reset(v);
+  CHECK("TMS9918A after it", 0, timac_v9938_active(v));
+
+  printf(failures ? "%d failed\n" : "OK\n", failures);
+  return failures != 0;
+}

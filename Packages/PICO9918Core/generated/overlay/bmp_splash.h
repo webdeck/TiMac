@@ -22,14 +22,14 @@ _Static_assert(sizeof(PICO9918_PIXEL_T) == PICO9918_ASSET_PIXEL_SIZE,
 #endif
 
 /* source: /Users/mriccio/src/TiMac/Packages/PICO9918Core/pico9918-core/src/overlay/res/splash.png
- * size  : 176px x 10px
- *       : 440 bytes
+ * size  : 180px x 10px
+ *       : 450 bytes
  * format: PICO9918_PIXEL_T palette (pram-order RGB444 via PICO9918_PIXEL_FROM_RGB12), 2bpp indexed image
  */
 extern PICO9918_PIXEL_T splash_pal[];
 extern uint8_t splash[];
-#define SPLASH_WIDTH  176
+#define SPLASH_WIDTH  180
 #define SPLASH_HEIGHT 10
-const int splashWidth = 176;
+const int splashWidth = 180;
 const int splashHeight = 10;
 

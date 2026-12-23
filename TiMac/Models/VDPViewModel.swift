@@ -114,6 +114,7 @@ final class VDPViewModel: RefreshableViewModel {
     // the status counters change on every refresh, the palette rarely.
 
     /// The F18A panel is shown (and the window is wider).
+    private(set) var v9938: V9938State? = nil
     private(set) var hasF18A = false
     private(set) var f18aRegisters = [UInt8](repeating: 0, count: 64)
     private(set) var f18aStatus = [UInt8](repeating: 0, count: 16)
@@ -133,6 +134,8 @@ final class VDPViewModel: RefreshableViewModel {
 
     /// The tabs this chip has: the F18A's only while it's unlocked, the configuration only on a PICO9918.
     var tabs: [VDPTab] {
+        // The Tables and Sprites tabs decode only the TMS9918A's tables
+        if (v9938 != nil) { return [.registers, .vram] }
         var tabs: [VDPTab] = [.registers]
         if (hasF18A) {
             tabs += [.enhanced, .palette, .status, .gpu]
@@ -172,7 +175,6 @@ final class VDPViewModel: RefreshableViewModel {
     }
 
     func setGPUPC(_ value: UInt16) { applyEdit { vdp.setGPUPC(value) } }
-    func setGPUWP(_ value: UInt16) { applyEdit { vdp.setGPUWP(value) } }
     func setGPUStatus(_ value: UInt16) { applyEdit { vdp.setGPUStatus(value) } }
     func setGPURegister(_ register: Int, _ value: UInt16) { applyEdit { vdp.setGPURegister(register, value) } }
 
@@ -226,6 +228,8 @@ final class VDPViewModel: RefreshableViewModel {
         update(\.numActiveSprites, to: vdp.numActiveSprites)
         update(\.fifthSpriteNumber, to: String(status & 0x1f).leftPad(toLength: 2))
 
+        update(\.v9938, to: vdp.v9938State)
+
         let f18a = vdp.f18aState
         update(\.hasF18A, to: f18a != nil)
         if let f18a = f18a {
@@ -233,7 +237,7 @@ final class VDPViewModel: RefreshableViewModel {
             update(\.f18aStatus, to: f18a.status)
             update(\.f18aPalette, to: f18a.palette)
             update(\.gpu, to: F18AGPUState(isRunning: f18a.isGPURunning, isArmed: f18a.isGPUArmed, pc: f18a.gpuPC,
-                                           wp: f18a.gpuWP, status: f18a.gpuStatus, registers: f18a.gpuRegisters))
+                                           status: f18a.gpuStatus, registers: f18a.gpuRegisters))
             update(\.memoryRegions, to: vdp.debugRegions)
         }
         if (selectedTab == .gpu), let map = vdp.debugMemory {
@@ -378,7 +382,6 @@ struct F18AGPUState: Equatable {
     var isRunning = false
     var isArmed = false
     var pc: UInt16 = 0
-    var wp: UInt16 = 0
     var status: UInt16 = 0
     var registers = [UInt16](repeating: 0, count: 16)
 }

@@ -3,7 +3,7 @@
 //  TiMac
 //
 //  The VDP from visrealm's pico9918-core (MIT, Packages/PICO9918Core): a TMS9918, TMS9918A,
-//  F18A, PICO9918 or PICO9918 PRO, chosen in Settings.
+//  F18A, PICO9918, PICO9918 PRO or V9938, chosen in Settings.
 //
 
 import Foundation
@@ -24,8 +24,10 @@ final class PICO9918VDP: VideoDisplayProcessor {
     /// 512 picture pixels (a TI pixel is two) and 20 of border each side: 10 TI pixels.
     static let frameWidth = 552
     /// The core's progressive frame: 240 virtual lines, 24 of border above and below 192 rows
-    /// (none in the F18A's 30-row mode).
-    static let maxFrameHeight = 240
+    /// (none in the F18A's 30-row mode). Twice that with double rows: the PICO9918's R0 bit, or a
+    /// V9938 interlacing its even and odd pages.
+    static let frameHeight = 240
+    static let maxFrameHeight = 480
     static let vramSize = 0x4000
 
     private let core: OpaquePointer
@@ -65,8 +67,13 @@ final class PICO9918VDP: VideoDisplayProcessor {
     /// A copy of VRAM for the VRAM view, refreshed after every frame (and after a reset or
     /// step while paused). Edits in the view are written through `pokeVRAM`.
     let vram = MemoryPool(capacity: PICO9918VDP.vramSize, readOnly: false)
-    /// shortcut: the map is cut at 64K (the view addresses it with UInt16), which leaves out
-    /// the GPU workspace overflow past >FFFF; widen MemoryPoolViewModel to show it.
+    /// The V9938's 128K, refreshed with `vram`, which stays its first 16K.
+    let v9938VRAM = MemoryPool(capacity: 0x20000, readOnly: false)
+    /// The V9938 answers: `type` is .v9938, or a PICO9918's configuration has it as the base.
+    /// Refreshed at resets and after every frame, when the core applies a configuration.
+    private(set) var isV9938 = false
+    /// shortcut: the map is cut at 64K (the view addresses it with UInt16), which is
+    /// all of it now; widen MemoryPoolViewModel if it grows.
     static let debugMapSize = min(Int(pico9918_gpu_mem_size()), 0x10000)
     /// A copy of the whole debug map for the Memory view, refreshed with `vram` while unlocked.
     private let debugMap = MemoryPool(capacity: PICO9918VDP.debugMapSize, readOnly: false)
@@ -101,6 +108,7 @@ final class PICO9918VDP: VideoDisplayProcessor {
         case .f18a:               return "F18A"
         case .pico9918:           return "PICO9918"
         case .pico9918Pro:        return "PICO9918 PRO"
+        case .v9938:              return "V9938"
         }
     }
 
@@ -123,10 +131,17 @@ final class PICO9918VDP: VideoDisplayProcessor {
                 state.gpuRegisters[i] = pico9918_gpu_reg_value(core, UInt8(i))
             }
             state.gpuPC = pico9918_gpu_pc(core)
-            state.gpuWP = pico9918_gpu_wp(core)
             state.gpuStatus = pico9918_gpu_status(core)
             state.isGPUArmed = pico9918_debug_gpu_armed(core)
             return state
+        }
+    }
+
+    var v9938State: V9938State? {
+        guard isV9938 else { return nil }
+        return lock.withLockUnchecked {
+            V9938State(registers: (0..<47).map { pico9918_debug_reg(core, UInt8($0)) },
+                       status: (0..<10).map { timac_v9938_status(core, UInt8($0)) })
         }
     }
 
@@ -142,15 +157,22 @@ final class PICO9918VDP: VideoDisplayProcessor {
     func setChip(_ type: VDPType) {
         lock.withLockUnchecked {
             self.type = type
-            let chip: pico9918_chip_t
+            let chip: pico9918_chip_t?
             switch type {
             case .builtIn, .tms9918a: chip = PICO9918_CHIP_TMS9918A
             case .tms9918:            chip = PICO9918_CHIP_TMS9918
             case .f18a:               chip = PICO9918_CHIP_F18A
             case .pico9918:           chip = PICO9918_CHIP_PICO9918
             case .pico9918Pro:        chip = PICO9918_CHIP_PICO9918_PRO
+            case .v9938:              chip = nil
             }
-            pico9918_set_chip(core, chip)
+            if let chip = chip {
+                pico9918_set_chip(core, chip)
+                // A chip without a configuration block drops the V9938 base only when one is applied
+                pico9918_config_apply_now(core, true)
+            } else {
+                timac_v9938_fit(core)
+            }
             // A reset keeps the mask, so it's cleared here or the new chip would inherit it
             pico9918_debug_set_suppress(core, 0)
             if (hasConfig) {
@@ -234,8 +256,9 @@ final class PICO9918VDP: VideoDisplayProcessor {
             gpuInstructionsPerSecond = 0
         }
         vPixelScale = 2
-        vVirtualPixels = UInt16(Self.maxFrameHeight)
+        vVirtualPixels = UInt16(Self.frameHeight)
         triggerScanline = 192
+        isV9938 = timac_v9938_active(core)
         updateInterruptLine()
     }
 
@@ -278,30 +301,38 @@ final class PICO9918VDP: VideoDisplayProcessor {
     // MARK: Ports (CPU thread)
 
     func mappedRead(_ portAddress: UInt16, instruction: TMS9900Instruction? = nil) -> UInt8 {
-        lock.withLockUnchecked {
-            if ((portAddress & 0x0002) != 0) {
-                let status = pico9918_read_status(core)
+        // A14 is MODE and A13 MODE1, which only a V9938 has: the others see the first two ports again
+        let port = UInt8((portAddress >> 1) & 3)
+        return lock.withLockUnchecked {
+            let value = pico9918_read_port(core, port)
+            if ((port & 1) != 0) {
                 updateInterruptLine()
-                serviceGPULocked()
-                return status
             }
-            let data = pico9918_read_data(core)
             serviceGPULocked()
-            return data
+            return value
         }
     }
 
     func mappedWrite(_ portAddress: UInt16, _ value: UInt8, instruction: TMS9900Instruction? = nil) {
+        let port = UInt8((portAddress >> 1) & 3)
         lock.withLockUnchecked {
-            if ((portAddress & 0x0002) != 0) {
-                pico9918_write_addr(core, value)
+            pico9918_write_port(core, port, value)
+            if ((port & 1) != 0) {
                 // A register write can enable interrupts with the frame flag already set
                 updateInterruptLine()
-            } else {
-                pico9918_write_data(core, value)
             }
             serviceGPULocked()
         }
+    }
+
+    func isV9938Port(_ portAddress: UInt16) -> Bool {
+        guard isV9938, (portAddress & 0x0004) != 0 else { return false }
+        return lock.withLockUnchecked { timac_v9938_has_ports(core) }
+    }
+
+    func dataPortAddress(readAhead: Bool) -> Int {
+        guard isV9938 else { return (Int(address) - (readAhead ? 1 : 0)) & (Self.vramSize - 1) }
+        return lock.withLockUnchecked { Int(timac_v9938_address(core, readAhead ? -1 : 0)) }
     }
 
     // MARK: Rendering
@@ -339,16 +370,22 @@ final class PICO9918VDP: VideoDisplayProcessor {
         let lines = min(Int(vVirtualPixels), Self.maxFrameHeight)
         var scan = pico9918_scanline_params_t(hVirtualPixels: UInt16(Self.frameWidth), vVirtualPixels: vVirtualPixels,
                                               interlaced: false, interlacedFieldOrder: 0)
+        // Double rows: two of the core's lines in the time of one
+        let doubling = lines > Self.frameHeight ? 2 : 1
         var triggered = false
         // True while every pixel so far is doubled (all modes but 80 columns): the frame is
         // then published at half width, which halves the UI's cost of drawing it
         var isDoubled = true
         for y in 0..<lines {
             if (paced) {
-                clock.waitForLine(y)
+                clock.waitForLine(y / doubling)
             }
             lock.withLockUnchecked {
                 _ = pico9918_frame_scanline(core, UInt16(y), &scan, lineBuffer)
+                if (isV9938) {
+                    // As far as the time this line gave the command engine goes
+                    _ = pico9918_cmd_step(core, UInt32.max)
+                }
                 serviceGPULocked()
                 if (UInt32(y) == triggerScanline) {
                     pico9918_frame_end_of_scanline(core)
@@ -386,8 +423,13 @@ final class PICO9918VDP: VideoDisplayProcessor {
             triggerScanline = geometry.triggerScanline
             updateInterruptLine()
 
-            _ = pico9918_debug_read(core, 0, vram.bytes.baseAddress, Self.vramSize)
+            isV9938 = timac_v9938_active(core)
+            copyVRAMLocked()
             copyDebugMapLocked()
+            if (isV9938) {
+                sprites = v9938SpriteCountLocked()
+                return
+            }
             let attributes = Int(VDPRegisterTables(registers: registersLocked()).spriteAttributeBaseAddr)
             let bytes = vram.bytes
             sprites = VDPSpriteRow.skipReasons(base: attributes, vr49: pico9918_debug_reg(core, 49),
@@ -470,6 +512,14 @@ final class PICO9918VDP: VideoDisplayProcessor {
     /// Writes a VRAM view edit to the core and to the view's copy. The screen isn't redrawn:
     /// rendering a scanline also runs the GPU and changes status, so it waits for the next frame.
     func pokeVRAM(_ address: Int, _ value: UInt8) {
+        if (isV9938) {
+            let address = address & (v9938VRAM.capacity - 1)
+            lock.withLockUnchecked {
+                timac_v9938_vram(core)[address] = value
+                copyVRAMLocked()
+            }
+            return
+        }
         let address = address & (Self.vramSize - 1)
         vram.setByte(address, value)
         lock.withLockUnchecked {
@@ -480,7 +530,13 @@ final class PICO9918VDP: VideoDisplayProcessor {
     func liveVRAM() -> [UInt8] {
         var bytes = [UInt8](repeating: 0, count: Self.vramSize)
         lock.withLockUnchecked {
-            bytes.withUnsafeMutableBufferPointer { _ = pico9918_debug_read(core, 0, $0.baseAddress, Self.vramSize) }
+            bytes.withUnsafeMutableBufferPointer {
+                if (isV9938) {
+                    memcpy($0.baseAddress!, timac_v9938_vram(core), Self.vramSize)
+                } else {
+                    _ = pico9918_debug_read(core, 0, $0.baseAddress, Self.vramSize)
+                }
+            }
         }
         return bytes
     }
@@ -494,15 +550,48 @@ final class PICO9918VDP: VideoDisplayProcessor {
         }
     }
 
+    /// Caller holds `lock`.
+    private func copyVRAMLocked() {
+        if (isV9938) {
+            let memory = timac_v9938_vram(core)!
+            memcpy(vram.bytes.baseAddress!, memory, Self.vramSize)
+            memcpy(v9938VRAM.bytes.baseAddress!, memory, v9938VRAM.capacity)
+        } else {
+            _ = pico9918_debug_read(core, 0, vram.bytes.baseAddress, Self.vramSize)
+        }
+    }
+
+    /// Sprites ahead of the terminator, >D0 or in sprite mode 2 (G3 to G7) >D8. Caller holds `lock`,
+    /// after `copyVRAMLocked`.
+    private func v9938SpriteCountLocked() -> Int {
+        let r = [0, 1, 5, 8, 11].map { Int(pico9918_debug_reg(core, $0)) }
+        // No sprites in text modes (M1) or with SPD set
+        guard (r[1] & 0x10) == 0, (r[3] & 0x02) == 0 else { return 0 }
+        let isMode2 = (r[0] & 0x0C) != 0
+        let isPlanar = (r[0] & 0x0A) == 0x0A
+        var base = ((r[4] & 0x03) << 15) | (r[2] << 7)
+        if (isMode2) {
+            base = (base & ~0x3FF) | 0x200
+        }
+        let bytes = v9938VRAM.bytes
+        return (0..<32).first { sprite in
+            let logical = base + sprite * 4
+            // G6 and G7 interleave the two 64K halves
+            let address = isPlanar ? ((logical & 1) << 16) | (logical >> 1) : logical
+            return bytes[address & 0x1FFFF] == (isMode2 ? 0xD8 : 0xD0)
+        } ?? 32
+    }
+
     /// After a debugger edit while paused: the views read the copies, not the core.
     private func refreshCopiesLocked() {
-        _ = pico9918_debug_read(core, 0, vram.bytes.baseAddress, Self.vramSize)
+        copyVRAMLocked()
         copyDebugMapLocked()
         updateInterruptLine()
     }
 
     var layerMask: VDPLayerMask? {
-        get { lock.withLockUnchecked { VDPLayerMask(rawValue: pico9918_debug_suppress(core)) } }
+        // The core's V9938 renderer has no layers to leave out
+        get { isV9938 ? nil : lock.withLockUnchecked { VDPLayerMask(rawValue: pico9918_debug_suppress(core)) } }
         set { lock.withLockUnchecked { pico9918_debug_set_suppress(core, newValue?.rawValue ?? 0) } }
     }
 
@@ -524,10 +613,6 @@ final class PICO9918VDP: VideoDisplayProcessor {
 
     func setGPUPC(_ pc: UInt16) {
         lock.withLockUnchecked { pico9918_debug_gpu_set_pc(core, pc) }
-    }
-
-    func setGPUWP(_ wp: UInt16) {
-        lock.withLockUnchecked { _ = pico9918_debug_gpu_set_wp(core, wp) }
     }
 
     func setGPUStatus(_ status: UInt16) {
@@ -604,12 +689,27 @@ extension PICO9918VDP {
         var isUnlocked: Bool
         var vramAddress: UInt16
         var gpuPC: UInt16
-        var gpuWP: UInt16
+        /// nil in states from before pico9918-core 2.0, whose GPU registers are in `map` at `gpuWP`
+        var gpuRegisters: [UInt16]?
+        var gpuWP: UInt16?
         var gpuStatus: UInt16
         var isGPUArmed: Bool
         var vPixelScale: UInt8
         var vVirtualPixels: UInt16
         var triggerScanline: UInt32
+        /// While the V9938 answers: its VRAM with the expansion RAM, and `timac_v9938_save`'s bytes
+        var v9938VRAM: Data?
+        var v9938: Data?
+
+        /// R0–R15 of the GPU, wherever this state keeps them
+        var savedGPURegisters: [UInt16] {
+            if let gpuRegisters = gpuRegisters { return gpuRegisters }
+            let base = Int(gpuWP ?? 0xFFFE)
+            return (0..<16).map { register in
+                let at = base + register * 2
+                return at + 1 < map.count ? UInt16(map[map.startIndex + at]) << 8 | UInt16(map[map.startIndex + at + 1]) : 0
+            }
+        }
     }
 
     private static var fullMapSize: Int { Int(pico9918_gpu_mem_size()) }
@@ -625,9 +725,11 @@ extension PICO9918VDP {
                               status: (0..<16).map { pico9918_status_value(core, pico9918_status_register_t(rawValue: UInt32($0))) },
                               isUnlocked: pico9918_unlocked(core),
                               vramAddress: pico9918_debug_vram_address(core),
-                              gpuPC: pico9918_gpu_pc(core), gpuWP: pico9918_gpu_wp(core), gpuStatus: pico9918_gpu_status(core),
+                              gpuPC: pico9918_gpu_pc(core), gpuRegisters: (0..<16).map { pico9918_gpu_reg_value(core, $0) }, gpuStatus: pico9918_gpu_status(core),
                               isGPUArmed: pico9918_debug_gpu_armed(core),
-                              vPixelScale: vPixelScale, vVirtualPixels: vVirtualPixels, triggerScanline: triggerScanline)
+                              vPixelScale: vPixelScale, vVirtualPixels: vVirtualPixels, triggerScanline: triggerScanline,
+                              v9938VRAM: isV9938 ? Data(bytes: timac_v9938_vram(core), count: Int(TIMAC_V9938_VRAM_BYTES)) : nil,
+                              v9938: isV9938 ? savedV9938Locked() : nil)
         }
         return try PropertyListEncoder().encode(state)
     }
@@ -654,7 +756,9 @@ extension PICO9918VDP {
                     var end: UInt32 = 0
                     let flags = pico9918_debug_region(start, &end)
                     guard flags != 0, end > start else { break }
-                    let stop = min(Int(end), raw.count)
+                    // The palette repeats through its region (GPU RAM there before pico9918-core 2.0)
+                    let isPalette = (flags & VDPDebugRegion.palette) != 0
+                    let stop = min(isPalette ? Int(start) + 0x100 : Int(end), raw.count)
                     if ((flags & UInt32(PICO9918_DEBUG_WRITABLE)) != 0) {
                         _ = pico9918_debug_write(core, start, base + Int(start), stop - Int(start))
                     }
@@ -672,7 +776,9 @@ extension PICO9918VDP {
                 _ = pico9918_debug_reg_write(core, UInt8(register), value)
             }
             if (hasGPU) {
-                _ = pico9918_debug_gpu_set_wp(core, state.gpuWP)
+                for (register, value) in state.savedGPURegisters.prefix(16).enumerated() {
+                    pico9918_debug_gpu_set_reg_value(core, UInt8(register), value)
+                }
                 pico9918_debug_gpu_set_status(core, state.gpuStatus)
                 pico9918_debug_gpu_set_pc(core, state.gpuPC)
             }
@@ -681,8 +787,14 @@ extension PICO9918VDP {
             pico9918_write_addr(core, UInt8(address & 0xff))
             pico9918_write_addr(core, UInt8(address >> 8))
             restoreFrameLocked(state)
+            // The rows and border of the frame below: the core otherwise works them out as a frame ends
+            var display = pico9918_frame_display_t(displayPixels: 480, interlaced: false,
+                                                   vPixelScale: vPixelScale, vVirtualPixels: vVirtualPixels)
+            _ = pico9918_frame_geometry(core, &display)
+            vPixelScale = display.vPixelScale
+            vVirtualPixels = display.vVirtualPixels
         }
-        // Draw it (unpaced), then put back what drawing moved: status, geometry
+        // Draw it (unpaced), then put back what drawing moved: status, geometry, a V9938 command
         renderFrame(paced: false)
         lock.withLockUnchecked {
             restoreFrameLocked(state)
@@ -691,9 +803,23 @@ extension PICO9918VDP {
     }
 
     /// Caller holds `lock`.
+    private func savedV9938Locked() -> Data {
+        var data = Data(count: timac_v9938_state_size())
+        data.withUnsafeMutableBytes { timac_v9938_save(core, $0.baseAddress) }
+        return data
+    }
+
+    /// Caller holds `lock`.
     private func restoreFrameLocked(_ state: SavedState) {
         for (register, value) in state.status.prefix(16).enumerated() {
             _ = pico9918_debug_status_write(core, UInt8(register), value)
+        }
+        if let memory = state.v9938VRAM, let saved = state.v9938, isV9938,
+           memory.count == Int(TIMAC_V9938_VRAM_BYTES), saved.count == timac_v9938_state_size() {
+            memory.copyBytes(to: timac_v9938_vram(core), count: memory.count)
+            saved.withUnsafeBytes { timac_v9938_load(core, $0.baseAddress) }
+        } else if (state.v9938 != nil) {
+            print("PICO9918VDP: The saved state's V9938 part is from another version and was left out")
         }
         vPixelScale = state.vPixelScale
         vVirtualPixels = state.vVirtualPixels

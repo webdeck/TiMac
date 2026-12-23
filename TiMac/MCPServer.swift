@@ -306,7 +306,7 @@ struct MCPTools {
     static func readByte(_ space: String, _ address: Int) -> UInt8? {
         switch space {
         case "vram":
-            let vram = VDP.current.vram.bytes
+            let vram = VDP.current.v9938State != nil ? PICO9918VDP.shared.v9938VRAM.bytes : VDP.current.vram.bytes
             return address < vram.count ? vram[address] : nil
         case "grom":
             return address <= 0xFFFF ? MemoryBus.shared.gromMemory.getByte(UInt16(address)) : nil
@@ -417,7 +417,7 @@ struct MCPTools {
                     return
                 }
                 let editor: MemoryEditor = space == "vram" ? .vram : space == "grom" ? .grom : .cpu
-                let limit = space == "vram" ? VDP.current.vram.bytes.count : 0x10000
+                let limit = space == "vram" && VDP.current.v9938State == nil ? VDP.current.vram.bytes.count : 0x10000
                 let addresses = start..<(start + bytes.count)
                 if let bad = addresses.first(where: { ($0 >= limit) || !editor.canEdit(UInt16($0)) }) {
                     reply(text("\(space) \(String(format: ">%04X", bad)) can't be edited; nothing written"), true)

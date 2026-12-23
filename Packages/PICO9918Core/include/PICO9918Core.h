@@ -13,10 +13,15 @@
 #define PICO9918_TEXT80_8BPP 1
 #endif
 
+#ifndef PICO9918_V9938_BASE
+#define PICO9918_V9938_BASE 1
+#endif
+
 #include "pico9918.h"
 #include "pico9918_frame.h"
 #include "pico9918_config.h"
 #include "pico9918_debug.h"
 #include "gpu/gpu.h"
+#include "timac_v9938.h"
 
 #endif

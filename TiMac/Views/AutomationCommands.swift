@@ -247,6 +247,10 @@ struct AutomationStateView: View {
             lines.append("VDP interrupt count >8379: \(memory.readByte(0x8379, ignoreSideEffects: true))")
             let vdp = VDP.current
             lines.append("VDP \(vdp.chipName)  status \(hex(vdp.statusRegister, 2))  regs " + vdp.registers.prefix(8).map { hex($0, 2) }.joined(separator: " "))
+            if let v9938 = vdp.v9938State {
+                lines.append("V9938 \(v9938.modeName)  R#8-R#23 " + v9938.registers[8..<24].map { hex($0, 2) }.joined(separator: " ")
+                             + "  S#0-S#9 " + v9938.status.map { hex($0, 2) }.joined(separator: " "))
+            }
             if let watch {
                 for line in 0..<2 {
                     let start = watch &+ UInt16(line * 16)

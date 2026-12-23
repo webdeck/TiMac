@@ -699,6 +699,8 @@ final class Breakpoints: @unchecked Sendable {
             return true
         case 0x9800...0x983e, 0x9c00...0x9c3e:
             return (address & 0x0001) == 0
+        case 0x8c04, 0x8c06:
+            return MemoryBus.shared.vdp.isV9938Port(address)
         default:
             return false
         }

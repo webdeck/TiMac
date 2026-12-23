@@ -49,7 +49,11 @@ private struct VDPTabContent: View {
     private var content: some View {
         switch tab {
         case .registers:
-            VDPRegistersTab(model: model)
+            if let v9938 = model.v9938 {
+                V9938RegistersTab(state: v9938)
+            } else {
+                VDPRegistersTab(model: model)
+            }
         case .enhanced:
             ScrollView {
                 F18AEnhancedRegisterList(model: model)
@@ -66,7 +70,7 @@ private struct VDPTabContent: View {
         case .sprites:
             VDPSpritesTab(model: model)
         case .vram:
-            MemoryPoolView(model: AppModel.shared.vdpMemoryViewModel, id: .vdpExplorer)
+            MemoryPoolView(model: model.v9938 != nil ? AppModel.shared.v9938MemoryViewModel : AppModel.shared.vdpMemoryViewModel, id: .vdpExplorer)
         case .memory:
             VDPMemoryMapTab(model: model)
         case .config:
@@ -100,7 +104,7 @@ private struct VDPHeader: View {
                 Text(verbatim: chipText)
                 Spacer()
                 Text("Mode:").bold()
-                Text(verbatim: vdpModeName(model.mode))
+                Text(verbatim: model.v9938?.modeName ?? vdpModeName(model.mode))
                 Spacer()
                 Text("Active Sprites:").bold()
                 Text("\(model.numActiveSprites)")
@@ -274,6 +278,51 @@ private struct VDPRegistersTab: View {
     }
 }
 
+
+
+/// The V9938's registers and status, as the chip decodes them.
+private struct V9938RegistersTab: View {
+    let state: V9938State
+
+    private static let registerNames: [(Int, String)] = [
+        (0, "Mode 0"), (1, "Mode 1"), (2, "Name table"), (3, "Color table"), (4, "Pattern table"),
+        (5, "Sprite attributes"), (6, "Sprite patterns"), (7, "Text / border color"), (8, "Mode 2"), (9, "Mode 3"),
+        (10, "Color table, high"), (11, "Sprite attributes, high"), (12, "Blink colors"), (13, "Blink times"),
+        (14, "VRAM page"), (15, "Status select"), (16, "Palette index"), (17, "Indirect register"),
+        (18, "Display adjust"), (19, "Interrupt line"), (20, "Color burst 1"), (21, "Color burst 2"),
+        (22, "Color burst 3"), (23, "Vertical offset"),
+        (32, "Source X, low"), (33, "Source X, high"), (34, "Source Y, low"), (35, "Source Y, high"),
+        (36, "Destination X, low"), (37, "Destination X, high"), (38, "Destination Y, low"), (39, "Destination Y, high"),
+        (40, "Dots X, low"), (41, "Dots X, high"), (42, "Dots Y, low"), (43, "Dots Y, high"),
+        (44, "Color / data"), (45, "Command argument"), (46, "Command"),
+    ]
+    private static let statusNames = [
+        "Interrupt, sprites", "Line interrupt, ID", "Command, blanking", "Collision X, low", "Collision X, high",
+        "Collision Y, low", "Collision Y, high", "Color / data", "Border X, low", "Border X, high",
+    ]
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 40) {
+            column("Registers", Self.registerNames.prefix(24).map { ("R#\($0.0)", $0.1, state.registers[$0.0]) })
+            column("Command Registers", Self.registerNames.dropFirst(24).map { ("R#\($0.0)", $0.1, state.registers[$0.0]) })
+            column("Status", Self.statusNames.enumerated().map { ("S#\($0.offset)", $0.element, state.status[$0.offset]) })
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func column(_ title: String, _ rows: [(String, String, UInt8)]) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(title).bold()
+            ForEach(rows, id: \.0) { row in
+                HStack {
+                    Text(verbatim: row.0).bold().frame(width: 44, alignment: .leading)
+                    Text(verbatim: ">\(row.2.hex())").monospaced()
+                    Text(verbatim: row.1).foregroundStyle(.secondary)
+                }
+            }
+        }
+    }
+}
 
 
 /// One row of the VDP Explorer. The content closure runs inside this view's body, so

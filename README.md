@@ -22,7 +22,7 @@ TiMac can emulate the original TI-99/4, the popular TI-99/4A, and the updated TI
 
 TiMac can emulate the TMS9918A video chip used in the TI-99/4A and TI-99/4QI, as well as the TMS9918 used in the TI-99/4.
 
-It also can emulate modern replacements for the TMS9918A, including the F18A, the PICO9918, and the PICO9918 PRO, thanks to the `pico9918-core` library.
+It also can emulate modern replacements for the TMS9918A, including the F18A, the PICO9918, and the PICO9918 PRO, thanks to the `pico9918-core` library.  It also offers the V9938, with its 80-column text, 256-color bitmap modes, and 128K of video RAM, for software written for TI-99/4A 80-column cards that use it.
 
 You can select the Video Display Processor to use on the **Video** tab of the **Settings** window.  You can also choose between 60Hz (NTSC) or 50Hz (PAL).
 
@@ -727,14 +727,14 @@ If the SuperAMS, the Myarc card, the CorComp card or the Horizon RAMdisk is enab
 ### VDP Explorer
 
 `⇧⌘V` opens this window.  It shows the current state of the video processor.  It contains several tabs:
-- **Registers**: Shows the values of the standard VDP registers `R0-R7` and the status register.  These values are decoded to explain their meanings.  These are editable when paused.
+- **Registers**: Shows the values of the standard VDP registers `R0-R7` and the status register.  These values are decoded to explain their meanings.  These are editable when paused.  With a V9938, it lists all of its registers and status registers instead (read-only), and only this tab and **VRAM** appear.
 - **Enhanced**: Shows the values of the enhanced F18A registers when the F18A has been unlocked.  These are editable when paused.
 - **Palette**: Shows the F18A palette.  This is editable when paused.
 - **Status**: Shows the values of the enhanced F18A status registers when the F18A has been unlocked.  These values are decoded to explain their meanings.  These are editable when paused.
 - **GPU**: Shows the state of the F18A GPU when the F18A has been unlocked.  This shows data similar to the **CPU Explorer**, including buttons to step 1, 10, or 100 instructions forward when paused.  It also shows a disassembled view of the GPU's instructions.
 - **Tables**: Shows the Name Table and the Pattern Table with colors.
 - **Sprites**: Shows the Sprite Attribute and Pattern Tables.
-- **VRAM**: Shows a 256-byte window of video RAM memory.  The data is displayed as side-by-side hex and ASCII.  The starting address can be edited at any time.  The contents of video RAM memory can be edited when paused.  This tab only appears when the F18A is locked.  When the F18A is unlocked, it is replaced with the **Memory** tab that shows the full F18A memory address space.
+- **VRAM**: Shows a 256-byte window of video RAM memory.  The data is displayed as side-by-side hex and ASCII.  The starting address can be edited at any time.  The contents of video RAM memory can be edited when paused.  This tab only appears when the F18A is locked.  When the F18A is unlocked, it is replaced with the **Memory** tab that shows the full F18A memory address space.  With a V9938, it shows the first 64K of its video RAM.
 - **Config**: Shows PICO9918 configuration registers when using one of the PICO9918 variants (read-only).
 
 ## Launch Options
@@ -808,7 +808,7 @@ TiMac also follows the behavior of MAME's `tms9901.cpp`, `samsmem.cpp`, `grompor
 
 ## TI-99/4A hardware and software
 
-- **TMS9918**, **TMS9918A**, **F18A**, **PICO9918**, and **PICO9918 PRO** by Troy Schrapel via the [pico9918-core library](https://github.com/visrealm/pico9918-core).
+- **TMS9918**, **TMS9918A**, **F18A**, **PICO9918**, **PICO9918 PRO**, and **V9938** by Troy Schrapel via the [pico9918-core library](https://github.com/visrealm/pico9918-core).
 - **UberGROM** and **Classic99** by Tursi (Mike Brent) ([harmlesslion.com](https://harmlesslion.com/)). `UberGROMBoard.swift` is derived from the UberGROM firmware and Classic99's `ubergrom.cpp`, used with permission. TiMac's support for SuperAMS over 1 MB follows Classic99's.
 - **Gigacart** by Tursi, the hardware `GigacartBoard` emulates.
 - **FinalGROM 99** by Ralph Benzinger ([github.com/endlos99/finalgrom99](https://github.com/endlos99/finalgrom99)), GPL-3.0-or-later, with the 2.0 beta's prepared-image support and menu from [github.com/hexbus/finalgrom99](https://github.com/hexbus/finalgrom99/tree/beta1), including /4 changes by Jon Guidry and Lee Stewart and QI changes by Jochen Buur. `FinalGROM99Board.swift` ports the cartridge's CPLD and loader, and the bundled `FinalGROM99.rpk` holds its TI programs.

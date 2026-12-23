@@ -27,7 +27,9 @@ let package = Package(
                 "pico9918-core/src/overlay/splash.c",
                 "pico9918-core/src/gpu/gpu.c",
                 "pico9918-core/src/gpu/tms9900.c",    // the portable C core, not the Pico's Thumb one
+                "pico9918-core/src/v9938",
                 "generated/overlay",
+                "shim",
             ],
             publicHeadersPath: "include",
             cSettings: [
@@ -35,6 +37,7 @@ let package = Package(
                 .define("PICO9918_ASSET_PIXEL_SIZE", to: "2"),
                 .define("PICO9918_STATIC"),
                 .define("PICO9918_TEXT80_8BPP", to: "1"),
+                .define("PICO9918_V9938_BASE", to: "1"),
                 .define("TMS9900_STEP_HOOK", to: "1"),
                 .headerSearchPath("pico9918-core/src"),
                 .headerSearchPath("pico9918-core/src/gpu"),

@@ -7,7 +7,7 @@ A TI-99/4A home computer emulator for macOS, written in Swift and SwiftUI.
 | Component | File | Notes |
 |---|---|---|
 | TMS9900 CPU | `TiMac/Emulator/TMS9900CPU.swift`, `TMS9900Instruction.swift` | |
-| VDP | `VideoDisplayProcessor.swift`, `PICO9918VDP.swift`, `TMS9918AVDP.swift` | pico9918-core (TMS9918, TMS9918A, F18A, PICO9918, PICO9918 PRO) or the built-in Swift TMS9918A; see **VDP** below |
+| VDP | `VideoDisplayProcessor.swift`, `PICO9918VDP.swift`, `TMS9918AVDP.swift` | pico9918-core (TMS9918, TMS9918A, F18A, PICO9918, PICO9918 PRO, V9938) or the built-in Swift TMS9918A; see **VDP** below |
 | TMS9919 sound chip | `TMS9919Sound.swift` | Derived from MAME `sn76496.cpp` |
 | SID Master 99 | `SIDMaster99.swift`, `Packages/ReSIDfp` | A 6581/8580 SID at >5800, deselected by CRU >1000 and up, as MAME `peb/sidmaster.cpp`; the chip is libresidfp (GPL-2.0-or-later, submodule). See `docs/sid-master-99.md` |
 | FORTi sound card | `FORTi.swift`, `TMS9919Sound.swift` | Four more TMS9919s at >8402/>8404/>8408/>8410 (sums write several), stereo 1+3 left, 2+4 right, as MAME `peb/forti.cpp`. See `docs/forti.md` |

@@ -40,8 +40,6 @@ private struct VDPGPUState: View {
             HStack {
                 Text("PC").bold()
                 HexField(value: Binding(get: { model.gpu.pc }, set: { model.setGPUPC($0) }), isEditable: isEditable)
-                Text("WP").bold()
-                HexField(value: Binding(get: { model.gpu.wp }, set: { model.setGPUWP($0) }), isEditable: isEditable)
                 Text("ST").bold()
                 HexField(value: Binding(get: { model.gpu.status }, set: { model.setGPUStatus($0) }), isEditable: isEditable)
             }

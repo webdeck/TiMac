@@ -39,14 +39,50 @@ struct F18AState: Equatable {
     var palette = [UInt16](repeating: 0, count: 64)
 
     var gpuPC: UInt16 = 0
-    var gpuWP: UInt16 = 0
     var gpuStatus: UInt16 = 0
-    /// R0–R15 of the GPU, read from its workspace.
+    /// R0–R15 of the GPU.
     var gpuRegisters = [UInt16](repeating: 0, count: 16)
     /// A GPU trigger is waiting (`pico9918_debug_gpu_armed`).
     var isGPUArmed = false
     /// SR2 bit 7: a GPU program is running.
     var isGPURunning: Bool { (status[2] & 0x80) != 0 }
+}
+
+
+/// The V9938's registers, for the VDP Explorer: read without side effects.
+struct V9938State: Equatable {
+    /// R#0–R#46, as the chip decodes them
+    var registers = [UInt8](repeating: 0, count: 47)
+    /// S#0–S#9
+    var status = [UInt8](repeating: 0, count: 10)
+
+    /// M5 M4 M3 M2 M1
+    private var modeBits: UInt8 {
+        ((registers[0] & 0x0E) << 1) | ((registers[1] & 0x08) >> 2) | ((registers[1] & 0x10) >> 4)
+    }
+    var isText80: Bool { modeBits == 0x09 }
+    var isText: Bool { isText80 || modeBits == 0x01 }
+    var isCharacterMode: Bool { isText || modeBits == 0x00 }
+    /// Where the name table starts in the 128K, as the character modes use R#2
+    var nameTable: Int { Int(registers[2] & (isText80 ? 0x7C : 0x7F)) << 10 }
+    /// 212 lines rather than 192
+    var is212Lines: Bool { (registers[9] & 0x80) != 0 }
+
+    var modeName: String {
+        switch modeBits {
+        case 0x00: return "Graphic 1"
+        case 0x01: return "Text 1"
+        case 0x02: return "Multicolor"
+        case 0x04: return "Graphic 2"
+        case 0x08: return "Graphic 3"
+        case 0x09: return "Text 2"
+        case 0x0C: return "Graphic 4"
+        case 0x10: return "Graphic 5"
+        case 0x14: return "Graphic 6"
+        case 0x1C: return "Graphic 7"
+        default:   return "Invalid"
+        }
+    }
 }
 
 
@@ -101,6 +137,9 @@ protocol VideoDisplayProcessor: AnyObject {
     /// The F18A registers, status, palette and GPU, or nil unless an F18A-class chip is unlocked.
     var f18aState: F18AState? { get }
 
+    /// The V9938's registers and status, or nil unless one answers.
+    var v9938State: V9938State? { get }
+
     /// The 16K VRAM the CPU sees, for the VRAM view.
     var vram: MemoryPool { get }
     var address: UInt16 { get set }
@@ -115,6 +154,12 @@ protocol VideoDisplayProcessor: AnyObject {
 
     func mappedRead(_ portAddress: UInt16, instruction: TMS9900Instruction?) -> UInt8
     func mappedWrite(_ portAddress: UInt16, _ value: UInt8, instruction: TMS9900Instruction?)
+
+    /// `portAddress` is a V9938's palette or indirect register port, not the data or address port.
+    func isV9938Port(_ portAddress: UInt16) -> Bool
+    /// The VRAM address of the data port's next write, or of the byte its next read returns, which was
+    /// fetched ahead. Past >3FFF on a V9938.
+    func dataPortAddress(readAhead: Bool) -> Int
 
     /// The RESET line: registers and status cleared, VRAM kept. Publishes a frame.
     func reset()
@@ -145,7 +190,6 @@ protocol VideoDisplayProcessor: AnyObject {
     /// A palette entry (0x0RGB), while paused.
     func setPaletteEntry(_ index: Int, _ rgb: UInt16)
     func setGPUPC(_ pc: UInt16)
-    func setGPUWP(_ wp: UInt16)
     func setGPUStatus(_ status: UInt16)
     func setGPURegister(_ register: Int, _ value: UInt16)
     /// Runs up to `count` GPU instructions now, while paused.
@@ -170,6 +214,7 @@ protocol VideoDisplayProcessor: AnyObject {
 extension VideoDisplayProcessor {
     /// False in the bitmap and multicolor modes, whose name table isn't text.
     var showsText: Bool {
+        if let v9938 = v9938State { return v9938.isCharacterMode }
         // A TMS9918 doesn't decode M3
         let isBitmap = ((registers[0] & 0x02) != 0) && (VDP.currentType != .tms9918)
         return !isBitmap && (is80Columns || ((registers[1] & 0x08) == 0))
@@ -184,12 +229,19 @@ extension VideoDisplayProcessor {
     /// that leaves more printable characters wins (BASIC's blank is >80, which only the offset makes
     /// a space). Their edge character (31) fills the margins and shows as a space, the cursor (30) as _.
     func screenText() -> String {
+        if let v9938 = v9938State {
+            return screenText(vram: Array(PICO9918VDP.shared.v9938VRAM.bytes), base: v9938.nameTable,
+                              columns: v9938.isText80 ? 80 : v9938.isText ? 40 : 32, rowCount: v9938.is212Lines ? 26 : 24)
+        }
         let registers = self.registers
-        let vram = Array(self.vram.bytes)
         let columns = is80Columns ? 80 : ((registers[1] & 0x10) != 0 ? 40 : 32)
         let rowCount = ((f18aState?.registers[49] ?? 0) & 0x40) != 0 ? 30 : 24
         // A locked chip masks the 80-column table's address to 4K steps
         let base = Int(registers[2] & (is80Columns && !isUnlocked ? 0x0C : 0x0F)) * 0x400
+        return screenText(vram: Array(vram.bytes), base: base, columns: columns, rowCount: rowCount)
+    }
+
+    private func screenText(vram: [UInt8], base: Int, columns: Int, rowCount: Int) -> String {
         let names = (0..<(columns * rowCount)).map { vram[(base + $0) & (vram.count - 1)] }
         func isPrintable(_ byte: UInt8) -> Bool { (0x20...0x7E).contains(byte) }
         let offset: UInt8 = names.filter { isPrintable($0 &- 0x60) }.count > names.filter(isPrintable).count ? 0x60 : 0
@@ -205,6 +257,12 @@ extension VideoDisplayProcessor {
         return rows.joined(separator: "\n")
     }
 
+    var v9938State: V9938State? { nil }
+    func isV9938Port(_ portAddress: UInt16) -> Bool { false }
+    func dataPortAddress(readAhead: Bool) -> Int {
+        (Int(address) - (readAhead ? 1 : 0)) & 0x3fff
+    }
+
     /// The built-in VDP's `vram` is its memory
     func liveVRAM() -> [UInt8] {
         Array(vram.bytes.prefix(0x4000))
@@ -216,7 +274,6 @@ extension VideoDisplayProcessor {
     func setStatusRegister(_ register: Int, _ value: UInt8) {}
     func setPaletteEntry(_ index: Int, _ rgb: UInt16) {}
     func setGPUPC(_ pc: UInt16) {}
-    func setGPUWP(_ wp: UInt16) {}
     func setGPUStatus(_ status: UInt16) {}
     func setGPURegister(_ register: Int, _ value: UInt16) {}
     func stepGPU(_ count: Int) {}
@@ -235,6 +292,7 @@ enum VDPType: String, CaseIterable, Identifiable {
     case f18a
     case pico9918
     case pico9918Pro
+    case v9938
 
     var id: String { rawValue }
 
@@ -246,6 +304,7 @@ enum VDPType: String, CaseIterable, Identifiable {
         case .f18a:        return "F18A (pico9918-core)"
         case .pico9918:    return "PICO9918 (pico9918-core)"
         case .pico9918Pro: return "PICO9918 PRO (pico9918-core)"
+        case .v9938:       return "V9938 (pico9918-core)"
         }
     }
 

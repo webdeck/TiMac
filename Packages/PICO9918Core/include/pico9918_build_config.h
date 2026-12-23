@@ -66,15 +66,15 @@
  * carries the table rather than from whoever is calling: a caller one release behind
  * leaves the fields added since at whatever the stored block held.
  */
-#define PICO9918_BUILD_SW_VERSION 0x13
+#define PICO9918_BUILD_SW_VERSION 0x20
 #define PICO9918_BUILD_SW_PATCH   0
 
 /*
  * The pre-release this build is, as PICO9918_CONF_SW_PRERELEASE stores it, and as the
  * splash prints it. 0 and "" for a final release. A label only: nothing compares it.
  */
-#define PICO9918_BUILD_SW_PRERELEASE     0
-#define PICO9918_BUILD_PRERELEASE_STRING ""
+#define PICO9918_BUILD_SW_PRERELEASE     0x22
+#define PICO9918_BUILD_PRERELEASE_STRING "ALPHA 2"
 
 /*
  * Whether the compiled library carries pico9918_debug.h's entry points.

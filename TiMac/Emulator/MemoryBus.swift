@@ -1143,6 +1143,14 @@ class MemoryBus {
         }
     }
 
+    /// The VRAM address the VDP data port is at, for the heat map and VRAM breakpoints.
+    /// shortcut: nil past >3FFF (a V9938), since both cover 16K; widen them to watch all 128K.
+    private func watchedVRAMAddress(_ portAddress: UInt16, readAhead: Bool) -> UInt16? {
+        guard !vdp.isV9938Port(portAddress) else { return nil }
+        let address = vdp.dataPortAddress(readAhead: readAhead)
+        return address < 0x4000 ? UInt16(address) : nil
+    }
+
     func readDeviceCRUBit(cruAddress: UInt16) -> Bool? {
         // The TI-99/4QI doesn't pass CRU accesses to the cartridge slot
         if (Console.current.routesCRUToCartridge), let result = module?.readCRUBit(cruAddress) {
@@ -1179,12 +1187,11 @@ class MemoryBus {
             return UInt8(0x00)
         case 0x8800: // VDP Read
             vdpLatchedByte = nil
-            if (HeatMap.shared.isRecording && (address & 0x0002) == 0) {
-                recordVRAMHeat((vdp.address &- 1) & 0x3fff, .read)  // the byte prefetched behind the address register
+            if ((address & 0x0002) == 0), HeatMap.shared.isRecording, let vramAddress = watchedVRAMAddress(address, readAhead: true) {
+                recordVRAMHeat(vramAddress, .read)  // the byte prefetched behind the address register
             }
-            if (Breakpoints.shared.isArmed && (address & 0x0002) == 0) {
+            if ((address & 0x0002) == 0), Breakpoints.shared.isArmed, let vramAddress = watchedVRAMAddress(address, readAhead: true) {
                 // The data port returns the byte prefetched behind the address register
-                let vramAddress = (vdp.address &- 1) & 0x3fff
                 let value = vdp.mappedRead(address, instruction: instruction)
                 Breakpoints.shared.vramRead(vramAddress, value)
                 return value
@@ -1289,18 +1296,23 @@ class MemoryBus {
             // Ignore
             break
         case 0x8c00: // VDP Write
-            if ((address & 0x0002) == 0) {
+            if (vdp.isV9938Port(address)) {
+                // The palette or an indirect register: the address latch isn't involved
+            } else if ((address & 0x0002) == 0) {
                 vdpLatchedByte = nil
-                if (Breakpoints.shared.isArmed) {
-                    Breakpoints.shared.vramWrite(vdp.address & 0x3fff, value)
-                }
-                if (HeatMap.shared.isRecording) {
-                    recordVRAMHeat(vdp.address & 0x3fff, .write)
+                if (Breakpoints.shared.isArmed || HeatMap.shared.isRecording), let vramAddress = watchedVRAMAddress(address, readAhead: false) {
+                    if (Breakpoints.shared.isArmed) {
+                        Breakpoints.shared.vramWrite(vramAddress, value)
+                    }
+                    if (HeatMap.shared.isRecording) {
+                        recordVRAMHeat(vramAddress, .write)
+                    }
                 }
             } else if let first = vdpLatchedByte {
                 vdpLatchedByte = nil
                 if (Breakpoints.shared.isArmed && (value & 0x80) != 0) {
-                    Breakpoints.shared.vdpRegisterWrite(Int(value & (vdp.isUnlocked ? 0x3f : 0x07)), first, isUnlocked: vdp.isUnlocked,
+                    let hasMoreRegisters = vdp.isUnlocked || vdp.v9938State != nil
+                    Breakpoints.shared.vdpRegisterWrite(Int(value & (hasMoreRegisters ? 0x3f : 0x07)), first, isUnlocked: hasMoreRegisters,
                                                         numberWritten: Int(value & 0x3f))
                 }
             } else {
