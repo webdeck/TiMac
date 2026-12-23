@@ -46,6 +46,7 @@ Use copies of the images. Boot ROM 2.00 unless it says otherwise.
 5. `GENCFG`, then F, 4, 2, `{F6}`: formats the Horizon. The commands under **Cards** in `docs/geneve.md` copy a file to it, the IDE drive and the TIPI, and `TYPE` shows it. With `SYSTEM-SYS` on the RAM disk and B, 4 in `GENCFG`, `reset` with no disks boots from it.
 6. TIPI with `LOAD-TIP` and `SYSTEM-SYS`, no controller, Horizon or IDE: 10 resets in a row each boot in about 19 seconds.
 7. GPL mode, Extended BASIC: `OPEN` and `PRINT` to `RS232.BA=9600`, `RS232/2.BA=1200`, `RS232/3.BA=300`, `RS232/4.BA=9600`, `PIO` and `PIO/2`: `serial` `log` shows each text on its own port.
+8. IDE at >1900 with `LOAD-IDE` (its header corrected: **IDE** in `docs/geneve.md`) and `SYSTEM-SYS` on IDE1, no controller or TIPI, boot ROM 2.00: `A:\>` in about 15 seconds. Then `SCSMAP 1A`, `ASSIGN G=SCS1:` and `DIR G:`.
 
 ## Mouse
 
