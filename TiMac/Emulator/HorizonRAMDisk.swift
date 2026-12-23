@@ -21,6 +21,7 @@ final class HorizonRAMDisk: DSRMemoryPool, ExpansionRAM, PagedCardRAM, RAMBOCard
     static let defaultChipCount = 16
     static let pageSize = 0x800
     static let dsrRAMSize = 0x8000
+    static let maxRAMSize = 32 * 512 * 1024
 
     static let enabledKey = "HorizonEnabled"
     static let cruBaseKey = "HorizonCRUBase"
@@ -36,8 +37,12 @@ final class HorizonRAMDisk: DSRMemoryPool, ExpansionRAM, PagedCardRAM, RAMBOCard
     private(set) var has32K = false
     private(set) var hasRAMBO = false
 
-    private var ram = UnsafeMutableBufferPointer<UInt8>.allocate(capacity: 0)
-    var ramSize: Int { ram.count }
+    /// Allocated at the largest size, so a size change never frees it under a window. calloc's zeroed pages take
+    /// no memory until they're used.
+    private let ram = UnsafeMutableBufferPointer(start: calloc(maxRAMSize, 1)!.assumingMemoryBound(to: UInt8.self),
+                                                 count: maxRAMSize)
+    private(set) var ramSize = 0
+    private var fittedRAM: UnsafeMutableBufferPointer<UInt8> { UnsafeMutableBufferPointer(rebasing: ram[0..<ramSize]) }
     private let dsrRAM: UnsafeMutableBufferPointer<UInt8>
     private let optRAM: UnsafeMutableBufferPointer<UInt8>
 
@@ -110,14 +115,11 @@ final class HorizonRAMDisk: DSRMemoryPool, ExpansionRAM, PagedCardRAM, RAMBOCard
         let newSize = Self.ramSize(chipSizeInKB: chipSizeInKB, chipCount: chipCount)
         let changed = (newSize != ramSize) || (dsr32K != hasDSR32K)
         if (newSize != ramSize) {
-            let newRAM = UnsafeMutableBufferPointer<UInt8>.allocate(capacity: newSize)
-            newRAM.initialize(repeating: 0)
-            let count = min(newSize, ramSize)
-            if (count > 0) {
-                _ = UnsafeMutableBufferPointer(rebasing: newRAM[0..<count]).initialize(from: ram[0..<count])
+            if (newSize > ramSize) {
+                // A smaller size may have left old contents past its end
+                UnsafeMutableBufferPointer(rebasing: ram[ramSize..<newSize]).update(repeating: 0)
             }
-            ram.deallocate()
-            ram = newRAM
+            ramSize = newSize
         }
         self.chipSizeInKB = chipSizeInKB
         self.chipCount = chipCount
@@ -411,7 +413,7 @@ final class HorizonRAMDisk: DSRMemoryPool, ExpansionRAM, PagedCardRAM, RAMBOCard
 
     /// The RAM and ROS as one file, for Save RAM and the autosave. CPU lock held.
     var nvramData: Data {
-        var data = Data(buffer: ram)
+        var data = Data(buffer: fittedRAM)
         data.append(UnsafeBufferPointer(rebasing: dsrRAM[0..<dsrSize]))
         return data
     }
@@ -423,7 +425,7 @@ final class HorizonRAMDisk: DSRMemoryPool, ExpansionRAM, PagedCardRAM, RAMBOCard
         fileLoaded = true
         let ramCount = data.count - dsrSize
         guard ramCount >= 0 else { return false }
-        ram.initialize(repeating: 0)
+        fittedRAM.update(repeating: 0)
         dsrRAM.initialize(repeating: 0)
         let bytes = [UInt8](data)
         for i in 0..<min(ramCount, ramSize) { ram[i] = bytes[i] }
@@ -435,7 +437,7 @@ final class HorizonRAMDisk: DSRMemoryPool, ExpansionRAM, PagedCardRAM, RAMBOCard
     /// Erases the RAM and the ROS (Settings' Clear RAM).
     func clear() {
         fileLoaded = true
-        ram.initialize(repeating: 0)
+        fittedRAM.update(repeating: 0)
         dsrRAM.initialize(repeating: 0)
         modified()
     }

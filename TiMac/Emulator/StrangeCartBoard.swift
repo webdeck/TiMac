@@ -96,11 +96,11 @@ final class StrangeCartBoard: CartridgeBoard {
     /// ROM is still running the code that resets the console).
     private var pendingSelection: Int? = nil
 
-    private var romImage: [UInt8] = []
+    @ReadByWindows private var romImage: [UInt8] = []
     private var romBankMask = 0
     private var romBank = 0
     private var cartGROM = [UInt8](repeating: 0, count: 0xa000)  // >6000->FFFF
-    private var sysGROM: [UInt8]? = nil
+    @ReadByWindows private var sysGROM: [UInt8]? = nil
 
     // CALL GRAM: a RAM copy of the system GROMs
     private var gram = [UInt8](repeating: 0, count: 0x6000)
@@ -139,7 +139,7 @@ final class StrangeCartBoard: CartridgeBoard {
         }
         romBankMask = banks - 1
         romBank = 0
-        cartGROM = [UInt8](repeating: 0, count: 0xa000)
+        replaceForReaders(&cartGROM, with: [UInt8](repeating: 0, count: 0xa000))
         if let grom = image?.grom {
             let count = min(grom.count, cartGROM.count)
             grom.copyBytes(to: &cartGROM, count: count)
@@ -217,7 +217,8 @@ final class StrangeCartBoard: CartridgeBoard {
             return ram?.bytes[offset] ?? 0
         }
         let index = romBank * 0x2000 + offset
-        return index < romImage.count ? romImage[index] : 0
+        let rom = romImage   // One load: a window can read while select() replaces it
+        return index < rom.count ? rom[index] : 0
     }
 
     override func writeByte(_ offset: Int, _ value: UInt8) {

@@ -30,7 +30,7 @@ final class TMS9900CPU: @unchecked Sendable {
     var memory: MemoryBus
     var cru: TMS9901CRU
     /// The rest of a TMS9995 when this CPU is the Geneve's (`Console.select` changes it), nil on a TI
-    var tms9995: TMS9995?
+    @ReadByWindows var tms9995: TMS9995?
     
     // NSRecursiveLock and NSCondition are not Sendable, so the class must be @unchecked Sendable.
     let lock = NSRecursiveLock() 
