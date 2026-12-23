@@ -346,6 +346,13 @@ class SettingsModel {
             cards.append((adapter.name, cf7.cruBase, "Settings > Disks"))
             if (adapter == .nanoPEB) { cards.append(("nanoPEB's serial port", RS232Card.cruBases[0], "Settings > Disks")) }
         }
+        // The others stay off the Geneve's bus (`MemoryBus.fit`)
+        let isGeneve = Console.current.isGeneve
+        if (isGeneve) {
+            let unfitted = ["SuperAMS", "Myarc memory card", "CorComp memory card", "P-Code card", "Thermal Printer",
+                            cf7.adapter?.name, "nanoPEB's serial port"]
+            cards.removeAll { unfitted.contains($0.name) }
+        }
         for (i, a) in cards.enumerated() {
             for b in cards[(i + 1)...] where b.base == a.base {
                 let fix = (a.place == b.place) ? "Change one of them in \(a.place)."
@@ -355,7 +362,7 @@ class SettingsModel {
         }
         // Their power-up sets the top of VDP memory without looking at the cards before them, so the
         // adapter's DSR then searches forever for its buffer (docs/cf7.md)
-        if let adapter = cf7.adapter, cf7.cruBase < 0x1100, diskController == .hfdc || diskController == .myarcDDCC {
+        if !isGeneve, let adapter = cf7.adapter, cf7.cruBase < 0x1100, diskController == .hfdc || diskController == .myarcDDCC {
             return "The \(adapter.name) doesn't work at a lower CRU address than the \(diskController.title), which takes its video memory. Put it above >1100, or choose another disk controller, in Settings > Disks."
         }
         return nil

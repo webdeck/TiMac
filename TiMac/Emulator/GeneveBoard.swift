@@ -285,8 +285,9 @@ final class GeneveBoard: TMS9995Bus {
         guard let device = device(address, isRead: true) else {
             let page = pages[Int(address >> 13)]
             if let memory = page.memory { return memory[Int(address & 0x1fff)] }
-            guard let boxAddress = boxAddress(page: page.number, address), (0x4000..<0x6000).contains(boxAddress),
-                  let card = memoryBus.activeDSRMemory else { return 0 }
+            guard let boxAddress = boxAddress(page: page.number, address) else { return 0 }
+            if ((0x6000..<0x8000).contains(boxAddress)) { return readBox(boxAddress) }
+            guard (0x4000..<0x6000).contains(boxAddress), let card = memoryBus.activeDSRMemory else { return 0 }
             let word = card.peekWord((boxAddress - DSRMemoryPool.dsrMemoryOffset) & 0xfffe)
             return UInt8(truncatingIfNeeded: (address & 1) != 0 ? word : word >> 8)
         }
@@ -350,6 +351,11 @@ final class GeneveBoard: TMS9995Bus {
             let value = card.getByte(address - DSRMemoryPool.dsrMemoryOffset)
             chip.now += card.takeWaitCycles()
             return value
+        case 0x6000..<0x8000:
+            for card in memoryBus.mainMemory.ramboCards {
+                if let value = card.ramboRead(address) { return value }
+            }
+            return 0
         case 0x9000..<0x9400 where (address & 1) == 0:
             return memoryBus.mappedRead(address)
         default:
@@ -360,9 +366,15 @@ final class GeneveBoard: TMS9995Bus {
     private func writeBox(_ address: UInt16, _ value: UInt8) {
         switch address {
         case 0x4000..<0x6000:
+            let sid = SIDMaster99.shared
+            if (sid.isMapped(address)) { sid.write(address, value, pc: TMS9900CPU.shared.instrPC) }
             guard let card = memoryBus.activeDSRMemory else { return }
             card.setByte(address - DSRMemoryPool.dsrMemoryOffset, value)
             chip.now += card.takeWaitCycles()
+        case 0x6000..<0x8000:
+            for card in memoryBus.mainMemory.ramboCards { card.ramboWrite(address, value) }
+        case 0x8400..<0x8800 where (address & 1) == 0 && FORTi.shared.isEnabled:
+            FORTi.shared.write(address, value, pc: TMS9900CPU.shared.instrPC)
         case 0x9400..<0x9800 where (address & 1) == 0:
             memoryBus.mappedWrite(address, value)
         default:

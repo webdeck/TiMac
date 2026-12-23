@@ -134,6 +134,9 @@ final class NouspikelIDE: DSRMemoryPool, RAMBOCard {
         case none
     }
 
+    /// The card's TI/Geneve DIP switch, which always matches the console
+    private var isEvenByteFirst: Bool { MemoryBus.shared.geneve != nil }
+
     /// `offset` is the address in >4000->7FFF less >4000 (>2000 and up is the RAMBO window).
     private func target(_ offset: Int) -> Target {
         let inDSR = offset < 0x2000
@@ -173,9 +176,9 @@ final class NouspikelIDE: DSRMemoryPool, RAMBOCard {
             }
         case .ata(let controlBlock, let offset):
             let even = (offset & 1) == 0
-            // The TI reads the odd byte first; that access fetches the word (not in the upper
-            // half, >4050/>4070, so a read-before-write there leaves the drive alone)
-            if !even {
+            // The TI reads the odd byte first, the Geneve the even one; that access fetches the word (not in
+            // the upper half, >4050/>4070, so a read-before-write there leaves the drive alone)
+            if even == isEvenByteFirst {
                 readLatch = (offset & 0x10) == 0 ? busRead(controlBlock, (offset >> 1) & 7) : 0
             }
             return even ? UInt8(readLatch & 0xff) : UInt8(readLatch >> 8)
@@ -209,13 +212,10 @@ final class NouspikelIDE: DSRMemoryPool, RAMBOCard {
             }
             modified()
         case .ata(let controlBlock, let offset):
-            // Odd byte first into the high half; the even byte completes the word and sends it
-            if (offset & 1) != 0 {
-                writeLatch = (writeLatch & 0x00ff) | UInt16(value) << 8
-            } else {
-                writeLatch = (writeLatch & 0xff00) | UInt16(value)
-                busWrite(controlBlock, (offset >> 1) & 7, writeLatch)
-            }
+            // The odd byte is the high half; the second byte completes the word and sends it
+            let even = (offset & 1) == 0
+            writeLatch = even ? (writeLatch & 0xff00) | UInt16(value) : (writeLatch & 0x00ff) | UInt16(value) << 8
+            if even != isEvenByteFirst { busWrite(controlBlock, (offset >> 1) & 7, writeLatch) }
         case .none:
             return
         }

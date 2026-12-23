@@ -2,7 +2,7 @@
 
 Settings > Emulator > Console: Geneve 9640 (`ConsoleModel.geneve`). Needs `geneve.zip` in the ROMs folder (`docs/roms.md`). It's built in stages; so far the CPU, the board, the clock, the V9938, the sound chip and the keyboard run, MDOS boots from a floppy on the HFDC or the CorComp controller, and its GPL mode runs TI software.
 
-**Not yet:** hard disks and the other cards, mouse, saved states (`EmulatorStateModel.save` refuses), heat map, PFM 512, GenMod and MEMEX.
+**Not yet:** mouse, saved states (`EmulatorStateModel.save` refuses), heat map, PFM 512, GenMod and MEMEX.
 
 | File | Holds |
 |---|---|
@@ -65,9 +65,21 @@ The TMS9900's cycle counts and waits don't apply. `TMS9995.now` counts cycles of
 ## MDOS
 
 - ROMs 0.98 and 1.00 boot MDOS up to 6.70 from `SYSTEM/SYS`, with `LOAD/SYS` on the disk for the HFDC. ROM 2.00 boots 7.30 and later from `SYSTEM-SYS` (a dash), with `LOAD-MFM` for the HFDC; those files come with MDOS 7.46. With the wrong files they say "CAN NOT READ FROM FLOPPY DISK". The prompt comes after about 42 s, as in MAME.
-- Tested on the HFDC: 6.50 (360K; ROMs 0.98 and 1.00), 6.70 (720K; 0.98) and 7.46 (360K; 2.00). On the CorComp Rev A: 7.46 (2.00). `disks/mess_disks/mdos650.dsk` boots in neither MAME nor TiMac.
+- Tested on the HFDC: 6.50 (360K; ROMs 0.98 and 1.00), 6.70 (720K; 0.98) and 7.46 (360K; 2.00). On the CorComp, CorComp Rev A and Myarc DDCC-1: 7.46 (2.00); on the TI controller too, from a single-density disk (DSSD), without `LOAD-MFM`. `disks/mess_disks/mdos650.dsk` boots in neither MAME nor TiMac.
 - Text comes from MDOS in 40 and 80 columns, so `read_screen` works. `VER` clears the screen first.
 - MDOS's `COPY` within one drive asks for a key twice, which eats the next two pasted keys.
+
+## Cards
+
+`GeneveBoard.readBox`/`writeBox` give the cards pages >B8–>BF as >0000–>FFFF: the DSR space, RAMBO at >6000, FORTi at >8400, the SID Master at >5800 and speech. `MemoryBus.fit` keeps the others (TI memory cards, P-Code, CF7+, nanoPEB, Thermal Printer) off the bus, and `SettingsModel.cruConflict` ignores them. Cards get single bytes (`setByte`), never the TI's read-before-write or word writes.
+
+Tested with MDOS 7.46 and boot ROM 2.00; `GENCFG -disp` lists all of these by name:
+
+- **HFDC hard disk:** `geneve.chd` boots 6.50 by itself with ROM 0.98 and 1.00. ROM 2.00 needs `LOAD-MFM` on a floppy or the hard disk, and `SYSTEM-SYS`. `DIR E:\TEST` lists nothing in a directory unless it ends in `\`, in MAME too.
+- **Horizon** (CRU >1400, no RAMBO, 32K or Phoenix): `GENCFG` formats it as a RAM disk (`REMAP 6N`, `ASSIGN F=DSK6:`) and a RAM hard disk (`SCSMAP 38`, `ASSIGN G=SCS3:`), and MDOS boots from it with no disk. MAME's Geneve switch only changes the Phoenix split, which TiMac doesn't have.
+- **IDE** (CRU >1900): `SCSMAP 1A`, `ASSIGN G=SCS1:`. The card's TI/Geneve switch (byte order) follows the console. The SRAM has to hold the TI DSR, loaded on a TI. Files MDOS writes have the "modified" flag, which that DSR refuses on the TI (I/O ERROR 02). Booting straight from it hangs ROM 2.00 in its device search, in MAME too, so keep a floppy, hard disk or Horizon to boot from.
+- **TIPI** (CRU >1800, which MDOS requires): `ASSIGN I=TIP1:`, and MDOS boots from it, with `SYSTEM-SYS` and `LOAD-TIP` in the TIPI folder (`LOAD-TIP`'s TIFILES header names it `LOAD-SYS`: rename it).
+- **RS232/PIO, SID Master 99, FORTi, speech:** from Extended BASIC in GPL mode. MDOS's `COPY` takes the `/2` of `RS232/2` for a switch, so it always writes to the first port. GPL maps DRAM at >4000: a program reaches the SID by mapping page >BA, and FORTi through >BC, elsewhere.
 
 ## GPL mode
 

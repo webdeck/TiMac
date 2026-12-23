@@ -737,10 +737,12 @@ class MemoryBus {
         activeDSRMemory = nil
     }
 
+    /// The Geneve's accesses come from `GeneveBoard`, without the instruction
+    private var genevePC: UInt16? { geneve == nil ? nil : TMS9900CPU.shared.instrPC }
+
+    /// Also the disk controllers, TIPI, Speech Synthesizer and sound cards work on a Geneve, not these others.
     private func fit(_ card: DSRMemoryPool, _ enable: Bool) {
-        // shortcut: only the RS232 cards (and the disk controllers and TIPI) go on the Geneve's bus; the IDE
-        // card and the Horizon have a Geneve mode to emulate first
-        let enable = enable && (geneve == nil || card is RS232Card)
+        let enable = enable && (geneve == nil || card is RS232Card || card === horizon || card === ide)
         if enable, let other = dsrMemory[card.cruAddress], other.isEnabled || other is TIPIDSR {
             MemoryBus.logger.warning("MemoryBus: CRU >\((card.cruAddress * 2).hex()) is taken; \(Self.cruDeviceName(card)) not fitted")
             card.isEnabled = false
@@ -1378,10 +1380,10 @@ class MemoryBus {
                 Breakpoints.shared.soundRegisterWrite(register, newValue)
             }
             if SoundLog.shared.isRecording {
-                SoundLog.shared.record(pc: instruction?.address, byte: value, register: register, value: newValue)
+                SoundLog.shared.record(pc: instruction?.address ?? genevePC, byte: value, register: register, value: newValue)
             }
             if forti.isEnabled {
-                forti.write(address, value, pc: instruction?.address)
+                forti.write(address, value, pc: instruction?.address ?? genevePC)
             }
             break
         case 0x8800: // VDP Read

@@ -35,6 +35,18 @@ Use copies of the disks. DSK1 holds MDOS 6.50 (`GeneveOpSys650-redistributionper
 6. MDOS 6.50 with boot ROM 1.00.
 7. MDOS 7.46 with boot ROM 2.00, on the HFDC and the CorComp Rev A. From a copy of its distribution (TIFILES): `xdm99.py mdos746.dsk -X DSDD -n MDOS746 -t -a MDOS/SYSTEM-SYS EPROM/LOAD-MFM`.
 
+## Hard disk and cards
+
+Use copies of the images. Boot ROM 2.00 unless it says otherwise.
+
+1. `geneve.chd` in WDS1, boot ROM 1.00, no floppy: MDOS 6.50 boots to its login.
+2. MDOS 7.46 on a floppy (boot it first, so the disk's AUTOEXEC doesn't run): `MD E:\TEST`, `COPY A:TI1 E:\TEST\TI1`, `TYPE E:\TEST\TI1`.
+3. MDOS 7.46 on each controller: DSDD on the CorComps and the Myarc, DSSD on the TI. `COPY CON HI`, `TYPE HI`.
+4. Horizon at >1400 (512Kx8, 4 chips), TIPI at >1800, IDE at >1900, both RS232 cards: `GENCFG -disp` lists them all, and the Speech Synthesizer.
+5. `GENCFG`, then F, 4, 2, `{F6}`: formats the Horizon. The commands under **Cards** in `docs/geneve.md` copy a file to it, the IDE drive and the TIPI, and `TYPE` shows it. With `SYSTEM-SYS` on the RAM disk and B, 4 in `GENCFG`, `reset` with no disks boots from it.
+6. TIPI with `LOAD-TIP` and `SYSTEM-SYS`, no controller, Horizon or IDE: 10 resets in a row each boot in about 19 seconds.
+7. GPL mode, Extended BASIC: `OPEN` and `PRINT` to `RS232.BA=9600`, `RS232/2.BA=1200`, `RS232/3.BA=300`, `RS232/4.BA=9600`, `PIO` and `PIO/2`: `serial` `log` shows each text on its own port.
+
 ## GPL mode
 
 `make-gpl-disk.sh` makes the disk: MDOS 7.46, GPL and Parsec. Boot ROM 2.00, the HFDC.
@@ -69,7 +81,7 @@ timing.py /tmp/ours.txt /tmp/mame.txt
 
 - Menus: all of Cartridges and Tapes, Load E/A Program…, Save State….
 - `save_state`: "The Geneve can't be saved yet." `open` of a cartridge and `load_object`: "The Geneve 9640 is running…".
-- Settings: Cartridges, Memory, Grommy2, Thermal Printer, P-Code card, single-step board, IDE and CF7+.
+- Settings: Cartridges, Memory (but not the Horizon), Grommy2, Thermal Printer, P-Code card, single-step board and CF7+.
 - Settings > Joysticks: MBX and the Mechatronics Mouse can't be chosen. With MBX chosen on a TI, the Geneve shows Joysticks and the MBX is unplugged, also after a restart; back on the TI, it's plugged in again.
 
 ## Back to a TI

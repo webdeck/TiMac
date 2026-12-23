@@ -1837,11 +1837,10 @@ struct DiskSettingsView: View {
 
                 Divider()
                     .padding(.vertical, 6)
-                NotOnGeneveCaption(what: "The IDE card's Geneve mode isn't emulated, and CompactFlash adapters plug into a TI console.")
                 IDESettingsGroup()
-                    .notOnGeneve()
                 Divider()
                     .padding(.vertical, 6)
+                NotOnGeneveCaption(what: "CompactFlash adapters plug into a TI console.")
                 CF7SettingsGroup()
                     .notOnGeneve()
                 Spacer().frame(height: 10)
@@ -2294,7 +2293,6 @@ struct MemoryExpansionSettingsView: View {
                     .padding(.vertical, 6)
 
                 horizonGroup
-                    .notOnGeneve()
                 Spacer()
             }
             Spacer()

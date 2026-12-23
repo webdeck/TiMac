@@ -169,6 +169,11 @@ final class RS232Card: DSRMemoryPool, TMS9902Host {
         if (address & 0x1000 != 0 && !isNanoPEB) { pioOutBuffer = UInt8(value >> 8) }
     }
 
+    /// The Geneve writes bytes
+    override func setByte(_ address: UInt16, _ value: UInt8) {
+        if (address & 1 == 0) { setWord(address, UInt16(value) << 8) }
+    }
+
     override func isWritable(_ address: UInt16) -> Bool { address & 0x1000 != 0 && !isNanoPEB }
 
     override func heatOffset(_ address: UInt16) -> Int? {
