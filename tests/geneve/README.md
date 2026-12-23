@@ -47,6 +47,7 @@ Use copies of the images. Boot ROM 2.00 unless it says otherwise.
 6. TIPI with `LOAD-TIP` and `SYSTEM-SYS`, no controller, Horizon or IDE: 10 resets in a row each boot in about 19 seconds.
 7. GPL mode, Extended BASIC: `OPEN` and `PRINT` to `RS232.BA=9600`, `RS232/2.BA=1200`, `RS232/3.BA=300`, `RS232/4.BA=9600`, `PIO` and `PIO/2`: `serial` `log` shows each text on its own port.
 8. IDE at >1900 with `LOAD-IDE` (its header corrected: **IDE** in `docs/geneve.md`) and `SYSTEM-SYS` on IDE1, no controller or TIPI, boot ROM 2.00: `A:\>` in about 15 seconds. Then `SCSMAP 1A`, `ASSIGN G=SCS1:` and `DIR G:`.
+9. The same with the SID Master 99 on: the boot is silent, and `sound` `log` holds only the four mute commands at PC >0290. (The IDE DSR's buffer is at >5800, where the SID listens until a card is selected.)
 
 ## Mouse
 

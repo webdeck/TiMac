@@ -527,10 +527,12 @@ final class GeneveBoard: TMS9995Bus {
 
     func readCRUBit(_ bit: UInt16) -> Bool {
         // Nothing decodes >2000 and up; `TMS9901CRU` handles the 9901 and the cards
+        SIDMaster99.shared.cruAccess(bit)
         return bit < 0x1000 && TMS9901CRU.shared.readBit(bit)
     }
 
     func writeCRUBit(_ bit: UInt16, _ value: Bool) {
+        SIDMaster99.shared.cruAccess(bit)
         if ((bit & 0x7ff0) == TMS9995.flagCRUBase) {
             writeControl(Int(bit & 0xf), value)
         }
