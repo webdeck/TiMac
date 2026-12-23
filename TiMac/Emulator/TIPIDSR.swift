@@ -607,6 +607,8 @@ class TIPIDSR : DSRMemoryPool, WebSocketConnectionDelegate {
                         sendMessage(string: "SYNC")
                     }
                 } else {
+                    // The answer to an earlier reset would let the TI go on and send to nobody
+                    readControl = 0
                     pendingReset = true
                 }
             }
