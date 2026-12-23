@@ -245,6 +245,7 @@ class TMS9900Instruction: CustomStringConvertible, NSCopying {
     
     
     private func decode() {
+        if (cpu.tms9995 != nil && decodeTMS9995Instruction()) { return }
         let opcodeFirstNybble: UInt16 = opcode & UInt16(0xf000)
         if (opcodeFirstNybble >= UInt16(0x4000)) {
             // 00 01 02 03 04 05 06 07 08 09 10 11 12 13 14 15
@@ -288,6 +289,69 @@ class TMS9900Instruction: CustomStringConvertible, NSCopying {
     }
     
     
+    /// The four instructions the TMS9995 adds, and the opcodes it traps. Returns false for the rest.
+    private func decodeTMS9995Instruction() -> Bool {
+        guard TMS9995.isDefined(opcode) else {
+            invalidInstruction()
+            return true
+        }
+        switch opcode {
+        case 0x0080...0x008f:
+            opcodeName = "LST"
+            operand1 = TMS9900Operand(mode: .register, register: UInt(opcode & 0x000f))
+            executor = { instr in
+                instr.stAfter.setRawBits(instr.readOperandWordValue(instr.operand1!))
+            }
+        case 0x0090...0x009f:
+            opcodeName = "LWP"
+            operand1 = TMS9900Operand(mode: .register, register: UInt(opcode & 0x000f))
+            executor = { instr in
+                instr.setWP(instr.readOperandWordValue(instr.operand1!))
+            }
+        case 0x01c0...0x01ff:
+            opcodeName = "MPYS"
+            operand1 = decodeOperand(bits: opcode & UInt16(0x003f))
+            executor = { instr in
+                let multiplier = Int32(Int16(bitPattern: instr.readOperandWordValue(instr.operand1!)))
+                let product = multiplier * Int32(Int16(bitPattern: instr.readRegister(0)))
+                instr.writeRegister(0, UInt16(truncatingIfNeeded: product >> 16))
+                instr.cpu.tms9995?.prefetch(for: instr)
+                instr.writeRegister(1, UInt16(truncatingIfNeeded: product))
+                instr.compareSignedToZero(product)
+            }
+        case 0x0180...0x01bf:
+            opcodeName = "DIVS"
+            operand1 = decodeOperand(bits: opcode & UInt16(0x003f))
+            executor = { instr in
+                let divisor = Int32(Int16(bitPattern: instr.readOperandWordValue(instr.operand1!)))
+                let dividend = Int32(bitPattern: UInt32(instr.readRegister(0)) << 16 | UInt32(instr.readRegister(1)))
+                let (quotient, overflow) = dividend.dividedReportingOverflow(by: divisor)
+                guard !overflow, let quotient = Int16(exactly: quotient) else {
+                    instr.cpu.tms9995?.now += TMS9995.divideOverflowCycles(isSigned: true)
+                    instr.stAfter.setBit(.OV, true)
+                    return
+                }
+                let remainder = UInt16(truncatingIfNeeded: dividend % divisor)
+                instr.cpu.tms9995?.now += TMS9995.divideCycles(remainder: remainder, isSigned: true)
+                instr.writeRegister(0, UInt16(bitPattern: quotient))
+                instr.cpu.tms9995?.prefetch(for: instr)
+                instr.writeRegister(1, remainder)
+                instr.compareSignedToZero(Int32(quotient))
+                instr.stAfter.setBit(.OV, false)
+            }
+        default:
+            return false
+        }
+        return true
+    }
+
+    private func compareSignedToZero(_ value: Int32) {
+        stAfter.setBit(.L, value != 0)
+        stAfter.setBit(.A, value > 0)
+        stAfter.setBit(.EQ, value == 0)
+    }
+
+
     // 00 01 02 03 04 05 06 07 08 09 10 11 12 13 14 15
     // OP OP OP  B Td Td  D  D  D  D Ts Ts  S  S  S  S
     private func decodeFormat1Instruction() {
@@ -607,14 +671,17 @@ class TMS9900Instruction: CustomStringConvertible, NSCopying {
         }
     }
     
+    /// CRU bit addresses have 12 bits on the TMS9900, 15 on the TMS9995.
+    private var cruAddressMask: UInt16 { cpu.tms9995 == nil ? 0x0fff : 0x7fff }
+
     private func decodeFormat2InstructionCRUAddress() -> UInt16 {
-        let cruAddress: UInt16 = (readRegister(12) >> 1) & UInt16(0x0fff)
+        let cruAddress: UInt16 = (readRegister(12) >> 1) & cruAddressMask
         let cruOffset = operand1!.offset!
         var result: UInt16
         if (cruOffset >= 0) {
-            result = cruAddress.addingReportingOverflow(UInt16(cruOffset)).partialValue & UInt16(0x0fff)
+            result = cruAddress.addingReportingOverflow(UInt16(cruOffset)).partialValue & cruAddressMask
         } else {
-            result = cruAddress.subtractingReportingOverflow(UInt16(-cruOffset)).partialValue & UInt16(0x0fff)
+            result = cruAddress.subtractingReportingOverflow(UInt16(-cruOffset)).partialValue & cruAddressMask
         }
         operand1!.effectiveAddress = result
         return result
@@ -675,6 +742,10 @@ class TMS9900Instruction: CustomStringConvertible, NSCopying {
                 let op1Address = instr.getEffectiveAddress(operand: instr.operand1!)
                 let blwpAddress = instr.getEffectiveAddress(operand: instr.operand2!)
                 instr.performBLWP(blwpAddress, xopArgumentAddress: op1Address)
+                if (instr.cpu.tms9995 != nil) {
+                    // ST6 set, ST7-ST11 cleared
+                    instr.stAfter.setRawBits((instr.stAfter.getRawBits() & 0xfe0f) | TMS9900StatusBit.X.rawValue)
+                }
             }
         case 0x04:
             opcodeName = "LDCR"
@@ -682,7 +753,7 @@ class TMS9900Instruction: CustomStringConvertible, NSCopying {
             cycles += 20 + (Int(count) * 2)
             executor = { instr in
                 let count: UInt16 = instr.operand2!.value!
-                let cruBaseAddress: UInt16 = (instr.readRegister(12) >> 1) & UInt16(0x0fff)
+                let cruBaseAddress: UInt16 = (instr.readRegister(12) >> 1) & instr.cruAddressMask
                 if (instr.isByte) {
                     var op1 = instr.readOperandByteValue(instr.operand1!)
                     instr.stAfter.compareByteToZero(op1)
@@ -690,7 +761,7 @@ class TMS9900Instruction: CustomStringConvertible, NSCopying {
                     let bits = UInt16(op1)
                     defer { instr.cruAccess(isWrite: true, cruBaseAddress, count, bits) }
                     for index in 0..<count {
-                        let cruAddress = cruBaseAddress.addingReportingOverflow(UInt16(index)).partialValue & UInt16(0x0fff)
+                        let cruAddress = cruBaseAddress.addingReportingOverflow(UInt16(index)).partialValue & instr.cruAddressMask
                         let bit: Bool = ((op1 & 0x01) != 0)
                         instr.writeCRUBit(cruAddress, bit)
                         op1 = UInt8(op1 >> 1)
@@ -702,7 +773,7 @@ class TMS9900Instruction: CustomStringConvertible, NSCopying {
                     let bits = op1
                     defer { instr.cruAccess(isWrite: true, cruBaseAddress, count, bits) }
                     for index in 0..<count {
-                        let cruAddress = cruBaseAddress.addingReportingOverflow(UInt16(index)).partialValue & UInt16(0x0fff)
+                        let cruAddress = cruBaseAddress.addingReportingOverflow(UInt16(index)).partialValue & instr.cruAddressMask
                         let bit: Bool = ((op1 & 0x0001) != 0)
                         instr.writeCRUBit(cruAddress, bit)
                         op1 = UInt16(op1 >> 1)
@@ -723,13 +794,14 @@ class TMS9900Instruction: CustomStringConvertible, NSCopying {
             }
             executor = { instr in
                 instr.readUnusedOperand(instr.operand1!) // operand value is fetched and not used
+                instr.cpu.tms9995?.spendRead(instr.operand1!.effectiveAddress!, isByte: instr.isByte)
                 let count: UInt16 = instr.operand2!.value!
-                let cruBaseAddress: UInt16 = (instr.readRegister(12) >> 1) & UInt16(0x0fff)
+                let cruBaseAddress: UInt16 = (instr.readRegister(12) >> 1) & instr.cruAddressMask
                 if (instr.isByte) {
                     var result = UInt8(0x00)
                     var bitMask: UInt8 = UInt8(0x01)
                     for index in 0..<count {
-                        let cruAddress = cruBaseAddress.addingReportingOverflow(UInt16(index)).partialValue & UInt16(0x0fff)
+                        let cruAddress = cruBaseAddress.addingReportingOverflow(UInt16(index)).partialValue & instr.cruAddressMask
                         if (instr.readCRUBit(cruAddress)) {
                             result = result | bitMask
                         } else {
@@ -746,7 +818,7 @@ class TMS9900Instruction: CustomStringConvertible, NSCopying {
                     var result = UInt16(0x0000)
                     var bitMask: UInt16 = UInt16(0x0001)
                     for index in 0..<count {
-                        let cruAddress = cruBaseAddress.addingReportingOverflow(UInt16(index)).partialValue & UInt16(0x0fff)
+                        let cruAddress = cruBaseAddress.addingReportingOverflow(UInt16(index)).partialValue & instr.cruAddressMask
                         if (instr.readCRUBit(cruAddress)) {
                             result = result | bitMask
                         } else {
@@ -770,6 +842,7 @@ class TMS9900Instruction: CustomStringConvertible, NSCopying {
                 let resultLowWord: UInt16 = UInt16(result & UInt32(0xffff))
                 let register: UInt = instr.operand2!.register!
                 instr.writeRegister(register, resultHighWord)
+                instr.cpu.tms9995?.prefetch(for: instr)
                 instr.writeRegister(register + 1, resultLowWord)
                 if (instr.cpu.debugInstructions) {
                     instr.debugNotes = "MPY: op1=\(op1) op2=\(op2) resultHighWord=\(resultHighWord.hex()) resultLowWord=\(resultLowWord.hex())"
@@ -787,7 +860,9 @@ class TMS9900Instruction: CustomStringConvertible, NSCopying {
                     let op2: UInt32 = (UInt32(op2HighWord) << 16) | UInt32(op2LowWord)
                     let quotient: UInt16 = UInt16(op2 / op1)
                     let remainder: UInt16 = UInt16(op2 % op1)
+                    instr.cpu.tms9995?.now += TMS9995.divideCycles(remainder: remainder, isSigned: false)
                     instr.writeRegister(register, quotient)
+                    instr.cpu.tms9995?.prefetch(for: instr)
                     instr.writeRegister(register + 1, remainder)
                     instr.stAfter.setBit(.OV, false)
                     if (instr.cpu.debugInstructions) {
@@ -796,6 +871,7 @@ class TMS9900Instruction: CustomStringConvertible, NSCopying {
                 }
                 else { // Overflow
                     instr.cycles += (16 - 14)
+                    instr.cpu.tms9995?.now += TMS9995.divideOverflowCycles(isSigned: false)
                     instr.stAfter.setBit(.OV, true)
                 }
             }
@@ -890,6 +966,7 @@ class TMS9900Instruction: CustomStringConvertible, NSCopying {
     // Helper function - if shift count is 0, fetch R0 and use lowest 4 bits; if still 0, then set to 16
     private func getFormat5ShiftCount(operand: TMS9900Operand) -> Int {
         var count = Int(operand.value!)
+        let isFromR0 = (count == 0)
         if (count == 0) {
             cycles += 8
             count = Int(readRegister(0) & UInt16(0x000f))
@@ -898,6 +975,7 @@ class TMS9900Instruction: CustomStringConvertible, NSCopying {
             }
         }
         cycles += (2 * count)
+        cpu.tms9995?.now += TMS9995.shiftCycles(count: count, isFromR0: isFromR0)
         return count
     }
     
@@ -927,8 +1005,10 @@ class TMS9900Instruction: CustomStringConvertible, NSCopying {
             cycles += 4
             executor = { instr in
                 let op1 = instr.readOperandWordValue(instr.operand1!)
+                instr.cpu.tms9995?.now += TMS9995.internalCycles(instr.opcode)
                 let newInstruction = TMS9900Instruction(cpu: instr.cpu, address: instr.address, opcode: op1)
                 newInstruction.execute()
+                instr.cpu.tms9995?.prefetch(for: newInstruction)
                 instr.cycles += newInstruction.cycles
                 instr.stAfter = newInstruction.stAfter
                 if (instr.cpu.debugInstructions) {
@@ -1046,6 +1126,7 @@ class TMS9900Instruction: CustomStringConvertible, NSCopying {
                 }
                 else {
                     // Positive remains unchanged - no write, reset C and OV
+                    if (instr.cpu.tms9995 != nil) { instr.writeOperandWordResult(instr.operand1!, op1) }  // but the TMS9995 writes it
                     instr.stAfter.compareWordToZero(op1)
                     instr.stAfter.setBit(.C, false)
                     instr.stAfter.setBit(.OV, false)
@@ -1183,6 +1264,7 @@ class TMS9900Instruction: CustomStringConvertible, NSCopying {
                 if (Breakpoints.shared.isArmed) {
                     Breakpoints.shared.unsupportedInstruction()
                 }
+                if (instr.cpu.tms9995 != nil) { instr.stAfter.setInterruptMask(0) }
                 if (instr.cpu.debugInstructions) {
                     TMS9900Instruction.logger.warning("Ignoring illegal RSET instruction at 0x\(instr.address.hex())")
                 }
@@ -1245,6 +1327,7 @@ class TMS9900Instruction: CustomStringConvertible, NSCopying {
     private func invalidInstruction() {
         cycles += 6
         executor = { instr in
+            instr.cpu.tms9995?.trapUndefinedOpcode()
             if (Breakpoints.shared.isArmed) {
                 Breakpoints.shared.invalidInstruction()
             }
@@ -1294,6 +1377,11 @@ class TMS9900Instruction: CustomStringConvertible, NSCopying {
     /// The TMS9900 reads this operand but doesn't use the value (a MOV's destination, a branch
     /// target). Breakpoints don't count it as a data read.
     private func readUnusedOperand(_ operand: TMS9900Operand, byte: Bool = false) {
+        if (cpu.tms9995 != nil) {
+            // The TMS9995 doesn't: it only works out the address
+            _ = getEffectiveAddress(operand: operand)
+            return
+        }
         cpu.memory.isFetching = true
         if (byte) {
             _ = readOperandByteValue(operand)
@@ -1313,6 +1401,7 @@ class TMS9900Instruction: CustomStringConvertible, NSCopying {
     
     private func writeOperandWordResult(_ operand: TMS9900Operand, _ value: UInt16) {
         let addr = getEffectiveAddress(operand: operand)
+        cpu.tms9995?.prefetch(for: self)
         writeWord(addr, value)  // unmarks
         if (readsReturnAddress) {
             cpu.returnTracker?.mark(addr)
@@ -1322,6 +1411,7 @@ class TMS9900Instruction: CustomStringConvertible, NSCopying {
 
     private func writeOperandByteResult(_ operand: TMS9900Operand, _ value: UInt8) {
         let addr = getEffectiveAddress(operand: operand)
+        cpu.tms9995?.prefetch(for: self)
         writeByte(addr, value)
         result = UInt16(value)
     }
@@ -1349,19 +1439,21 @@ class TMS9900Instruction: CustomStringConvertible, NSCopying {
                 cpu.returnTracker?.mark(registerAddress)
             }
             operand.effectiveAddress = value
+            cpu.tms9995?.now += 1
             cycles += isByte ? 6 : 8
         case .direct:
             operand.effectiveAddress = operand.address!
             cycles += 8
         case .indexed:
             operand.effectiveAddress = operand.address!.addingReportingOverflow(readRegister(UInt(operand.register!))).partialValue
+            cpu.tms9995?.now += 1
             cycles += 8
         case .immediate:
             operand.effectiveAddress = operand.address!
         case .pcRelative:
             operand.effectiveAddress = operand.address!
         case .cruRelative:
-            let cruBase: UInt16 = (readRegister(12) >> 1) & UInt16(0x0fff)
+            let cruBase: UInt16 = (readRegister(12) >> 1) & cruAddressMask
             if (operand.offset! < 0) {
                 operand.effectiveAddress = cruBase.subtractingReportingOverflow(UInt16(-operand.offset!)).partialValue
             } else {

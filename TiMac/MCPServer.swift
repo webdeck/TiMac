@@ -300,7 +300,7 @@ struct MCPTools {
 
     // MARK: Phase 2: memory, files, control
 
-    static let spaceSchema: [String: Any] = ["type": "string", "enum": ["cpu", "vram", "grom"], "description": "Address space (default cpu)"]
+    static let spaceSchema: [String: Any] = ["type": "string", "enum": ["cpu", "vram", "grom", "physical"], "description": "Address space (default cpu); physical is the Geneve's 2 MB, page * >2000 + offset"]
 
     /// Reads `space` without side effects; nil past its end
     static func readByte(_ space: String, _ address: Int) -> UInt8? {
@@ -308,6 +308,8 @@ struct MCPTools {
         case "vram":
             let vram = VDP.current.v9938State != nil ? PICO9918VDP.shared.v9938VRAM.bytes : VDP.current.vram.bytes
             return address < vram.count ? vram[address] : nil
+        case "physical":
+            return MemoryBus.shared.geneve.flatMap { address < GeneveBoard.physicalSize ? $0.physicalByte(address) : nil }
         case "grom":
             return address <= 0xFFFF ? MemoryBus.shared.gromMemory.getByte(UInt16(address)) : nil
         default:
@@ -414,6 +416,16 @@ struct MCPTools {
                       !digits.isEmpty, digits.count % 2 == 0,
                       bytes.count == digits.count / 2 else {
                     reply(text("address and bytes must be hex, two digits a byte"), true)
+                    return
+                }
+                if (space == "physical") {
+                    guard let geneve = MemoryBus.shared.geneve, start + bytes.count <= GeneveBoard.physicalSize else {
+                        reply(text("physical needs the Geneve, and ends at >1FFFFF"), true)
+                        return
+                    }
+                    for (offset, byte) in bytes.enumerated() { geneve.setPhysicalByte(start + offset, byte) }
+                    AppModel.shared.refreshAllModels(force: true)
+                    reply(text("Wrote \(bytes.count) bytes"), false)
                     return
                 }
                 let editor: MemoryEditor = space == "vram" ? .vram : space == "grom" ? .grom : .cpu

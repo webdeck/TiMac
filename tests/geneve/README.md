@@ -1,0 +1,45 @@
+# Geneve 9640
+
+Test build with `-MCPServer YES -AutomationMenu YES`, `geneve.zip` in the ROMs folder. MAME is `mame geneve -rompath <roms>`.
+
+## Boot
+
+1. Settings > Emulator > Console: Geneve 9640. The window's title follows, and a **Boot ROM** picker appears.
+2. With each boot ROM, `reset`, and take a `screenshot` after 3 and after 10 seconds. The same as MAME's `-bios 0.98`, `1.00`, `2.00`:
+   - 0.98 and 2.00: a swan. 1.00: "Geneve 9640, Boot Bios v1.00".
+   - then "CAN NOT READ FROM FLOPPY DISK / PRESS ANY KEY TO RETRY" on light blue (black text on 1.00).
+3. `state`: PC about >09A0 (2.00: >0C64), WP >F000, native mode, map >F0 >00 >BA >36 >ED >EE >03 >EF.
+4. The same with the HFDC chosen and the IDE card turned on before switching to the Geneve.
+5. Quit and relaunch: it's still a Geneve and boots.
+
+## Timing
+
+Disk Controller None, boot ROM 0.98.
+
+```
+xas99.py -R -5 -b timing.a99 -o /tmp/timing.bin
+timing.py run /tmp/timing.bin > /tmp/ours.txt
+TIMING_BIN=/tmp/timing.bin mame geneve -rompath <roms> -video none -sound none -nothrottle -seconds_to_run 60 -autoboot_script timing.lua > /tmp/mame.txt
+timing.py /tmp/ours.txt /tmp/mame.txt
+```
+
+- The run takes about 2.8 seconds of real time (it's 2.3 seconds of timed loops, and the setup).
+- 693 of 918 within 1%. The rest are only DIV, DIVS, MPYS, SLA R0, LDCR and STCR (27 each), and MOVB VDP with registers on the chip (9): see **Timing** in `docs/geneve.md`.
+
+## Tools
+
+1. `pause`, `step`, `step` with `count` 5; the CPU Explorer shows the registers at >F000.
+2. A PC breakpoint at >099E stops there. A RAM write breakpoint at >F100–>F108, then `reset`: stops after `MOVB R0,*R15`.
+3. `poke` and `peek` `space` `physical` at >020000 agree; >200000 is refused. So do `cpu` at >F020 (on the chip).
+4. Memory Explorer: the page of each block, and links to the pages.
+
+## Disabled
+
+- Menus: all of Cartridges and Tapes, Load E/A Program…, Save State….
+- `save_state`: "The Geneve can't be saved yet." `open` of a cartridge and `load_object`: "The Geneve 9640 is running…".
+- Settings: Cartridges, Memory, Grommy2, Thermal Printer, P-Code card, single-step board, IDE and CF7+.
+
+## Back to a TI
+
+1. Paused on the Geneve, `load_state` a TI-99/4A state: it runs, as a 4A.
+2. TI-99/4A, `extended_basic.rpk`: a FOR loop to 1000 prints SUM 500500. `parsec.rpk` starts, and >8379 grows 60 a second.

@@ -29,6 +29,8 @@ final class TMS9900CPU: @unchecked Sendable {
     
     var memory: MemoryBus
     var cru: TMS9901CRU
+    /// The rest of a TMS9995 when this CPU is the Geneve's (`Console.select` changes it), nil on a TI
+    var tms9995: TMS9995?
     
     // NSRecursiveLock and NSCondition are not Sendable, so the class must be @unchecked Sendable.
     let lock = NSRecursiveLock() 
@@ -563,6 +565,10 @@ final class TMS9900CPU: @unchecked Sendable {
             KeyboardMatrix.shared.lastSystemReset = DispatchTime.now().uptimeNanoseconds
         }
         setIsIdling(false)
+        if (tms9995 != nil) {
+            memory.geneve?.reset()
+            st.setRawBits(0)
+        }
         performBLWP(UInt16(0x0000))
         st.setRawBits(st.getRawBits() & UInt16(0xfff0))
     }
@@ -582,6 +588,7 @@ final class TMS9900CPU: @unchecked Sendable {
     private func loadInterruptInternal() {
         loadInterruptPending = false
         setIsIdling(false)
+        tms9995?.willService(.nmi)
         performBLWP(UInt16(0xfffc))
         st.setRawBits(st.getRawBits() & UInt16(0xfff0))
     }
@@ -608,6 +615,7 @@ final class TMS9900CPU: @unchecked Sendable {
     // CPU keeps taking the interrupt while it is held and the status mask allows level 1.
     func setInterruptRequest(_ isRequested: Bool) {
         isInterruptRequested = isRequested
+        tms9995?.setInt1(isRequested)
     }
     
     func setIsIdling(_ isIdling: Bool) {
@@ -637,6 +645,7 @@ final class TMS9900CPU: @unchecked Sendable {
         }
 
         lock.withLock {
+            tms9995?.beginInstruction(takesInterrupts: !isStepping)
             let instruction = decodeInstruction(isStepping: isStepping)
             if (instruction.address == GPL.fetchPC) {
                 previousGPLPC = gplPC
@@ -653,6 +662,7 @@ final class TMS9900CPU: @unchecked Sendable {
             var interruptMask = st.getInterruptMask()
             let wpBefore = wp
             instruction.execute()
+            let interrupt9995 = tms9995?.finish(instruction)
             checkInterruptMask(&interruptMask)
             if (singleStepBoard) {
                 if (singleStepArmed) {
@@ -671,7 +681,11 @@ final class TMS9900CPU: @unchecked Sendable {
                 stopRunning = true
             }
 
-            if (!isStepping) {
+            if let interrupt9995, !resetPending, !loadInterruptPending, !hasReturned {
+                // The TMS9995 decided at its prefetch, and traps an undefined opcode even while stepping
+                service(interrupt9995, &interruptMask)
+            }
+            else if (!isStepping) {
                 if (skipInterruptCheck) {
                     skipInterruptCheck = false
                 }
@@ -685,7 +699,7 @@ final class TMS9900CPU: @unchecked Sendable {
                     loadInterruptInternal()
                     checkInterruptMask(&interruptMask, cause: "LOAD interrupt")
                 }
-                else if (isInterruptRequested && st.getInterruptMask() >= 1 && !hasReturned) {
+                else if (tms9995 == nil && isInterruptRequested && st.getInterruptMask() >= 1 && !hasReturned) {
                     setIsIdling(false)
                     instruction.cycles += 22
                     performBLWP(UInt16(0x0004), interruptMask: UInt16(0x0000))
@@ -693,6 +707,10 @@ final class TMS9900CPU: @unchecked Sendable {
                 }
             }
             
+            if let tms9995 {
+                // Not the TMS9900's cycles: the TMS9995 counted its own
+                instruction.cycles = tms9995.instructionCycles
+            }
             cru.advanceTimer(cycles: instruction.cycles)
             memory.advancePeripherals(cycles: instruction.cycles)
             if (hasPendingActions) {
@@ -722,6 +740,17 @@ final class TMS9900CPU: @unchecked Sendable {
     // timer keeps counting and the CPU doesn't fall behind. IDLE ends only when a reset, a
     // LOAD, or an interrupt the status mask allows is taken.
     private static let idleStepCycles = 8
+
+    /// The TMS9995's context switch for an interrupt.
+    private func service(_ interrupt: TMS9995.Interrupt, _ interruptMask: inout Int) {
+        setIsIdling(false)
+        tms9995?.willService(interrupt)
+        performBLWP(interrupt.vector)
+        // ST7-ST11 are cleared with the new mask
+        st.setRawBits((st.getRawBits() & 0xfe00) | interrupt.mask)
+        skipInterruptCheck = false
+        checkInterruptMask(&interruptMask, cause: interrupt.cause)
+    }
 
     /// The interrupt-mask-change breakpoint: compares with `mask` and updates it.
     private func checkInterruptMask(_ mask: inout Int, cause: String? = nil) {
@@ -753,6 +782,14 @@ final class TMS9900CPU: @unchecked Sendable {
                 cycles += 22
                 loadInterruptInternal()
                 checkInterruptMask(&interruptMask, cause: "LOAD interrupt")
+            }
+            else if let tms9995 {
+                tms9995.now += cycles
+                if let interrupt = tms9995.interrupt(mask: st.getInterruptMask()) {
+                    let start = tms9995.now
+                    service(interrupt, &interruptMask)
+                    cycles += tms9995.now - start
+                }
             }
             else if (isInterruptRequested && st.getInterruptMask() >= 1) {
                 setIsIdling(false)
@@ -788,6 +825,10 @@ final class TMS9900CPU: @unchecked Sendable {
     
     // Returns word at PC and increments PC by 2
     internal func fetchAtPC(instruction: TMS9900Instruction? = nil) -> UInt16 {
+        if let word = tms9995?.prefetchedWord(at: pc) {
+            pc = pc &+ 2
+            return word
+        }
         memory.isFetching = true
         memory.isInstructionFetch = true
         let value = readWord(pc, instruction: instruction)
@@ -889,11 +930,16 @@ final class TMS9900CPU: @unchecked Sendable {
     
     
     func readCRUBit(_ cruAddress: UInt16, instruction: TMS9900Instruction? = nil) -> Bool {
+        if let tms9995 { return tms9995.readCRUBit(cruAddress) }
         SIDMaster99.shared.cruAccess(cruAddress)
         return cru.readBit(cruAddress)
     }
     
     func writeCRUBit(_ cruAddress: UInt16, _ bit: Bool, instruction: TMS9900Instruction? = nil) {
+        if let tms9995 {
+            tms9995.writeCRUBit(cruAddress, bit)
+            return
+        }
         if (singleStepBoard && cruAddress == TMS9900CPU.singleStepCRUBit) {
             singleStepRequested = bit
         }
@@ -904,6 +950,7 @@ final class TMS9900CPU: @unchecked Sendable {
 
     internal func performBLWP(_ address: UInt16, xopArgumentAddress: UInt16? = nil, interruptMask: UInt16? = nil, instruction: TMS9900Instruction? = nil) {
         let addr: UInt16 = address & UInt16(0xfffe)
+        tms9995?.forgetPrefetch()
         if (addr == 0x0000) {
             // Reset, or software's BLWP @>0000 soft reset
             Breakpoints.shared.softReset()

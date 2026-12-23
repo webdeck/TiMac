@@ -224,6 +224,7 @@ struct AutomationStateView: View {
             let registers = (0..<16).map { hex(cpu.readRegister(UInt($0), instruction: nil, ignoreSideEffects: true), 4) }
             lines.append("R0-R7  " + registers[0..<8].joined(separator: " "))
             lines.append("R8-R15 " + registers[8..<16].joined(separator: " "))
+            if let geneve = memory.geneve { lines += geneve.stateLines }
             // The console ISR counts VDP interrupts here: 60 a second (50 at 50 Hz) when interrupts arrive
             // GPL: the instruction about to be fetched (paused at >0078) or in progress
             let gplPC = cpu.gplInstructionAddress.map { hex($0, 4) + (BreakpointKind.gplPC.location($0).map { " (\($0))" } ?? "") } ?? "none"

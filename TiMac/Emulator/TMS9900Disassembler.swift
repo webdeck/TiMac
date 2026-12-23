@@ -13,6 +13,9 @@ import Foundation
 
 
 enum TMS9900Disassembler {
+    /// The CPU is a TMS9995 (`Console.select`), so LST, LWP, DIVS and MPYS are instructions too
+    static var hasTMS9995 = false
+
     struct Line: Equatable, Identifiable {
         let address: UInt16
         let words: [UInt16]
@@ -109,6 +112,10 @@ enum TMS9900Disassembler {
             let names = ["BLWP", "B", "X", "CLR", "NEG", "INV", "INC", "INCT", "DEC", "DECT", "BL", "SWPB", "SETO", "ABS"]
             let sub = Int((op - 0x0400) >> 6)
             text = sub < names.count ? fmt(names[sub], src()) : data(op)
+        case 0x0080...0x009f where hasTMS9995 && !f18a:
+            text = fmt(op < 0x0090 ? "LST" : "LWP", "R\(op & 15)")
+        case 0x0180...0x01ff where hasTMS9995 && !f18a:
+            text = fmt(op < 0x01c0 ? "DIVS" : "MPYS", src())
         case 0x0200...0x02ff:
             let names = ["LI", "AI", "ANDI", "ORI", "CI", "STWP", "STST", "LWPI"]
             let sub = Int((op >> 5) & 7)

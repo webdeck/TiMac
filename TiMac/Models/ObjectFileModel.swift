@@ -124,6 +124,7 @@ final class ObjectFileModel {
         if (urls.isEmpty && !picked.isEmpty) {
             return try picked.map { try addSymbols($0.url, $0.file) }.joined(separator: "\n")
         }
+        guard !Console.current.isGeneve else { throw ObjectLoaderError(ConsoleModel.notOnGeneveMessage) }
         let files = try urls.map(Self.read)
         if let first = urls.first, !Automation.isEnabled, needsSiblings(files) {
             requestFolder(of: first)

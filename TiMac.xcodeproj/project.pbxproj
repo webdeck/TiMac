@@ -114,6 +114,8 @@
 		BC99380230BB740B005CC9EF /* V9938Views.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC99380130BB740B005CC9EF /* V9938Views.swift */; };
 		BC99380430BB740B005CC9EF /* V9938TableRenderer.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC99380330BB740B005CC9EF /* V9938TableRenderer.swift */; };
 		BC93DB1E30BB741F005CC9EF /* VDPMemoryMapView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC93DB1D30BB741F005CC9EF /* VDPMemoryMapView.swift */; };
+		9E9640000000000000000B01 /* GeneveBoard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9E9640000000000000000A01 /* GeneveBoard.swift */; };
+		9E9640000000000000000B02 /* TMS9995.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9E9640000000000000000A02 /* TMS9995.swift */; };
 		BC99B3EA30B126FA003EE9BE /* ConsoleModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC99B3E930B126FA003EE9BE /* ConsoleModel.swift */; };
 		BC99B3EC30B13388003EE9BE /* CartridgeBank.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC99B3EB30B13388003EE9BE /* CartridgeBank.swift */; };
 		BC99B3EE30B1341A003EE9BE /* ModuleExplorerViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC99B3ED30B1341A003EE9BE /* ModuleExplorerViewModel.swift */; };
@@ -316,6 +318,8 @@
 		BC99380130BB740B005CC9EF /* V9938Views.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = V9938Views.swift; sourceTree = "<group>"; };
 		BC99380330BB740B005CC9EF /* V9938TableRenderer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = V9938TableRenderer.swift; sourceTree = "<group>"; };
 		BC93DB1D30BB741F005CC9EF /* VDPMemoryMapView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VDPMemoryMapView.swift; sourceTree = "<group>"; };
+		9E9640000000000000000A01 /* GeneveBoard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GeneveBoard.swift; sourceTree = "<group>"; };
+		9E9640000000000000000A02 /* TMS9995.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TMS9995.swift; sourceTree = "<group>"; };
 		BC99B3E930B126FA003EE9BE /* ConsoleModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConsoleModel.swift; sourceTree = "<group>"; };
 		BC99B3EB30B13388003EE9BE /* CartridgeBank.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CartridgeBank.swift; sourceTree = "<group>"; };
 		BC99B3ED30B1341A003EE9BE /* ModuleExplorerViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ModuleExplorerViewModel.swift; sourceTree = "<group>"; };
@@ -518,6 +522,8 @@
 				BCD1F1000000000000000003 /* DisplayFilterShaders.swift */,
 				BCACFB8E30AFC505005D1A77 /* PICO9918VDP.swift */,
 				BC99B3E930B126FA003EE9BE /* ConsoleModel.swift */,
+				9E9640000000000000000A02 /* TMS9995.swift */,
+				9E9640000000000000000A01 /* GeneveBoard.swift */,
 				BC99B3EB30B13388003EE9BE /* CartridgeBank.swift */,
 				BC99B41930B13D08003EE9BE /* TextPaster.swift */,
 				BC99B41D30B14CA2003EE9BE /* MechatronicsMouse.swift */,
@@ -902,6 +908,8 @@
 				BC6A086830AC8D2000D20DA3 /* GameControllerJoysticks.swift in Sources */,
 				BC069C792C3B1CB5006698CE /* SlowOpcodeStatsViewModel.swift in Sources */,
 				BC99B3EA30B126FA003EE9BE /* ConsoleModel.swift in Sources */,
+				9E9640000000000000000B02 /* TMS9995.swift in Sources */,
+				9E9640000000000000000B01 /* GeneveBoard.swift in Sources */,
 				BCA3482B30B8E2E400C23F6F /* TIPILocalServer.swift in Sources */,
 				BCBABF432B6B4B7B0023DA5D /* TMS9901CRU.swift in Sources */,
 				BCBABF3F2B6B1BA90023DA5D /* TiMacView.swift in Sources */,

@@ -10,9 +10,11 @@ import SwiftUI
 
 struct TapeCommands: Commands {
     private let tapes = TapeDecksModel.shared
+    @AppStorage(ConsoleModel.defaultsKey) private var consoleModel = ConsoleModel.defaultModel
 
     var body: some Commands {
         CommandMenu("Tapes") {
+            Group {
             ForEach(0..<CassettePort.driveCount, id: \.self) { index in
                 let deck = tapes.decks[index]
                 let hasTape = deck.name != nil
@@ -63,6 +65,8 @@ struct TapeCommands: Commands {
                     .disabled(!hasTape)
                 }
             }
+            }
+            .disabled(consoleModel.isGeneve && consoleModel.isAvailable)   // no cassette port
         }
     }
 

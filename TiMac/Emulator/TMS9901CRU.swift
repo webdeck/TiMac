@@ -182,6 +182,9 @@ class TMS9901CRU {
 
     /// A read without breakpoint checks, which run once the bit is known.
     private func readBitUnchecked(_ cruAddress: UInt16, peek: Bool = false) -> Bool {
+        if let geneve = memoryBus.geneve {
+            return readGeneveBit(cruAddress, geneve, peek: peek)
+        }
         // Clock mode is checked before mirrored-bit remapping: bits 1-15 address the 9901's
         // internal clock registers, not its shared INT/P pins. Bits 16-31 (the I/O pins)
         // stay accessible in clock mode.
@@ -217,6 +220,10 @@ class TMS9901CRU {
         if (Breakpoints.shared.isArmed) {
             Breakpoints.shared.cruWrite(cruAddress, bit)
         }
+        if let geneve = memoryBus.geneve {
+            writeGeneveBit(cruAddress, bit, geneve)
+            return
+        }
         // See readBit for why clock mode is handled before remapping
         if (isTimerMode), let consoleAddr = getConsoleAddress(cruAddress), (consoleAddr >= 1), (consoleAddr <= 15) {
             writeClockModeBit(consoleAddr, bit)
@@ -238,6 +245,57 @@ class TMS9901CRU {
     }
     
     
+    // MARK: Geneve
+
+    /// The Geneve decodes the 9901 fully, at bits >000->01F, and wires its pins otherwise. Cards are at
+    /// >800->FFF; a bit nothing answers reads 0.
+    private func readGeneveBit(_ bit: UInt16, _ geneve: GeneveBoard, peek: Bool) -> Bool {
+        let bit = bit & 0x0fff
+        switch bit {
+        case 0:
+            return isTimerMode
+        case 1...15:
+            return isTimerMode ? readClockModeBit(bit) : geneve.readPin(bit, isInterruptAsserted: isInterruptLineAsserted(bit))
+        case 16...31:
+            // P7-P15 share pins with INT15-INT7; one that was written drives its pin
+            if (!wasWritten[Int(bit)] && bit >= 23) {
+                return geneve.readPin(38 - bit, isInterruptAsserted: isInterruptLineAsserted(38 - bit))
+            }
+            return wasWritten[Int(bit)] && getRawBit(bit)
+        case 0x800...0xfff:
+            if peek {
+                return lastRead[Int(bit)] == Self.neverRead ? (wasWritten[Int(bit)] && getRawBit(bit)) : lastRead[Int(bit)] != 0
+            }
+            return memoryBus.readDeviceCRUBit(cruAddress: bit) ?? false
+        default:
+            return false
+        }
+    }
+
+    private func writeGeneveBit(_ bit: UInt16, _ value: Bool, _ geneve: GeneveBoard) {
+        let bit = bit & 0x0fff
+        switch bit {
+        case 0...15:
+            if (isTimerMode && bit > 0) {
+                writeClockModeBit(bit, value)
+                return
+            }
+            writeConsoleBit(bit, value)
+        case 16...31:
+            geneve.writePin(Int(bit) - 16, value)
+        case 0x800...0xfff:
+            if ((bit & 0x007f) == 0) {
+                memoryBus.updateActiveDSR(cruAddress: bit, cruBit: value)
+            }
+            memoryBus.writeDeviceCRUBit(cruAddress: bit, cruBit: value)
+        default:
+            return
+        }
+        setRawBit(bit, value)
+        wasWritten[Int(bit)] = true
+    }
+
+
     // MARK: Interrupts
     
     // Called by the device driving INTn* whenever its level changes
@@ -272,7 +330,12 @@ class TMS9901CRU {
         interruptLock.withLock {
             let bit = UInt8(1) << UInt8(source.rawValue)
             if (asserted) { peripheralInterruptSources |= bit } else { peripheralInterruptSources &= ~bit }
-            if (peripheralInterruptSources != 0) {
+            let isAsserted = peripheralInterruptSources != 0
+            // The Geneve wires INTA* to the TMS9995's INT4* too
+            if (isAsserted != ((interruptLines & (UInt16(1) << level)) != 0)) {
+                memoryBus.geneve?.chip.setInt4(isAsserted)
+            }
+            if (isAsserted) {
                 interruptLines |= (UInt16(1) << level)
             } else {
                 interruptLines &= ~(UInt16(1) << level)
@@ -297,6 +360,7 @@ class TMS9901CRU {
     /// A name for console bit 0-31: the 9901 pin and what the TI-99/4A wires to it. The "reads"
     /// bits are mirrors (`cruConsoleBitRemapper`).
     static func consoleBitName(_ consoleBit: UInt16) -> String {
+        if (MemoryBus.shared.geneve != nil) { return GeneveBoard.pinName(consoleBit) }
         let names = ["Clock mode", "INT1 peripheral", "INT2 VDP", "INT3 timer, key row 0",
                      "INT4 key row 1", "INT5 key row 2", "INT6 key row 3", "INT7 key row 4",
                      "INT8 key row 5", "INT9 key row 6", "INT10 key row 7", "INT11 (reads bit 27)",

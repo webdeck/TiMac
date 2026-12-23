@@ -158,6 +158,9 @@ final class EmulatorStateModel {
         guard !cpu.isRunning else {
             throw StateError("Pause the emulator first.")
         }
+        guard !Console.current.isGeneve else {
+            throw StateError("The Geneve can't be saved yet.")
+        }
         DiskDrivesModel.shared.flushAll()
         TapeDecksModel.shared.flushAll()
         CartridgeModel.shared.loadedModule?.saveRAM()

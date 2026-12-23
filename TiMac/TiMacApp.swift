@@ -112,6 +112,7 @@ struct TiMacApp: App {
         _ = DiskDrivesModel.shared
         _ = TapeDecksModel.shared
 
+        Console.selectBoard()   // the saved model may be the Geneve
         TMS9900CPU.shared.reset()
         VDP.current.reset()
 

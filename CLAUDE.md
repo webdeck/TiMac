@@ -7,6 +7,7 @@ A TI-99/4A home computer emulator for macOS, written in Swift and SwiftUI.
 | Component | File | Notes |
 |---|---|---|
 | TMS9900 CPU | `TiMac/Emulator/TMS9900CPU.swift`, `TMS9900Instruction.swift` | |
+| Geneve 9640 (in progress) | `GeneveBoard.swift`, `TMS9995.swift` | MAME `geneve.cpp`, `genboard.cpp` (LGPL-2.1+), `tms9995.cpp` (BSD-3-Clause). `TMS9900CPU` runs the TMS9995 too, with its own timing; see `docs/geneve.md` |
 | VDP | `VideoDisplayProcessor.swift`, `PICO9918VDP.swift`, `TMS9918AVDP.swift` | pico9918-core (TMS9918, TMS9918A, F18A, PICO9918, PICO9918 PRO, V9938) or the built-in Swift TMS9918A; see **VDP** below |
 | TMS9919 sound chip | `TMS9919Sound.swift` | Derived from MAME `sn76496.cpp` |
 | SID Master 99 | `SIDMaster99.swift`, `Packages/ReSIDfp` | A 6581/8580 SID at >5800, deselected by CRU >1000 and up, as MAME `peb/sidmaster.cpp`; the chip is libresidfp (GPL-2.0-or-later, submodule). See `docs/sid-master-99.md` |
@@ -59,6 +60,7 @@ Details per area live in `docs/`. Read the file before working in that area, and
 | Cassette tapes (CS1/CS2, `.wav`, Tapes menu, title bar cassettes) | `docs/cassette.md` |
 | TIPI connection, `tools/tipi-to-chd.py` | `docs/tipi.md` |
 | Console models (4A/4QI/99/4), VDPs, pico9918-core, F18A | `docs/console-vdp.md` |
+| Geneve 9640 (mapper, TMS9995 timing, what's not done yet) | `docs/geneve.md` |
 | Pasting text, keyboard input, key map, ALPHA LOCK, key pacing, joysticks, mechatronics mouse | `docs/input.md` |
 | UI refresh, view models, window size, full screen, memory edits, CRU Explorer | `docs/ui.md` |
 | Interrupts (levels, INTREQ), 9901 timer, clock mode, IDLE, system reset | `docs/interrupts.md` |
@@ -125,7 +127,7 @@ Details per area live in `docs/`. Read the file before working in that area, and
 | Wait for a program's output | `wait_for_text` on text the listing doesn't contain (`SUM 42`, not `SUM`) | `{WAIT}` guesses, polling screenshots |
 | Read the TI screen | `read_screen`; `screenshot` for bitmap screens, sprites and colours | `app_screenshot` |
 | Read registers, >8379, VDP state, scans per second | `state` | the Automation State panel, `onAppear` print hooks |
-| Read or patch memory, VRAM, GROM | `peek`; `poke` while paused | Memory/VRAM Explorer, hooks |
+| Read or patch memory, VRAM, GROM, the Geneve's physical pages | `peek`; `poke` while paused | Memory/VRAM Explorer, hooks |
 | Insert a cartridge, disk or tape | `open` (a name in the granted folder; with `drive`, a folder as a disk) | `open -g -a <app> file` |
 | Load an assembled `.obj` or an option 5 program and run it | `load_object` (`files`, `start`, `run`) | the Editor/Assembler's menus |
 | Remove the cartridge | `remove_cartridge` | Cartridges > Remove Cartridge |

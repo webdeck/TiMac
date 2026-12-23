@@ -18,6 +18,8 @@ On first launch, you will need to select a folder that contains all the ROM imag
 
 TiMac can emulate the original TI-99/4, the popular TI-99/4A, and the updated TI-99/4QI (Quality Improved, which removed support for ROM-only cartridges).  You can select the console to emulate in the **Emulator** tab of the **Settings** window.
 
+It is also starting to emulate the Geneve 9640, Myarc's computer on a card for the Peripheral Expansion Box, with a TMS9995 CPU, 512K of RAM and a V9938.  So far it runs its boot ROM, up to the start screen: it has no keyboard and can't start from a disk yet.  It needs `geneve.zip` in the ROMs folder, and has no use for cartridges, tapes, memory expansion cards and the other devices that need a TI-99 console, so their menus and settings are disabled.
+
 ## Video Display Processors (VDP)
 
 TiMac can emulate the TMS9918A video chip used in the TI-99/4A and TI-99/4QI, as well as the TMS9918 used in the TI-99/4.
@@ -332,7 +334,8 @@ The Disk Explorer lists the card as **CF**.  Pick a volume by number or name; na
 
 The **Settings** window (`⌘,`) has these tabs:
 - **Emulator**:
-  - **Console**: TI-99/4, TI-99/4A or TI-99/4QI (see **Consoles**).
+  - **Console**: TI-99/4, TI-99/4A, TI-99/4QI or Geneve 9640 (see **Consoles**).
+  - **Boot ROM** (Geneve only): version 0.98 (the usual one), 1.00 or 2.00.
   - **Grommy2**: fits the Grommy2 board, with its firmware version, wires and switches (see **Grommy2 and TePhOS 9t9**).
   - **Single-step debugger board** (off by default): acts like the single-step hardware people added to their consoles.  While it's on, the Editor/Assembler's DEBUG program's `S` command steps one instruction, even in the console ROM; `E` still runs freely.  DEBUG turns the board on for one step through CRU >13C0, and the board sends LOAD after that instruction.  It does nothing for programs that don't use that CRU bit.  See **Editor/Assembler DEBUG**.
   - **RS232/PIO card 1 (>1300)** and **RS232/PIO card 2 (>1500)**: fit the RS232/PIO cards (see **RS232/PIO Cards**).
@@ -685,7 +688,7 @@ With the IDE card on, its devices are listed under **IDE card**: `IDE1`, `IDE2`,
 
 `⌥⇧⌘M` opens this window.  It shows a 256-byte window of CPU memory.  The data is displayed as side-by-side hex and ASCII, or TMS9900 code disassembly, with the same arrow buttons (in hex, 256 bytes at a time).  The starting address can be edited at any time.
 
-If the SuperAMS, the Myarc card, the CorComp card or the Horizon RAMdisk is enabled, a **Source** per card shows the same view by memory page, and shows which pages are currently mapped.  Each card with a DSR at >4000 (TIPI, disk controllers, memory cards) is a source too, by CRU base (**DSR >1100 Myarc HFDC**): its ROM banks as pages, then any RAM on the card, whether or not the card is turned on.  The card's RAM can be edited while paused; its ROM can't.  With up to two cards the sources are tabs; with more, a menu.  With the P-Code card on, **P-Code GROM** shows the card's GROMs, and its **Disassembly** is p-code.
+If the SuperAMS, the Myarc card, the CorComp card or the Horizon RAMdisk is enabled, a **Source** per card shows the same view by memory page, and shows which pages are currently mapped.  On a Geneve 9640, the source is its 2 MB of physical memory in 8K pages.  Each card with a DSR at >4000 (TIPI, disk controllers, memory cards) is a source too, by CRU base (**DSR >1100 Myarc HFDC**): its ROM banks as pages, then any RAM on the card, whether or not the card is turned on.  The card's RAM can be edited while paused; its ROM can't.  With up to two cards the sources are tabs; with more, a menu.  With the P-Code card on, **P-Code GROM** shows the card's GROMs, and its **Disassembly** is p-code.
 
 ### Module Explorer
 
@@ -800,6 +803,8 @@ TiMac builds on the work of many people and would not be possible without their 
 | `rtc65271.cpp` | `RTCChips.swift` | BSD-3-Clause | Raphael Nabet, R. Belmont |
 | `atahle.cpp`, `atastorage.cpp` | `ATADrive.swift` | BSD-3-Clause | smf |
 | `pcode.cpp` | `PCodeCard.swift` | LGPL-2.1+ | Michael Zapf |
+| `geneve.cpp`, `genboard.cpp` | `GeneveBoard.swift` | LGPL-2.1+ | Michael Zapf |
+| `tms9995.cpp` | `TMS9995.swift` | BSD-3-Clause | Michael Zapf |
 | `hfdc.cpp` | `MyarcHFDC.swift` | LGPL-2.1+ | Michael Zapf |
 | `ti99_dsk.cpp` | `TI99DiskFormats.swift` | LGPL-2.1+ | Michael Zapf |
 | `mfmhd.cpp`, `mfm_hd.cpp` | `MFMHardDisk.swift` | LGPL-2.1+ | Michael Zapf |

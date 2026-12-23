@@ -1,6 +1,6 @@
 # Console model and VDP
 
-- **Console model:** Settings > Emulator > Console: TI-99/4A (default), TI-99/4QI or TI-99/4 (`ConsoleModel` in `Emulator/ConsoleModel.swift`, saved as `ConsoleModel`). Changing it asks first (`SettingsModel.confirmResettingChange`), then resets the console; `Console.select` runs as the reset's `prepare`, reloading the console ROM/GROMs (`ConsoleModel.consoleROMs`/`groms`) and fitting the VDP. `Console.current` is read without a lock on the CPU and main threads.
+- **Console model:** Settings > Emulator > Console: TI-99/4A (default), TI-99/4QI, TI-99/4 or Geneve 9640 (`docs/geneve.md`) (`ConsoleModel` in `Emulator/ConsoleModel.swift`, saved as `ConsoleModel`). Changing it asks first (`SettingsModel.confirmResettingChange`), then resets the console; `Console.select` runs as the reset's `prepare`, reloading the console ROM/GROMs (`ConsoleModel.consoleROMs`/`groms`) and fitting the VDP. `Console.current` is read without a lock on the CPU and main threads.
   - A saved model whose ROM sets are missing falls back to the 4A (`Console.effectiveSaved`), at launch and in `MemoryBus.loadBIOS()` after a folder change.
   - **4QI:** its GROM 0 drops the search for ROM-only cartridges (they're left out of the menu). CRU accesses don't reach the cartridge (`routesCRUToCartridge`), as in MAME's `cruread`/`cruwrite`.
   - **99/4:** only the TMS9918 (`requiredVDP`); Settings > Video shows it instead of the picker and keeps the saved choice for the other consoles.

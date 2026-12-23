@@ -23,13 +23,14 @@ final class BIOSStore {
 
     /// A MAME ROM set: one zip.
     enum ROMSet: CaseIterable {
-        case console, console4QI, console4, speech, tiFDC, corcomp, corcompRevA, myarcDDCC, hfdc, tipi, gkracker, myarcMem, corcompMem, pcode, mbx, rs232, thermal, cf7, nanoPEB
+        case console, console4QI, console4, geneve, speech, tiFDC, corcomp, corcompRevA, myarcDDCC, hfdc, tipi, gkracker, myarcMem, corcompMem, pcode, mbx, rs232, thermal, cf7, nanoPEB
 
         var zipName: String {
             switch self {
             case .console: return "ti99_4a.zip"
             case .console4QI: return "ti99_4qi.zip"
             case .console4: return "ti99_4.zip"
+            case .geneve:  return "geneve.zip"
             case .speech:  return "ti99_speech.zip"
             case .tiFDC:   return "ti99_fdc.zip"
             case .corcomp: return "ti99_ccdcc.zip"
@@ -54,6 +55,7 @@ final class BIOSStore {
             case .console: return "Console ROM and GROMs"
             case .console4QI: return "TI-99/4QI GROM 0"
             case .console4: return "TI-99/4 ROM and GROMs"
+            case .geneve:  return "Geneve 9640 boot ROMs"
             case .speech:  return "Speech Synthesizer"
             case .tiFDC:   return "TI Disk Controller"
             case .corcomp: return "CorComp Disk Controller"
@@ -86,6 +88,7 @@ final class BIOSStore {
         case consoleHigh, consoleLow, grom0, grom1, grom2
         case grom0QI
         case console4High, console4Low, grom0_4, grom1_4, grom2_4
+        case geneveBoot098, geneveBoot100, geneveBoot200
         case speechLow, speechHigh
         case tiFDCDSRLow, tiFDCDSRHigh
         case corcompDSRLow, corcompDSRHigh
@@ -109,6 +112,7 @@ final class BIOSStore {
             case .consoleHigh, .consoleLow, .grom0, .grom1, .grom2: return .console
             case .grom0QI: return .console4QI
             case .console4High, .console4Low, .grom0_4, .grom1_4, .grom2_4: return .console4
+            case .geneveBoot098, .geneveBoot100, .geneveBoot200: return .geneve
             case .speechLow, .speechHigh: return .speech
             case .tiFDCDSRLow, .tiFDCDSRHigh: return .tiFDC
             case .corcompDSRLow, .corcompDSRHigh: return .corcomp
@@ -143,6 +147,9 @@ final class BIOSStore {
             case .grom0_4:     return "994_grom0.u500"
             case .grom1_4:     return "994_grom1.u501"
             case .grom2_4:     return "994_grom2.u502"
+            case .geneveBoot098: return "genbt098.bin"
+            case .geneveBoot100: return "genbt100.bin"
+            case .geneveBoot200: return "genbt200.bin"
             case .speechLow:   return "cd2325a.vsm"
             case .speechHigh:  return "cd2326a.vsm"
             case .tiFDCDSRLow:  return "fdc_dsr.u26"
@@ -189,6 +196,9 @@ final class BIOSStore {
             case .grom0_4:     return ["4658d3d01c0131c283a30cebd12e76754d41a84a"]
             case .grom1_4:     return ["6d849a76011273a069a98ed0c3feaf13831c942f"]
             case .grom2_4:     return ["725e3f26f8c819f356e4bb405b4102b5ae1e0e70"]
+            case .geneveBoot098: return ["2d5d09177afe97d63ceb3ad59b498b1c9e2153f7"]
+            case .geneveBoot100: return ["b44618b54dabac3882543e18555d482b299e0109"]
+            case .geneveBoot200: return ["15d3bb48edb301364ecbd42025c4a2539cc3070d"]
             case .speechLow:   return ["0ef4f178716b575a1c0c970c56af8a8d97561ffe"]
             case .speechHigh:  return ["a367242c2c96cebf0e2bf21862f3f6734b2b3020"]
             case .tiFDCDSRLow:  return ["0c24fb4944843ad3f08b0b139244a6bb05e1c6c2"]
@@ -535,7 +545,7 @@ final class BIOSStore {
     static func runFolderPanel() -> URL? {
         let panel = NSOpenPanel()
         panel.title = "Choose the TI-99/4A ROM Folder"
-        panel.message = "Choose the folder with MAME's TI-99/4A ROM sets: ti99_4a.zip, and optionally ti99_4qi.zip, ti99_4.zip, ti99_speech.zip, ti99_fdc.zip, ti99_hfdc.zip, ti99_tipi.zip, ti99_gkracker.zip, ti99_pcode.zip, ti99_rs232.zip and ti99_thermal.zip, or ti99_complete.zip."
+        panel.message = "Choose the folder with MAME's TI-99/4A ROM sets: ti99_4a.zip, and optionally ti99_4qi.zip, ti99_4.zip, geneve.zip, ti99_speech.zip, ti99_fdc.zip, ti99_hfdc.zip, ti99_tipi.zip, ti99_gkracker.zip, ti99_pcode.zip, ti99_rs232.zip and ti99_thermal.zip, or ti99_complete.zip."
         panel.prompt = "Choose"
         panel.canChooseDirectories = true
         panel.canChooseFiles = false

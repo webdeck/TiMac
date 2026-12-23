@@ -139,6 +139,7 @@ private extension View {
 struct CartridgesSettingsView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
+            NotOnGeneveCaption(what: "It has no cartridge port.")
             Text("FinalGROM99").font(.headline)
             FinalGROM99SettingsView()
             Divider()
@@ -147,6 +148,34 @@ struct CartridgesSettingsView: View {
             Divider()
             Text("GRAM Kracker").font(.headline)
             GRAMKrackerSettingsView()
+        }
+        .notOnGeneve()
+    }
+}
+
+
+/// Disables what a TI-99 has and the Geneve 9640 doesn't, while the Geneve is the machine.
+private struct NotOnGeneve: ViewModifier {
+    @AppStorage(ConsoleModel.defaultsKey) private var consoleModel = ConsoleModel.defaultModel
+
+    func body(content: Content) -> some View {
+        content.disabled(consoleModel.isGeneve && consoleModel.isAvailable)
+    }
+}
+
+extension View {
+    func notOnGeneve() -> some View { modifier(NotOnGeneve()) }
+}
+
+private struct NotOnGeneveCaption: View {
+    let what: String
+    @AppStorage(ConsoleModel.defaultsKey) private var consoleModel = ConsoleModel.defaultModel
+
+    var body: some View {
+        if (consoleModel.isGeneve && consoleModel.isAvailable) {
+            Text("Not used by the Geneve 9640. \(what)")
+                .font(.caption)
+                .foregroundStyle(.secondary)
         }
     }
 }
@@ -159,6 +188,7 @@ struct EmulatorSettingsView: View {
     @AppStorage(SettingsModel.masterVolume) var masterVolume = 1.0
     @AppStorage(SettingsModel.appearance) var appearance = SettingsModel.Appearance.auto
     @AppStorage(ConsoleModel.defaultsKey) var consoleModel = ConsoleModel.defaultModel
+    @AppStorage(GeneveBoard.bootROMKey) private var geneveBootROM = GeneveBoard.BootROM.defaultVersion
     @AppStorage(AppModel.explorerUpdatesPerSecondKey) var explorerUpdatesPerSecond = 20
     @AppStorage(PCodeCard.enabledKey) private var pcodeCardEnabled = false
     @AppStorage(RS232Card.enabledKeys[0]) private var rs232Card1Enabled = false
@@ -184,6 +214,18 @@ struct EmulatorSettingsView: View {
                 guard SettingsModel.confirmResettingChange("Change the console to the \(newValue.title)?") else { return }
                 consoleModel = newValue
                 SettingsModel.setConsoleModel(newValue)
+            }
+        })
+    }
+
+    /// The Geneve's boot ROM; changing it resets the machine, so it's asked first.
+    private var geneveBootROMSelection: Binding<GeneveBoard.BootROM> {
+        Binding(get: { geneveBootROM }, set: { newValue in
+            guard newValue != geneveBootROM else { return }
+            DispatchQueue.main.async {
+                guard SettingsModel.confirmResettingChange("Change the Geneve's boot ROM to \(newValue.rawValue)?") else { return }
+                geneveBootROM = newValue
+                TMS9900CPU.shared.resetSystem { MemoryBus.shared.geneve?.loadBootROM() }
             }
         })
     }
@@ -284,7 +326,17 @@ struct EmulatorSettingsView: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
 
+                if (consoleModel.isGeneve) {
+                    Picker("Boot ROM:", selection: geneveBootROMSelection) {
+                        ForEach(GeneveBoard.BootROM.allCases) { Text($0.rawValue).tag($0) }
+                    }
+                    .automationPickerStyle()
+                    .fixedSize()
+                    .help("The Geneve's boot EPROM; 0.98 is the usual one")
+                }
+
                 grommy2Group
+                    .notOnGeneve()
 
                 HStack(spacing: 16) {
                     Toggle("RS232/PIO card 1 (>1300)", isOn: Binding(get: { rs232Card1Enabled && RS232Card.hasROM },
@@ -302,6 +354,7 @@ struct EmulatorSettingsView: View {
 
                 Toggle("Thermal Printer (>1800)", isOn: Binding(get: { thermalPrinterEnabled && ThermalPrinter.hasROM },
                                                                 set: { SettingsModel.switchThermalPrinter($0) }))
+                    .notOnGeneve()
                     .disabled(!ThermalPrinter.hasROM)
                     .help("The TI Thermal Printer (PHP1900), a sidecar: LIST \"TP\", OPEN #1:\"TP\"")
                 Text(ThermalPrinter.hasROM ? "See the paper, feed it (or hold End) and choose where jobs go in Window > Thermal Printer."
@@ -310,6 +363,7 @@ struct EmulatorSettingsView: View {
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
 
+                Group {
                 Toggle("P-Code card", isOn: Binding(get: { pcodeCardEnabled && PCodeCard.hasROMs },
                                                     set: { SettingsModel.switchPCodeCard($0) }))
                     .disabled(!PCodeCard.hasROMs)
@@ -325,6 +379,8 @@ struct EmulatorSettingsView: View {
                         TMS9900CPU.shared.singleStepBoard = newValue
                     }
                     .help("Single-step hardware for the Editor/Assembler's DEBUG program: its S command then runs one instruction and returns to DEBUG, even in the console ROM, while E still runs freely. DEBUG turns the board on for each step through CRU >13C0, and the board sends LOAD after one instruction.")
+                }
+                .notOnGeneve()
 
                 Divider()
                     .padding(.vertical, 6)
@@ -1621,7 +1677,7 @@ struct VideoSettingsView: View {
                 if let required = model.requiredVDP {
                     // The saved choice is kept for when the console changes back
                     Text("VDP: \(required.title)")
-                    Text("The \(model.title) has only a TMS9918 (no bitmap mode).")
+                    Text(model.isGeneve ? "The Geneve 9640 has a V9938." : "The \(model.title) has only a TMS9918 (no bitmap mode).")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 } else {
@@ -1778,10 +1834,13 @@ struct DiskSettingsView: View {
 
                 Divider()
                     .padding(.vertical, 6)
+                NotOnGeneveCaption(what: "The IDE card's Geneve mode isn't emulated, and CompactFlash adapters plug into a TI console.")
                 IDESettingsGroup()
+                    .notOnGeneve()
                 Divider()
                     .padding(.vertical, 6)
                 CF7SettingsGroup()
+                    .notOnGeneve()
                 Spacer().frame(height: 10)
 
                 Text("Insert and eject disk images from the Disks menu. Floppy images can be V9T9 sector dumps (.dsk), PC99 track dumps (.dsk, .tdf), or HFE flux images (.hfe); hard disks are uncompressed MAME CHD images (.chd). Each floppy drive takes the type its image needs: 40-track 5.25\", 80-track 5.25\", or 3.5\" high density.")
@@ -2159,6 +2218,7 @@ struct MemoryExpansionSettingsView: View {
     var body: some View {
         HStack(alignment: .top) {
             VStack(alignment: .leading) {
+                NotOnGeneveCaption(what: "It has its own 512K, and 64K of faster RAM.")
                 Picker("Memory Expansion:", selection: memoryExpansion) {
                     ForEach(MemoryExpansion.allCases) { expansion in
                         if case .myarc = expansion {
@@ -2174,6 +2234,7 @@ struct MemoryExpansionSettingsView: View {
                 }
                 .automationPickerStyle()
                 .fixedSize()
+                .notOnGeneve()
                 .help("The SuperAMS and the Myarc and CorComp cards replace the 32k expansion; the Myarc and CorComp cards' DSRs add a RAM disk")
                 if !Self.hasMyarcROM {
                     Text("The Myarc card needs \(BIOSStore.ROMSet.myarcMem.zipName) in the ROMs folder.")
@@ -2230,6 +2291,7 @@ struct MemoryExpansionSettingsView: View {
                     .padding(.vertical, 6)
 
                 horizonGroup
+                    .notOnGeneve()
                 Spacer()
             }
             Spacer()

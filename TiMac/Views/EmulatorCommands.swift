@@ -18,7 +18,11 @@ struct EmulatorCommands: Commands {
     @AppStorage(SettingsModel.cpuTurboMode) private var cpuTurboMode = false
     @AppStorage(DisplayFilterSettings.filterKey) private var displayFilter = DisplayFilter.sharp
     @AppStorage(DisplayFilterSettings.scanlinesKey) private var scanlines = false
+    @AppStorage(ConsoleModel.defaultsKey) private var consoleModel = ConsoleModel.defaultModel
     @AppStorage(GRAMKracker.enabledKey) private var gramKrackerEnabled = false
+
+    /// The Geneve has no cartridge port, and E/A programs need the TI's console
+    private var isGeneve: Bool { consoleModel.isGeneve && consoleModel.isAvailable }
 
     var body: some Commands {
         CommandGroup(after: .pasteboard) {
@@ -119,10 +123,12 @@ struct EmulatorCommands: Commands {
             Button("Load E/A Program…") {
                 ObjectFileModel.shared.openWithPanel()
             }
+            .disabled(isGeneve)
 
             RecentFilesMenu(title: "Load Recent E/A Program", kind: .program) { url in
                 ObjectFileModel.shared.open([url])
             }
+            .disabled(isGeneve)
 
             Button("Load Symbols…") {
                 objectFiles.loadSymbolsWithPanel()
@@ -139,7 +145,7 @@ struct EmulatorCommands: Commands {
                 EmulatorStateModel.shared.saveWithPanel()
             }
             .keyboardShortcut("s", modifiers: [.command, .option])
-            .disabled(model.isRunning)
+            .disabled(model.isRunning || isGeneve)
 
             Button("Restore State…") {
                 EmulatorStateModel.shared.restoreWithPanel()
@@ -152,6 +158,7 @@ struct EmulatorCommands: Commands {
             }
         }
         CommandMenu("Cartridges") {
+            Group {
             Button("Open Cartridge…") {
                 cartridge.openCartridge()
             }
@@ -243,6 +250,8 @@ struct EmulatorCommands: Commands {
                     cartridge.restoreGRAM(from: url)
                 }
             }
+            }
+            .disabled(isGeneve)
         }
     }
 }
