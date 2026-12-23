@@ -15,6 +15,7 @@ In-app tests, run by hand or with the computer-use tools against a built TiMac (
 | `updates/` | Sparkle update from 1.0 to a beta through a local feed: betas hidden by default, install and relaunch (`docs/updates.md`) |
 | `gpl-explorer/` | GPL Explorer: GPL PC tracking, Step, Step Over a CALL, the GPL PC breakpoint, MCP `state` (`docs/gpl-explorer.md`) |
 | `tipi-mouse/` | TIPI mouse: motion and buttons through TIPI message `>20`, with joysticks and the Mechatronics mouse (`docs/tipi.md`) |
+| `mechatronics-mouse/` | Mechatronics mouse on a Geneve in GPL mode and on a TI: both axes, both buttons, joysticks after switching back (`docs/geneve.md`, `docs/input.md`) |
 | `corcomp-fdc/` | CorComp Disk Controller and Rev A: SSSD to 80-track DSDD saves, HD warning and failure, head step switches, saved state (`docs/disks.md`) |
 | `myarc-ddcc1/` | Myarc Disk Controller: WD1770 and WD1772 saves on SSSD to 80-track DSDD, HD warning and failure, head step switches, saved state (`docs/disks.md`) |
 | `ea-debug-single-step/` | E/A DEBUG: XOP 1 breakpoints, LOAD break-in, the single-step debugger board (`docs/interrupts.md`) |

@@ -733,7 +733,7 @@ struct JoystickSettingsView: View {
                 Picker("Joystick Port:", selection: $joystickPort) {
                     ForEach(JoystickPortDevice.allCases.filter { $0 != .mbx || MBX.hasROM }, id: \.self) {
                         Text($0.title).tag($0)
-                            .selectionDisabled($0 != .joysticks && consoleModel.isGeneve && consoleModel.isAvailable)
+                            .selectionDisabled($0 == .mbx && consoleModel.isGeneve && consoleModel.isAvailable)
                     }
                 }
                 .automationPickerStyle()

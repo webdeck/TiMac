@@ -21,13 +21,12 @@ enum JoystickPortDevice: String, CaseIterable {
         }
     }
 
-    /// The Geneve takes only joysticks (as MAME); the saved choice is kept for a TI
-    var fitsConsole: Bool { self == .joysticks || !Console.current.isGeneve }
+    /// The Geneve takes no MBX; the saved choice is kept for a TI
+    var fitsConsole: Bool { self != .mbx || !Console.current.isGeneve }
 
     static var current: JoystickPortDevice {
-        guard !Console.current.isGeneve else { return .joysticks }
         if (UserDefaults.standard.bool(forKey: MBX.defaultsKey) && MBX.hasROM) {
-            return .mbx
+            return JoystickPortDevice.mbx.fitsConsole ? .mbx : .joysticks
         }
         return UserDefaults.standard.bool(forKey: MechatronicsMouse.defaultsKey) ? .mechatronicsMouse : .joysticks
     }

@@ -155,7 +155,7 @@ enum Console {
         selectVDP()
         DispatchQueue.main.async {
             KeyboardMatrix.shared.releaseAllKeys()
-            JoystickPortDevice.plugIn()     // a Geneve takes only joysticks
+            JoystickPortDevice.plugIn()     // a Geneve takes no MBX
             ObjectFileModel.shared.romsChanged()
         }
     }

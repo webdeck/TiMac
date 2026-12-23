@@ -128,7 +128,7 @@ timing.py /tmp/ours.txt /tmp/mame.txt
 - Menus: all of Cartridges and Tapes, Load E/A Program….
 - `open` of a cartridge and `load_object`: "The Geneve 9640 is running…".
 - Settings: Cartridges, Memory (but not the Horizon), Grommy2, Thermal Printer, P-Code card, single-step board and CF7+.
-- Settings > Joysticks: MBX and the Mechatronics Mouse can't be chosen. With MBX chosen on a TI, the Geneve shows Joysticks and the MBX is unplugged, also after a restart; back on the TI, it's plugged in again.
+- Settings > Joysticks: MBX can't be chosen; the Mechatronics Mouse can (`tests/mechatronics-mouse/`). With MBX chosen on a TI, the Geneve shows Joysticks and the MBX is unplugged, also after a restart; back on the TI, it's plugged in again.
 
 ## Back to a TI
 

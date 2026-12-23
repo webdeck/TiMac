@@ -144,7 +144,7 @@ To change the keys and buttons, open the **Joysticks** tab of the **Settings** w
 
 On a real TI-99/4A, `ALPHA LOCK` down blocks joystick up.  Turn on **Alpha Lock Blocks Joystick Up** in the **Joysticks** tab of the **Settings** window to emulate this.
 
-To use the [Mechatronics Mouse](https://www.ninermame.org/using/mouse/mecmouse) instead of the joysticks, set **Joystick Port** to **Mechatronics Mouse** in the **Joysticks** tab of the **Settings** window.  Click the emulator screen to capture the Mac's pointer for the mouse.  Press `Escape`, or switch to another window or app, to release it.
+To use the [Mechatronics Mouse](https://www.ninermame.org/using/mouse/mecmouse) instead of the joysticks, set **Joystick Port** to **Mechatronics Mouse** in the **Joysticks** tab of the **Settings** window.  Click the emulator screen to capture the Mac's pointer for the mouse.  Press `Escape`, or switch to another window or app, to release it.  On a Geneve 9640 it works with TI software in GPL mode.
 
 On a Geneve 9640, turn on **Geneve Mouse** in the same tab.  It is captured the same way, has three buttons, and works beside the joysticks.  MDOS needs its driver first (`BUSMOUSE`, in the `MOUSE\BUS` folder of the MDOS 7.46 distribution).
 

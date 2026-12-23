@@ -567,6 +567,9 @@ final class GeneveBoard: TMS9995Bus {
     /// An input pin of the 9901, CRU bits 1-15. Interrupts are active low.
     func readPin(_ bit: UInt16, isInterruptAsserted: Bool, peek: Bool) -> Bool {
         if (3...7).contains(bit) {      // the joystick P2 selects: fire, left, right, down, up
+            if MechatronicsMouse.shared.isAttached {
+                return ((MechatronicsMouse.shared.readPort() >> (bit - 3)) & 1) != 0
+            }
             // The TI's QUIT check reads these lines too, so in GPL mode only KSCAN says a stick is in use
             return !KeyboardMatrix.shared.isKeyPressed(row: Int(bit) - 3, col: 5 + joystick, peek: peek || !isNativeMode)
         }
@@ -585,6 +588,12 @@ final class GeneveBoard: TMS9995Bus {
             memoryBus.resetDSRs()
             (memoryBus.dsrMemory[MyarcHFDC.cruAddress] as? MyarcHFDC)?.forgetDSRCode()
         case 1: if (value) { VDP.current.reset(); memoryBus.forgetVDPLatch() }
+        case 2...4:
+            // P2 alone selects the stick, 0 for 2, and never neither, so the adapter couldn't tell where a
+            // reading starts. TI drivers still write the TI's column (6, 7, 0) to P2-P4: go by that.
+            guard MechatronicsMouse.shared.isAttached else { return }
+            let column = Int(outputPins >> 2) & 7
+            MechatronicsMouse.shared.writePort(max(column - 5, 0))
         case 9: hasVideoWaitStates = value
         default: break
         }

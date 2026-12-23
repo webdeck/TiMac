@@ -1,0 +1,55 @@
+* Reads the Mechatronics mouse as TI-Artist's MECHA driver does: each axis selects column 6, then 7,
+* then reads four bits; column 0 ends the reading. Adds the motion to the words at >3F00 (X) and
+* >3F02 (Y) and sets >3F04 and >3F05 while the left and right buttons are held. See README.md.
+       DEF  M
+
+M      MOV  R11,@SAVR11
+       STWP R11
+       MOV  R11,@SAVWP
+       LWPI MYWS
+       CLR  @>3F04
+       BL   @IN
+       A    R0,@>3F00
+       BL   @IN
+       A    R0,@>3F02
+       TB   -1              * fire: button 1
+       JEQ  NOFIRE
+       SETO @>3F04
+       SB   @>3F05,@>3F05
+NOFIRE TB   3               * up: button 2
+       JEQ  NOUP
+       SB   @>3F05,@>3F05
+       AB   @ONE,@>3F05
+NOUP   LI   R12,>0024
+       CLR  R10
+       LDCR R10,3
+       MOV  @SAVWP,@BACK+2
+BACK   LWPI 0
+       MOV  @SAVR11,R11
+       B    *R11
+
+IN     LI   R12,>0024
+       LI   R10,>0600
+       LDCR R10,3
+       LI   R0,5
+WAIT   DEC  R0
+       JNE  WAIT
+       LI   R10,>0700
+       LDCR R10,3
+       LI   R12,>0008
+       STCR R0,4            * left, right, down (the step), up
+       ANDI R0,>0700
+       SRL  R0,8
+       INC  R0              * (step - 1) & 7 to -4..+3
+       ANDI R0,7
+       CI   R0,4
+       JLT  INRT
+       AI   R0,-8
+INRT   RT
+
+ONE    BYTE 1
+       EVEN
+SAVR11 DATA 0
+SAVWP  DATA 0
+MYWS   BSS  32
+       END
