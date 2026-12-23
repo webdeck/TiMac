@@ -572,7 +572,7 @@ The types of breakpoints are:
 - **BASIC line**: When a running TI BASIC or Extended BASIC program is about to run the line number in **Address** (decimal).  End, value, mask and bank do not apply.
 - **BASIC variable write**: When a running TI BASIC or Extended BASIC program writes a variable: `X`, `A$`, a whole array `A`, or one element `A(3)`.  The condition is any write (even of the same value), `=`, `<>`, `<`, `<=`, `>` or `>=` a number (`=` and `<>` a text for strings), or a range `low < x < high` where each `<` can be `<=`.  Click the condition to edit it.  The emulator pauses right after the line that wrote the variable, even if it is the last line the program runs.
 
-The bottom section of the window provides breakpoint triggers that can be used to help debug software running on the emulator.  These conditions are typically indications of software bugs.  Note that the console ROMs actually have some bugs that would trigger these breakpoints, but those are explicitly excluded from the breakpoint triggers to avoid false positives.
+The bottom section of the window provides breakpoint triggers that can be used to help debug software running on the emulator.  These conditions are typically indications of software bugs.  Note that the console ROMs actually have some bugs that would trigger these breakpoints, but those are explicitly excluded from the breakpoint triggers to avoid false positives.  On a Geneve 9640, those about the TI-99's own memory map, ports and CRU chip are disabled.
 
 Each breakpoint has a **Hits** counter that tracks how many times the breakpoint has been triggered.
 

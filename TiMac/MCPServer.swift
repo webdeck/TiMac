@@ -502,7 +502,7 @@ struct MCPTools {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
                 let hasMessage = Automation.lastMessage != message
                 reply(text(hasMessage ? Automation.lastMessage : "Opened \(url.lastPathComponent)"),
-                      hasMessage && !Automation.lastMessage.hasPrefix("Loaded"))
+                      hasMessage && !["Loaded", "Restored"].contains { Automation.lastMessage.hasPrefix($0) })
             }
         })
 
