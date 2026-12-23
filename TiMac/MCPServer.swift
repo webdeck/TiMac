@@ -2919,9 +2919,14 @@ extension MCPTools {
                                     reply(text("No item \"\(value)\": " + menu.items.filter { !$0.isSeparatorItem }.map(\.title).joined(separator: ", ")), true)
                                     return
                                 }
-                                menu.performActionForItem(at: index)
                                 menu.cancelTracking()
-                                reply(text("Picked \(menu.items[index].title)"), false)
+                                // Not in the event tracking mode, so once the menu has closed: an alert opened
+                                // inside its loop kept it from ever closing, and later pop-ups got this menu
+                                CFRunLoopPerformBlock(CFRunLoopGetMain(), [CFRunLoopMode.defaultMode.rawValue, "NSModalPanelRunLoopMode" as CFString] as CFArray) {
+                                    reply(text("Picked \(menu.items[index].title)"), false)
+                                    menu.performActionForItem(at: index)
+                                }
+                                CFRunLoopWakeUp(CFRunLoopGetMain())
                             }
                         }
                     } else if element.role.hasPrefix("TextArea"), let textView = backingView(element.object, in: window, NSTextView.self), textView.isEditable {
