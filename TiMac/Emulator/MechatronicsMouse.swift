@@ -151,7 +151,7 @@ final class MechatronicsMouse {
 }
 
 
-/// Captures the Mac pointer for the TI mice (the Mechatronics mouse, the TIPI mouse, or both):
+/// Captures the Mac pointer for the TI mice (the Mechatronics mouse or the Geneve's, and the TIPI mouse):
 /// a click on the emulator screen hides the pointer and detaches it from the mouse, so motion
 /// goes to the TI. Escape, or the window or app losing focus, gives it back.
 @MainActor
@@ -170,9 +170,10 @@ final class MouseCapture {
 
     private var sendsMechatronics: Bool { MechatronicsMouse.shared.isAttached }
     private var sendsTIPI: Bool { TIPIDSR.mouseEnabled }
+    private var sendsGeneve: Bool { GeneveMouse.isAttached }
 
     func capture(in window: NSWindow) {
-        guard (!isCaptured), sendsMechatronics || sendsTIPI, NSApp.isActive else {
+        guard (!isCaptured), sendsMechatronics || sendsTIPI || sendsGeneve, NSApp.isActive else {
             return
         }
         isCaptured = true
@@ -197,6 +198,7 @@ final class MouseCapture {
         window?.subtitle = savedSubtitle
         window = nil
         MechatronicsMouse.shared.releaseButtons()
+        GeneveMouse.shared.releaseButtons()
         if (tipiButtons != 0) {
             tipiButtons = 0
             TIPIDSR.sendMouse(buttons: 0, dx: 0, dy: 0)
@@ -208,16 +210,14 @@ final class MouseCapture {
     /// Releases the pointer when no mouse wants it any more. Settings pass the new value of the
     /// one they changed, as the device may not have taken it yet.
     func releaseUnlessWanted(mechatronics: Bool? = nil, tipi: Bool? = nil) {
-        if !(mechatronics ?? sendsMechatronics) && !(tipi ?? sendsTIPI) {
+        if !(mechatronics ?? sendsMechatronics) && !(tipi ?? sendsTIPI) && !sendsGeneve {
             release()
         }
     }
 
     /// Handles a mouse event in the emulator window. Returns nil when it was used.
     func handle(_ event: NSEvent, in window: NSWindow) -> NSEvent? {
-        let mechatronics = sendsMechatronics
-        let tipi = sendsTIPI
-        guard mechatronics || tipi else {
+        guard sendsMechatronics || sendsTIPI || sendsGeneve else {
             release()
             return event
         }
@@ -232,28 +232,15 @@ final class MouseCapture {
         let button: Int
         switch event.type {
         case .mouseMoved, .leftMouseDragged, .rightMouseDragged, .otherMouseDragged:
-            let dx = Double(event.deltaX), dy = Double(event.deltaY)
-            if (mechatronics) {
-                MechatronicsMouse.shared.addMotion(dx: dx, dy: dy)
-            }
-            if (tipi) {
-                // One TIPI count per point
-                let x = tipiFractionX + dx, y = tipiFractionY + dy
-                let sendX = Int(x.rounded(.towardZero)), sendY = Int(y.rounded(.towardZero))
-                tipiFractionX = x - Double(sendX)
-                tipiFractionY = y - Double(sendY)
-                if (sendX != 0) || (sendY != 0) {
-                    TIPIDSR.sendMouse(buttons: tipiButtons, dx: sendX, dy: sendY)
-                }
-            }
+            move(dx: Double(event.deltaX), dy: Double(event.deltaY))
             return nil
         case .leftMouseDown, .leftMouseUp:
             button = 0
         case .rightMouseDown, .rightMouseUp:
             button = 1
         case .otherMouseDown, .otherMouseUp:
-            // The middle button is the TIPI mouse's only; the Mechatronics mouse has two
-            guard (event.buttonNumber == 2), tipi else {
+            // The Mechatronics mouse has two buttons
+            guard (event.buttonNumber == 2), sendsTIPI || sendsGeneve else {
                 return event
             }
             button = 2
@@ -261,14 +248,42 @@ final class MouseCapture {
             return event
         }
         let pressed = (event.type == .leftMouseDown) || (event.type == .rightMouseDown) || (event.type == .otherMouseDown)
-        if (mechatronics) && (button < 2) {
+        setButton(button, pressed: pressed)
+        return nil
+    }
+
+    /// Moves the TI's mice, in points.
+    func move(dx: Double, dy: Double) {
+        if (sendsMechatronics) {
+            MechatronicsMouse.shared.addMotion(dx: dx, dy: dy)
+        }
+        if (sendsGeneve) {
+            GeneveMouse.shared.addMotion(dx: dx, dy: dy)
+        }
+        if (sendsTIPI) {
+            // One TIPI count per point
+            let x = tipiFractionX + dx, y = tipiFractionY + dy
+            let sendX = Int(x.rounded(.towardZero)), sendY = Int(y.rounded(.towardZero))
+            tipiFractionX = x - Double(sendX)
+            tipiFractionY = y - Double(sendY)
+            if (sendX != 0) || (sendY != 0) {
+                TIPIDSR.sendMouse(buttons: tipiButtons, dx: sendX, dy: sendY)
+            }
+        }
+    }
+
+    /// Button 0 left, 1 right, 2 middle.
+    func setButton(_ button: Int, pressed: Bool) {
+        if (sendsMechatronics) && (button < 2) {
             MechatronicsMouse.shared.setButton(button, pressed: pressed)
         }
-        if (tipi) {
+        if (sendsGeneve) {
+            GeneveMouse.shared.setButton(button, pressed: pressed)
+        }
+        if (sendsTIPI) {
             tipiButtons = pressed ? (tipiButtons | (1 << button)) : (tipiButtons & ~(1 << button))
             TIPIDSR.sendMouse(buttons: tipiButtons, dx: 0, dy: 0)
         }
-        return nil
     }
 }
 

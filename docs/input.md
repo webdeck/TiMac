@@ -54,3 +54,7 @@ Testing with `open -g -a` and `app_type` is in CLAUDE.md (**Debugging the runnin
 - **Deviation from MAME.** MAME samples on stick 1 -> 2 and swaps axes on stick 2 -> 1. That broke TI-Artist's `MECHA` driver (source in the TI-Artist package: `IN` selects >06, then >07, then STCRs bits 4-7, twice per call, then LDCR 0): TI-Artist calls KSCAN between calls, which leaves stick 2 selected, so every `IN` swapped the axes again and the pointer only moved diagonally. Now, as on the adapter, only a direct stick 1 -> 2 pulse acts: it latches the current axis's step and flips to the other axis; deselecting resets to X.
 - **Capture** (`MouseCapture`, main thread; it also feeds the TIPI mouse, see `docs/tipi.md`): a click on the emulator screen hides the pointer and detaches it (`CGAssociateMouseAndMouseCursorPosition`), makes the emulator window key (the capturing click is swallowed, so it wouldn't be otherwise), and shows a subtitle. Escape in any window, or the window or app losing focus, releases it. Motion is the events' raw deltas at 0.5 counts per point (MAME's 50% sensitivity), accumulated under a lock and drained by the CPU thread.
 - Tested with TI-Artist 2.01 and `DSK1.MECHA` (from Extended BASIC, TIPI DSK1), and with a test cartridge that runs the driver's read sequence.
+
+### Geneve mouse
+
+`GeneveMouse` counts motion for the V9938 and holds the left button for the 9901 (`docs/geneve.md`). It uses the same `MouseCapture`, and works beside the TIPI mouse. MCP's `mouse` tool moves whichever mice are attached (`MouseCapture.move`, `.setButton`).

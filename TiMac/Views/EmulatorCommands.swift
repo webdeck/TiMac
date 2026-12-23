@@ -145,7 +145,7 @@ struct EmulatorCommands: Commands {
                 EmulatorStateModel.shared.saveWithPanel()
             }
             .keyboardShortcut("s", modifiers: [.command, .option])
-            .disabled(model.isRunning || isGeneve)
+            .disabled(model.isRunning)
 
             Button("Restore State…") {
                 EmulatorStateModel.shared.restoreWithPanel()

@@ -455,3 +455,48 @@ final class TMS9995 {
         }
     }
 }
+
+
+// MARK: - Saved state
+
+extension TMS9995 {
+    /// Times are cycles from `now`, which starts over with the app
+    struct SavedState: Codable {
+        var ram: Data
+        var flags: [Bool]
+        var hasMIDFlag: Bool
+        var readyIn: Int
+        var decrementer: UInt16
+        var decrementerStart: UInt16
+        var decrementerAge: Int
+        /// INT1 and INT4: asserted, then latched
+        var interruptLines: [Bool]
+        var prefetchedAddress: UInt16?
+        var prefetchedWord: UInt16?
+    }
+
+    var savedState: SavedState {
+        SavedState(ram: Data(UnsafeBufferPointer(ram)), flags: Array(flags), hasMIDFlag: hasMIDFlag, readyIn: readyAt - now,
+                   decrementer: decrementer, decrementerStart: decrementerStart, decrementerAge: now - decrementerTime,
+                   interruptLines: [isInt1Asserted, isInt4Asserted, isInt1Latched, isInt4Latched],
+                   prefetchedAddress: prefetched?.address, prefetchedWord: prefetched?.word)
+    }
+
+    /// Restore after the 9901, whose INTREQ* this overrides.
+    func restore(_ state: SavedState) {
+        guard state.interruptLines.count == 4 else { return }
+        _ = state.ram.copyBytes(to: ram)
+        for (n, flag) in state.flags.prefix(flags.count).enumerated() { flags[n] = flag }
+        hasMIDFlag = state.hasMIDFlag
+        readyAt = now + state.readyIn
+        decrementer = state.decrementer
+        decrementerStart = state.decrementerStart
+        decrementerTime = now - state.decrementerAge
+        isInt1Asserted = state.interruptLines[0]
+        isInt4Asserted = state.interruptLines[1]
+        isInt1Latched = state.interruptLines[2]
+        isInt4Latched = state.interruptLines[3]
+        prefetched = state.prefetchedAddress.flatMap { address in state.prefetchedWord.map { (address, $0) } }
+        pendingInterrupt = nil
+    }
+}

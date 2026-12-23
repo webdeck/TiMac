@@ -60,7 +60,7 @@ Details per area live in `docs/`. Read the file before working in that area, and
 | Cassette tapes (CS1/CS2, `.wav`, Tapes menu, title bar cassettes) | `docs/cassette.md` |
 | TIPI connection, `tools/tipi-to-chd.py` | `docs/tipi.md` |
 | Console models (4A/4QI/99/4), VDPs, pico9918-core, F18A | `docs/console-vdp.md` |
-| Geneve 9640 (mapper, TMS9995 timing, keyboard, what's not done yet) | `docs/geneve.md` |
+| Geneve 9640 (mapper, TMS9995 timing, keyboard, mouse, what's not done yet) | `docs/geneve.md` |
 | Pasting text, keyboard input, key map, ALPHA LOCK, key pacing, joysticks, mechatronics mouse | `docs/input.md` |
 | UI refresh, view models, window size, full screen, memory edits, CRU Explorer | `docs/ui.md` |
 | Interrupts (levels, INTREQ), 9901 timer, clock mode, IDLE, system reset | `docs/interrupts.md` |
@@ -81,7 +81,7 @@ Details per area live in `docs/`. Read the file before working in that area, and
 | TI BASIC Explorer (memory layout, the line-start hook at >1990/>19BA, Step Line/Over, BASIC line and variable write breakpoints) | `docs/basic-explorer.md` |
 | Saved states (`.tistate`, what's exact, media, PICO9918 limits) | `docs/save-state.md` |
 | Automation launch flag (background-clickable pickers, Automation menu) | `docs/automation.md` |
-| MCP server launch flag (`type`, `read_screen`, `state`, `peek`/`poke`, `open`, `load_object`, `open_window`/`close_window`, `ui`, `menu`, `alert`, `pasteboard`, `remove_cartridge`, `save_state`/`load_state`, `pause`/`step`, `load_interrupt`, `screenshot`, `quit`, `wait_for_text`, `breakpoints`, `joystick`, `cru`, `sound` (with the SID and FORTi), `heatmap`, `speech`, `grommy2`, `gramkracker`, `pcode`, `serial`, `thermal`, `mbx`, `strangecart`, `ramdisk`, `ide`, `cf7` tools) | `docs/mcp.md` |
+| MCP server launch flag (`type`, `read_screen`, `state`, `peek`/`poke`, `open`, `load_object`, `open_window`/`close_window`, `ui`, `menu`, `alert`, `pasteboard`, `remove_cartridge`, `save_state`/`load_state`, `pause`/`step`, `load_interrupt`, `screenshot`, `quit`, `wait_for_text`, `breakpoints`, `joystick`, `mouse`, `cru`, `sound` (with the SID and FORTi), `heatmap`, `speech`, `grommy2`, `gramkracker`, `pcode`, `serial`, `thermal`, `mbx`, `strangecart`, `ramdisk`, `ide`, `cf7` tools) | `docs/mcp.md` |
 | Licenses of ported code, packages and bundled tools; what a release needs | `docs/licensing.md` |
 | Check for Updates (Sparkle), the appcast, making a release | `docs/updates.md` |
 | Help > Report a Bug (the zip, `LogRing` stdout/stderr capture, prefilled GitHub issue) | `docs/bug-reports.md` |
@@ -151,6 +151,7 @@ Details per area live in `docs/`. Read the file before working in that area, and
 | Fit the CF7+ or nanoPEB, insert its card, make one, load or save a volume | `cf7` (`state`, `set`, `insert`, `new_image`, `import`, `export`) | Settings > Disks, the Disk Explorer |
 | Insert the StrangeCart, list or select its images | `strangecart` (`state`, `insert`, `select`) | Cartridges > Insert StrangeCart, Settings > Cartridges |
 | Hold joystick directions | `joystick` | the Automation menu's Hold/Release |
+| Move a captured mouse, hold its buttons | `mouse` | dragging in the emulator window |
 | Quit the app | `quit` (the app ignores `kill`'s SIGTERM) | `kill -9` |
 | Read a window's controls, press, select (table rows), type into a field, pick a pop-up item | `ui` (`list` with `filter`, `press`, `select`, `set`; `frames` for paused/running row sizes) | computer-use screenshots and clicks, `app_ax_find` |
 | See a window (layout, colors) | `ui` `screenshot` (offscreen, `scale` 0.5) | `app_screenshot` |

@@ -274,3 +274,62 @@ final class GeneveKeyboard {
         }
     }
 }
+
+
+// MARK: - Saved state
+
+extension GeneveKeyboard {
+    struct SavedState: Codable {
+        fileprivate var keysDown: Set<UInt8>
+        fileprivate var isCapsLocked: Bool
+        fileprivate var queue: [UInt8]
+        fileprivate var repeatingKey: UInt8
+        fileprivate var repeatTimer: Int
+        fileprivate var isNumLocked: Bool
+        fileprivate var modifiers: Set<UInt8>
+        fileprivate var hasFakeShift: Bool
+        fileprivate var hasFakeUnshift: Bool
+        fileprivate var clockLowPolls: Int
+        fileprivate var pollTimer: EmulatedTimerState
+        fileprivate var sendTimer: EmulatedTimerState
+        fileprivate var sentCode: UInt16
+        fileprivate var sentBits: Int
+        fileprivate var isClockHeldLow: Bool
+        fileprivate var isShiftRegisterEnabled: Bool
+        fileprivate var shiftRegister: UInt16
+    }
+
+    var savedState: SavedState {
+        let (keysDown, isCapsLocked) = lock.withLock { (self.keysDown, self.isCapsLocked) }
+        return SavedState(keysDown: keysDown, isCapsLocked: isCapsLocked, queue: queue, repeatingKey: repeatingKey,
+                          repeatTimer: repeatTimer, isNumLocked: isNumLocked, modifiers: modifiers, hasFakeShift: hasFakeShift,
+                          hasFakeUnshift: hasFakeUnshift, clockLowPolls: clockLowPolls, pollTimer: pollTimer.savedState,
+                          sendTimer: sendTimer.savedState, sentCode: sentCode, sentBits: sentBits,
+                          isClockHeldLow: isClockHeldLow, isShiftRegisterEnabled: isShiftRegisterEnabled,
+                          shiftRegister: shiftRegister)
+    }
+
+    /// Keys that were down when it was saved are let go. Restore the scheduler's time first.
+    func restore(_ state: SavedState) {
+        lock.withLock {
+            keysDown = []
+            events = state.keysDown.sorted().map { ($0, false) }
+            isCapsLocked = state.isCapsLocked
+        }
+        queue = state.queue
+        repeatingKey = state.repeatingKey
+        repeatTimer = state.repeatTimer
+        isNumLocked = state.isNumLocked
+        modifiers = state.modifiers
+        hasFakeShift = state.hasFakeShift
+        hasFakeUnshift = state.hasFakeUnshift
+        clockLowPolls = state.clockLowPolls
+        pollTimer.restore(state.pollTimer)
+        sendTimer.restore(state.sendTimer)
+        sentCode = state.sentCode
+        sentBits = state.sentBits
+        isClockHeldLow = state.isClockHeldLow
+        isShiftRegisterEnabled = state.isShiftRegisterEnabled
+        shiftRegister = state.shiftRegister
+    }
+}

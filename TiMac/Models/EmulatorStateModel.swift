@@ -62,6 +62,8 @@ struct EmulatorSnapshot: Codable {
     /// The Myarc Disk Controller, if it's fitted (absent in older files)
     var myarcDDCC: MyarcDiskController.SavedState?
     var tipi: TIPIDSR.SavedState?
+    /// The Geneve, if it's the console (absent in older files)
+    var geneve: GeneveBoard.SavedState?
     /// The MBX, if it's plugged in (absent in older files)
     var mbx: MBXConsole.State?
     /// The SID Master 99, if it's fitted (absent in older files)
@@ -158,9 +160,6 @@ final class EmulatorStateModel {
         guard !cpu.isRunning else {
             throw StateError("Pause the emulator first.")
         }
-        guard !Console.current.isGeneve else {
-            throw StateError("The Geneve can't be saved yet.")
-        }
         DiskDrivesModel.shared.flushAll()
         TapeDecksModel.shared.flushAll()
         CartridgeModel.shared.loadedModule?.saveRAM()
@@ -195,7 +194,7 @@ final class EmulatorStateModel {
                 corcomp: [bus.corcomp, bus.corcompRevA].first(where: \.isEnabled)?.savedState,
                 myarcDDCC: bus.myarcDDCC.isEnabled ? bus.myarcDDCC.savedState : nil,
                 tipi: (bus.dsrMemory[TIPIDSR.cruAddress] as? TIPIDSR)?.savedState,
-                mbx: MBX.shared.savedState, sid: SIDMaster99.shared.savedState,
+                geneve: bus.geneve?.savedState, mbx: MBX.shared.savedState, sid: SIDMaster99.shared.savedState,
                 forti: FORTi.shared.savedState)
         }
         try snapshot.encoded().write(to: url, options: .atomic)
@@ -391,6 +390,9 @@ final class EmulatorStateModel {
                 MBX.shared.restore(state)
             }
             TMS9901CRU.shared.restore(snapshot.cru)
+            if let state = snapshot.geneve {
+                bus.geneve?.restore(state)
+            }
             cpu.restore(snapshot.cpu)
         }
         KeyboardMatrix.shared.releaseAllKeys()

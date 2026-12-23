@@ -554,6 +554,7 @@ final class TMS9900CPU: @unchecked Sendable {
             TMS9919Sound.shared.reset()
             SIDMaster99.shared.powerUp()
             MechatronicsMouse.shared.reset()
+            GeneveMouse.shared.reset()
             MBX.shared.consoleReset()
             CassettePort.shared.reset()
             GRAMKracker.shared.reset()
@@ -1087,7 +1088,10 @@ extension TMS9900CPU {
             singleStepRequested = false
             singleStepArmed = false
             currentInstruction = nil
+            // The saved time already has this fetch in it
+            let time = tms9995?.now
             _ = decodeInstruction()
+            if let time { tms9995?.now = time }
             previousInstruction = nil
         }
     }

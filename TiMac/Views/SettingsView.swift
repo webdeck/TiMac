@@ -666,6 +666,7 @@ struct GRAMKrackerSettingsView: View {
 /// What's on the joystick port, and the Mac keys and controller buttons that work the TI's joysticks
 struct JoystickSettingsView: View {
     @State private var joystickPort = JoystickPortDevice.current
+    @AppStorage(GeneveMouse.defaultsKey) private var geneveMouse = false
     @AppStorage(TMS9901CRU.alphaLockBlocksJoystickUpKey) private var alphaLockBlocksJoystickUp = false
     @AppStorage(ConsoleModel.defaultsKey) private var consoleModel = ConsoleModel.defaultModel
     @State private var keyCodes = KeyboardMatrix.shared.joystickKeyCodes
@@ -702,6 +703,12 @@ struct JoystickSettingsView: View {
                     actions = GameControllerJoysticks.shared[keyPath: actionsPath]
                 }
                 .onAppear { joystickPort = .current }
+
+                let isGeneve = consoleModel.isGeneve && consoleModel.isAvailable
+                Toggle("Geneve Mouse", isOn: isGeneve ? $geneveMouse : .constant(false))
+                    .disabled(!isGeneve)
+                    .help("The Geneve 9640's own mouse. A click on the emulator screen captures the pointer; Escape releases it.")
+                    .onChange(of: geneveMouse) { _, _ in MouseCapture.shared.releaseUnlessWanted() }
 
                 // Only the TI-99/4A has the bug; other consoles show it off and keep the saved choice
                 let hasAlphaLockBug = (consoleModel.isAvailable ? consoleModel : .ti99_4a) == .ti99_4a

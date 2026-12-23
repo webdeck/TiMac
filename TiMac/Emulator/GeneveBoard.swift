@@ -426,6 +426,7 @@ final class GeneveBoard: TMS9995Bus {
             // The TI's QUIT check reads these lines too, so in GPL mode only KSCAN says a stick is in use
             return !KeyboardMatrix.shared.isKeyPressed(row: Int(bit) - 3, col: 6 + stick, peek: peek || !isNativeMode)
         }
+        if (bit == 10) { return !GeneveMouse.shared.isLeftButtonDown }
         return !isInterruptAsserted
     }
 
@@ -536,4 +537,62 @@ extension GeneveBoard: PagedCardRAM {
 
     /// The heat map doesn't record the Geneve yet.
     func ramHeatOffset(_ address: UInt16) -> Int? { nil }
+}
+
+
+// MARK: - Saved state
+
+extension GeneveBoard {
+    struct SavedState: Codable {
+        /// Pages >00->EF: the boot ROM comes from its file
+        fileprivate var memory: Data
+        fileprivate var map: [UInt8]
+        fileprivate var isNativeMode: Bool
+        fileprivate var isUnmapped: Bool
+        fileprivate var hasExtraWaitState: Bool
+        fileprivate var isCartridgeBanked: Bool
+        fileprivate var isCartridgeSecondBank: Bool
+        fileprivate var isCartridge6Writable: Bool
+        fileprivate var isCartridge7Writable: Bool
+        fileprivate var gromAddress: UInt16
+        fileprivate var gromAddressHasByte: Bool
+        fileprivate var hasVideoWaitStates: Bool
+        fileprivate var outputPins: UInt16
+        fileprivate var time: EmuTime
+        fileprivate var clock: MM58274C.SavedState
+        fileprivate var keyboard: GeneveKeyboard.SavedState
+        fileprivate var chip: TMS9995.SavedState
+    }
+
+    private static let savedBytes = bootROMPages.lowerBound * pageSize
+
+    var savedState: SavedState {
+        SavedState(memory: Data(bytes: memory, count: Self.savedBytes), map: Array(map), isNativeMode: isNativeMode,
+                   isUnmapped: isUnmapped, hasExtraWaitState: hasExtraWaitState, isCartridgeBanked: isCartridgeBanked,
+                   isCartridgeSecondBank: isCartridgeSecondBank, isCartridge6Writable: isCartridge6Writable,
+                   isCartridge7Writable: isCartridge7Writable, gromAddress: gromAddress,
+                   gromAddressHasByte: gromAddressHasByte, hasVideoWaitStates: hasVideoWaitStates, outputPins: outputPins,
+                   time: scheduler.now, clock: clock.savedState, keyboard: keyboard.savedState, chip: chip.savedState)
+    }
+
+    func restore(_ state: SavedState) {
+        state.memory.copyBytes(to: memory, count: min(state.memory.count, Self.savedBytes))
+        for (block, page) in state.map.prefix(map.count).enumerated() { map[block] = page }
+        isNativeMode = state.isNativeMode
+        isUnmapped = state.isUnmapped
+        hasExtraWaitState = state.hasExtraWaitState
+        isCartridgeBanked = state.isCartridgeBanked
+        isCartridgeSecondBank = state.isCartridgeSecondBank
+        isCartridge6Writable = state.isCartridge6Writable
+        isCartridge7Writable = state.isCartridge7Writable
+        gromAddress = state.gromAddress
+        gromAddressHasByte = state.gromAddressHasByte
+        hasVideoWaitStates = state.hasVideoWaitStates
+        outputPins = state.outputPins
+        scheduler.restoreNow(state.time)
+        clock.restore(state.clock)
+        keyboard.restore(state.keyboard)
+        chip.restore(state.chip)
+        updatePages()
+    }
 }

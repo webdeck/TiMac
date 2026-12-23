@@ -1,8 +1,8 @@
 # Geneve 9640
 
-Settings > Emulator > Console: Geneve 9640 (`ConsoleModel.geneve`). Needs `geneve.zip` in the ROMs folder (`docs/roms.md`). It's built in stages; so far the CPU, the board, the clock, the V9938, the sound chip and the keyboard run, MDOS boots from a floppy on the HFDC or the CorComp controller, and its GPL mode runs TI software.
+Settings > Emulator > Console: Geneve 9640 (`ConsoleModel.geneve`). Needs `geneve.zip` in the ROMs folder (`docs/roms.md`). It's built in stages; so far the CPU, the board, the clock, the V9938, the sound chip, the keyboard and the mouse run, MDOS boots from floppies and hard disks, and its GPL mode runs TI software.
 
-**Not yet:** mouse, saved states (`EmulatorStateModel.save` refuses), heat map, PFM 512, GenMod and MEMEX.
+**Not yet:** heat map, PFM 512, GenMod and MEMEX.
 
 | File | Holds |
 |---|---|
@@ -16,7 +16,7 @@ Settings > Emulator > Console: Geneve 9640 (`ConsoleModel.geneve`). Needs `genev
 - `MemoryBus` hands every CPU access to the board when there is one; the TI path is otherwise untouched.
 - **State a window reads is in fixed storage** (`fixedStorage`), never a Swift array: MDOS rewrites the mapper all the time, and the Heat Map copying the page array as the CPU thread replaced it crashed the app.
 - The V9938 is required (`requiredVDP`). The Cartridges and Tapes menus, E/A programs and the settings a Geneve has no use for are disabled (`notOnGeneve()`).
-- `MemoryBus.fit` keeps cards other than the RS232 cards off its bus. The IDE card's TI-mode DSR answers for the boot file and returns no data, and the boot ROM then jumps into empty memory.
+- `MemoryBus.fit` keeps cards other than the RS232 cards, the Horizon and the IDE card off its bus.
 - Boot ROM 0.98 (default), 1.00 or 2.00: `GeneveBoard.BootROM`, saved as `GeneveBootROM`.
 
 ## Memory
@@ -90,6 +90,23 @@ MDOS's `GPL` program maps the TI's memory, loads a console ROM and GROMs of its 
 - **Joysticks** are on 9901 pins INT3–INT7, chosen by P2 (1 = joystick 1). The joystick keys also type their characters, unless software read that stick in the last 500 ms: with KSCAN of its half of the keyboard (>8374 = 1 or 2) in GPL mode, on the pins in native mode. The TI's QUIT check reads joystick 2's pins at every interrupt, so the pins can't tell in GPL mode.
 - The joystick port takes only joysticks, as in MAME (`JoystickPortDevice.fitsConsole`); the choice saved for a TI is kept.
 - Tested: Parsec, Extended BASIC 2.4 with `CALL JOYST`, `CALL KEY` and `CALL SAY`, TI BASIC.
+
+## Mouse
+
+Settings > Joysticks > **Geneve Mouse** (`GeneveMouse.defaultsKey`). It doesn't replace the joysticks. `MouseCapture` feeds it (`docs/input.md`).
+
+- The bus mouse is on the V9938's color bus, so the chip counts its motion: with R#8's mouse bit on (and the light pen's off), S#3 is the X count and S#5 the Y count, -127 to 127, zeroed by reading them. S#1 bit 6 is the right button and bit 7 the middle one. Without mouse mode, motion is lost, as in MAME.
+- The left button isn't on the V9938 but on the 9901's INT10, active low.
+- pico9918-core has no mouse, so `PICO9918VDP.mappedRead` puts the counts over what the core returns. The VDP Explorer shows the core's values, not the mouse's.
+- Half a count per point, MAME's 50% sensitivity.
+
+## Saved states
+
+`EmulatorSnapshot.geneve` (`GeneveBoard.SavedState`) holds pages >00->EF, the gate array, the clock chip, the keyboard with the scan codes on their way, and the TMS9995 (on-chip RAM, flags, decrementer, latched interrupts, the prefetched word). Stepping 1000 instructions after a save and after a load ends in the same registers.
+
+- The boot ROM's pages come from its file, by the `GeneveBootROM` setting saved with the state.
+- The chip's clock counts from the app's start, so its times are saved relative to it. `TMS9900CPU.restore` decodes the next instruction again, and takes the time of that fetch back.
+- Keys held at the save are released after the load.
 
 ## Interrupts
 

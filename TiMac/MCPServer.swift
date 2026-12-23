@@ -190,7 +190,7 @@ struct MCPTools {
     /// Replies with a content block (`text(_:)`, or an image) and whether it's an error
     let run: (_ arguments: [String: Any], _ reply: @escaping ([String: Any], Bool) -> Void) -> Void
 
-    static let all: [MCPTools] = [typeText, readScreen, state, peek, poke, open, loadObject, saveState, loadState, openWindow, closeWindow, cru, sound, heatMap, speech, grommy2, gramKracker, pcode, serial, thermal, ide, cf7, ramDisk, strangeCart, removeCartridge, reset, pause, resume, step, loadInterrupt, screenshot, quit, waitForText, breakpoints, joystick, mbx, menu, pasteboard, alert, ui]
+    static let all: [MCPTools] = [typeText, readScreen, state, peek, poke, open, loadObject, saveState, loadState, openWindow, closeWindow, cru, sound, heatMap, speech, grommy2, gramKracker, pcode, serial, thermal, ide, cf7, ramDisk, strangeCart, removeCartridge, reset, pause, resume, step, loadInterrupt, screenshot, quit, waitForText, breakpoints, joystick, mouse, mbx, menu, pasteboard, alert, ui]
 
     static func text(_ text: String) -> [String: Any] { ["type": "text", "text": text] }
 
@@ -1983,6 +1983,33 @@ struct MCPTools {
                 GameControllerJoysticks.shared.setHeld(joystick: number - 1, row: row, held.contains(name))
             }
             reply(text("Joystick \(number): \(held.isEmpty ? "released" : held.joined(separator: "+"))"), false)
+        })
+
+    static let mouse = MCPTools(
+        name: "mouse",
+        description: """
+            Moves the mice that are plugged in (the Geneve's, the Mechatronics mouse, the TIPI's) and holds their \
+            buttons until the next call, as captured Mac mouse input would. A Geneve program sees motion only while \
+            it has the V9938 in mouse mode.
+            """,
+        inputSchema: [
+            "type": "object",
+            "properties": [
+                "dx": ["type": "number", "description": "Points to the right (negative: left)"],
+                "dy": ["type": "number", "description": "Points down (negative: up)"],
+                "buttons": ["type": "array", "items": ["type": "string", "enum": ["Left", "Right", "Middle"]], "description": "What to hold; without it nothing is held"],
+            ],
+        ],
+        run: { arguments, reply in
+            let number = { (key: String) in (arguments[key] as? NSNumber)?.doubleValue ?? 0 }
+            let held = arguments["buttons"] as? [String] ?? []
+            MainActor.assumeIsolated {
+                MouseCapture.shared.move(dx: number("dx"), dy: number("dy"))
+                for (button, name) in ["Left", "Right", "Middle"].enumerated() {
+                    MouseCapture.shared.setButton(button, pressed: held.contains(name))
+                }
+            }
+            reply(text("Moved \(number("dx")), \(number("dy")); held: \(held.isEmpty ? "none" : held.joined(separator: "+"))"), false)
         })
 
     static func mbxStateText() -> String {

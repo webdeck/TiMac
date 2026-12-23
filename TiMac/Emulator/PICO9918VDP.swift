@@ -309,7 +309,11 @@ final class PICO9918VDP: VideoDisplayProcessor {
         // A14 is MODE and A13 MODE1, which only a V9938 has: the others see the first two ports again
         let port = UInt8((portAddress >> 1) & 3)
         return lock.withLockUnchecked {
-            let value = pico9918_read_port(core, port)
+            // Before the read, which may clear flags
+            let isMouseStatus = port == 1 && isV9938 && GeneveMouse.isMouseMode(pico9918_debug_reg(core, 8))
+            let register = isMouseStatus ? pico9918_debug_reg(core, 15) : 0
+            var value = pico9918_read_port(core, port)
+            if isMouseStatus { value = GeneveMouse.shared.status(register, value) }
             if ((port & 1) != 0) {
                 updateInterruptLine()
             }

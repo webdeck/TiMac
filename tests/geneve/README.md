@@ -47,6 +47,19 @@ Use copies of the images. Boot ROM 2.00 unless it says otherwise.
 6. TIPI with `LOAD-TIP` and `SYSTEM-SYS`, no controller, Horizon or IDE: 10 resets in a row each boot in about 19 seconds.
 7. GPL mode, Extended BASIC: `OPEN` and `PRINT` to `RS232.BA=9600`, `RS232/2.BA=1200`, `RS232/3.BA=300`, `RS232/4.BA=9600`, `PIO` and `PIO/2`: `serial` `log` shows each text on its own port.
 
+## Mouse
+
+1. A disk with `BUSMOUSE`, `BUSMOUSF` and `MDTEST` (MDOS746DIS `MOUSE\BUS` and `MOUSE\PGMS`) and MDOS. Turn on Settings > Joysticks > Geneve Mouse.
+2. `BUSMOUSE`, `MDTEST`, then `1` (set mouse) and `3` (show it): X >00B0, Y >0018.
+3. `mouse` with `dx` 60, `dy` 20: X >00CE, Y >0022. `buttons` Left, Middle, Right: BUT1, BUT2, BUT3 >FF00 while held, and the click's place below.
+4. Click the emulator screen: the subtitle says the mouse is captured. Escape releases it.
+
+## Saved states
+
+1. In `MDTEST`, and in the middle of Parsec in GPL mode: pause, `save_state`, `step` 1000 and note the registers. `load_state` and `step` 1000: the same registers (only `state`'s scans per second differs).
+2. Quit, launch, `load_state` the Parsec one: the same picture, and the game goes on.
+3. Switch to the TI-99/4A, then load it again: the Geneve is back.
+
 ## GPL mode
 
 `make-gpl-disk.sh` makes the disk: MDOS 7.46, GPL and Parsec. Boot ROM 2.00, the HFDC.
@@ -79,8 +92,8 @@ timing.py /tmp/ours.txt /tmp/mame.txt
 
 ## Disabled
 
-- Menus: all of Cartridges and Tapes, Load E/A Program…, Save State….
-- `save_state`: "The Geneve can't be saved yet." `open` of a cartridge and `load_object`: "The Geneve 9640 is running…".
+- Menus: all of Cartridges and Tapes, Load E/A Program….
+- `open` of a cartridge and `load_object`: "The Geneve 9640 is running…".
 - Settings: Cartridges, Memory (but not the Horizon), Grommy2, Thermal Printer, P-Code card, single-step board and CF7+.
 - Settings > Joysticks: MBX and the Mechatronics Mouse can't be chosen. With MBX chosen on a TI, the Geneve shows Joysticks and the MBX is unplugged, also after a restart; back on the TI, it's plugged in again.
 
