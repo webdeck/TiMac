@@ -21,7 +21,7 @@ With the HFDC chosen and no disk. The menus compare with MAME's `-peb:slot8 hfdc
 3. `type` `{RELEASE SPACE}5`: "CAN NOT READ FROM FLOPPY DISK". Again from step 2 with 1: "SYSTEM/SYS NOT FOUND ON RAMDISK". Any key retries.
 4. Settings > Keyboard shows the 101-key keyboard. Give A another Mac key, and it alone presses A; Restore Defaults undoes it, and the TI-99/4A's map is unchanged.
 5. Click the emulator window and press keys on the Mac's own keyboard: the prompt retries.
-6. Settings > Keyboard > Geneve Caps Lock: with Opposite, letters typed at the MDOS prompt are upper case while the Mac's Caps Lock is off, and the picture's key says "not ⇪". Same as Caps Lock: lower case again. With Opposite, quit and open TiMac again: at the first prompt `type` `DIR DSK2.` arrives in capitals, and so does a key pressed on the Mac.
+6. Settings > Keyboard > Geneve Caps Lock: with Opposite, letters typed at the MDOS prompt are upper case while the Mac's Caps Lock is off, and the picture's key says "not ⇪". Same as Caps Lock: lower case again. With Opposite, quit and open TiMac again: at the first prompt `type` `DIR DSK2.` arrives in capitals, and so does a key pressed on the Mac. The same with every boot ROM and on the GenMod.
 
 ## MDOS
 
@@ -70,7 +70,7 @@ Make a disk with MDOS 7.46, `LOAD-MFM` and the files of the distribution's `PFM`
 2. `PFMCOREUP COREV802`, `Y`, Escape; `PFMSYS SYSTEM-SYS`, `Y`. `PFMCRC` says "Geneve OS integrity confirmed".
 3. Eject the disks and `reset`: "GENEVE 9640 PFM BOOT BIOS Version 8.02", then MDOS starts in a few seconds. The same after TiMac is quit and opened again.
 4. `reset`, then `type` `{HOLD SPACE}` with `wait` false: "Select PFM PLUS Option", which `read_screen` shows too.
-5. With a 360K disk in DSK2, `PFM512F DSK2.`, `Y`, `REMAP 6T`, `ASSIGN F=DSK6:`: `DIR F:` lists it, and a program on it runs.
+5. With a 360K disk in DSK2, `PFM512F DSK2.`, `Y`, `REMAP 6T`, `ASSIGN F=DSK6:`: `DIR F:` lists it, and a program on it runs (`F:PFMCRC` with the PFM tools' disk). The same on the PFM 512A.
 
 ## GenMod
 
