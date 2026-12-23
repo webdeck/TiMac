@@ -29,8 +29,9 @@ class TMS5220Speech {
     private let noCommand: UInt8 =          0xff
 
     /// Longest a CPU write is held off (READY low) waiting for room in the FIFO before
-    /// the byte is dropped, so a stalled audio device can't hang the CPU.
-    private let maxWriteStallNanoseconds: UInt64 = 50_000_000
+    /// the byte is dropped, so a stalled audio device can't hang the CPU. Silence and repeat
+    /// frames (25 ms) take only 4-11 bits, so room for a byte can take over 50 ms.
+    private let maxWriteStallNanoseconds: UInt64 = 250_000_000
 
     /// Speech is mixed on top of the four TMS9919 channels, so leave headroom.
     private let outputGain: Float = 0.5

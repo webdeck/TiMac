@@ -41,5 +41,5 @@ The CPU-timing rule for the sound chip is in CLAUDE.md (**Threads and timing**).
   - The speech ROM shifts bits out LSB first, and the TMS5200 assembles them MSB first. So the CPU reads the ID byte >AA from a stored >55.
   - Dumps saved in CPU-visible bit order (first byte >AA) are bit-reversed on load.
   - If `ti99_speech.zip` isn't in the BIOS folder, or speech is disabled in Settings, the console sees no synthesizer.
-- **Full FIFO.** A write to a full Speak External FIFO waits up to 50 ms. The wait is returned as CPU wait cycles.
+- **Full FIFO.** A write to a full Speak External FIFO waits up to 250 ms. The wait is returned as CPU wait cycles. At 50 ms, a silence frame after a repeat could outlast it: the dropped byte garbled the rest of the phrase (Terminal Emulator II's `SPEECH`).
 - **Reset.** `TMS9900CPU.resetInternal()` resets speech. The console's start-up code also sends the speech Reset command (>70).
