@@ -33,7 +33,7 @@ final class GeneveKeyboard {
     private let lock = NSLock()
     private var events: [(key: UInt8, isPressed: Bool)] = []
     private var keysDown: Set<UInt8> = []
-    /// What the software's Caps Lock should be: off at a reset, then changed by each press sent
+    /// What the software's Caps Lock should be: off at a keyboard reset, then changed by each press sent
     private var isCapsLocked = false
     private var acceptedHandler: (() -> Void)?
     private var repeatsKeys = true
@@ -121,7 +121,6 @@ final class GeneveKeyboard {
     func reset() {
         isClockHeldLow = false
         setShiftRegisterEnabled(false)
-        lock.withLock { isCapsLocked = false }
         resetKeyboard()
     }
 
@@ -154,7 +153,11 @@ final class GeneveKeyboard {
         // The self test passed
         queue = [0xaa]
         // Keys still down are sent again (boot ROM 1.00 looks for the space bar), but a pasted one only once
-        lock.withLock { if (repeatsKeys) { events = keysDown.sorted().map { ($0, true) } } }
+        lock.withLock {
+            // The software starts with it off: the boot ROM's reset would lose a press made at launch
+            isCapsLocked = false
+            if (repeatsKeys) { events = keysDown.sorted().map { ($0, true) } }
+        }
     }
 
     private func poll() {
