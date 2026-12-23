@@ -1,0 +1,30 @@
+* Runs the CRU writes and memory accesses horizon.py puts at >A100, reads into >D000
+ DEF START
+ AORG >A000
+START LIMI 0
+ LWPI >8300
+ LI R1,>A100
+ LI R2,>D000
+LOOP MOV *R1+,R3        operation, 0 ends
+ JEQ DONE
+ MOV *R1+,R4            address
+ MOV *R1+,R5            value
+ CI R3,1
+ JNE O2
+ MOV R4,R12             1: eight CRU bits
+ LDCR R5,8
+ JMP LOOP
+O2 CI R3,2
+ JNE O3
+ MOV R4,R12             2: sixteen
+ LDCR R5,0
+ JMP LOOP
+O3 CI R3,3
+ JNE O4
+ MOV R5,*R4             3: write a word
+ JMP LOOP
+O4 MOV *R4,*R2+         4: read one
+ JMP LOOP
+DONE LI R0,>600D
+ MOV R0,@>CFFE
+HALT JMP HALT

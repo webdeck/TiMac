@@ -177,6 +177,9 @@ class DSRMemoryPool : MemoryPool {
         super.init(capacity: Self.dsrMemorySize, readOnly: true)
     }
     
+    /// Whether bit 0 can turn it on at >4000
+    var isSelectable: Bool { true }
+
     func readCRUBit(_ cruAddress: UInt16) -> Bool? {
         return nil
     }
@@ -682,6 +685,7 @@ class MemoryBus {
     /// the disk controller (whose slots they never take: Settings refuses conflicts). Run it inside
     /// a system reset's `prepare`: the console finds the DSRs at power-up, and software sizes memory.
     func fitMemoryCards() {
+        if let base = horizon.phoenixCRUAddress, dsrMemory[base] === horizon { dsrMemory[base] = nil }
         for card in [myarcMemory, corcompMemory, horizon, ide, cf7, pcodeCard] + rs232Cards + [thermalPrinter] as [DSRMemoryPool] where dsrMemory[card.cruAddress] === card {
             dsrMemory[card.cruAddress] = nil
         }
@@ -704,11 +708,12 @@ class MemoryBus {
         if (corcompMemory.isEnabled) { corcompMemory.loadFileIfNeeded() }
 
         let config = HorizonRAMDisk.Configuration.saved
-        horizon.cruAddress = config.cruBase / 2
-        horizon.configure(chipSizeInKB: config.chipSizeInKB, chipCount: config.chipCount,
-                          dsr32K: config.dsr32K, opt32K: config.opt32K, rambo: config.rambo)
+        horizon.configure(config)
         horizon.resetCard()
         fit(horizon, config.isEnabled)
+        if horizon.isEnabled, let base = horizon.phoenixCRUAddress, !(dsrMemory[base].map { $0.isEnabled || $0 is TIPIDSR } ?? false) {
+            dsrMemory[base] = horizon
+        }
 
         let ideConfig = NouspikelIDE.Configuration.saved
         ide.cruAddress = ideConfig.cruBase / 2
@@ -743,6 +748,12 @@ class MemoryBus {
         activeDSRMemory = nil
     }
 
+    /// The Horizon's hide switch, which works while the console runs (CPU lock held)
+    func hideHorizon(_ hidden: Bool) {
+        horizon.setHidden(hidden)
+        if (hidden && activeDSRMemory === horizon) { activeDSRMemory = nil }
+    }
+
     /// The Geneve's accesses come from `GeneveBoard`, without the instruction
     private var genevePC: UInt16? { geneve == nil ? nil : TMS9900CPU.shared.instrPC }
 
@@ -773,7 +784,8 @@ class MemoryBus {
 
     /// The fitted cards' DSRs as pages, by CRU base, for the Memory Explorer (with `pagedCards`).
     var dsrViews: [PagedCardRAM] {
-        dsrMemory.values.filter { $0.isEnabled }.sorted { $0.cruAddress < $1.cruAddress }.map { DSRImageView($0) }
+        // A split Horizon is there twice
+        dsrMemory.filter { $0.key == $0.value.cruAddress }.values.filter { $0.isEnabled }.sorted { $0.cruAddress < $1.cruAddress }.map { DSRImageView($0) }
             + (pcodeCard.isEnabled ? [PCodeGROMView(pcodeCard)] : [])
     }
 
@@ -1155,7 +1167,7 @@ class MemoryBus {
         }
         
         if let activeDSR = self.activeDSRMemory {
-            if (activeDSR.cruAddress == cruAddress) {
+            if (activeDSR.cruAddress == cruAddress || dsrMemory[cruAddress] === activeDSR) {
                 if (cruBit) {
                     // This DSR is already active, so skip
                     return
@@ -1177,7 +1189,7 @@ class MemoryBus {
         
         if (cruBit) {
             if let newDSR = getDSRfor(cruAddress: cruAddress) {
-                activeDSRMemory = newDSR
+                if (newDSR.isSelectable) { activeDSRMemory = newDSR }
             } else if (isDebug) {
                 MemoryBus.logger.info("MemoryBus: No DSR to load for address \(cruAddress.hex())")
             }
@@ -1197,9 +1209,9 @@ class MemoryBus {
 
     /// The installed CRU devices, in address order. Call under the CPU lock or while paused.
     var installedCRUDevices: [CRUDevice] {
-        var devices = dsrMemory.values.filter { $0.isEnabled }.map {
-            CRUDevice(name: Self.cruDeviceName($0), cruBase: $0.cruAddress, bitCount: 0x80,
-                      isROMMapped: $0 === activeDSRMemory, bitNames: Self.names(0x80, $0.cruBitName))
+        var devices = dsrMemory.filter { $0.value.isEnabled }.map { base, card in
+            CRUDevice(name: Self.cruDeviceName(card) + (base == card.cruAddress ? "" : " (Phoenix)"), cruBase: base, bitCount: 0x80,
+                      isROMMapped: card === activeDSRMemory, bitNames: Self.names(0x80, card.cruBitName))
         }
         if (geneve != nil) {
             devices.append(CRUDevice(name: CRUDevice.tms9995Name, cruBase: TMS9995.flagCRUBase, bitCount: 0x10, bitNames: GeneveBoard.flagNames))
@@ -1316,6 +1328,7 @@ class MemoryBus {
             sams.writeCRUBit(cruAddress & UInt16(0x007f), cruBit)
         }
         if let dsrMemory = getDSRfor(cruAddress: cruAddress & 0x0f80) {
+            if (dsrMemory === horizon) { horizon.selectHalf(cruAddress: cruAddress) }
             dsrMemory.writeCRUBit(cruAddress & 0x007f, cruBit)
         }
     }
@@ -1758,7 +1771,7 @@ extension MemoryBus {
         gromCurrentByte = state.gromCurrentByte
         gromCurrentByteAddress = state.gromCurrentByteAddress
         vdpLatchedByte = state.vdpLatchedByte
-        activeDSRMemory = state.activeDSR.flatMap { getDSRfor(cruAddress: $0) }
+        activeDSRMemory = state.activeDSR.flatMap { getDSRfor(cruAddress: $0) }.flatMap { $0.isSelectable ? $0 : nil }
         if let grommy2 = state.grommy2 {
             Grommy2.shared.restore(grommy2)
         }

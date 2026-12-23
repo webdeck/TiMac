@@ -57,7 +57,14 @@ No schematic, emulator or published map exists. The model comes from the user's 
 
 ## Horizon RAMdisk 4000B
 
-- Settings > Memory, Horizon group. Keys: `HorizonEnabled`, `HorizonCRUBase` (default >1200), `HorizonChipSize` (128 or 512 KB chips), `HorizonChipCount` (0–32 in fours, default 16), `HorizonDSR32K` (ROS 8K or 32K), `Horizon32K` (on-card 32K, only with Memory Expansion None), `HorizonRAMBO`. Only the 4000B; no 1000/2000/3000, Phoenix, Geneve mode or hide switch.
+- Settings > Memory, Horizon group. Keys: `HorizonEnabled`, `HorizonCRUBase` (default >1200), `HorizonChipSize` (128 or 512 KB chips), `HorizonChipCount` (0–32 in fours, default 16), `HorizonDSR32K` (ROS 8K or 32K), `Horizon32K` (on-card 32K, only with Memory Expansion None), `HorizonRAMBO`. Only the 4000B; no 1000/2000/3000.
+- **Split** (`HorizonSplit`: `single`, `dual`, `phoenix`; `HorizonPhoenixCRUBase` >1400 or >1600). From the Software Developer's Guide to the HRD4000B v1.1, not MAME. A split card is two halves with their own ROS and RAM: the Phoenix half has sockets M0–M7 and M16–M23 and the ROS chip's first 16K, the normal half M8–M15 and M24–M31 and its last 16K. The half takes the place of bank bit D (CRU bit 10 with 128Kx8 chips, bit 12 with 512Kx8), which is then ignored. So with 8 chips or fewer the normal half has no RAM, and the ROS chip is always the 32K one.
+    - `dual` (JP2): the two halves answer at `HorizonCRUBase` and `HorizonPhoenixCRUBase`. They share the latches: SBZ 0 at either base turns the card off, and SBO 0 at the other shows the other half.
+    - `phoenix` (JP2 and JP4, for old Geneve software): only `HorizonPhoenixCRUBase` answers. A write to bits 0–7 picks the normal half, one to bits 8–15 the Phoenix half.
+    - JP4 without JP2 isn't offered: the guide calls it not really useful. GENCFG's notes say current MDOS doesn't work with a Phoenix card; use an unsplit one there.
+    - `cruAddress` is the first base and `phoenixCRUAddress` the second (`dual` only), so the card has two entries in `dsrMemory`. `writeDeviceCRUBit` calls `selectHalf` before the latch write.
+    - MAME's `get_address_prefix` clears every bank bit but D (`m_bank &= 0x08`, though its comment says "Clear the D bit"), so a split card there reaches 1 or 2 chips. TiMac follows the guide. A random test of CRU writes and memory accesses gives the same reads in MAME for an unsplit card, and for a split one once the test's model has that bug; without it, the model matches TiMac.
+- **Hide switch** (SW2, `HorizonHidden`): holds both latches clear, so the ROS, pages and RAMBO are off and CRU writes do nothing. It works at once, without a reset (`MemoryBus.hideHorizon`). RAM is kept, and the on-card 32K stays on.
 - CRU: two 74LS259 latches, bits 0–7 and 8–15 (`writeCRUBit`, names in `cruBitName`). Bit 0 maps the card at >4000: >4000–57FF the ROS, >5800–5FFF a 2K page. Page and bank come from the other latch bits as MAME `get_address_prefix` (128Kx8 and 512Kx8 layouts). Bit 15 (q7 of latch 2) enables RAMBO.
 - **RAMBO** (with the option on and q7 set; bit 0 isn't needed, as in MAME): >6000–7FFF maps four 2K-page groups, page `(page & ~3) | a3a4` with A3/A4 swapped (+0, +2, +1, +3). Overlap follows MAME's datamux: reads come from the Horizon, over any cartridge, GRAM Kracker, FinalGROM 99 or StrangeCart; writes go to the Horizon *and* the cartridge/GRAM Kracker, so bank latches still see them (`MainMemoryPool.ramboWrite`). The IDE card's RAMBO (CRU bit 4) goes through the same `RAMBOCard` list (`MainMemoryPool.ramboCards`, `docs/ide.md`).
 - On-card 32K: its own 32K, sections as MAME `horizon.cpp`; part of the NVRAM file.
@@ -67,7 +74,7 @@ No schematic, emulator or published map exists. The model comes from the user's 
 
 ## Save state
 
-`MemoryBus.SavedState.myarcMemory` (bank, RAM), `.corcompMemory` (RAM on, row, page, ROM bank, RAM) and `.horizon` (latches, RAM and ROS, on-card 32K) are optional: saved when the card is on, restored when present and the card is on.
+`MemoryBus.SavedState.myarcMemory` (bank, RAM), `.corcompMemory` (RAM on, row, page, ROM bank, RAM) and `.horizon` (latches, half, RAM and ROS, on-card 32K) are optional: saved when the card is on, restored when present and the card is on.
 
 ## Tests
 

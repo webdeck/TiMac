@@ -3,8 +3,8 @@
 //  TiMac
 //
 //  The Horizon 4000B RAMdisk, ported from MAME's src/devices/bus/ti99/peb/horizon.cpp
-//  (LGPL-2.1+, copyright Michael Zapf). The hide switch, the Phoenix split and the Geneve
-//  mode aren't emulated.
+//  (LGPL-2.1+, copyright Michael Zapf). The split follows the Software Developer's Guide to the
+//  HRD4000B, not MAME, which drops the other chip bank bits (see `updatePrefix`).
 //
 
 import Foundation
@@ -12,8 +12,9 @@ import Foundation
 /// Battery-backed SRAM in 2K pages, seen at >5800->5FFF, and the ROS (its DSR, in RAM, loaded by
 /// the CFG program) at >4000->57FF, both while CRU bit 0 is on. CRU bits 1-15 select the page and
 /// chip bank through two 74LS259 latches. Options: an 8K or 32K ROS, a 32K expansion on the card,
-/// and RAMBO (bit 15 maps four pages at >6000->7FFF, over the cartridge). RAM and ROS are kept in
-/// a file in MAME's nvram layout (RAM, then ROS).
+/// and RAMBO (bit 15 maps four pages at >6000->7FFF, over the cartridge). Its jumpers can split it
+/// in two (`Split`), and a switch hides it. RAM and ROS are kept in a file in MAME's nvram layout
+/// (RAM, then ROS).
 final class HorizonRAMDisk: DSRMemoryPool, ExpansionRAM, PagedCardRAM, RAMBOCard {
     static let defaultCRUBase: UInt16 = 0x1200
     static let chipSizesInKB = [128, 512]
@@ -22,6 +23,25 @@ final class HorizonRAMDisk: DSRMemoryPool, ExpansionRAM, PagedCardRAM, RAMBOCard
     static let pageSize = 0x800
     static let dsrRAMSize = 0x8000
     static let maxRAMSize = 32 * 512 * 1024
+    /// Sockets M0-M7 and M16-M23 are the Phoenix half, the others the normal one
+    static let phoenixCRUChoices: [UInt16] = [0x1400, 0x1600]
+
+    /// Jumpers JP2 and JP4: the guide's operational modes 0 to 2
+    enum Split: String, CaseIterable {
+        case single
+        /// Two cards, the Phoenix half at a CRU base of its own
+        case dual
+        /// The Geneve's: one CRU base, where a write to bits 0-7 picks the normal half and to bits 8-15 the Phoenix half
+        case phoenix
+
+        var title: String {
+            switch self {
+            case .single: return "None"
+            case .dual: return "Two RAMdisks"
+            case .phoenix: return "Phoenix (Geneve)"
+            }
+        }
+    }
 
     static let enabledKey = "HorizonEnabled"
     static let cruBaseKey = "HorizonCRUBase"
@@ -30,12 +50,20 @@ final class HorizonRAMDisk: DSRMemoryPool, ExpansionRAM, PagedCardRAM, RAMBOCard
     static let dsr32KKey = "HorizonDSR32K"
     static let opt32KKey = "Horizon32K"
     static let ramboKey = "HorizonRAMBO"
+    static let splitKey = "HorizonSplit"
+    static let phoenixCRUBaseKey = "HorizonPhoenixCRUBase"
+    static let hiddenKey = "HorizonHidden"
 
     private(set) var chipSizeInKB = 128
     private(set) var chipCount = defaultChipCount
     private(set) var hasDSR32K = false
     private(set) var has32K = false
     private(set) var hasRAMBO = false
+    private(set) var split = Split.single
+    /// The Phoenix half's CRU bit address, when it has its own
+    private(set) var phoenixCRUAddress: UInt16?
+    /// The hide switch holds both latches clear, so the ROS, the pages and RAMBO are off. Not the 32K.
+    private(set) var isHidden = false
 
     /// Allocated at the largest size, so a size change never frees it under a window. calloc's zeroed pages take
     /// no memory until they're used.
@@ -49,6 +77,8 @@ final class HorizonRAMDisk: DSRMemoryPool, ExpansionRAM, PagedCardRAM, RAMBOCard
     /// U4 holds CRU bits 0-7, U3 bits 8-15
     private var latch1: UInt8 = 0
     private var latch2: UInt8 = 0
+    /// U5: the latest CRU write was to the Phoenix half
+    private var isPhoenixSelected = false
     private var page = 0
     private var chipBank = 0
 
@@ -75,6 +105,15 @@ final class HorizonRAMDisk: DSRMemoryPool, ExpansionRAM, PagedCardRAM, RAMBOCard
         var dsr32K = false
         var opt32K = false
         var rambo = false
+        var split = Split.single
+        var phoenixCRUBase = HorizonRAMDisk.phoenixCRUChoices[0]
+        var isHidden = false
+
+        /// Where the card answers, and its Phoenix half when that has a base of its own
+        var cardCRUBase: UInt16 { split == .phoenix ? phoenixCRUBase : cruBase }
+        var secondCRUBase: UInt16? { split == .dual ? phoenixCRUBase : nil }
+        /// The halves have 16K of the ROS chip each
+        var hasDSR32K: Bool { dsr32K || split != .single }
 
         var ramSize: Int { HorizonRAMDisk.ramSize(chipSizeInKB: chipSizeInKB, chipCount: chipCount) }
 
@@ -91,6 +130,10 @@ final class HorizonRAMDisk: DSRMemoryPool, ExpansionRAM, PagedCardRAM, RAMBOCard
             c.dsr32K = defaults.bool(forKey: dsr32KKey)
             c.opt32K = defaults.bool(forKey: opt32KKey)
             c.rambo = defaults.bool(forKey: ramboKey)
+            c.split = defaults.string(forKey: splitKey).flatMap(Split.init(rawValue:)) ?? .single
+            let phoenixBase = UInt16(truncatingIfNeeded: defaults.integer(forKey: phoenixCRUBaseKey))
+            if phoenixCRUChoices.contains(phoenixBase) { c.phoenixCRUBase = phoenixBase }
+            c.isHidden = defaults.bool(forKey: hiddenKey)
             return c
         }
 
@@ -103,6 +146,9 @@ final class HorizonRAMDisk: DSRMemoryPool, ExpansionRAM, PagedCardRAM, RAMBOCard
             defaults.set(dsr32K, forKey: dsr32KKey)
             defaults.set(opt32K, forKey: opt32KKey)
             defaults.set(rambo, forKey: ramboKey)
+            defaults.set(split.rawValue, forKey: splitKey)
+            defaults.set(Int(phoenixCRUBase), forKey: phoenixCRUBaseKey)
+            defaults.set(isHidden, forKey: hiddenKey)
         }
     }
 
@@ -111,9 +157,9 @@ final class HorizonRAMDisk: DSRMemoryPool, ExpansionRAM, PagedCardRAM, RAMBOCard
     var dsrSize: Int { hasDSR32K ? 0x8000 : 0x2000 }
 
     /// Applies the settings (inside a system reset's `prepare`). A new size keeps the RAM that fits.
-    func configure(chipSizeInKB: Int, chipCount: Int, dsr32K: Bool, opt32K: Bool, rambo: Bool) {
-        let newSize = Self.ramSize(chipSizeInKB: chipSizeInKB, chipCount: chipCount)
-        let changed = (newSize != ramSize) || (dsr32K != hasDSR32K)
+    func configure(_ config: Configuration) {
+        let newSize = config.ramSize
+        let changed = (newSize != ramSize) || (config.hasDSR32K != hasDSR32K)
         if (newSize != ramSize) {
             if (newSize > ramSize) {
                 // A smaller size may have left old contents past its end
@@ -121,11 +167,15 @@ final class HorizonRAMDisk: DSRMemoryPool, ExpansionRAM, PagedCardRAM, RAMBOCard
             }
             ramSize = newSize
         }
-        self.chipSizeInKB = chipSizeInKB
-        self.chipCount = chipCount
-        hasDSR32K = dsr32K
-        has32K = opt32K
-        hasRAMBO = rambo
+        cruAddress = config.cardCRUBase / 2
+        phoenixCRUAddress = config.secondCRUBase.map { $0 / 2 }
+        split = config.split
+        chipSizeInKB = config.chipSizeInKB
+        chipCount = config.chipCount
+        hasDSR32K = config.hasDSR32K
+        has32K = config.opt32K
+        hasRAMBO = config.rambo
+        isHidden = config.isHidden
         updatePrefix()
         // The file is read (on enabling) with this configuration, as MAME's nvram_read does
         if (fileLoaded && changed) { modified() }
@@ -146,7 +196,11 @@ final class HorizonRAMDisk: DSRMemoryPool, ExpansionRAM, PagedCardRAM, RAMBOCard
             page = (Int(latch1 >> 1) & 0x7f) | ((Int(latch2) << 7) & 0x80)
             chipBank = Int(latch2 >> 1) & 0x1f
         }
+        // The half takes the place of bank bit D. MAME clears the other bits instead, leaving one chip of each half.
+        if (split != .single) { chipBank = (chipBank & ~Self.halfBank) | (isPhoenixSelected ? 0 : Self.halfBank) }
     }
+
+    private static let halfBank = 0x08
 
     private func ramAddress(page: Int, _ offset2k: Int) -> Int? {
         let address = offset2k | (page << 11) | (chipBank << (is128Kx8 ? 17 : 19))
@@ -162,8 +216,8 @@ final class HorizonRAMDisk: DSRMemoryPool, ExpansionRAM, PagedCardRAM, RAMBOCard
         var ba = offset8k & 0x1800
         if (isRAMBOOn) { ba &= 0x0f00 }
         if (ba != 0x1800) {
-            // TI mode: A14 is always set, as no Phoenix access clears it; A13 is latch 2's Q6
-            let bank = hasDSR32K ? (0x4000 | ((latch2 & 0x40) != 0 ? 0x2000 : 0)) : 0
+            // A14 is clear for the Phoenix half; A13 is latch 2's Q6
+            let bank = hasDSR32K ? ((isPhoenixSelected ? 0 : 0x4000) | ((latch2 & 0x40) != 0 ? 0x2000 : 0)) : 0
             return .dsr(offset8k | bank)
         }
         return ramAddress(page: page, offset8k & 0x07ff).map { .ram($0) } ?? .none
@@ -242,8 +296,26 @@ final class HorizonRAMDisk: DSRMemoryPool, ExpansionRAM, PagedCardRAM, RAMBOCard
 
     // MARK: CRU
 
+    /// Which half a CRU write picks, before `writeCRUBit`. The hide switch doesn't stop it.
+    func selectHalf(cruAddress: UInt16) {
+        switch split {
+        case .single: isPhoenixSelected = false
+        case .dual: isPhoenixSelected = (cruAddress & 0x0f80) == phoenixCRUAddress
+        case .phoenix: isPhoenixSelected = (cruAddress & 0x08) != 0
+        }
+    }
+
+    /// The hide switch, live as on the card (call `MemoryBus.hideHorizon`)
+    func setHidden(_ hidden: Bool) {
+        isHidden = hidden
+        if (hidden) { resetCard() }
+    }
+
+    override var isSelectable: Bool { !isHidden }
+
     /// The 16 bits repeat through the card's 128 (MAME decodes 4 address bits).
     override func writeCRUBit(_ cruAddress: UInt16, _ bit: Bool) {
+        guard !isHidden else { return }
         let index = Int(cruAddress & 0x0f)
         let mask = UInt8(1 << (index & 7))
         if (index < 8) {
@@ -259,6 +331,7 @@ final class HorizonRAMDisk: DSRMemoryPool, ExpansionRAM, PagedCardRAM, RAMBOCard
         if (index == 0) { return (bit == 0) ? "ROS at >4000, page at >5800" : "ROS and page (bit 0)" }
         if (index == 15 && hasRAMBO) { return "RAMBO: four pages at >6000" }
         if (index == 14 && hasDSR32K) { return "ROS bank (32K ROS)" }
+        if (split != .single && index == (is128Kx8 ? 10 : 12)) { return "unused (the split picks the half)" }
         // Latch 2, latch 1 as in updatePrefix
         if (is128Kx8) {
             switch index {
@@ -316,6 +389,8 @@ final class HorizonRAMDisk: DSRMemoryPool, ExpansionRAM, PagedCardRAM, RAMBOCard
         var mode = "\(size) · bank \(chipBank) page \(page)"
         if isROSOn { mode += " · ROS on" }
         if isRAMBOOn { mode += " · RAMBO" }
+        if (split != .single) { mode += isPhoenixSelected ? " · Phoenix half" : " · normal half" }
+        if isHidden { mode += " · hidden" }
         var blocks = [">5800"]
         var pages: [Int?] = [ramAddress(page: page, 0).map { $0 / Self.pageSize }]
         if isRAMBOOn {
@@ -338,9 +413,11 @@ final class HorizonRAMDisk: DSRMemoryPool, ExpansionRAM, PagedCardRAM, RAMBOCard
 
     // MARK: ROS drives, for the Disk Explorer
 
-    /// A RAM drive the ROS made: `letter` from its DSR name (DSK5 → "5"), its sectors from `offset`.
+    /// A RAM drive the ROS made: `letter` from its DSR name (DSK5 → "5"), its sectors from `offset`,
+    /// for `readSector`.
     struct Drive: Equatable {
         var letter: Character
+        var isPhoenix = false
         var offset: Int
         var sectorCount: Int
         var volumeName: String
@@ -354,11 +431,32 @@ final class HorizonRAMDisk: DSRMemoryPool, ExpansionRAM, PagedCardRAM, RAMBOCard
     /// rounded up to a 2K page. Checked against ROS 8.42c; other ROSes may differ.
     var drives: [Drive] {
         guard isEnabled else { return [] }
+        return (split == .single) ? drives(isPhoenix: false) : drives(isPhoenix: false) + drives(isPhoenix: true)
+    }
+
+    /// A split card's normal half counts through its own chips from 0, and the Phoenix half from here
+    private static let phoenixStart = maxRAMSize
+
+    /// The place in the RAM of an offset in `drives`' count, or nil past the end
+    private func drivePosition(_ offset: Int) -> Int? {
+        guard offset >= 0 else { return nil }
+        guard split != .single else { return offset < ramSize ? offset : nil }
+        let isPhoenix = offset >= Self.phoenixStart
+        let half = isPhoenix ? offset - Self.phoenixStart : offset
+        let chipSize = chipSizeInKB * 1024
+        let chip = half / chipSize
+        // M8-M15 then M24-M31, or M0-M7 then M16-M23
+        let bank = (chip & 0x07) | ((chip & 0x08) << 1) | (isPhoenix ? 0 : Self.halfBank)
+        let position = bank * chipSize + half % chipSize
+        return (chip < 16 && position < ramSize) ? position : nil
+    }
+
+    private func drives(isPhoenix: Bool) -> [Drive] {
         let size = dsrSize
         func byte(_ i: Int) -> UInt8 { i < size ? dsrRAM[i] : 0 }
         func word(_ i: Int) -> Int { Int(byte(i)) << 8 | Int(byte(i + 1)) }
         // The CPU sees the ROS at >4000 from these offsets (see `target`)
-        let bases = hasDSR32K ? [0x4000, 0x6000] : [0]
+        let bases = !hasDSR32K ? [0] : isPhoenix ? [0, 0x2000] : [0x4000, 0x6000]
         var letters: [Character] = []
         for base in bases where byte(base) == 0xaa {
             var link = word(base + 8)
@@ -375,31 +473,30 @@ final class HorizonRAMDisk: DSRMemoryPool, ExpansionRAM, PagedCardRAM, RAMBOCard
             if (!letters.isEmpty) { break }
         }
         var result: [Drive] = []
-        var offset = Self.pageSize
+        var offset = Self.pageSize + (isPhoenix ? Self.phoenixStart : 0)
         for letter in letters {
-            guard offset + 256 <= ramSize,
-                  ram[offset + 13] == 0x44, ram[offset + 14] == 0x53, ram[offset + 15] == 0x4b else { break }   // "DSK"
-            let count = Int(ram[offset + 10]) << 8 | Int(ram[offset + 11])
+            guard let vib = readSector(at: offset), Array(vib[13...15]) == Array("DSK".utf8) else { break }
+            let count = Int(vib[10]) << 8 | Int(vib[11])
             let pages = (count * 256 + Self.pageSize - 1) / Self.pageSize
-            guard count > 0, offset + pages * Self.pageSize <= ramSize else { break }
-            let name = String((0..<10).map { Character(UnicodeScalar(ram[offset + $0])) })
-            result.append(Drive(letter: letter, offset: offset, sectorCount: count,
+            guard count > 0, drivePosition(offset + pages * Self.pageSize - 1) != nil else { break }
+            let name = String(vib[0..<10].map { Character(UnicodeScalar($0)) })
+            result.append(Drive(letter: letter, isPhoenix: isPhoenix, offset: offset, sectorCount: count,
                                 volumeName: name.trimmingCharacters(in: .whitespaces)))
             offset += pages * Self.pageSize
         }
         return result
     }
 
-    /// The 256 bytes at `offset` in the RAM, a drive's sector (CPU lock held).
+    /// The 256 bytes at a drive's sector, `offset` as in `drives` (CPU lock held). Sectors never cross a chip.
     func readSector(at offset: Int) -> [UInt8]? {
-        guard offset >= 0, offset + 256 <= ramSize else { return nil }
-        return Array(ram[offset..<(offset + 256)])
+        guard let position = drivePosition(offset) else { return nil }
+        return Array(ram[position..<(position + 256)])
     }
 
     /// Writes a drive's sector at `offset` (CPU lock held).
     func writeSector(at offset: Int, _ data: [UInt8]) -> Bool {
-        guard data.count == 256, offset >= 0, offset + 256 <= ramSize else { return false }
-        for i in 0..<256 { ram[offset + i] = data[i] }
+        guard data.count == 256, let position = drivePosition(offset) else { return false }
+        for i in 0..<256 { ram[position + i] = data[i] }
         modified()
         return true
     }
@@ -477,7 +574,8 @@ final class HorizonRAMDisk: DSRMemoryPool, ExpansionRAM, PagedCardRAM, RAMBOCard
 
     /// One line for Settings and the MCP tool.
     var statusText: String {
-        "CRU >\(String(format: "%04X", cruAddress * 2)), \(cardRAMStatus.mode)"
+        "CRU >\(String(format: "%04X", cruAddress * 2))" + (phoenixCRUAddress.map { " and >\(String(format: "%04X", $0 * 2))" } ?? "")
+            + ", \(cardRAMStatus.mode)"
             + (hasDSR32K ? ", 32K ROS" : ", 8K ROS") + (has32K ? ", 32K on card" : "") + (hasRAMBO ? ", RAMBO" : "")
     }
 
@@ -488,17 +586,20 @@ final class HorizonRAMDisk: DSRMemoryPool, ExpansionRAM, PagedCardRAM, RAMBOCard
         var latch2: UInt8
         var nvram: Data
         var opt32K: Data
+        var isPhoenixSelected: Bool? = nil
     }
 
     var savedState: SavedState {
-        SavedState(latch1: latch1, latch2: latch2, nvram: nvramData, opt32K: Data(buffer: optRAM))
+        SavedState(latch1: latch1, latch2: latch2, nvram: nvramData, opt32K: Data(buffer: optRAM),
+                   isPhoenixSelected: isPhoenixSelected)
     }
 
     func restore(_ state: SavedState) {
         load(state.nvram)
         _ = state.opt32K.copyBytes(to: optRAM)
-        latch1 = state.latch1
-        latch2 = state.latch2
+        latch1 = isHidden ? 0 : state.latch1
+        latch2 = isHidden ? 0 : state.latch2
+        isPhoenixSelected = (state.isPhoenixSelected ?? false) && split != .single
         updatePrefix()
     }
 }

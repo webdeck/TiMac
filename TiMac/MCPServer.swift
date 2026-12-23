@@ -1383,7 +1383,8 @@ struct MCPTools {
             (fitted or not, CRU base, size, bank and page, ROS on, RAMBO). set changes any of: memory (none, 32k, \
             sams1, sams2, sams4, sams8, myarc128, myarc512, corcomp256, corcomp512), myarc_cru (>1000 or >1900), myarc_keep (keep its RAM in a file), \
             corcomp_cru (>1000 or >1400), corcomp_version (3.1 or 2.42), corcomp_keep, horizon (true/false), horizon_cru, \
-            chip_size (128 or 512, K per chip), chip_count (0-32 in fours), ros_32k, card_32k, rambo; CRU bases as \
+            chip_size (128 or 512, K per chip), chip_count (0-32 in fours), ros_32k, card_32k, rambo, split (single, dual, phoenix), phoenix_cru (>1400 or >1600), \
+            hide (its hide switch: on its own it works at once, without a reset); CRU bases as \
             ">1900". It refuses a CRU conflict, and resets the console without asking. clear erases the Horizon's RAM and ROS, \
             or with card myarc or corcomp that card's RAM (resets the console). save writes them to path (MAME's horizon nvram format: the RAM, then \
             the ROS), restore loads such a file and resets the console; both need -AutomationMenu YES, a relative \
@@ -1407,6 +1408,9 @@ struct MCPTools {
                 "ros_32k": ["type": "boolean", "description": "set: a 32K ROS instead of 8K"],
                 "card_32k": ["type": "boolean", "description": "set: the Horizon's own 32K expansion (only with memory none)"],
                 "rambo": ["type": "boolean", "description": "set: RAMBO mode (CRU bit 15 maps four pages at >6000)"],
+                "split": ["type": "string", "enum": ["single", "dual", "phoenix"], "description": "set: the Horizon as one card, two RAMdisks (horizon_cru and phoenix_cru), or the Geneve's Phoenix mode (only phoenix_cru)"],
+                "phoenix_cru": ["type": "string", "description": "set: the Phoenix half's CRU base, >1400 or >1600"],
+                "hide": ["type": "boolean", "description": "set: the Horizon's hide switch"],
                 "path": ["type": "string", "description": "save, restore: file path, absolute or relative to the automation folder"],
             ],
         ],
@@ -1414,6 +1418,12 @@ struct MCPTools {
             let bus = MemoryBus.shared
             switch arguments["action"] as? String ?? "state" {
             case "set":
+                if let hide = arguments["hide"] as? Bool, arguments.count == 2 {
+                    UserDefaults.standard.set(hide, forKey: HorizonRAMDisk.hiddenKey)
+                    TMS9900CPU.shared.synchronized { bus.hideHorizon(hide) }
+                    reply(text(hide ? "Hidden" : "No longer hidden"), false)
+                    return
+                }
                 var has32k = SettingsModel.getMemory32kEnabled(), sams = SettingsModel.getSAMSEnabled()
                 var samsSize = SettingsModel.getSAMSSize(), myarcSize = SettingsModel.getMyarcMemSize()
                 var myarcBase = SettingsModel.getMyarcMemCRUBase()
@@ -1473,6 +1483,18 @@ struct MCPTools {
                 if let value = arguments["ros_32k"] as? Bool { config.dsr32K = value }
                 if let value = arguments["card_32k"] as? Bool { config.opt32K = value }
                 if let value = arguments["rambo"] as? Bool { config.rambo = value }
+                if let value = arguments["split"] as? String {
+                    guard let split = HorizonRAMDisk.Split(rawValue: value) else { reply(text("split must be single, dual or phoenix"), true); return }
+                    config.split = split
+                }
+                if let value = arguments["phoenix_cru"] {
+                    guard let base = cruBase(value), HorizonRAMDisk.phoenixCRUChoices.contains(base) else {
+                        reply(text("phoenix_cru must be >1400 or >1600"), true)
+                        return
+                    }
+                    config.phoenixCRUBase = base
+                }
+                if let value = arguments["hide"] as? Bool { config.isHidden = value }
                 if (config.opt32K && has32k) {
                     reply(text("card_32k needs memory none: two 32K expansions would both answer"), true)
                     return
@@ -1481,7 +1503,7 @@ struct MCPTools {
                 if corcompSize != nil && arguments["corcomp_cru"] == nil { corcompBase = SettingsModel.freeCorCompCRU(preferred: corcompBase) }
                 if let conflict = SettingsModel.cruConflict(samsEnabled: sams, myarcCRU: myarcSize != nil ? myarcBase : nil,
                                                             corcompCRU: corcompSize != nil ? corcompBase : nil,
-                                                            horizonCRU: config.isEnabled ? config.cruBase : nil) {
+                                                            horizon: config) {
                     reply(text(conflict), true)
                     return
                 }

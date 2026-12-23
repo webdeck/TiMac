@@ -88,7 +88,7 @@ struct RAMDiskDrive: Equatable {
     static func all(cfVolume: Int) -> [RAMDiskDrive] {
         let bus = MemoryBus.shared
         var drives = bus.horizon.drives.map {
-            RAMDiskDrive(card: .horizon, name: "DSK\($0.letter)", offset: $0.offset, sectorCount: $0.sectorCount, volumeName: $0.volumeName)
+            RAMDiskDrive(card: .horizon, name: "DSK\($0.letter)" + ($0.isPhoenix ? " (Phoenix)" : ""), offset: $0.offset, sectorCount: $0.sectorCount, volumeName: $0.volumeName)
         }
         if let rd = bus.myarcMemory.ramDisk {
             drives.append(RAMDiskDrive(card: .myarc, name: "RD", offset: 0, sectorCount: rd.sectorCount, volumeName: rd.volumeName))

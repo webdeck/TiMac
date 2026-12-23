@@ -52,6 +52,15 @@ Needs `ti99_myarcmem.zip` in the ROMs folder, and for the CorComp its two DSR `.
     - 16×512K (`ramdisk set chip_size=512 chip_count=16`): CFG drives 5, 6, 8 at 3200 sectors and E at 1003 (made 1008). XB `SAVE DSK8.FAR8`, `SAVE DSKE.FARE`; both show in the Catalog. Use a letter no other card has: with the TIPI at >1000, DSK9 goes to the TIPI.
     - With "Powerup On? Y" (or the ROS disk in DSK1, whose LOAD is the ROS menu), break out with `{FCTN+4}` to reach XB.
 
+15. Split, all configurations: `XAS99=…/xas99.py tests/memory-cards/horizon.py <granted folder>` (TI-99/4A, clears the Horizon's RAM). Random CRU writes and memory accesses against a model of the guide. Expected: `0 wrong` on each line.
+16. Two RAMdisks: `ramdisk set split=dual horizon_cru=>1200 phoenix_cru=>1600 chip_count=32`, `ramdisk clear`, ROS disk in DSK1, CONFIG. >1200 shows; `N` shows >1600 as a second card, 1024K each. Load the ROS into both, make drive 5 on one and 6 on the other (1600 sectors). Eject the ROS disk (its LOAD starts the menu).
+    - XB: interleaved writes to `DSK5.BIG` and `DSK6.BIG` (700 records of INTERNAL, FIXED 254 each) read back without errors. A program saved as `DSK5.PHX` and another as `DSK6.PHX` stay apart, also after `quit` and relaunch.
+    - Disk Explorer lists DSK5 and DSK6 (Phoenix). Paused, rename a file on DSK6: XB loads it by the new name.
+    - `save_state`, change files, `load_state`: both drives are as saved.
+17. Hide switch, in XB with step 16's drives: `ramdisk set hide=true` (or the Settings toggle) resets nothing; `OLD DSK5.…` and `OLD DSK6.…` fail, 32K still works (`CALL LOAD`/`CALL PEEK` at 9984). Off again: both load without a reset.
+18. Refused: `horizon_cru=>1600` with `phoenix_cru=>1600` ("both be at CRU >1600"), the same in Settings; `phoenix_cru=>1500`.
+19. Geneve, boot ROM 2.00, MDOS 7.46, 512Kx8, 16 chips, `split=phoenix phoenix_cru=>1400`: boots; `GENCFG -disp` lists the Horizon with 0K (its notes say Phoenix isn't supported). `split=single horizon_cru=>1400`: `GENCFG` formats it, and `COPY` to it works.
+
 ## CorComp
 
 Move the TIPI off >1000 first (Settings > TIPI, >1300) for steps 1–8. `ramdisk clear card=corcomp` before a size check, so power-up formats the disk again.
@@ -73,6 +82,8 @@ Move the TIPI off >1000 first (Settings > TIPI, >1300) for steps 1–8. `ramdisk
     - `DELETE "SD.6"` then write `DSK6.VIASD6`: it shows on DSKR. Don't use a number a floppy drive has (DSK1–4 go to the disk controller first). `DELETE "SD.5"` afterwards.
     - With the Horizon fitted at >1200, the console hangs at power-up (ROS 8.42c needs 32K, and the CorComp at >1400 turns its on later; `docs/memory-cards.md`). Horizon at >1600: boots, both cards' drives listed.
 
-Afterwards: `ramdisk set memory=32k horizon=false rambo=false horizon_cru=>1200 myarc_cru=>1000 myarc_keep=false corcomp_cru=>1000 corcomp_version=3.1 corcomp_keep=false chip_size=128 chip_count=16 ros_32k=false card_32k=false`, `ramdisk clear`, `ramdisk clear card=corcomp`; the TIPI back at >1000.
+Afterwards: `ramdisk set memory=32k horizon=false split=single phoenix_cru=>1400 hide=false rambo=false horizon_cru=>1200 myarc_cru=>1000 myarc_keep=false corcomp_cru=>1000 corcomp_version=3.1 corcomp_keep=false chip_size=128 chip_count=16 ros_32k=false card_32k=false`, `ramdisk clear`, `ramdisk clear card=corcomp`; the TIPI back at >1000.
 
 Run 2026-12-18 (TiMac Test build, MCP tools): Myarc steps 1–15 passed (step 13: bank 1 read >2008, its saved content). Horizon steps 1–3 and 5–14 passed; step 4, step 13's sizes, Save/Restore RAM and step 14's 16×512K not run. CorComp steps 1–12 passed (step 3 took 84 s, step 4 168 s; 256K and Horizon >1200/>1600 variants too); v2.42 512K and SD.6 not run.
+
+Run 2026-12-23: Horizon steps 15–19 passed. Step 15's operations also ran on the Geneve (phoenix, dual and unsplit) and in MAME; see **Split** in `docs/memory-cards.md`.

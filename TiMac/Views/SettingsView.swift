@@ -2163,6 +2163,9 @@ struct MemoryExpansionSettingsView: View {
     @AppStorage(HorizonRAMDisk.dsr32KKey) var horizonDSR32K = false
     @AppStorage(HorizonRAMDisk.opt32KKey) var horizon32K = false
     @AppStorage(HorizonRAMDisk.ramboKey) var horizonRAMBO = false
+    @AppStorage(HorizonRAMDisk.splitKey) var horizonSplit = HorizonRAMDisk.Split.single
+    @AppStorage(HorizonRAMDisk.phoenixCRUBaseKey) var horizonPhoenixCRUBase = Int(HorizonRAMDisk.phoenixCRUChoices[0])
+    @AppStorage(HorizonRAMDisk.hiddenKey) var horizonHidden = false
 
     /// The memory expansion as one choice. The SuperAMS and the Myarc card replace the 32k
     /// expansion, so with them chosen the 32k setting stays on and is simply unused.
@@ -2350,7 +2353,7 @@ struct MemoryExpansionSettingsView: View {
 
     @ViewBuilder private var horizonGroup: some View {
         Picker("Horizon RAMdisk:", selection: resetting($horizonEnabled, { $0 ? "Fit the Horizon 4000B RAMdisk?" : "Remove the Horizon RAMdisk?" },
-                                                       conflicts: { $0 && SettingsModel.reportCRUConflict(horizonCRU: UInt16(horizonCRUBase)) })) {
+                                                       conflicts: { enabled in horizonConflict { $0.isEnabled = enabled } })) {
             Text("Off").tag(false)
             Text("Horizon 4000B").tag(true)
         }
@@ -2358,12 +2361,34 @@ struct MemoryExpansionSettingsView: View {
         .fixedSize()
         .help("Battery-backed RAM in 2K pages at >5800, with its DSR (the ROS) in RAM at >4000; install a ROS with its CFG program. The RAM is kept between launches.")
         if horizonEnabled {
-            Picker("CRU Address:", selection: resetting($horizonCRUBase, { "Move the Horizon to CRU \(base($0))?" },
-                                                        conflicts: { SettingsModel.reportCRUConflict(horizonCRU: UInt16($0)) })) {
-                ForEach(SettingsModel.tipiCRUChoices, id: \.self) { Text(base(Int($0))).tag(Int($0)) }
+            Picker("Split:", selection: resetting($horizonSplit, { $0 == .single ? "Make the Horizon one card again?" : "Split the Horizon in two?" },
+                                                  conflicts: { split in horizonConflict { $0.split = split } })) {
+                ForEach(HorizonRAMDisk.Split.allCases, id: \.self) { Text($0.title).tag($0) }
             }
             .automationPickerStyle()
             .fixedSize()
+            .help("Each half has 16 of the 32 chip sockets and 16K of the ROS chip. Two RAMdisks: at two CRU addresses. Phoenix: at one, for old Geneve software; the CRU bits it writes pick the half.")
+            if (horizonSplit != .phoenix) {
+                Picker("CRU Address:", selection: resetting($horizonCRUBase, { "Move the Horizon to CRU \(base($0))?" },
+                                                            conflicts: { cru in horizonConflict { $0.cruBase = UInt16(cru) } })) {
+                    ForEach(SettingsModel.tipiCRUChoices, id: \.self) { Text(base(Int($0))).tag(Int($0)) }
+                }
+                .automationPickerStyle()
+                .fixedSize()
+            }
+            if (horizonSplit != .single) {
+                Picker("Phoenix CRU Address:", selection: resetting($horizonPhoenixCRUBase, { "Move the Horizon's Phoenix CRU address to \(base($0))?" },
+                                                                    conflicts: { cru in horizonConflict { $0.phoenixCRUBase = UInt16(cru) } })) {
+                    ForEach(HorizonRAMDisk.phoenixCRUChoices, id: \.self) { Text(base(Int($0))).tag(Int($0)) }
+                }
+                .automationPickerStyle()
+                .fixedSize()
+                if (horizonChipCount <= 8) {
+                    Text("The first 8 chips are the Phoenix half's, so the other half has no RAM.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
             Picker("RAM chips:", selection: resetting($horizonChipSize, { "Change the Horizon's chips to \($0)Kx8?" })) {
                 ForEach(HorizonRAMDisk.chipSizesInKB, id: \.self) { Text("\($0)Kx8").tag($0) }
             }
@@ -2376,18 +2401,25 @@ struct MemoryExpansionSettingsView: View {
             }
             .automationPickerStyle()
             .fixedSize()
-            Picker("ROS:", selection: resetting($horizonDSR32K, { "Change the Horizon's ROS to \($0 ? "32K" : "8K")?" })) {
-                Text("8K").tag(false)
-                Text("32K").tag(true)
+            if (horizonSplit == .single) {
+                Picker("ROS:", selection: resetting($horizonDSR32K, { "Change the Horizon's ROS to \($0 ? "32K" : "8K")?" })) {
+                    Text("8K").tag(false)
+                    Text("32K").tag(true)
+                }
+                .automationPickerStyle()
+                .fixedSize()
             }
-            .automationPickerStyle()
-            .fixedSize()
             Toggle("32K expansion on the card", isOn: resetting($horizon32K, { $0 ? "Use the Horizon's 32K expansion?" : "Turn off the Horizon's 32K expansion?" }))
                 .disabled(currentMemoryExpansion != .none && !horizon32K)
                 .help(currentMemoryExpansion == .none ? "RAM at >2000 and >A000 on the Horizon"
                                                       : "Only with Memory Expansion None: two expansions would both answer")
             Toggle("RAMBO", isOn: resetting($horizonRAMBO, { $0 ? "Turn on RAMBO?" : "Turn off RAMBO?" }))
                 .help("CRU bit 15 maps four pages at >6000->7FFF, over the cartridge (writes still reach the cartridge)")
+            Toggle("Hide switch", isOn: Binding(get: { horizonHidden }, set: { hidden in
+                horizonHidden = hidden
+                TMS9900CPU.shared.synchronized { MemoryBus.shared.hideHorizon(hidden) }
+            }))
+            .help("Takes the RAMdisk off the bus at once, without a reset, for starting without a damaged ROS. Its RAM is kept, and its 32K expansion stays on.")
             HStack {
                 Button("Clear RAM…") { clearHorizonRAM() }
                 Button("Save RAM…") { saveHorizonRAM() }
@@ -2406,6 +2438,13 @@ struct MemoryExpansionSettingsView: View {
 
     static func sizeText(_ bytes: Int) -> String {
         bytes >= 0x100000 && bytes % 0x100000 == 0 ? "\(bytes / 0x100000) MB" : "\(bytes / 1024)K"
+    }
+
+    /// Reports a CRU clash the Horizon would have with `change`
+    private func horizonConflict(_ change: (inout HorizonRAMDisk.Configuration) -> Void) -> Bool {
+        var config = HorizonRAMDisk.Configuration.saved
+        change(&config)
+        return SettingsModel.reportCRUConflict(horizon: config)
     }
 
     private func clearMyarcRAM() {

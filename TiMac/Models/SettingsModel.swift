@@ -291,11 +291,6 @@ class SettingsModel {
     }
     static func savedCorCompCRU() -> UInt16? { getCorCompMemSize() != nil ? getCorCompMemCRUBase() : nil }
     static func savedMyarcCRU() -> UInt16? { getMyarcMemSize() != nil ? getMyarcMemCRUBase() : nil }
-    /// The Horizon's base, or nil when it isn't fitted.
-    static func savedHorizonCRU() -> UInt16? {
-        let config = HorizonRAMDisk.Configuration.saved
-        return config.isEnabled ? config.cruBase : nil
-    }
 
     /// The IDE card's base, or nil when it isn't fitted.
     static func savedIDECRU() -> UInt16? {
@@ -324,7 +319,7 @@ class SettingsModel {
     /// both answer it. The TIPI counts wherever it is set, enabled or not: it holds that slot.
     static func cruConflict(tipiCRU: UInt16 = getTIPICRUAddress(), diskController: DiskController = .saved,
                             samsEnabled: Bool = getSAMSEnabled(), myarcCRU: UInt16? = savedMyarcCRU(),
-                            corcompCRU: UInt16? = savedCorCompCRU(), horizonCRU: UInt16? = savedHorizonCRU(),
+                            corcompCRU: UInt16? = savedCorCompCRU(), horizon: HorizonRAMDisk.Configuration = .saved,
                             pcodeCard: Bool = getPCodeCardEnabled(),
                             rs232Cards: [Bool] = [getRS232CardEnabled(0), getRS232CardEnabled(1)],
                             thermalPrinter: Bool = getThermalPrinterEnabled(),
@@ -335,7 +330,10 @@ class SettingsModel {
         if (samsEnabled) { cards.append(("SuperAMS", 0x1e00, "Settings > Memory")) }
         if let base = myarcCRU { cards.append(("Myarc memory card", base, "Settings > Memory")) }
         if let base = corcompCRU { cards.append(("CorComp memory card", base, "Settings > Memory")) }
-        if let base = horizonCRU { cards.append(("Horizon RAMdisk", base, "Settings > Memory")) }
+        if (horizon.isEnabled) {
+            cards.append(("Horizon RAMdisk", horizon.cardCRUBase, "Settings > Memory"))
+            if let base = horizon.secondCRUBase { cards.append(("Horizon's Phoenix half", base, "Settings > Memory")) }
+        }
         if (pcodeCard) { cards.append(("P-Code card", PCodeCard.cruBase, "Settings > Emulator")) }
         for (i, on) in rs232Cards.enumerated() where on {
             cards.append(("RS232/PIO card \(i + 1)", RS232Card.cruBases[i], "Settings > Emulator"))
@@ -371,14 +369,14 @@ class SettingsModel {
     /// Shows `cruConflict`'s error, if any, and returns true when there is one.
     @MainActor static func reportCRUConflict(tipiCRU: UInt16 = getTIPICRUAddress(), diskController: DiskController = .saved,
                                              samsEnabled: Bool = getSAMSEnabled(), myarcCRU: UInt16? = savedMyarcCRU(),
-                                             corcompCRU: UInt16? = savedCorCompCRU(), horizonCRU: UInt16? = savedHorizonCRU(),
+                                             corcompCRU: UInt16? = savedCorCompCRU(), horizon: HorizonRAMDisk.Configuration = .saved,
                             pcodeCard: Bool = getPCodeCardEnabled(),
                             rs232Cards: [Bool] = [getRS232CardEnabled(0), getRS232CardEnabled(1)],
                             thermalPrinter: Bool = getThermalPrinterEnabled(),
                             ideCRU: UInt16? = savedIDECRU(),
                             cf7: CF7Card.Configuration = .saved) -> Bool {
         guard let conflict = cruConflict(tipiCRU: tipiCRU, diskController: diskController, samsEnabled: samsEnabled,
-                                         myarcCRU: myarcCRU, corcompCRU: corcompCRU, horizonCRU: horizonCRU,
+                                         myarcCRU: myarcCRU, corcompCRU: corcompCRU, horizon: horizon,
                                          pcodeCard: pcodeCard, rs232Cards: rs232Cards, thermalPrinter: thermalPrinter,
                                          ideCRU: ideCRU, cf7: cf7) else { return false }
         let alert = NSAlert()
