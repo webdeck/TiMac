@@ -69,6 +69,9 @@ int main(void)
   frame(v);
   CHECK("still running after a frame", 1, timac_v9938_status(v, 2) & 1);
 
+  CHECK("command in flight", 0xC, timac_v9938_command(v).op);
+  CHECK("part way down", 1, timac_v9938_command(v).dy > 0 && timac_v9938_command(v).dy < 256);
+
   // Saved mid-command: the rest of the command gives the same VRAM after loading
   uint8_t* const vram   = timac_v9938_vram(v);
   uint8_t* const memory = malloc(TIMAC_V9938_VRAM_BYTES);
@@ -95,6 +98,24 @@ int main(void)
   pico9918_write_port(v, 0, 0x77);
   CHECK("written", 0x77, vram[0x15234]);
   CHECK("address behind", 0x15234, timac_v9938_address(v, -1));
+
+  // Debugger edits: a register as a program writes it, and no command from R#46
+  timac_v9938_set_register(v, 14, 2);
+  CHECK("edited page moves the address", 0x09235, timac_v9938_address(v, 0));
+  timac_v9938_set_register(v, 8, 0xFF);
+  CHECK("bits R#8 lacks", 0xFB, pico9918_debug_reg(v, 8));
+  timac_v9938_set_register(v, 8, 0x08);
+  timac_v9938_set_register(v, 46, 0xC0);
+  CHECK("R#46 stored", 0xC0, pico9918_debug_reg(v, 46));
+  CHECK("no command started", 0, timac_v9938_command(v).op);
+  const uint8_t edits[] = {0x5F, 1, 0xFF, 0x34, 1, 0x56, 2, 0x78, 0x9A, 1};
+  const uint8_t reads[] = {0x5F, 1, 0, 0x34, 0xFF, 0x56, 0xFE, 0x78, 0x9A, 0xFF};
+  const uint8_t s2      = timac_v9938_status(v, 2);
+  for (uint8_t i = 0; i < 10; ++i) timac_v9938_set_status(v, i, edits[i]);
+  for (uint8_t i = 0; i < 10; ++i) CHECK("status edit", i == 2 ? s2 : reads[i], timac_v9938_status(v, i));
+  const uint8_t entry[] = {0x0F, 0x26};
+  pico9918_debug_write(v, PICO9918_MAP_PRAM + 15 * 2, entry, 2);
+  CHECK("palette edit", 0xF26, pico9918_debug_palette(v, 15) & 0xFFF);
 
   // IL and EO: twice the rows
   reg(v, 9, 0x8C);

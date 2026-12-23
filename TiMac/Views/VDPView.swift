@@ -49,8 +49,8 @@ private struct VDPTabContent: View {
     private var content: some View {
         switch tab {
         case .registers:
-            if let v9938 = model.v9938 {
-                V9938RegistersTab(state: v9938)
+            if (model.v9938 != nil) {
+                V9938RegistersTab(model: model)
             } else {
                 VDPRegistersTab(model: model)
             }
@@ -59,10 +59,16 @@ private struct VDPTabContent: View {
                 F18AEnhancedRegisterList(model: model)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
+        case .command:
+            V9938CommandTab(model: model)
         case .palette:
-            F18APaletteView(model: model)
+            VDPPaletteView(model: model)
         case .status:
-            F18AStatusView(model: model)
+            if (model.v9938 != nil) {
+                V9938StatusTab(model: model)
+            } else {
+                F18AStatusView(model: model)
+            }
         case .gpu:
             VDPGPUTab(model: model)
         case .tables:
@@ -125,11 +131,15 @@ private struct VDPHeader: View {
             HStack {
                 Text("VDP Address:").bold()
                 HexField(value: $model.vdpAddress, isEditable: !model.isCPURunning)
+                if (model.v9938 != nil) {
+                    // With R#14's page, and G6 and G7's interleaving
+                    Text(verbatim: String(format: "VRAM >%05X", model.v9938Address))
+                }
                 Spacer()
                 Text("Status:").bold()
                 Text(verbatim: model.statusReg.hex())
                 BitView(label: " Interrupt", value: model.statusReg, bitMask: 0x80)
-                BitView(label: " 5th Sprite", value: model.statusReg, bitMask: 0x40)
+                BitView(label: model.v9938?.isSpriteMode2 == true ? " 9th Sprite" : " 5th Sprite", value: model.statusReg, bitMask: 0x40)
                 Text(verbatim: "\(model.fifthSpriteNumber)".leftPad(toLength: 2))
                     .disabled((model.statusReg & 0x40) == 0)
                 BitView(label: " Coincidence", value: model.statusReg, bitMask: 0x20)
@@ -152,14 +162,16 @@ private struct VDPLayerStrip: View {
     var body: some View {
         if let mask = model.layerMask {
             let unlocked = model.isUnlocked
+            // The core's V9938 bitmaps and mode 2 sprites can't be left out
+            let hasTiles = model.v9938?.isBitmap != true
             HStack(spacing: 12) {
                 Text("Show:").bold()
-                layer("Sprites", .sprites, mask)
-                layer("Tile 1", .tile1, mask)
+                layer("Sprites", .sprites, mask, enabled: model.v9938?.isSpriteMode2 != true)
+                layer("Tile 1", .tile1, mask, enabled: hasTiles)
                 layer("Tile 2", .tile2, mask, enabled: unlocked)
                 layer("Bitmap", .bitmap, mask, enabled: unlocked)
-                layer("GM2 Colors", .gm2Colour, mask, enabled: !unlocked)
-                layer("GM2 Patterns", .gm2Pattern, mask, enabled: !unlocked)
+                layer("GM2 Colors", .gm2Colour, mask, enabled: !unlocked && hasTiles)
+                layer("GM2 Patterns", .gm2Pattern, mask, enabled: !unlocked && hasTiles)
                 Toggle("Ignore Blanking", isOn: Binding(get: { mask.contains(.blanking) },
                                                         set: { model.layerMask = $0 ? mask.union(.blanking) : mask.subtracting(.blanking) }))
                     .toggleStyle(.checkbox)
@@ -280,51 +292,6 @@ private struct VDPRegistersTab: View {
 
 
 
-/// The V9938's registers and status, as the chip decodes them.
-private struct V9938RegistersTab: View {
-    let state: V9938State
-
-    private static let registerNames: [(Int, String)] = [
-        (0, "Mode 0"), (1, "Mode 1"), (2, "Name table"), (3, "Color table"), (4, "Pattern table"),
-        (5, "Sprite attributes"), (6, "Sprite patterns"), (7, "Text / border color"), (8, "Mode 2"), (9, "Mode 3"),
-        (10, "Color table, high"), (11, "Sprite attributes, high"), (12, "Blink colors"), (13, "Blink times"),
-        (14, "VRAM page"), (15, "Status select"), (16, "Palette index"), (17, "Indirect register"),
-        (18, "Display adjust"), (19, "Interrupt line"), (20, "Color burst 1"), (21, "Color burst 2"),
-        (22, "Color burst 3"), (23, "Vertical offset"),
-        (32, "Source X, low"), (33, "Source X, high"), (34, "Source Y, low"), (35, "Source Y, high"),
-        (36, "Destination X, low"), (37, "Destination X, high"), (38, "Destination Y, low"), (39, "Destination Y, high"),
-        (40, "Dots X, low"), (41, "Dots X, high"), (42, "Dots Y, low"), (43, "Dots Y, high"),
-        (44, "Color / data"), (45, "Command argument"), (46, "Command"),
-    ]
-    private static let statusNames = [
-        "Interrupt, sprites", "Line interrupt, ID", "Command, blanking", "Collision X, low", "Collision X, high",
-        "Collision Y, low", "Collision Y, high", "Color / data", "Border X, low", "Border X, high",
-    ]
-
-    var body: some View {
-        HStack(alignment: .top, spacing: 40) {
-            column("Registers", Self.registerNames.prefix(24).map { ("R#\($0.0)", $0.1, state.registers[$0.0]) })
-            column("Command Registers", Self.registerNames.dropFirst(24).map { ("R#\($0.0)", $0.1, state.registers[$0.0]) })
-            column("Status", Self.statusNames.enumerated().map { ("S#\($0.offset)", $0.element, state.status[$0.offset]) })
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    private func column(_ title: String, _ rows: [(String, String, UInt8)]) -> some View {
-        VStack(alignment: .leading, spacing: 3) {
-            Text(title).bold()
-            ForEach(rows, id: \.0) { row in
-                HStack {
-                    Text(verbatim: row.0).bold().frame(width: 44, alignment: .leading)
-                    Text(verbatim: ">\(row.2.hex())").monospaced()
-                    Text(verbatim: row.1).foregroundStyle(.secondary)
-                }
-            }
-        }
-    }
-}
-
-
 /// One row of the VDP Explorer. The content closure runs inside this view's body, so
 /// Observation tracks the model properties it reads against this row alone.
 private struct VDPRow<Content: View>: View {
@@ -383,7 +350,7 @@ struct F18AEnhancedRegisterList: View {
                     GridRow {
                         Text(verbatim: "VR\(register):").bold()
                         HexField(value: Binding(get: { model.f18aRegisters[register] },
-                                                set: { model.setF18ARegister(register, $0) }),
+                                                set: { model.setRegister(register, $0) }),
                                  isEditable: isEditable)
                         Text(name).bold()
                         HStack(spacing: 10) { Self.detail(register, r) }
@@ -579,15 +546,16 @@ private struct F18AStatusView: View {
 }
 
 
-/// The 64 live palette entries. Click one to edit it while paused.
-private struct F18APaletteView: View {
+/// The live palette, 64 entries or a V9938's 16. Click one to edit it while paused.
+private struct VDPPaletteView: View {
     let model: VDPViewModel
     @State private var selected = 0
 
     var body: some View {
-        let palette = model.f18aPalette
+        let isV9938 = model.v9938 != nil
+        let palette = isV9938 ? model.v9938Palette : model.f18aPalette
         VStack(alignment: .leading, spacing: 2) {
-            ForEach(0..<4, id: \.self) { row in
+            ForEach(0..<(palette.count / 16), id: \.self) { row in
                 HStack(spacing: 2) {
                     Text(verbatim: "\(row)").bold()
                         .frame(width: 14, alignment: .leading)
@@ -601,21 +569,30 @@ private struct F18APaletteView: View {
                             .frame(width: 28, height: 22)
                             .overlay(Rectangle().stroke(index == selected ? Color.accentColor : Color.secondary.opacity(0.5),
                                                         lineWidth: index == selected ? 2 : 0.5))
-                            .help(String(format: "Entry %d: >%03X", index, value))
+                            .help(String(format: "Entry %d: >%03X", index, isV9938 ? Self.narrow(value) : value))
                             .onTapGesture { selected = index }
                     }
                 }
             }
             HStack {
                 Text(verbatim: "Entry \(selected):").bold()
-                HexField(value: Binding(get: { model.f18aPalette[selected] },
-                                        set: { model.setPaletteEntry(selected, $0 & 0x0fff) }),
+                HexField(value: Binding(get: { isV9938 ? Self.narrow(palette[selected]) : palette[selected] },
+                                        set: { model.setPaletteEntry(selected, isV9938 ? Self.widen($0) : $0 & 0x0fff) }),
                          isEditable: !model.isCPURunning)
-                Text("(>0RGB)").foregroundStyle(.secondary)
+                Text(isV9938 ? "(>0RGB, 0 to 7 each)" : "(>0RGB)").foregroundStyle(.secondary)
             }
             .padding(.top, 8)
+            if (model.v9938?.mode == .graphic7) {
+                Text("Graphic 7 doesn't use the palette: a byte is a color, GGGRRRBB, and its sprites have 16 fixed colors.")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+            }
         }
     }
+
+    /// A V9938's three bits a channel, which the core keeps widened to four
+    private static func narrow(_ rgb: UInt16) -> UInt16 { (rgb >> 1) & 0x0777 }
+    private static func widen(_ rgb: UInt16) -> UInt16 { ((rgb & 0x0777) << 1) | ((rgb >> 2) & 0x0111) }
 }
 
 

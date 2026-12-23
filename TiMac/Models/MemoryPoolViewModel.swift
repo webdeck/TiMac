@@ -423,8 +423,11 @@ final class MemoryPoolViewModel: RefreshableViewModel, HexEditable {
     var isShowingCardPage: Bool { cardStatus != nil }
 
 
-    /// - Parameter cards: The fitted cards with RAM of their own, for the CPU memory pool only.
-    init(pool: @autoclosure @escaping () -> MemoryPool, wordOriented: Bool, startAddress: UInt16 = 0,
+    /// Only this card's pages are shown, and the pool never is (the V9938's VRAM)
+    @ObservationIgnored let onlyCard: String?
+
+    /// - Parameter cards: The fitted cards with RAM of their own, for the CPU memory pool, or for `onlyCard`.
+    init(pool: @autoclosure @escaping () -> MemoryPool, wordOriented: Bool, startAddress: UInt16 = 0, onlyCard: String? = nil,
          cards: (() -> [PagedCardRAM])? = nil, editor: MemoryEditor, disassembler: Disassembler? = nil, hexPageBank: Int? = nil) {
         self.poolProvider = pool
         self.disassembler = disassembler
@@ -432,6 +435,8 @@ final class MemoryPoolViewModel: RefreshableViewModel, HexEditable {
         self.cardsProvider = cards
         self.editor = editor
         self.wordOriented = wordOriented
+        self.onlyCard = onlyCard
+        if let onlyCard { source = .cardPage(onlyCard) }
         self.startAddress = startAddress & 0xfffe
         self.startAddress = min(self.startAddress, lastHexStart)
         refresh(force: true)

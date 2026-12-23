@@ -111,6 +111,8 @@
 		BC93DB1830BB7364005CC9EF /* VDPTileRenderer.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC93DB1730BB7364005CC9EF /* VDPTileRenderer.swift */; };
 		BC93DB1A30BB73F6005CC9EF /* VDPGPUView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC93DB1930BB73F6005CC9EF /* VDPGPUView.swift */; };
 		BC93DB1C30BB740B005CC9EF /* VDPTablesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC93DB1B30BB740B005CC9EF /* VDPTablesView.swift */; };
+		BC99380230BB740B005CC9EF /* V9938Views.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC99380130BB740B005CC9EF /* V9938Views.swift */; };
+		BC99380430BB740B005CC9EF /* V9938TableRenderer.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC99380330BB740B005CC9EF /* V9938TableRenderer.swift */; };
 		BC93DB1E30BB741F005CC9EF /* VDPMemoryMapView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC93DB1D30BB741F005CC9EF /* VDPMemoryMapView.swift */; };
 		BC99B3EA30B126FA003EE9BE /* ConsoleModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC99B3E930B126FA003EE9BE /* ConsoleModel.swift */; };
 		BC99B3EC30B13388003EE9BE /* CartridgeBank.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC99B3EB30B13388003EE9BE /* CartridgeBank.swift */; };
@@ -311,6 +313,8 @@
 		BC93DB1730BB7364005CC9EF /* VDPTileRenderer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VDPTileRenderer.swift; sourceTree = "<group>"; };
 		BC93DB1930BB73F6005CC9EF /* VDPGPUView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VDPGPUView.swift; sourceTree = "<group>"; };
 		BC93DB1B30BB740B005CC9EF /* VDPTablesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VDPTablesView.swift; sourceTree = "<group>"; };
+		BC99380130BB740B005CC9EF /* V9938Views.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = V9938Views.swift; sourceTree = "<group>"; };
+		BC99380330BB740B005CC9EF /* V9938TableRenderer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = V9938TableRenderer.swift; sourceTree = "<group>"; };
 		BC93DB1D30BB741F005CC9EF /* VDPMemoryMapView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VDPMemoryMapView.swift; sourceTree = "<group>"; };
 		BC99B3E930B126FA003EE9BE /* ConsoleModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConsoleModel.swift; sourceTree = "<group>"; };
 		BC99B3EB30B13388003EE9BE /* CartridgeBank.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CartridgeBank.swift; sourceTree = "<group>"; };
@@ -626,6 +630,8 @@
 				BC93DB1730BB7364005CC9EF /* VDPTileRenderer.swift */,
 				BC93DB1930BB73F6005CC9EF /* VDPGPUView.swift */,
 				BC93DB1B30BB740B005CC9EF /* VDPTablesView.swift */,
+				BC99380130BB740B005CC9EF /* V9938Views.swift */,
+				BC99380330BB740B005CC9EF /* V9938TableRenderer.swift */,
 				BC93DB1D30BB741F005CC9EF /* VDPMemoryMapView.swift */,
 				BC893F6B30BCB2CB00793192 /* AutomationCommands.swift */,
 			);
@@ -966,6 +972,8 @@
 				BC5A4C000000000000000A05 /* UpdaterModel.swift in Sources */,
 				BC93DB1A30BB73F6005CC9EF /* VDPGPUView.swift in Sources */,
 				BC93DB1C30BB740B005CC9EF /* VDPTablesView.swift in Sources */,
+				BC99380230BB740B005CC9EF /* V9938Views.swift in Sources */,
+				BC99380430BB740B005CC9EF /* V9938TableRenderer.swift in Sources */,
 				BCB0A0E52B79E24700C1AA7E /* VDPView.swift in Sources */,
 				BC99B41A30B13D08003EE9BE /* TextPaster.swift in Sources */,
 				BC1386BA2C5305E40070BF73 /* EmulatorCommands.swift in Sources */,

@@ -124,7 +124,7 @@ enum VDPTileRenderer {
     }
 
     /// 32-bit pixels in the layout the VDPs publish (B, G, R, A in memory).
-    private struct Canvas {
+    struct Canvas {
         let width: Int
         let height: Int
         var pixels: [UInt32]
@@ -132,20 +132,28 @@ enum VDPTileRenderer {
 
         /// `backdrop` fills the canvas and stands in for colour 0; nil leaves both transparent.
         init(width: Int, height: Int, palette: [UInt16], backdrop: Int?) {
+            var colors = palette.prefix(16).map(Self.pixel)
+            colors[0] = backdrop.map { $0 == 0 ? 0xff000000 : colors[$0] } ?? 0
+            self.init(width: width, height: height, colors: colors)
+        }
+
+        /// `colors` are pixels, a power of two of them; the first fills the canvas.
+        init(width: Int, height: Int, colors: [UInt32]) {
             self.width = width
             self.height = height
-            var colors = palette.prefix(16).map { rgb -> UInt32 in
-                let r = UInt32((rgb >> 8) & 0xf) * 17, g = UInt32((rgb >> 4) & 0xf) * 17, b = UInt32(rgb & 0xf) * 17
-                return 0xff000000 | (r << 16) | (g << 8) | b
-            }
-            colors[0] = backdrop.map { $0 == 0 ? 0xff000000 : colors[$0] } ?? 0
             self.colors = colors
             pixels = [UInt32](repeating: colors[0], count: width * height)
         }
 
+        /// A 0x0RGB color as an opaque pixel.
+        static func pixel(_ rgb: UInt16) -> UInt32 {
+            let r = UInt32((rgb >> 8) & 0xf) * 17, g = UInt32((rgb >> 4) & 0xf) * 17, b = UInt32(rgb & 0xf) * 17
+            return 0xff000000 | (r << 16) | (g << 8) | b
+        }
+
         mutating func set(_ x: Int, _ y: Int, _ color: Int) {
             guard x < width, y < height else { return }
-            pixels[y * width + x] = colors[color & 0x0f]
+            pixels[y * width + x] = colors[color & (colors.count - 1)]
         }
 
         func image() -> CGImage? {

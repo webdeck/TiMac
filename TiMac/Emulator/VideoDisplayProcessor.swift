@@ -49,40 +49,141 @@ struct F18AState: Equatable {
 }
 
 
-/// The V9938's registers, for the VDP Explorer: read without side effects.
-struct V9938State: Equatable {
-    /// R#0–R#46, as the chip decodes them
-    var registers = [UInt8](repeating: 0, count: 47)
-    /// S#0–S#9
-    var status = [UInt8](repeating: 0, count: 10)
+/// The V9938's registers, and the tables and mode they select, as pico9918-core decodes them.
+struct V9938Registers: Equatable {
+    enum Mode: UInt8 {
+        // M5 M4 M3 M2 M1
+        case graphic1 = 0x00, text1 = 0x01, multicolor = 0x02, graphic2 = 0x04, graphic3 = 0x08
+        case text2 = 0x09, graphic4 = 0x0C, graphic5 = 0x10, graphic6 = 0x14, graphic7 = 0x1C
 
-    /// M5 M4 M3 M2 M1
-    private var modeBits: UInt8 {
-        ((registers[0] & 0x0E) << 1) | ((registers[1] & 0x08) >> 2) | ((registers[1] & 0x10) >> 4)
-    }
-    var isText80: Bool { modeBits == 0x09 }
-    var isText: Bool { isText80 || modeBits == 0x01 }
-    var isCharacterMode: Bool { isText || modeBits == 0x00 }
-    /// Where the name table starts in the 128K, as the character modes use R#2
-    var nameTable: Int { Int(registers[2] & (isText80 ? 0x7C : 0x7F)) << 10 }
-    /// 212 lines rather than 192
-    var is212Lines: Bool { (registers[9] & 0x80) != 0 }
-
-    var modeName: String {
-        switch modeBits {
-        case 0x00: return "Graphic 1"
-        case 0x01: return "Text 1"
-        case 0x02: return "Multicolor"
-        case 0x04: return "Graphic 2"
-        case 0x08: return "Graphic 3"
-        case 0x09: return "Text 2"
-        case 0x0C: return "Graphic 4"
-        case 0x10: return "Graphic 5"
-        case 0x14: return "Graphic 6"
-        case 0x1C: return "Graphic 7"
-        default:   return "Invalid"
+        var name: String {
+            switch self {
+            case .graphic1:   return "Graphic 1"
+            case .text1:      return "Text 1"
+            case .multicolor: return "Multicolor"
+            case .graphic2:   return "Graphic 2"
+            case .graphic3:   return "Graphic 3"
+            case .text2:      return "Text 2"
+            case .graphic4:   return "Graphic 4"
+            case .graphic5:   return "Graphic 5"
+            case .graphic6:   return "Graphic 6"
+            case .graphic7:   return "Graphic 7"
+            }
         }
     }
+
+    /// The 128K and the 64K of expansion RAM behind it
+    static let vramSize = 0x30000
+
+    /// R#0–R#46
+    var bytes = [UInt8](repeating: 0, count: 47)
+    subscript(_ register: Int) -> UInt8 { bytes[register] }
+    private func int(_ register: Int) -> Int { Int(bytes[register]) }
+
+    /// Nil when the mode bits name none; the chip then draws Graphic 1
+    var selectedMode: Mode? {
+        Mode(rawValue: ((self[0] & 0x0E) << 1) | ((self[1] & 0x08) >> 2) | ((self[1] & 0x10) >> 4))
+    }
+    var mode: Mode { selectedMode ?? .graphic1 }
+    var modeName: String { selectedMode?.name ?? "Invalid" }
+
+    var isText: Bool { mode == .text1 || mode == .text2 }
+    /// The name table holds readable characters
+    var isCharacterMode: Bool { isText || selectedMode == .graphic1 }
+    /// Graphic 4 to 7: pixels, not characters
+    var isBitmap: Bool { [.graphic4, .graphic5, .graphic6, .graphic7].contains(mode) }
+    /// Graphic 6 and 7 keep even bytes in the first 64K and odd ones in the second
+    var isPlanar: Bool { (self[0] & 0x0A) == 0x0A }
+    var lines: Int { (self[9] & 0x80) != 0 ? 212 : 192 }
+
+    /// Where a table or CPU address lies in the 128K
+    func physical(_ address: Int) -> Int {
+        (isPlanar ? ((address & 1) << 16) | ((address & 0x1FFFF) >> 1) : address) & 0x1FFFF
+    }
+
+    // MARK: Tables, by the addresses the CPU uses
+
+    var columns: Int { mode == .text2 ? 80 : (mode == .text1 ? 40 : 32) }
+    /// Graphic 2 and 3 have a pattern and a color table for each third of the screen
+    var hasBanks: Bool { mode == .graphic2 || mode == .graphic3 }
+    /// Name table of a character mode
+    var nameTable: Int { (int(2) & (mode == .text2 ? 0x7C : 0x7F)) << 10 }
+    var patternTable: Int { (int(4) & (hasBanks ? 0x3C : 0x3F)) << 11 }
+    var patternMask: Int { hasBanks ? ((int(4) & 0x03) << 11) | 0x7FF : 0x7FF }
+    /// Colors, or in Text 2 a blink bit for each character
+    var colorTable: Int {
+        ((int(10) & 0x07) << 14) | ((int(3) & (hasBanks ? 0x80 : (mode == .text2 ? 0xF8 : 0xFF))) << 6)
+    }
+    var colorMask: Int { hasBanks ? ((int(3) & 0x7F) << 6) | 0x3F : (mode == .text2 ? ((int(3) & 0x07) << 6) | 0x3F : 0x1F) }
+
+    /// Bytes a bitmap page takes, 256 lines
+    var pageSize: Int { isPlanar ? 0x10000 : 0x8000 }
+    var pageCount: Int { 0x20000 / pageSize }
+    /// The bitmap page R#2 shows
+    var displayedPage: Int { (int(2) >> 5) & (pageCount - 1) }
+    var bitsPerPixel: Int { mode == .graphic5 ? 2 : (mode == .graphic7 ? 8 : 4) }
+    var pageWidth: Int { mode == .graphic5 || mode == .graphic6 ? 512 : 256 }
+
+    // MARK: Sprites
+
+    /// Neither a text mode nor turned off with SPD
+    var hasSprites: Bool { !isText && (self[8] & 0x02) == 0 }
+    /// Graphic 3 to 7: eight on a line, a color for each row
+    var isSpriteMode2: Bool { (self[0] & 0x0C) != 0 }
+    var spriteTerminator: UInt8 { isSpriteMode2 ? 0xD8 : 0xD0 }
+    var spritePatternTable: Int { (int(6) & 0x3F) << 11 }
+    /// R#5 and R#11, with the bits below them set as the mode 2 masks want
+    private var spriteBase: Int { ((int(11) & 0x03) << 15) | (int(5) << 7) | 0x7F }
+
+    func spriteAttributes(_ sprite: Int) -> Int {
+        guard isSpriteMode2 else { return (spriteBase & ~0x7F) + sprite * 4 }
+        return (spriteBase & ~0x3FF) | (spriteBase & (0x200 | (sprite << 2)))
+    }
+
+    /// Mode 2's color byte for one row of a sprite
+    func spriteColor(_ sprite: Int, row: Int) -> Int {
+        (spriteBase & ~0x3FF) | (spriteBase & 0x3FF & ((sprite << 4) | row))
+    }
+}
+
+
+/// The command engine, as pico9918-core's `v9938_cmd.c` runs it.
+extension V9938Registers {
+    /// By R#46's high nibble; below 4 a command stops the one running.
+    private static let commands: [UInt8: (String, String)] = [
+        0x4: ("POINT", "read a dot"), 0x5: ("PSET", "draw a dot"), 0x6: ("SRCH", "find a color"),
+        0x7: ("LINE", "draw a line"), 0x8: ("LMMV", "fill, by dots"), 0x9: ("LMMM", "copy, by dots"),
+        0xA: ("LMCM", "VRAM to CPU, by dots"), 0xB: ("LMMC", "CPU to VRAM, by dots"),
+        0xC: ("HMMV", "fill, by bytes"), 0xD: ("HMMM", "copy, by bytes"), 0xE: ("YMMM", "copy down, by bytes"),
+        0xF: ("HMMC", "CPU to VRAM, by bytes"),
+    ]
+
+    static func commandName(_ op: UInt8) -> String? {
+        commands[op].map { "\($0.0) (\($0.1))" }
+    }
+
+    /// Which ends a command has: a fill, line or transfer in has no source in VRAM
+    static func hasCommandSource(_ op: UInt8) -> Bool { [0x4, 0x6, 0x9, 0xA, 0xD, 0xE].contains(op) }
+    static func hasCommandDestination(_ op: UInt8) -> Bool { op == 0x5 || (op >= 0x7 && op != 0xA) }
+}
+
+
+/// The V9938 for the VDP Explorer and MCP, read without side effects.
+struct V9938State: Equatable {
+    struct Command: Equatable {
+        /// R#46's high nibble, 0 when idle
+        var op: UInt8 = 0
+        var sourceX = 0, sourceY = 0, destinationX = 0, destinationY = 0
+    }
+
+    var registers = V9938Registers()
+    /// S#0–S#9
+    var status = [UInt8](repeating: 0, count: 10)
+    /// 0x0RGB, each channel's three bits widened to four
+    var palette = [UInt16](repeating: 0, count: 16)
+    var command = Command()
+    /// The next access's place in the 128K, past it in the expansion RAM (R#45 MXC)
+    var address = 0
 }
 
 
@@ -214,7 +315,7 @@ protocol VideoDisplayProcessor: AnyObject {
 extension VideoDisplayProcessor {
     /// False in the bitmap and multicolor modes, whose name table isn't text.
     var showsText: Bool {
-        if let v9938 = v9938State { return v9938.isCharacterMode }
+        if let v9938 = v9938State { return v9938.registers.isCharacterMode }
         // A TMS9918 doesn't decode M3
         let isBitmap = ((registers[0] & 0x02) != 0) && (VDP.currentType != .tms9918)
         return !isBitmap && (is80Columns || ((registers[1] & 0x08) == 0))
@@ -229,9 +330,9 @@ extension VideoDisplayProcessor {
     /// that leaves more printable characters wins (BASIC's blank is >80, which only the offset makes
     /// a space). Their edge character (31) fills the margins and shows as a space, the cursor (30) as _.
     func screenText() -> String {
-        if let v9938 = v9938State {
+        if let v9938 = v9938State?.registers {
             return screenText(vram: Array(PICO9918VDP.shared.v9938VRAM.bytes), base: v9938.nameTable,
-                              columns: v9938.isText80 ? 80 : v9938.isText ? 40 : 32, rowCount: v9938.is212Lines ? 26 : 24)
+                              columns: v9938.columns, rowCount: v9938.lines / 8)
         }
         let registers = self.registers
         let columns = is80Columns ? 80 : ((registers[1] & 0x10) != 0 ? 40 : 32)

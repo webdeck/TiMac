@@ -114,7 +114,6 @@ final class VDPViewModel: RefreshableViewModel {
     // the status counters change on every refresh, the palette rarely.
 
     /// The F18A panel is shown (and the window is wider).
-    private(set) var v9938: V9938State? = nil
     private(set) var hasF18A = false
     private(set) var f18aRegisters = [UInt8](repeating: 0, count: 64)
     private(set) var f18aStatus = [UInt8](repeating: 0, count: 16)
@@ -123,6 +122,17 @@ final class VDPViewModel: RefreshableViewModel {
     private(set) var disassembly: [TMS9900Disassembler.Line] = []
     private(set) var memoryRegions: [VDPDebugRegion] = []
     private(set) var configBytes: [UInt8]? = nil
+
+    // MARK: V9938, split up for the same reason
+
+    /// Nil unless a V9938 answers
+    private(set) var v9938: V9938Registers? = nil
+    private(set) var v9938Status = [UInt8](repeating: 0, count: 10)
+    private(set) var v9938Palette = [UInt16](repeating: 0, count: 16)
+    private(set) var v9938Command = V9938State.Command()
+    private(set) var v9938Address = 0
+    /// Graphic 4 to 7's pages, for the Tables tab
+    private(set) var pageImages: [CGImage] = []
 
     // MARK: Tables and Sprites tabs
 
@@ -134,8 +144,7 @@ final class VDPViewModel: RefreshableViewModel {
 
     /// The tabs this chip has: the F18A's only while it's unlocked, the configuration only on a PICO9918.
     var tabs: [VDPTab] {
-        // The Tables and Sprites tabs decode only the TMS9918A's tables
-        if (v9938 != nil) { return [.registers, .vram] }
+        if (v9938 != nil) { return [.registers, .command, .palette, .status, .tables, .sprites, .vram] }
         var tabs: [VDPTab] = [.registers]
         if (hasF18A) {
             tabs += [.enhanced, .palette, .status, .gpu]
@@ -161,8 +170,8 @@ final class VDPViewModel: RefreshableViewModel {
         refresh()
     }
 
-    /// An F18A register edit (VR0–VR63) from the F18A panel, while paused.
-    func setF18ARegister(_ register: Int, _ value: UInt8) {
+    /// An F18A (VR0–VR63) or V9938 (R#0–R#46) register edit, while paused.
+    func setRegister(_ register: Int, _ value: UInt8) {
         applyEdit { vdp.setRegister(register, value) }
     }
 
@@ -228,7 +237,14 @@ final class VDPViewModel: RefreshableViewModel {
         update(\.numActiveSprites, to: vdp.numActiveSprites)
         update(\.fifthSpriteNumber, to: String(status & 0x1f).leftPad(toLength: 2))
 
-        update(\.v9938, to: vdp.v9938State)
+        let v9938 = vdp.v9938State
+        update(\.v9938, to: v9938?.registers)
+        if let v9938 {
+            update(\.v9938Status, to: v9938.status)
+            update(\.v9938Palette, to: v9938.palette)
+            update(\.v9938Command, to: v9938.command)
+            update(\.v9938Address, to: v9938.address)
+        }
 
         let f18a = vdp.f18aState
         update(\.hasF18A, to: f18a != nil)
@@ -263,6 +279,10 @@ final class VDPViewModel: RefreshableViewModel {
     /// Redraws the Tables or Sprites tab when it's shown and VRAM, R0–R7 or the palette changed.
     private func refreshTables(registers: [UInt8]) {
         guard selectedTab == .tables || selectedTab == .sprites else { return }
+        if let v9938 {
+            refreshTables(v9938)
+            return
+        }
         let vram = Array(vdp.vram.bytes)
         let palette = drawingPalette
         // The enhanced registers too: VR51 and VR49 change which sprites are drawn
@@ -280,9 +300,38 @@ final class VDPViewModel: RefreshableViewModel {
             // any VRAM write redraws all 32, and a new image made every row look changed
             let rows = VDPSpriteRow.rows(vram: vram, registers: registers,
                                          enhanced: hasF18A ? f18aRegisters : nil, palette: palette)
-            let old = sprites
-            update(\.sprites, to: rows.indices.map { (($0 < old.count) && (old[$0] == rows[$0])) ? old[$0] : rows[$0] })
+            show(rows)
         }
+    }
+
+    private func show(_ rows: [VDPSpriteRow]) {
+        let old = sprites
+        update(\.sprites, to: rows.indices.map { (($0 < old.count) && (old[$0] == rows[$0])) ? old[$0] : rows[$0] })
+    }
+
+    private func refreshTables(_ registers: V9938Registers) {
+        let vram = Array(PICO9918VDP.shared.v9938VRAM.bytes.prefix(0x20000))
+        // Without those that programs change all the time and that select no table: R#14 to R#17, the commands'
+        let key = Array(registers.bytes[0..<14]) + [registers[23]]
+        if let drawn = drawnFrom, drawn.tab == selectedTab, drawn.vram == vram,
+           drawn.registers == key, drawn.palette == v9938Palette {
+            return
+        }
+        drawnFrom = (vram, key, v9938Palette, selectedTab)
+        let renderer = V9938TableRenderer(vram: vram, registers: registers, palette: v9938Palette)
+        if (selectedTab == .sprites) {
+            show(renderer.sprites())
+        } else if (registers.isBitmap) {
+            pageImages = (0..<registers.pageCount).compactMap { renderer.page($0) }
+        } else {
+            nameTableImage = renderer.nameTable()
+            patternTableImage = renderer.patternTable()
+        }
+    }
+
+    /// A byte of the V9938's VRAM by the address the CPU uses, for the Tables tab's hover.
+    func v9938Byte(_ address: Int) -> UInt8 {
+        PICO9918VDP.shared.v9938VRAM.bytes[v9938?.physical(address) ?? 0]
     }
 }
 
@@ -291,6 +340,7 @@ final class VDPViewModel: RefreshableViewModel {
 enum VDPTab: String, CaseIterable, Identifiable {
     case registers = "Registers"
     case enhanced = "Enhanced"
+    case command = "Command"
     case palette = "Palette"
     case status = "Status"
     case gpu = "GPU"
@@ -314,6 +364,9 @@ struct VDPSpriteRow: Identifiable, Equatable {
     /// Why the chip skips this entry, or nil when it draws it.
     let skipReason: String?
     let image: CGImage?
+    /// A V9938's colors and flags, which mode 2 sets for each row; nil decodes `color`
+    var rowColors: String? = nil
+    var flags: String? = nil
     var id: Int { number }
 
     /// Early clock: the sprite is drawn 32 pixels to the left.
@@ -322,7 +375,8 @@ struct VDPSpriteRow: Identifiable, Equatable {
     /// Images compare by their pixels: every refresh draws new ones
     static func == (lhs: VDPSpriteRow, rhs: VDPSpriteRow) -> Bool {
         guard lhs.number == rhs.number, lhs.y == rhs.y, lhs.x == rhs.x, lhs.pattern == rhs.pattern,
-              lhs.color == rhs.color, lhs.skipReason == rhs.skipReason else {
+              lhs.color == rhs.color, lhs.skipReason == rhs.skipReason,
+              lhs.rowColors == rhs.rowColors, lhs.flags == rhs.flags else {
             return false
         }
         if (lhs.image === rhs.image) {

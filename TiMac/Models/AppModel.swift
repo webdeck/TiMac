@@ -104,9 +104,9 @@ final class AppModel: NSObject {
         register(VDPViewModel(), for: .vdpExplorer)
     private(set) lazy var vdpMemoryViewModel =
         register(MemoryPoolViewModel(pool: VDP.current.vram, wordOriented: false, editor: .vram), for: .vdpExplorer)
-    /// The first 64K of the V9938's 128K, all that the view's 16-bit addresses reach.
+    /// The V9938's 128K and its expansion RAM, by 16K pages.
     private(set) lazy var v9938MemoryViewModel =
-        register(MemoryPoolViewModel(pool: PICO9918VDP.shared.v9938VRAM, wordOriented: false, editor: .vram), for: .vdpExplorer)
+        register(MemoryPoolViewModel(pool: PICO9918VDP.shared.vram, wordOriented: false, onlyCard: V9938VRAMPages.name, cards: { [V9938VRAMPages()] }, editor: .vram), for: .vdpExplorer)
     /// The whole pico9918-core debug map while an F18A-class chip is unlocked (VRAM otherwise).
     private(set) lazy var vdpDebugMemoryViewModel =
         register(MemoryPoolViewModel(pool: VDP.current.debugMemory ?? VDP.current.vram, wordOriented: false, editor: .vdpDebug), for: .vdpExplorer)

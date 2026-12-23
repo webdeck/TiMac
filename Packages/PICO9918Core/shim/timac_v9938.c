@@ -4,6 +4,7 @@
 
 #include "impl/pico9918_priv.h"
 #include "pico9918_config.h"
+#include "pico9918_debug.h"
 
 #include <string.h>
 
@@ -58,6 +59,53 @@ uint8_t* timac_v9938_vram(pico9918_t* tms9918)
 uint8_t timac_v9938_status(pico9918_t* tms9918, uint8_t reg)
 {
   return pico9918_v9938_status_peek(tms9918, reg);
+}
+
+void timac_v9938_set_register(pico9918_t* tms9918, uint8_t reg, uint8_t value)
+{
+  if (reg >= 47 || (reg >= 24 && reg < 32)) return;
+  if (reg < 24)
+  {
+    pico9918_v9938_write_reg(tms9918, reg, value);
+    value = TMS_REGISTER(tms9918, reg);
+  }
+  /* the store again, for what else it does: the mode and palette follow it at once */
+  pico9918_debug_reg_write(tms9918, reg, value);
+}
+
+/** \brief replace the low byte of \p word, or with \p high the bits of \p mask above it */
+static uint16_t set_byte(uint16_t word, bool high, uint8_t value, uint8_t mask)
+{
+  return (uint16_t)(high ? (word & 0xFF) | ((value & mask) << 8) : (word & 0xFF00) | value);
+}
+
+void timac_v9938_set_status(pico9918_t* tms9918, uint8_t reg, uint8_t value)
+{
+  pico9918_v9938_t* const v = &tms9918->v9938;
+  switch (reg)
+  {
+  case 0: pico9918_debug_status_write(tms9918, PICO9918_SR_STATUS, value); break;
+  case 1:
+    pico9918_debug_status_write(tms9918, PICO9918_SR_IDENT,
+                                (uint8_t)((TMS_STATUS(tms9918, PICO9918_SR_IDENT) & ~PICO9918_SR1_HF) |
+                                          (value & PICO9918_SR1_HF)));
+    break;
+  case 3:
+  case 4: v->collisionX = set_byte(v->collisionX, reg == 4, value, 1); break;
+  case 5:
+  case 6: v->collisionY = set_byte(v->collisionY, reg == 6, value, 3); break;
+  case 7: v->cmd.color = value; break;
+  case 8:
+  case 9: v->cmd.borderX = set_byte(v->cmd.borderX, reg == 9, value, 1); break;
+  default: break;
+  }
+}
+
+timac_v9938_command_t timac_v9938_command(pico9918_t* tms9918)
+{
+  const pico9918_v9938_cmd_t* const c = &tms9918->v9938.cmd;
+  return (timac_v9938_command_t){c->op, (uint16_t)(c->asx & c->xmask), (uint16_t)(c->sy & 0x3FF),
+                                 (uint16_t)(c->adx & c->xmask), (uint16_t)(c->dy & 0x3FF)};
 }
 
 size_t timac_v9938_state_size(void)

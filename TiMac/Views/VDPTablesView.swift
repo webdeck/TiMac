@@ -14,6 +14,18 @@ struct VDPTablesTab: View {
     @State private var hover: String = " "
 
     var body: some View {
+        if let v9938 = model.v9938 {
+            if (v9938.isBitmap) {
+                V9938PagesView(model: model, registers: v9938)
+            } else {
+                V9938CharactersView(model: model, registers: v9938)
+            }
+        } else {
+            tables
+        }
+    }
+
+    private var tables: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .top, spacing: 20) {
                 VStack(alignment: .leading, spacing: 4) {
@@ -76,19 +88,27 @@ struct VDPSpritesTab: View {
         let isLarge = (model.reg1 & 0x02) != 0
         let isMagnified = (model.reg1 & 0x01) != 0
         // R30 is the line limit on an unlocked chip; a TMS9918(A) draws four
-        let lineLimit = model.hasF18A ? Int(model.f18aRegisters[30]) : 4
+        let lineLimit = model.hasF18A ? Int(model.f18aRegisters[30]) : (model.v9938?.isSpriteMode2 == true ? 8 : 4)
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 16) {
-                Text(verbatim: "Attributes >\(model.spriteAttributeBaseAddr.hex())").bold()
-                Text(verbatim: "Patterns >\(model.spritePatternBaseAddr.hex())").bold()
+                if let v9938 = model.v9938 {
+                    Text(verbatim: String(format: "Attributes >%05X", v9938.spriteAttributes(0))).bold()
+                    if (v9938.isSpriteMode2) {
+                        Text(verbatim: String(format: "Colors >%05X", v9938.spriteColor(0, row: 0))).bold()
+                    }
+                    Text(verbatim: String(format: "Patterns >%05X", v9938.spritePatternTable)).bold()
+                } else {
+                    Text(verbatim: "Attributes >\(model.spriteAttributeBaseAddr.hex())").bold()
+                    Text(verbatim: "Patterns >\(model.spritePatternBaseAddr.hex())").bold()
+                }
                 Text(isLarge ? "16×16" : "8×8")
                 Text(isMagnified ? "Magnified" : "Unmagnified")
                 Text("\(lineLimit) per line")
                 if (model.hasF18A && model.f18aRegisters[51] < 32) {
                     Text("VR51: first \(model.f18aRegisters[51]) processed")
                 }
-                if (!model.mode.hasSprites()) {
-                    Text("No sprites in this mode").foregroundStyle(.secondary)
+                if (!(model.v9938?.hasSprites ?? model.mode.hasSprites())) {
+                    Text(model.v9938?.isText == false ? "Sprites off (R#8)" : "No sprites in this mode").foregroundStyle(.secondary)
                 }
             }
             // Fixed columns, not a Grid: a Grid re-measured every cell to size its columns
@@ -96,7 +116,7 @@ struct VDPSpritesTab: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 2) {
                     VDPSpriteColumns(number: Text("#"), y: Text("Y"), x: Text("X"), pattern: Text("Char"),
-                                     color: Text("Color"), earlyClock: Text("EC"), image: Text("Pattern"))
+                                     color: Text("Color"), earlyClock: Text(model.v9938 != nil ? "Flags" : "EC"), image: Text("Pattern"))
                         .bold()
                     ForEach(model.sprites) { sprite in
                         VDPSpriteRowView(sprite: sprite)
@@ -128,7 +148,7 @@ private struct VDPSpriteColumns<Image: View>: View {
             x.fixedSize().frame(width: Self.width(3), alignment: .leading)
             pattern.fixedSize().frame(width: Self.width(4), alignment: .leading)
             color.fixedSize().frame(width: Self.width(14), alignment: .leading)
-            earlyClock.fixedSize().frame(width: Self.width(2), alignment: .leading)
+            earlyClock.fixedSize().frame(width: Self.width(8), alignment: .leading)
             image
         }
     }
@@ -154,10 +174,11 @@ private struct VDPSpriteRowView: View, Equatable {
             y: Text(verbatim: ">" + sprite.y.hex()),
             x: Text(verbatim: ">" + sprite.x.hex()),
             pattern: Text(verbatim: ">" + sprite.pattern.hex()),
-            color: Text(verbatim: String(format: "%X ", sprite.color & 0x0f) + Self.colorNames[Int(sprite.color & 0x0f)]),
-            earlyClock: Text(sprite.isEarlyClock ? "●" : "○"),
+            color: Text(verbatim: sprite.rowColors ?? String(format: "%X ", sprite.color & 0x0f) + Self.colorNames[Int(sprite.color & 0x0f)]),
+            earlyClock: Text(verbatim: sprite.flags ?? (sprite.isEarlyClock ? "●" : "○")),
             image: sprite.image.map {
-                SwiftUI.Image(decorative: $0, scale: 0.5)
+                // A V9938's images already have two pixels to a dot
+                SwiftUI.Image(decorative: $0, scale: sprite.flags == nil ? 0.5 : 1)
                     .interpolation(.none)
                     .background(Color.secondary.opacity(0.15))
             })

@@ -727,14 +727,15 @@ If the SuperAMS, the Myarc card, the CorComp card or the Horizon RAMdisk is enab
 ### VDP Explorer
 
 `⇧⌘V` opens this window.  It shows the current state of the video processor.  It contains several tabs:
-- **Registers**: Shows the values of the standard VDP registers `R0-R7` and the status register.  These values are decoded to explain their meanings.  These are editable when paused.  With a V9938, it lists all of its registers and status registers instead (read-only), and only this tab and **VRAM** appear.
+- **Registers**: Shows the values of the standard VDP registers `R0-R7` and the status register.  These values are decoded to explain their meanings.  These are editable when paused.  With a V9938, it lists `R#0-R#23` instead, with what each selects.
+- **Command**: Shows the V9938's command registers `R#32-R#46`, and the command running and how far it has got.  The registers are editable when paused, but editing them does not start a command.  This tab only appears with a V9938.
 - **Enhanced**: Shows the values of the enhanced F18A registers when the F18A has been unlocked.  These are editable when paused.
-- **Palette**: Shows the F18A palette.  This is editable when paused.
-- **Status**: Shows the values of the enhanced F18A status registers when the F18A has been unlocked.  These values are decoded to explain their meanings.  These are editable when paused.
+- **Palette**: Shows the F18A palette, or the 16 entries of the V9938's.  This is editable when paused.
+- **Status**: Shows the values of the enhanced F18A status registers when the F18A has been unlocked, or the V9938's status registers `S#0-S#9`.  These values are decoded to explain their meanings.  These are editable when paused.
 - **GPU**: Shows the state of the F18A GPU when the F18A has been unlocked.  This shows data similar to the **CPU Explorer**, including buttons to step 1, 10, or 100 instructions forward when paused.  It also shows a disassembled view of the GPU's instructions.
-- **Tables**: Shows the Name Table and the Pattern Table with colors.
-- **Sprites**: Shows the Sprite Attribute and Pattern Tables.
-- **VRAM**: Shows a 256-byte window of video RAM memory.  The data is displayed as side-by-side hex and ASCII.  The starting address can be edited at any time.  The contents of video RAM memory can be edited when paused.  This tab only appears when the F18A is locked.  When the F18A is unlocked, it is replaced with the **Memory** tab that shows the full F18A memory address space.  With a V9938, it shows the first 64K of its video RAM.
+- **Tables**: Shows the Name Table and the Pattern Table with colors.  In the V9938's Graphic 4 to 7 modes, it shows every bitmap page in video RAM instead, including those not on the screen.  Hover over an image for the address and value.
+- **Sprites**: Shows the Sprite Attribute and Pattern Tables.  For the V9938's mode 2 sprites, this includes the colors of each row and the EC, CC and IC flags.
+- **VRAM**: Shows a 256-byte window of video RAM memory.  The data is displayed as side-by-side hex and ASCII.  The starting address can be edited at any time.  The contents of video RAM memory can be edited when paused.  This tab only appears when the F18A is locked.  When the F18A is unlocked, it is replaced with the **Memory** tab that shows the full F18A memory address space.  With a V9938, it shows all 128K of its video RAM and its 64K of expansion RAM, in 16K pages.
 - **Config**: Shows PICO9918 configuration registers when using one of the PICO9918 variants (read-only).
 
 ## Launch Options

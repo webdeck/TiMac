@@ -78,7 +78,9 @@ private struct MemoryPoolHeader: View {
     }
 
     var body: some View {
-        if (model.cardStatuses.count > 2) {
+        if (model.onlyCard != nil) {
+            EmptyView()
+        } else if (model.cardStatuses.count > 2) {
             // Each card's DSR is a source too: too many for segments
             sourcePicker
                 .pickerStyle(.menu)

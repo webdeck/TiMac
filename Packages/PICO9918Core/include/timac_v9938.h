@@ -29,6 +29,21 @@ uint8_t* timac_v9938_vram(pico9918_t* tms9918);
 /// Status register `reg`, without the side effects of reading it
 uint8_t timac_v9938_status(pico9918_t* tms9918, uint8_t reg);
 
+/// Sets R#0-R#23 as a program's write does; stores R#32-R#46 without feeding or starting a command
+void timac_v9938_set_register(pico9918_t* tms9918, uint8_t reg, uint8_t value);
+
+/// Sets what status register `reg` reads, but for S#2, the engine's and the beam's live state
+void timac_v9938_set_status(pico9918_t* tms9918, uint8_t reg, uint8_t value);
+
+typedef struct
+{
+  uint8_t op; ///< R#46's high nibble, 0 when idle
+  uint16_t sx, sy, dx, dy; ///< the next dot or byte, in pixels
+} timac_v9938_command_t;
+
+/// How far the command in flight has got
+timac_v9938_command_t timac_v9938_command(pico9918_t* tms9918);
+
 /// The port latches, command engine and blink state (VRAM, registers and palette are read elsewhere)
 size_t timac_v9938_state_size(void);
 void timac_v9938_save(pico9918_t* tms9918, void* out);

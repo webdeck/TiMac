@@ -417,13 +417,24 @@ struct MCPTools {
                     return
                 }
                 let editor: MemoryEditor = space == "vram" ? .vram : space == "grom" ? .grom : .cpu
-                let limit = space == "vram" && VDP.current.v9938State == nil ? VDP.current.vram.bytes.count : 0x10000
+                let vram = VDP.current.v9938State == nil ? VDP.current.vram : PICO9918VDP.shared.v9938VRAM
+                let limit = space == "vram" ? vram.bytes.count : 0x10000
                 let addresses = start..<(start + bytes.count)
-                if let bad = addresses.first(where: { ($0 >= limit) || !editor.canEdit(UInt16($0)) }) {
+                if let bad = addresses.first(where: { ($0 >= limit) || ((space != "vram") && !editor.canEdit(UInt16($0))) }) {
                     reply(text("\(space) \(String(format: ">%04X", bad)) can't be edited; nothing written"), true)
                     return
                 }
-                zip(addresses, bytes).forEach { editor.write(UInt16($0), $1) }
+                for (address, byte) in zip(addresses, bytes) {
+                    // The editor's addresses are 16 bits, and a V9938 has 192K
+                    if (space == "vram") {
+                        VDP.current.pokeVRAM(address, byte)
+                        if (address < VDP.current.vram.bytes.count) {
+                            Breakpoints.shared.markVRAMEdited(address)
+                        }
+                    } else {
+                        editor.write(UInt16(address), byte)
+                    }
+                }
                 AppModel.shared.refreshAllModels(force: true)
                 reply(text("Wrote \(bytes.count) bytes"), false)
             }
@@ -673,8 +684,8 @@ struct MCPTools {
             Opens (or brings forward) an app window, as the Window menu does: main (the emulator), \
             cpuExplorer, cruExplorer, gplExplorer, pcodeExplorer, mbxExplorer, basicExplorer, vdpExplorer, memoryExplorer, gromExplorer, diskExplorer, moduleExplorer, soundExplorer, speechExplorer, heatMap, \
             breakpoints, mbxKeypad, about, settings; timingStats and slowOpcodeStats only with -Debug YES (else they close again). \
-            tab picks a tab: Settings' (Emulator, Keyboard, Joysticks, Video, Memory, Disks, TIPI, Cartridges, Updates, ROMs; Debugging with -Debug YES), the VDP Explorer's (Registers, Enhanced, Palette, Status, GPU, Tables, Sprites, \
-            VRAM, Memory, Config; F18A tabs only while unlocked, Config only on a PICO9918), the Disk \
+            tab picks a tab: Settings' (Emulator, Keyboard, Joysticks, Video, Memory, Disks, TIPI, Cartridges, Updates, ROMs; Debugging with -Debug YES), the VDP Explorer's (Registers, Command, Enhanced, Palette, Status, GPU, Tables, Sprites, \
+            VRAM, Memory, Config; F18A tabs only while unlocked, Config only on a PICO9918, Command only on a V9938), the Disk \
             Explorer's (Catalog, Sectors, Track, Log; IDE and Clock while the IDE card is on), the CRU Explorer's (9901, Bits, Log) or the \
             Sound Explorer's (soundExplorer: Scope, SID, FORTi, Log; SID and FORTi only while that card is on), the Speech Explorer's (speechExplorer: Scope, Log, Vocabulary), the Serial Explorer's (serialExplorer: Log, Terminal, Registers, Printer), the MBX Explorer's (mbxExplorer: CPU, Speech, I/O, Memory, Log) \
             or the Heat Map's (heatMap: CPU, VRAM, GROM, Banked).
