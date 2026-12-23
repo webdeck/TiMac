@@ -39,6 +39,7 @@ A 512K Atmel AT29C040 (PFM 512, 512-byte sectors) or AT29C040A (PFM 512A, 256-by
 - The chip's commands (AA to >5555, 55 to >2AAA, a code) are MAME's: unlock and program a sector, protection on and off, ID, erase, boot block lockout. A sector takes 7 ms, and reads meanwhile toggle a bit. The timers run in the board's emulated time.
 - Its pages have no `Page.memory` pointer, so a read reaches `PFM512.read`, which has side effects. `physicalByte` and the debuggers use `peek`, and an edit is kept in the file.
 - **New.** It holds boot ROM 2.00 in every page of bank 0, write-protected, so it boots as that ROM and MDOS's own tools can program it. A real one came with its core. **Erase PFM…** does the same.
+- **Checked against MAME** (PFM 512): after `PFMCOREUP` and `PFMSYS` with the same files, all 512K are identical, and a cold start takes as long (BIOS screen 6.7 s, MAME 6.5; then 8.7 s to the prompt, MAME 9.0). A warm reset is quicker.
 - **File.** `Application Support/Geneve/pfm512.nvram` and `pfm512a.nvram`, in MAME's layout: version, flags (1 protected, 2 and 4 the locked boot blocks), then the flash. Saved 5 s after a sector is written, on changing the boot ROM or console and on quit. A saved state doesn't hold it, as with the Grommy2's flash.
 - MDOS boots from it in about 6 s. Its menu's name table is at VRAM >10000.
 - `ASSIGN` wants the colon: `ASSIGN F=DSK6:`. `F=DSK6` doubles the device name, and `DIR F:` says "Device error".

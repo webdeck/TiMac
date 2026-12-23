@@ -100,7 +100,7 @@ Console: Geneve 9640 GenMod, with `genmod.zip` in the ROMs folder. Boot ROM 2.00
 3. The same with `XB24` to `XB246` from `genevecarts/XB.dsk`. `type` a three-line program: no key is lost. `CALL JOYST` prints the arrow keys and a held `joystick`; I, J, K and M still type at the prompt. `CALL SAY("HELLO")` speaks.
 4. `&TI2{ENTER}`: the 80-column menu.
 5. With a cartridge loaded, F1 and F2 on GPL's screen switch between "protect" and "unprotect" for >6000 and >7000, and `state`'s "writable" follows.
-6. `EA`, and `MOON-MINE` and `TE2` to `TE24` from `genevecarts`, run too. In TE2 (option 2, `1`, default settings) with RS232/1 connected, MCP's `serial` `send` shows on the screen and typed text goes out, at 300 baud with even parity; 800 characters in a row lose nothing. If a file of a set is missing, GPL goes back to its question.
+6. `EA`, and `MOON-MINE` and `TE2` to `TE24` from `genevecarts`, run too. In TE2 (option 2, `1`, default settings) with RS232/1 connected, MCP's `serial` `send` shows on the screen and typed text goes out, at 300 baud with even parity; 800 characters in a row lose nothing. A `LOGON` file on DSK1 is sent at the start. With a second copy of the app as a TI (`open -n`, `-MCPPort 9951 -ConsoleModel ti99_4a`) and RS232/1 joined over TCP, CTRL-4 sends a text file one way and a binary one the other, and both arrive identical. The second copy starts with the first one's disks: eject them. If a file of a set is missing, GPL goes back to its question.
 
 ## Timing
 
