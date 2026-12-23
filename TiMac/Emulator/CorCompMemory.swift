@@ -32,7 +32,7 @@ final class CorCompMemory: DSRMemoryPool, ExpansionRAM, PagedCardRAM {
     static let versions: [(name: String, rom: BIOSStore.ROM)] = [("3.1", .corcompMemDSR31), ("2.42", .corcompMemDSR242)]
 
     private let ram: UnsafeMutableBufferPointer<UInt8>
-    private var rom = [UInt8](repeating: 0xff, count: CorCompMemory.romSize)
+    @ReadByWindows private var rom = [UInt8](repeating: 0xff, count: CorCompMemory.romSize)
     private(set) var ramOn = false
     private(set) var secondRow = false
     private(set) var pageLatch = 0

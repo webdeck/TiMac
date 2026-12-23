@@ -94,19 +94,23 @@ final class Grommy2 {
     private(set) var mode = 1
     /// The read bank in mode 1: 0-3, or 8 for GRAM.
     private(set) var bank = 0
-    /// The page in each 8K frame in mode 2.
-    private(set) var pages = [0, 1, 2]
+    /// The page in each 8K frame in mode 2. This and `response` never move: the explorers read them without
+    /// the CPU lock, and replacing an array on each command could free it under them.
+    private let pages = UnsafeMutableBufferPointer<Int>.allocate(capacity: 3)
     private(set) var shadow = false
     /// The GROM base (bits 2-5 of the port address); mode 0 with the A12/A13 wires uses its low two bits.
     var gromBase = 0
     /// Command bytes written so far to >5FF0 onward.
     private var command: [UInt8] = []
     /// The last command's reply, read back at >5FF0->5FFF.
-    private var response: [UInt8]? = nil
+    private let response = UnsafeMutableBufferPointer<UInt8>.allocate(capacity: 16)
+    private var hasResponse = false
 
     // MARK: - Power-up
 
     private init() {
+        setPages([0, 1, 2])
+        response.initialize(repeating: 0)
         if isEnabled { powerUp() }
     }
 
@@ -123,11 +127,20 @@ final class Grommy2 {
         let defaults = UserDefaults.standard
         mode = defaults.bool(forKey: Self.failsafeSwitchKey) ? 3 : 1
         bank = defaults.bool(forKey: Self.bank1SwitchKey) ? 1 : 0
-        pages = [0, 1, 2]
+        setPages([0, 1, 2])
         shadow = false
         command = []
-        response = nil
-        gram = [UInt8](repeating: 0, count: 3 * Self.pageSize)
+        hasResponse = false
+        replaceForReaders(&gram, with: [UInt8](repeating: 0, count: 3 * Self.pageSize))
+    }
+
+    private func setPages(_ new: [Int]) {
+        for frame in 0..<3 { pages[frame] = new[frame] }
+    }
+
+    private func setResponse(_ reply: [UInt8]) {
+        for (i, byte) in reply.enumerated() { response[i] = byte }
+        hasResponse = true
     }
 
     // MARK: - Bus
@@ -155,7 +168,7 @@ final class Grommy2 {
 
     /// A GROM byte below >6000. No side effects: the GROM prefetch and the explorers read through it.
     func read(_ address: UInt16) -> UInt8 {
-        if let response = response, address >= Self.commandAddress {
+        if hasResponse, address >= Self.commandAddress {
             return response[Int(address - Self.commandAddress)]
         }
         return byte(page: page(frame: Int(address >> 13)), offset: Int(address) & 0x1fff)
@@ -252,7 +265,7 @@ final class Grommy2 {
         case 0x0b: // the 8K page in each frame (mode 2)
             let new = [p2, p3, p4]
             if new.allSatisfy({ $0 < Self.flashPageCount || (Self.ramPage..<(Self.ramPage + 3)).contains($0) }) {
-                pages = new
+                setPages(new)
             } else { ok = false }
         case 0x0c: // burn 2K pages from GRAM to flash: p2 source page, p3 destination page, p4 count (undocumented)
             let size = 0x800
@@ -267,8 +280,8 @@ final class Grommy2 {
             ok = false
         }
         let reportedBank = mode == 0 ? (effectiveBase & 3) : bank
-        response = Array("OK".utf8) + [ok ? 1 : 0, UInt8((mode << 4) | reportedBank), shadow ? 1 : 0]
-            + pages.map { UInt8($0) } + version.bytes + [0, 0]
+        setResponse(Array("OK".utf8) + [ok ? 1 : 0, UInt8((mode << 4) | reportedBank), shadow ? 1 : 0]
+            + pages.map { UInt8($0) } + version.bytes + [0, 0])
         record(pc: pc, command: command, ok: ok)
     }
 
@@ -283,7 +296,7 @@ final class Grommy2 {
         guard !flashLoaded else { return }
         flashLoaded = true
         if let url = Self.flashURL, let data = try? Data(contentsOf: url), data.count == flash.count {
-            flash = [UInt8](data)
+            replaceForReaders(&flash, with: [UInt8](data))
             flashIsSeeded = false
         } else {
             seedFlash()
@@ -293,7 +306,7 @@ final class Grommy2 {
     /// Bank 0 and the failsafe GROM from the console GROMs (as shipped), banks 1-3 erased. Kept in memory
     /// until a command writes flash, so a missing BIOS never ends up in the file.
     private func seedFlash() {
-        flash = [UInt8](repeating: 0xff, count: flash.count)
+        replaceForReaders(&flash, with: [UInt8](repeating: 0xff, count: Self.flashPageCount * Self.pageSize))
         let console = MemoryBus.shared.gromMemory.consoleGROMBytes
         flash.replaceSubrange(0..<console.count, with: console)
         flash.replaceSubrange((Self.failsafePage * Self.pageSize)..<((Self.failsafePage + 1) * Self.pageSize), with: console[0..<Self.pageSize])
@@ -331,19 +344,20 @@ final class Grommy2 {
     // MARK: - State
 
     var savedState: SavedState {
-        SavedState(mode: mode, bank: bank, pages: pages, shadow: shadow, gromBase: gromBase,
-                   command: command, response: response, gram: Data(gram))
+        SavedState(mode: mode, bank: bank, pages: Array(pages), shadow: shadow, gromBase: gromBase,
+                   command: command, response: hasResponse ? Array(response) : nil, gram: Data(gram))
     }
 
     func restore(_ state: SavedState) {
         loadFlash()
         mode = state.mode
         bank = state.bank
-        pages = state.pages.count == 3 ? state.pages : [0, 1, 2]
+        setPages(state.pages.count == 3 ? state.pages : [0, 1, 2])
         shadow = state.shadow
         gromBase = state.gromBase
         command = state.command
-        response = state.response?.count == 16 ? state.response : nil
+        hasResponse = false
+        if let reply = state.response, reply.count == 16 { setResponse(reply) }
         if state.gram.count == gram.count { gram = [UInt8](state.gram) }
     }
 

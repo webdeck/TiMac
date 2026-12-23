@@ -46,7 +46,7 @@ final class MBX {
     private(set) var isAttached = false
 
     /// CPU thread, or any thread inside `TMS9900CPU.synchronized`
-    private(set) var board: MBXConsole?
+    @ReadByWindows private(set) var board: MBXConsole?
     private var halfCycle = 0
     /// The loudest speech sample (0-128) since it was last cleared, for the MCP server
     var speechPeak = 0

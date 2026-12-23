@@ -137,7 +137,7 @@ final class FinalGROM99Board: CartridgeBoard {
     private var waitCycles = 0
 
     // Emulator only: the running ROM image over 1 MB, read from its file, and its bank list for the Module Explorer
-    private var largeImage: MappedFile?
+    @ReadByWindows private var largeImage: MappedFile?
     private var largeBanks: [CartridgeBank]?
 
     // 2.0 beta: the browser's status rows (blank keeps the color stripe), and where they are in its program
@@ -359,7 +359,9 @@ final class FinalGROM99Board: CartridgeBoard {
             return (index < helpViewer.count) ? helpViewer[helpViewer.startIndex + index] : 0
         case Self.largeStorage:
             let address = bank.offset + index
-            return (largeImage != nil && address < largeImage!.size) ? largeImage!.byte(address) : 0
+            // One load: the CPU thread can replace the image between two
+            guard let image = largeImage, address < image.size else { return 0 }
+            return image.byte(address)
         default:
             return 0
         }

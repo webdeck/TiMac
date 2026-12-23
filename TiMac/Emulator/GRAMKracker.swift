@@ -53,10 +53,10 @@ final class GRAMKracker {
 
     private(set) var isEnabled = UserDefaults.standard.bool(forKey: enabledKey)
     /// Index 1-5 as `Switch.rawValue`; index 0 unused
-    private var sw = [0] + Switch.allCases.map { $0.storedValue }
+    @ReadByWindows private var sw = [0] + Switch.allCases.map { $0.storedValue }
     private var ram = [UInt8](repeating: 0, count: size)
     private var ramLoaded = false
-    private var loader: [UInt8]? = nil
+    @ReadByWindows private var loader: [UInt8]? = nil
     /// The >6000 bank in W/P mode, set by writes (address bit 1)
     private(set) var ramPage = 0
     private var saveScheduled = false
@@ -175,7 +175,7 @@ final class GRAMKracker {
 
     /// Settings' Clear GRAM: back to MAME's default contents.
     func clear() {
-        ram = Self.defaultRAM()
+        replaceForReaders(&ram, with: Self.defaultRAM())
         changed()
     }
 
@@ -190,9 +190,9 @@ final class GRAMKracker {
         guard !ramLoaded else { return }
         ramLoaded = true
         if let url = Self.fileURL, let data = try? Data(contentsOf: url) {
-            ram = Self.paddedRAM(data)
+            replaceForReaders(&ram, with: Self.paddedRAM(data))
         } else {
-            ram = Self.defaultRAM()
+            replaceForReaders(&ram, with: Self.defaultRAM())
         }
     }
 
@@ -222,7 +222,7 @@ final class GRAMKracker {
     /// Settings' and the MCP tool's Restore GRAM: a file in MAME's nvram format. CPU lock held.
     func load(_ data: Data) {
         ramLoaded = true
-        ram = Self.paddedRAM(data)
+        replaceForReaders(&ram, with: Self.paddedRAM(data))
         changed()
     }
 

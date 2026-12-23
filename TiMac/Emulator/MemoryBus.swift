@@ -9,6 +9,28 @@ import Foundation
 import Logging
 
 
+/// Replaces storage that windows read without the CPU lock. A window may have loaded the old reference and not
+/// retained it yet, so the old value lives until the main thread's current work is done. The barrier makes the
+/// new value's contents visible before the reference to it.
+func replaceForReaders<T>(_ value: inout T, with new: T) {
+    let old = value
+    OSMemoryBarrier()
+    value = new
+    DispatchQueue.main.async { withExtendedLifetime(old) {} }
+}
+
+/// A property the CPU thread replaces whole while windows may be reading it (`replaceForReaders`). Not for one
+/// it changes in place: every change copies.
+@propertyWrapper struct ReadByWindows<T> {
+    private var value: T
+    init(wrappedValue: T) { value = wrappedValue }
+    var wrappedValue: T {
+        get { value }
+        set { replaceForReaders(&value, with: newValue) }
+    }
+}
+
+
 // MARK: MemoryPool
 
 class MemoryPool {
@@ -221,7 +243,7 @@ class DSRMemoryPool : MemoryPool {
 // MARK: Module Support
 
 class OverlayedModuleMemoryPool: MemoryPool {
-    var module: Module? = nil
+    @ReadByWindows var module: Module? = nil
 }
 
 
@@ -525,7 +547,7 @@ class MemoryBus {
     
     private(set) var mainMemory: MainMemoryPool
     private(set) var gromMemory: GromMemoryPool
-    private(set) var dsrMemory: [UInt16:DSRMemoryPool] = [:]
+    @ReadByWindows private(set) var dsrMemory: [UInt16:DSRMemoryPool] = [:]
     private(set) var activeDSRMemory: DSRMemoryPool? = nil
     let hfdc: MyarcHFDC
     /// The TI Disk Controller, fitted at >1100 instead of the HFDC when chosen (`DiskController`)
@@ -550,7 +572,7 @@ class MemoryBus {
     /// The Thermal Printer sidecar, at >1800 when on
     let thermalPrinter = ThermalPrinter()
     
-    private(set) var module: Module?
+    @ReadByWindows private(set) var module: Module?
     
     /// The VDP fitted (`VDP.select` changes it, on the CPU thread).
     var vdp: VideoDisplayProcessor = VDP.current
