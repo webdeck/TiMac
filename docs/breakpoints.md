@@ -17,10 +17,10 @@ The Breakpoints window (⇧⌘B, `BreakpointsView`, `BreakpointsViewModel`) list
 
 | Field | Meaning |
 |---|---|
-| Address | Every kind but interrupt mask change. PC, word and CRU addresses round down to even; PC and word max >FFFE. A VDP or sound register, or a speech command, is a decimal number after "#" (#7), as in the hit text |
+| Address | Every kind but interrupt mask change. PC, word and CRU addresses round down to even; PC and word max >FFFE. VRAM addresses have 5 digits, to >2FFFF (a V9938's 192K), whatever the VDP; `Breakpoint.address` is a `UInt32` for them. A VDP or sound register, a V9938 palette entry or command, or a speech command, is a decimal number after "#" (#7), as in the hit text |
 | Label | PC, CPU memory, GPL PC and GROM kinds only: the address as a label of the program loaded, `LOOP` or `LOOP+4`, or for GPL PC and GROM of the console's or cartridge's GROM listing (`docs/object-files.md`, **Symbols**). Typing one sets Address; an unknown one changes nothing. Not saved: the JSON has only the address. Hit text shows labels too |
 | End | Optional, inclusive: a range from Address. Not for interrupt mask. A PC range stops at any instruction that starts in it (so resuming inside it stops at the next one). Kept ≥ Address; a CRU range covers at most 16 bits (End ≤ Address + 30) |
-| Value | Optional: hit only when `(value read or written & mask) == (Value & mask)`. Every kind but PC. 1 hex digit for the interrupt mask, 2 for bytes (byte memory, VRAM, GROM, VDP register), 3 for a sound register, 4 for words and CRU |
+| Value | Optional: hit only when `(value read or written & mask) == (Value & mask)`. Every kind but PC. 1 hex digit for the interrupt mask, 2 for bytes (byte memory, VRAM, GROM, VDP register), 3 for a sound register or a V9938 palette color (>RGB, 0–7 each), 4 for words and CRU |
 | Mask | Optional, all bits when empty; only with a Value |
 | Bank | PC and CPU memory kinds only. + fills it with the stopped PC's bank when it has one |
 
@@ -41,6 +41,8 @@ Every hook is `if Breakpoints.shared.isArmed { ... }`, one Bool load when nothin
 | ROM/RAM read | `MemoryBus.readByte`/`readWord`, before the scratchpad remap |
 | RAM write | `MemoryBus.writeByte` (after the read-before-write merge) / `writeWord`, before the scratchpad remap |
 | VRAM read/write, VDP register | `MemoryBus.mappedRead`/`mappedWrite` at >8800/>8C00 |
+| V9938 palette write, indirect register write | `MemoryBus.watchV9938Port`, from `mappedWrite` at >8C04 and >8C06, before the core gets the byte. The palette one hits on the second byte (`timac_v9938_palette_latch` has the first), with entry R#16 (raw value 26) |
+| V9938 command | `watchV9938Register`, when R#46 is written, directly or indirectly (raw value 27). `V9938Registers.commandDescription` reads the coordinates from R#32–R#45 |
 | Sound register write | `MemoryBus.mappedWrite` at >8400, after `TMS9919Sound.writeByte` decodes the byte |
 | SID register write | `SIDMaster99.write`, from `MemoryBus.writeWord` for >5800->5FFF while the card is on and selected (a word is two hits, low byte first) |
 | FORTi register write | `FORTi.write`, from `MemoryBus.mappedWrite` after the console chip's write, for >8400->87FF with A15 low and a chip bit set while the card is on; register and value as decoded by the lowest chip selected (raw value 25) |
@@ -66,8 +68,10 @@ Every hook is `if Breakpoints.shared.isArmed { ... }`, one Bool load when nothin
 - **VRAM address.** It comes from `vdp.address`:
   - a data write goes to it;
   - a data read returns the byte prefetched one behind it.
+  - On a V9938 it's the physical address (R#14 and the planar order of Graphic 6 and 7 applied, `VDP.dataPortAddress`), as in the VDP Explorer's VRAM tab, `peek` and the heat map.
+- **The V9938's command engine** writes VRAM without the ports, so VRAM breakpoints and the heat map don't see its bytes. The command breakpoint is there for that.
 - **GROM address.** A data read returns the byte prefetched earlier. `MemoryBus.gromCurrentByteAddress` records where it came from. Working it out from the address counter got the 8K page wrong after the address was set to a page's last byte. For example, the console's start-up GROM reads were reported at >1FFF, past the end of the GROM.
-- **VDP register writes.** `MemoryBus` keeps its own two-byte latch (`vdpLatchedByte`) so it works for every VDP. The PICO decodes in C. The register number is `& 0x07`, or `& 0x3f` for an unlocked F18A.
+- **VDP register writes.** `MemoryBus` keeps its own two-byte latch (`vdpLatchedByte`) so it works for every VDP. The PICO decodes in C. The register number is `& 0x07`, or `& 0x3f` for an unlocked F18A or a V9938 (which ignores a second byte of 11xxxxxx). A system reset clears the latch with the VDP (`forgetVDPLatch`); a reset between two bytes used to shift every later pair by one.
 - **CRU addresses** are shown and entered as R12 values (bit × 2).
 - **CRU values.** A CRU breakpoint's value holds its range's bits, the range start in bit 0 (LDCR/STCR order). Only the range bits the instruction moved are compared; the others are don't-care. With a Value, the instruction must move at least one masked bit. The hit names the transfer, for example "Wrote >0005 to CRU at R12 >0024 (3 bits) by >033C LDCR R1,3".
 
@@ -135,10 +139,10 @@ Kinds 16 (BASIC line) and 17 (BASIC variable write), detailed in `docs/basic-exp
   - Reads made by console ROM code (PC below >2000) at >4000–>5FFF are skipped. The console scans every CRU base for a DSR header at power-up and for each DSR call, and card interrupts too, so the check fired at every boot ("Read >00 from >4000 with no DSR selected by >0AEA CB *R2,@>000D", R12 = >1200).
 - **Uninitialized RAM/VRAM:**
   - **The maps.** One bit per byte, set by CPU writes, VRAM data writes, and Memory/VRAM Explorer edits. They're allocated only while the check is on.
-  - **What's tracked.** RAM tracks scratchpad and 32K by CPU address, and SuperAMS by physical offset. Cartridge and DSR RAM aren't tracked.
+  - **What's tracked.** VRAM is all 192K of a V9938; a command's destination is marked written when the command starts (`forEachCommandDestination`). RAM tracks scratchpad and 32K by CPU address, and SuperAMS by physical offset. Cartridge and DSR RAM aren't tracked.
   - **When they clear.** On every BLWP to vector >0000, which is reset and software's soft reset (QUIT).
   - **Turning a check on mid-run** starts its map as all written, so it fires only after the next reset. Clearing it instead made everything written earlier fire, and a value that's only ever read fired every frame: the ISR reads GPL R14 (>83FC) with `AB R14,@>8379` but never writes it.
-  - **Hits at power-up.** The console ROM reads uninitialized RAM (>837C, by `SZCB` at >006A, then registers such as >83CF and >83E1 by >07B2) and VRAM (>0000, at >0802).
+  - **Hits at power-up.** The console ROM reads uninitialized RAM (>837C, by `SZCB` at >006A, then registers such as >83CF and >83E1 by >07B2) and VRAM (>0000, >1000 and others at >0802 and >080A, as its GPL sizes and clears VRAM).
   - There's no uninitialized GRAM check: the only GRAM device, FinalGROM 99, loads its GRAM from an image. Raw value 10 was that check; `BreakpointSettings` decodes checks one by one and drops unknown ones.
 
 ## Saved settings

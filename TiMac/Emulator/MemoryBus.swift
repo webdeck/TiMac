@@ -568,6 +568,10 @@ class MemoryBus {
     /// The first byte of a two-byte VDP address or register write, for register breakpoints.
     /// Kept here, not in the VDP, so it works the same for every VDP.
     private var vdpLatchedByte: UInt8? = nil
+
+    /// The VDP was reset: it waits for a first byte again.
+    func forgetVDPLatch() { vdpLatchedByte = nil }
+
     private var gromAddressChanging: Bool = false
     /// The GROM address before the last increment, while `gromAddress` is still `next`: where a data write goes.
     /// Stepping back can't tell >FFFF (which wraps to >E000) from >DFFF under UberGROM rollover.
@@ -1143,12 +1147,30 @@ class MemoryBus {
         }
     }
 
-    /// The VRAM address the VDP data port is at, for the heat map and VRAM breakpoints.
-    /// shortcut: nil past >3FFF (a V9938), since both cover 16K; widen them to watch all 128K.
-    private func watchedVRAMAddress(_ portAddress: UInt16, readAhead: Bool) -> UInt16? {
+    /// The VRAM address the VDP data port is at, for the heat map and VRAM breakpoints; nil with no memory there.
+    private func watchedVRAMAddress(_ portAddress: UInt16, readAhead: Bool) -> Int? {
         guard !vdp.isV9938Port(portAddress) else { return nil }
         let address = vdp.dataPortAddress(readAhead: readAhead)
-        return address < 0x4000 ? UInt16(address) : nil
+        return address < V9938Registers.vramSize ? address : nil
+    }
+
+    /// Breakpoints on a V9938's palette port (>8C04) or indirect register port (>8C06, the register R#17 names).
+    private func watchV9938Port(_ portAddress: UInt16, _ value: UInt8) {
+        guard let registers = vdp.v9938State?.registers else { return }
+        if ((portAddress & 0x0002) != 0) {
+            watchV9938Register(registers[17] & 0x3f, value, registers)
+        } else if let first = vdp.v9938PaletteLatch {
+            // 0RRR0BBB, then 00000GGG
+            let rgb = UInt16(first & 0x70) << 4 | UInt16(value & 0x07) << 4 | UInt16(first & 0x07)
+            Breakpoints.shared.v9938PaletteWrite(registers[16] & 0x0f, rgb)
+        }
+    }
+
+    private func watchV9938Register(_ register: UInt8, _ value: UInt8, _ registers: V9938Registers) {
+        Breakpoints.shared.vdpRegisterWrite(Int(register), value, isUnlocked: true, numberWritten: Int(register))
+        if (register == 46) {
+            Breakpoints.shared.v9938Command(value, registers)
+        }
     }
 
     func readDeviceCRUBit(cruAddress: UInt16) -> Bool? {
@@ -1298,6 +1320,9 @@ class MemoryBus {
         case 0x8c00: // VDP Write
             if (vdp.isV9938Port(address)) {
                 // The palette or an indirect register: the address latch isn't involved
+                if (Breakpoints.shared.isArmed) {
+                    watchV9938Port(address, value)
+                }
             } else if ((address & 0x0002) == 0) {
                 vdpLatchedByte = nil
                 if (Breakpoints.shared.isArmed || HeatMap.shared.isRecording), let vramAddress = watchedVRAMAddress(address, readAhead: false) {
@@ -1311,9 +1336,15 @@ class MemoryBus {
             } else if let first = vdpLatchedByte {
                 vdpLatchedByte = nil
                 if (Breakpoints.shared.isArmed && (value & 0x80) != 0) {
-                    let hasMoreRegisters = vdp.isUnlocked || vdp.v9938State != nil
-                    Breakpoints.shared.vdpRegisterWrite(Int(value & (hasMoreRegisters ? 0x3f : 0x07)), first, isUnlocked: hasMoreRegisters,
-                                                        numberWritten: Int(value & 0x3f))
+                    if let registers = vdp.v9938State?.registers {
+                        // A V9938 ignores a second byte of 11xxxxxx
+                        if ((value & 0x40) == 0) {
+                            watchV9938Register(value & 0x3f, first, registers)
+                        }
+                    } else {
+                        Breakpoints.shared.vdpRegisterWrite(Int(value & (vdp.isUnlocked ? 0x3f : 0x07)), first, isUnlocked: vdp.isUnlocked,
+                                                            numberWritten: Int(value & 0x3f))
+                    }
                 }
             } else {
                 vdpLatchedByte = value

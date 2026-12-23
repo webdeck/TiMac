@@ -503,6 +503,7 @@ final class ObjectFileModel {
 
         let vdp = VDP.current
         vdp.reset()
+        bus.forgetVDPLatch()
         for (register, value) in [0x00, 0xe0, 0x00, 0x0e, 0x01, 0x06, 0x00, isOptionFive ? 0xf3 : 0xf5].enumerated() {
             vdp.setRegister(register, UInt8(value))
         }

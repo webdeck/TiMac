@@ -120,7 +120,7 @@ final class BasicViewModel: RefreshableViewModel {
         if (hasLineBreakpoint(line)) {
             breakpoints.breakpoints.removeAll { $0.kind == .basicLine && Int($0.address) == line }
         } else {
-            breakpoints.breakpoints.append(Breakpoint(kind: .basicLine, address: UInt16(line)))
+            breakpoints.breakpoints.append(Breakpoint(kind: .basicLine, address: UInt32(line)))
         }
     }
 

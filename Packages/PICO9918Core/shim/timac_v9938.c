@@ -51,6 +51,11 @@ uint32_t timac_v9938_address(pico9918_t* tms9918, int offset)
   return address;
 }
 
+int timac_v9938_palette_latch(pico9918_t* tms9918)
+{
+  return tms9918->v9938.palStage ? tms9918->v9938.palLatch : -1;
+}
+
 uint8_t* timac_v9938_vram(pico9918_t* tms9918)
 {
   return tms9918->vram.bytes;

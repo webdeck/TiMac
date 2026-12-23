@@ -165,6 +165,46 @@ extension V9938Registers {
     /// Which ends a command has: a fill, line or transfer in has no source in VRAM
     static func hasCommandSource(_ op: UInt8) -> Bool { [0x4, 0x6, 0x9, 0xA, 0xD, 0xE].contains(op) }
     static func hasCommandDestination(_ op: UInt8) -> Bool { op == 0x5 || (op >= 0x7 && op != 0xA) }
+
+    /// A 9- or 10-bit value in two command registers
+    private func pair(_ low: Int, _ highBits: UInt8) -> Int { int(low) | Int(self[low + 1] & highBits) << 8 }
+
+    /// `LMMV (fill, by dots) to 66, 283, 10 × 20`, for `value` written to R#46
+    func commandDescription(_ value: UInt8) -> String {
+        let op = value >> 4
+        guard let name = Self.commandName(op) else { return "STOP" }
+        var text = name
+        if (Self.hasCommandSource(op)) {
+            text += " from \(pair(32, 1)), \(pair(34, 3))"
+        }
+        if (Self.hasCommandDestination(op)) {
+            text += " to \(pair(36, 1)), \(pair(38, 3))"
+        }
+        if (op >= 0x7) {
+            text += ", \(pair(40, 3)) × \(pair(42, 3))"
+        }
+        return isBitmap ? text : text + ", ignored outside Graphic 4 to 7"
+    }
+
+    /// Every byte of the lines command `op` can write, wherever on them it draws.
+    func forEachCommandDestination(_ op: UInt8, _ body: (Int) -> Void) {
+        guard isBitmap, Self.hasCommandDestination(op) else { return }
+        let argument = self[45]
+        let count: Int
+        switch op {
+        case 0x5: count = 1
+        case 0x7: count = pair((argument & 0x01) != 0 ? 40 : 42, 3) + 1  // MAJ: the long side runs down
+        default:  count = pair(42, 3) == 0 ? 1024 : pair(42, 3)
+        }
+        let banks = (argument & 0x20) != 0 ? [0x20000] : isPlanar ? [0, 0x10000] : [0]
+        let mask = (argument & 0x20) != 0 || isPlanar ? 511 : 1023
+        for line in 0..<count {
+            let y = (pair(38, 3) + ((argument & 0x08) != 0 ? -line : line)) & mask
+            for bank in banks {
+                for byte in 0..<128 { body(bank + y * 128 + byte) }
+            }
+        }
+    }
 }
 
 
@@ -258,6 +298,8 @@ protocol VideoDisplayProcessor: AnyObject {
 
     /// `portAddress` is a V9938's palette or indirect register port, not the data or address port.
     func isV9938Port(_ portAddress: UInt16) -> Bool
+    /// The first byte of a V9938 palette write waiting for its second
+    var v9938PaletteLatch: UInt8? { get }
     /// The VRAM address of the data port's next write, or of the byte its next read returns, which was
     /// fetched ahead. Past >3FFF on a V9938.
     func dataPortAddress(readAhead: Bool) -> Int
@@ -360,6 +402,7 @@ extension VideoDisplayProcessor {
 
     var v9938State: V9938State? { nil }
     func isV9938Port(_ portAddress: UInt16) -> Bool { false }
+    var v9938PaletteLatch: UInt8? { nil }
     func dataPortAddress(readAhead: Bool) -> Int {
         (Int(address) - (readAhead ? 1 : 0)) & 0x3fff
     }

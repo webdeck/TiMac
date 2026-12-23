@@ -548,6 +548,7 @@ final class TMS9900CPU: @unchecked Sendable {
             prepare?()
             cru.reset()
             VDP.current.reset()
+            memory.forgetVDPLatch()
             TMS9919Sound.shared.reset()
             SIDMaster99.shared.powerUp()
             MechatronicsMouse.shared.reset()

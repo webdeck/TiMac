@@ -541,12 +541,14 @@ The types of breakpoints are:
 - **ROM/RAM read byte**: When a memory read matches the provided address range and optional value/mask.
 - **RAM write byte**: When a memory write matches the provided address range and optional value/mask.
 - **VRAM read**: When a video memory read matches the provided address range and optional value/mask.
-- **VRAM write**: When a video memory write matches the provided address range and optional value/mask.
+- **VRAM write**: When a video memory write matches the provided address range and optional value/mask.  On a V9938, addresses go up to `>2FFFF`, as in the VDP Explorer's **VRAM** tab.  Memory changed by its drawing commands doesn't count; use **V9938 command** for those.
 - **GROM/GRAM read**: When a GROM/GRAM memory read matches the provided address range and optional value/mask.
 - **GRAM write**: When a GRAM memory write matches the provided address range and optional value/mask.
 - **CRU read**: When a CRU read matches the provided address range and optional value/mask.
 - **CRU write**: When a CRU write matches the provided address range and optional value/mask.
-- **VDP register write**: When a VDP register write matches the provided register range and optional value/mask.
+- **VDP register write**: When a VDP register write matches the provided register range and optional value/mask.  On a V9938 this includes writes through its indirect register port (`>8C06`).
+- **V9938 palette write**: When a palette entry in the provided range (`#0`–`#15`) is written through the V9938's palette port (`>8C04`) and its color, three digits `>RGB` of 0–7, matches the optional value/mask.
+- **V9938 command**: When the V9938 is given a drawing command in the provided range (`#0`–`#15`, the first digit of register 46: `#0` is STOP, `#12` HMMV, `#13` HMMM, `#15` HMMC).  The message shows the command and its coordinates.  Value and mask do not apply.
 - **ROM/RAM read word**: When a memory read matches the provided address range and optional value/mask.
 - **RAM write word**: When a memory write matches the provided address range and optional value/mask.
 - **Interrupt mask change**: When the interrupt mask changes (and optionally matches the provided value/mask).
@@ -702,7 +704,7 @@ If the SuperAMS, the Myarc card, the CorComp card or the Horizon RAMdisk is enab
 ### Heat Map
 
 **Window** > **Heat Map** (`⇧⌘H`) shows which bytes the CPU reads (green), writes (red) and executes (blue), recorded while the window is open.  Time is the emulator's: paused, nothing ages.
-- **CPU**, **VRAM**, **GROM** and **Banked** tabs.  **Banked** has a picker for each banked memory used so far: SuperAMS, Myarc, CorComp and Horizon RAM by physical page, cartridge ROM banks, GROM bases, the P-Code card's GROMs, and each card's DSR space.  Ports (>8400–>9FFF) and card registers aren't memory, so they never show.  VRAM counts the CPU's accesses through the VDP ports, not the VDP's own drawing.
+- **CPU**, **VRAM**, **GROM** and **Banked** tabs.  **Banked** has a picker for each banked memory used so far: SuperAMS, Myarc, CorComp and Horizon RAM by physical page, cartridge ROM banks, GROM bases, the P-Code card's GROMs, and each card's DSR space.  Ports (>8400–>9FFF) and card registers aren't memory, so they never show.  VRAM counts the CPU's accesses through the VDP ports, not the VDP's own drawing or a V9938's commands; on a V9938 it covers all 192K.
 - **Read**, **Write** and **Execute** turn each kind on or off.  **Count** shows how often a byte was used in the range (**Log scale** keeps one busy loop from hiding the rest); **Recency** shows how recently, fading out over the range.
 - **Range** is 1–60 seconds, or **Since reset**.  **Reset** clears everything, running or paused.
 - The map on the left is the whole space (for big banked spaces like SuperAMS, only the 4K blocks used so far).  Drag over rows to show them in detail on the right (up to 16K), or click to center on a point.  In the detail, each cell is a byte: hover for its counts, when it was last used and the PC that used it; click to open it in the Memory, VDP, GROM or Module Explorer (cartridge ROM), or the Memory Explorer's card or DSR source for banked spaces.

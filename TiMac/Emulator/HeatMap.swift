@@ -466,7 +466,7 @@ extension MemoryBus {
     }
 
     /// A VRAM read or write through the VDP ports.
-    func recordVRAMHeat(_ vramAddress: UInt16, _ layer: HeatLayer) {
-        HeatMap.shared.record(HeatMap.shared.vram, Int(vramAddress), layer, pc: TMS9900CPU.shared.instrPC)
+    func recordVRAMHeat(_ vramAddress: Int, _ layer: HeatLayer) {
+        HeatMap.shared.record(HeatMap.shared.vram, vramAddress, layer, pc: TMS9900CPU.shared.instrPC)
     }
 }

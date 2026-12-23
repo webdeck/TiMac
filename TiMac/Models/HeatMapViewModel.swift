@@ -337,7 +337,12 @@ final class HeatMapViewModel: RefreshableViewModel {
             app.openWindowAction?(.memoryExplorer)
         case .vram:
             app.vdpViewModel.selectedTab = .vram
-            app.vdpMemoryViewModel.revealHex(offset)
+            if (VDP.current.v9938State != nil) {
+                app.v9938MemoryViewModel.showCardPage(V9938VRAMPages.name, offset / V9938VRAMPages.pageSize)
+                app.v9938MemoryViewModel.revealHex(offset)
+            } else {
+                app.vdpMemoryViewModel.revealHex(offset)
+            }
             app.openWindowAction?(.vdpExplorer)
         case .grom:
             app.gromMemoryViewModel.revealHex(offset)

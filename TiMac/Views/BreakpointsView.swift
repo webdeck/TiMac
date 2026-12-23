@@ -16,7 +16,7 @@ private struct BreakpointRow: Identifiable {
     var id: UUID { breakpoint.id }
     var enabledKey: Int { breakpoint.isEnabled ? 1 : 0 }
     var kindKey: String { breakpoint.kind.label }
-    var address: UInt16 { breakpoint.address }
+    var address: UInt32 { breakpoint.address }
     var bankKey: Int { breakpoint.bank ?? -1 }
     var endKey: Int { breakpoint.endAddress.map { Int($0) } ?? -1 }
     var valueKey: Int { breakpoint.value.map { Int($0) } ?? -1 }
@@ -182,7 +182,18 @@ struct BreakpointsView: View {
                     } else {
                         HStack(spacing: 2) {
                             Text(">")
-                            HexField(value: binding(row.id).address, isEditable: true)
+                            if (row.breakpoint.kind.isVRAM) {
+                                // Five digits, for a V9938's 192K
+                                CommitTextField(text: String(format: "%05X", row.breakpoint.address)) { text in
+                                    if let address = UInt32(text.trimmingCharacters(in: .whitespaces).trimmingPrefix(">"), radix: 16) {
+                                        binding(row.id).wrappedValue.address = address
+                                    }
+                                }
+                                .modifier(HexTextFieldSizeModifier(numCharacters: 5))
+                            } else {
+                                HexField(value: Binding(get: { UInt16(truncatingIfNeeded: row.breakpoint.address) },
+                                                        set: { binding(row.id).wrappedValue.address = UInt32($0) }), isEditable: true)
+                            }
                         }
                     }
                 }
@@ -195,7 +206,7 @@ struct BreakpointsView: View {
                     // Typing a label sets the address, and the bank if it's in one; an unknown one changes nothing
                     CommitTextField(text: row.labelKey) { text in
                         if let label = row.breakpoint.kind.address(of: text, bank: row.breakpoint.bank) {
-                            binding(row.id).wrappedValue.address = label.address
+                            binding(row.id).wrappedValue.address = UInt32(label.address)
                             if let bank = label.bank {
                                 binding(row.id).wrappedValue.bank = bank
                             }
@@ -208,7 +219,7 @@ struct BreakpointsView: View {
 
             TableColumn("End", value: \.endKey) { row in
                 if (row.breakpoint.kind.hasRange) {
-                    optionalHex(binding(row.id).endAddress, "–", digits: 4,
+                    optionalHex(binding(row.id).endAddress, "–", digits: row.breakpoint.kind.isVRAM ? 5 : 4,
                                 decimal: row.breakpoint.kind.isRegisterNumber)
                 }
             }
@@ -289,14 +300,14 @@ struct BreakpointsView: View {
 
     /// The ">" hides while empty, so the prompt shows alone and the column stays lined up.
     /// `decimal`: a VDP register number, "#" and no leading zeros.
-    private func optionalHex(_ value: Binding<UInt16?>, _ prompt: String, digits: Int, decimal: Bool = false) -> some View {
+    private func optionalHex<Value: FixedWidthInteger & UnsignedInteger & Codable>(_ value: Binding<Value?>, _ prompt: String, digits: Int, decimal: Bool = false) -> some View {
         let isEmpty = value.wrappedValue == nil
         return HStack(spacing: 2) {
             Text(decimal ? "#" : ">").opacity(isEmpty ? 0 : 1)
             // Sized to the digits, as the Address field, so the prefix sits next to the value
             Group {
                 if (decimal) {
-                    TextField("", value: value, format: .number)
+                    TextField("", value: value, format: IntegerFormatStyle<Value>())
                         .modifier(HexTextFieldSizeModifier(numCharacters: value.wrappedValue.map { max(2, String($0).count) } ?? 3))
                 } else {
                     TextField("", value: value, format: HexFormatStyle(digits: digits))
@@ -320,7 +331,7 @@ struct BreakpointsView: View {
                 guard let index = model.breakpoints.firstIndex(where: { $0.id == id }) else { return }
                 var bp = newValue
                 let kind = bp.kind
-                let even: UInt16 = kind.isEven ? 0xfffe : 0xffff
+                let even: UInt32 = kind.isEven ? ~1 : ~0
                 bp.address = min(bp.address, kind.maxAddress) & even
                 if (kind.hasRange), let end = bp.endAddress {
                     var top = kind.maxAddress

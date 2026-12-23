@@ -428,9 +428,7 @@ struct MCPTools {
                     // The editor's addresses are 16 bits, and a V9938 has 192K
                     if (space == "vram") {
                         VDP.current.pokeVRAM(address, byte)
-                        if (address < VDP.current.vram.bytes.count) {
-                            Breakpoints.shared.markVRAMEdited(address)
-                        }
+                        Breakpoints.shared.markVRAMEdited(address)
                     } else {
                         editor.write(UInt16(address), byte)
                     }
@@ -1874,7 +1872,7 @@ struct MCPTools {
             A for any element of array A, or B(1,2); stops at the start of the line after the write; \
             "condition": any (default, even the same value), eq, ne, lt, le, gt, ge with "number" (or "text" \
             for eq/ne on a string), or range with "low", "high", "lowInclusive", "highInclusive"), 18 p-code PC (address of a p-code instruction; bank = the memory it is in: 0 CPU RAM, 1 VDP \
-            RAM, 2 P-Code GROM, 3 console GROM, none = any), 19 P-Code GROM read, 24 SID register write (the SID Master 99; address = register 0-31, value = the byte), 25 FORTi register write (any of its chips; address = register 0-7, value as kind 14). checks: \
+            RAM, 2 P-Code GROM, 3 console GROM, none = any), 19 P-Code GROM read, 24 SID register write (the SID Master 99; address = register 0-31, value = the byte), 25 FORTi register write (any of its chips; address = register 0-7, value as kind 14), 26 V9938 palette write (address = entry 0-15, value = >RGB, 0-7 each), 27 V9938 command (address = R#46's high nibble: 0 STOP, 4 POINT, 5 PSET, 6 SRCH, 7 LINE, 8 LMMV, 9 LMMM, 10 LMCM, 11 LMMC, 12 HMMV, 13 HMMM, 14 YMMM, 15 HMMC). VRAM addresses go to >2FFFF on a V9938, in peek's order. checks: \
             numbers, as listed with their labels in the reply.
             """,
         inputSchema: [

@@ -38,6 +38,8 @@ enum BreakpointKind: Int, Codable, CaseIterable, Identifiable {
     case mbxCommand
     case sidRegisterWrite
     case fortiRegisterWrite
+    case v9938PaletteWrite
+    case v9938Command
 
     var id: Int { rawValue }
 
@@ -69,6 +71,8 @@ enum BreakpointKind: Int, Codable, CaseIterable, Identifiable {
         case .mbxCommand:       return "MBX command"
         case .sidRegisterWrite: return "SID register write"
         case .fortiRegisterWrite: return "FORTi register write"
+        case .v9938PaletteWrite: return "V9938 palette write"
+        case .v9938Command:     return "V9938 command"
         }
     }
 
@@ -83,7 +87,8 @@ enum BreakpointKind: Int, Codable, CaseIterable, Identifiable {
     var hasLabel: Bool { hasGPLLabel || self == .pc || self == .memoryRead || self == .memoryWrite || self == .memoryReadWord || self == .memoryWriteWord }
 
     /// `LOOP+4`, the label of an address of this kind. Without a bank, one in a cartridge's ROM has to be right in all.
-    func location(_ address: UInt16, bank: Int? = nil) -> String? {
+    func location(_ address: some FixedWidthInteger & UnsignedInteger, bank: Int? = nil) -> String? {
+        let address = UInt16(truncatingIfNeeded: address)
         return hasGPLLabel ? SymbolTable.currentGPL.gplLocation(address, read: { MemoryBus.shared.gromMemory.getByte($0) })
             : hasLabel ? SymbolTable.all.location(address, bank: bank) : nil
     }
@@ -96,7 +101,9 @@ enum BreakpointKind: Int, Codable, CaseIterable, Identifiable {
     }
 
     /// The address is a register number, shown in decimal after "#"
-    var isRegisterNumber: Bool { self == .vdpRegisterWrite || self == .soundRegisterWrite || self == .speechCommand || self == .mbxCommand || self == .sidRegisterWrite || self == .fortiRegisterWrite }
+    var isRegisterNumber: Bool { self == .vdpRegisterWrite || self == .soundRegisterWrite || self == .speechCommand || self == .mbxCommand || self == .sidRegisterWrite || self == .fortiRegisterWrite || self == .v9938PaletteWrite || self == .v9938Command }
+
+    var isVRAM: Bool { self == .vramRead || self == .vramWrite }
 
     var isMBX: Bool { self == .mbxPC || self == .mbxRead || self == .mbxWrite || self == .mbxCommand }
 
@@ -104,21 +111,22 @@ enum BreakpointKind: Int, Codable, CaseIterable, Identifiable {
     var isBasic: Bool { self == .basicLine || self == .basicVariable }
 
     var hasAddress: Bool { self != .interruptMask && self != .basicVariable }
-    var hasValue: Bool { self != .pc && self != .gplPC && self != .pcodePC && self != .mbxPC && self != .mbxCommand && !isBasic }
+    var hasValue: Bool { self != .pc && self != .gplPC && self != .pcodePC && self != .mbxPC && self != .mbxCommand && self != .v9938Command && !isBasic }
     var hasRange: Bool { self != .interruptMask && !isBasic }
     /// Addresses round down to even: instructions, words, and CRU R12 values (bit number x 2).
     var isEven: Bool { self == .pc || self == .memoryReadWord || self == .memoryWriteWord || self == .cruRead || self == .cruWrite }
 
     /// The largest address the kind takes.
-    var maxAddress: UInt16 {
+    var maxAddress: UInt32 {
         switch self {
-        case .vramRead, .vramWrite: return 0x3fff
+        case .vramRead, .vramWrite: return UInt32(V9938Registers.vramSize - 1)
         case .cruRead, .cruWrite:   return 0x1ffe
         case .vdpRegisterWrite:     return 0x3f
         case .soundRegisterWrite, .fortiRegisterWrite: return 0x07
         case .sidRegisterWrite:     return 0x1f
         case .speechCommand:        return 0x07
-        case .mbxCommand:           return UInt16(MBXLinkLog.commandNames.count - 1)
+        case .mbxCommand:           return UInt32(MBXLinkLog.commandNames.count - 1)
+        case .v9938PaletteWrite, .v9938Command: return 0x0f
         case .interruptMask:        return 0
         case .basicLine:            return 32767
         case .basicVariable:        return 0
@@ -131,12 +139,13 @@ enum BreakpointKind: Int, Codable, CaseIterable, Identifiable {
 struct Breakpoint: Codable, Identifiable, Equatable {
     var id = UUID()
     var kind: BreakpointKind = .pc
-    var address: UInt16 = 0
+    /// 16 bits, but for a V9938's VRAM
+    var address: UInt32 = 0
     /// nil: any bank
     var bank: Int? = nil
     var isEnabled = true
     /// nil: just `address`
-    var endAddress: UInt16? = nil
+    var endAddress: UInt32? = nil
     /// nil: any value
     var value: UInt16? = nil
     /// nil: all bits
@@ -157,16 +166,17 @@ struct Breakpoint: Codable, Identifiable, Equatable {
     var highInclusive: Bool? = nil
 
     /// A CRU range covers at most 16 bits.
-    static let maxCRUSpan: UInt16 = 30
+    static let maxCRUSpan: UInt32 = 30
 
     /// The largest value (and mask) the breakpoint takes.
     var valueMax: UInt16 {
         switch kind {
-        case .pc, .gplPC, .pcodePC, .mbxPC, .mbxCommand, .basicLine, .basicVariable: return 0
+        case .pc, .gplPC, .pcodePC, .mbxPC, .mbxCommand, .v9938Command, .basicLine, .basicVariable: return 0
         case .interruptMask:                 return 0xf
         case .memoryReadWord, .memoryWriteWord: return 0xffff
         case .soundRegisterWrite, .fortiRegisterWrite: return 0x3ff
         case .speechCommand:                 return 0x7fff
+        case .v9938PaletteWrite:             return 0x777
         case .cruRead, .cruWrite:
             let bits = Int(((endAddress ?? address) &- address) / 2) + 1
             return UInt16(truncatingIfNeeded: (1 << bits) - 1)
@@ -174,7 +184,7 @@ struct Breakpoint: Codable, Identifiable, Equatable {
         }
     }
 
-    func contains(_ a: UInt16) -> Bool {
+    func contains(_ a: some FixedWidthInteger & UnsignedInteger) -> Bool {
         return a >= address && a <= (endAddress ?? address)
     }
 
@@ -384,7 +394,7 @@ final class Breakpoints: @unchecked Sendable {
         if (!checks.contains(.uninitializedVRAMRead)) {
             writtenVRAM = nil
         } else if (writtenVRAM == nil) {
-            writtenVRAM = WrittenMap(bytes: 0x4000, isWritten: true)
+            writtenVRAM = WrittenMap(bytes: V9938Registers.vramSize, isWritten: true)
         }
         isArmed = !checks.isEmpty || breakpoints.contains { $0.isEnabled }
     }
@@ -415,7 +425,7 @@ final class Breakpoints: @unchecked Sendable {
             writtenSAMS = WrittenMap(bytes: MemoryBus.shared.sams.memorySize)
         }
         if (writtenVRAM != nil) {
-            writtenVRAM = WrittenMap(bytes: 0x4000)
+            writtenVRAM = WrittenMap(bytes: V9938Registers.vramSize)
         }
     }
 
@@ -449,7 +459,7 @@ final class Breakpoints: @unchecked Sendable {
         }
     }
 
-    private func match(_ kind: BreakpointKind, _ address: UInt16, _ value: UInt16 = 0, _ what: @autoclosure () -> String) {
+    private func match(_ kind: BreakpointKind, _ address: some FixedWidthInteger & UnsignedInteger, _ value: UInt16 = 0, _ what: @autoclosure () -> String) {
         for bp in byKind[kind.rawValue] where bp.contains(address) && bp.matches(value) {
             // A PC breakpoint stops before its instruction runs
             hit(.breakpoint(bp.id), what(), byInstruction: kind != .pc)
@@ -748,17 +758,23 @@ final class Breakpoints: @unchecked Sendable {
 
     // MARK: VDP
 
-    func vramRead(_ address: UInt16, _ value: UInt8) {
-        match(.vramRead, address, UInt16(value), "Read >\(value.hex()) from VRAM >\(address.hex())")
-        if (writtenVRAM?[Int(address & 0x3fff)] == false) {
-            check(.uninitializedVRAMRead, "Read >\(value.hex()) from uninitialized VRAM >\(address.hex())")
+    /// Four digits, or five past the first 64K
+    private static func vramHex(_ address: Int) -> String { String(format: ">%04X", address) }
+
+    /// `address`: as in the VDP Explorer's VRAM tab, so interleaved in Graphic 6 and 7.
+    func vramRead(_ address: Int, _ value: UInt8) {
+        match(.vramRead, UInt32(address), UInt16(value), "Read >\(value.hex()) from VRAM \(Self.vramHex(address))")
+        if (writtenVRAM?[address] == false) {
+            check(.uninitializedVRAMRead, "Read >\(value.hex()) from uninitialized VRAM \(Self.vramHex(address))")
         }
     }
 
-    func vramWrite(_ address: UInt16, _ value: UInt8) {
-        writtenVRAM?[Int(address & 0x3fff)] = true
-        match(.vramWrite, address, UInt16(value), "Wrote >\(value.hex()) to VRAM >\(address.hex())")
-        noteBasicWrite(address, inCPU: false)
+    func vramWrite(_ address: Int, _ value: UInt8) {
+        writtenVRAM?[address] = true
+        match(.vramWrite, UInt32(address), UInt16(value), "Wrote >\(value.hex()) to VRAM \(Self.vramHex(address))")
+        if (address < 0x4000) {
+            noteBasicWrite(UInt16(address), inCPU: false)
+        }
     }
 
     /// A write to bytes a BASIC variable breakpoint watches, tested at the line done return.
@@ -771,7 +787,21 @@ final class Breakpoints: @unchecked Sendable {
 
     /// A VRAM view edit.
     func markVRAMEdited(_ address: Int) {
-        writtenVRAM?[address & 0x3fff] = true
+        writtenVRAM?[address] = true
+    }
+
+    /// A V9938 palette entry set through >8C04, as 0x0RGB with three bits a channel.
+    func v9938PaletteWrite(_ entry: UInt8, _ rgb: UInt16) {
+        match(.v9938PaletteWrite, entry, rgb, "Wrote >\(String(format: "%03X", rgb)) to V9938 palette entry \(entry)")
+    }
+
+    /// A write to R#46. `registers`: with the command's other registers as they start it.
+    func v9938Command(_ value: UInt8, _ registers: V9938Registers) {
+        match(.v9938Command, value >> 4, 0, "V9938 command \(registers.commandDescription(value))")
+        // The engine writes VRAM without the ports: its destination counts as written
+        if (writtenVRAM != nil) {
+            registers.forEachCommandDestination(value >> 4) { writtenVRAM?[$0] = true }
+        }
     }
 
     /// A write to >8400: the register it changed and its new value (10-bit period, 4-bit attenuation, 3-bit noise control).
@@ -905,7 +935,7 @@ final class Breakpoints: @unchecked Sendable {
             for index in 0..<count {
                 let r12 = ((bitAddress &+ UInt16(index)) & 0x0fff) << 1
                 if (bp.contains(r12)) {
-                    let bit = UInt16(1) << ((r12 - bp.address) / 2)
+                    let bit = UInt16(1) << ((UInt32(r12) - bp.address) / 2)
                     moved |= bit
                     if ((bits >> index) & 1 != 0) {
                         got |= bit

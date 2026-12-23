@@ -335,6 +335,11 @@ final class PICO9918VDP: VideoDisplayProcessor {
         return lock.withLockUnchecked { timac_v9938_has_ports(core) }
     }
 
+    var v9938PaletteLatch: UInt8? {
+        guard isV9938 else { return nil }
+        return lock.withLockUnchecked { UInt8(exactly: timac_v9938_palette_latch(core)) }
+    }
+
     func dataPortAddress(readAhead: Bool) -> Int {
         guard isV9938 else { return (Int(address) - (readAhead ? 1 : 0)) & (Self.vramSize - 1) }
         return lock.withLockUnchecked { Int(timac_v9938_address(core, readAhead ? -1 : 0)) }
@@ -856,9 +861,7 @@ final class V9938VRAMPages: PagedCardRAM {
     func setPhysicalByte(_ offset: Int, _ value: UInt8) {
         let address = offset % vdp.v9938VRAM.capacity
         vdp.pokeVRAM(address, value)
-        if (address < vdp.vram.capacity) {
-            Breakpoints.shared.markVRAMEdited(address)
-        }
+        Breakpoints.shared.markVRAMEdited(address)
     }
 
     func ramHeatOffset(_ address: UInt16) -> Int? { nil }

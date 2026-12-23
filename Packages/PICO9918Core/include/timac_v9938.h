@@ -24,6 +24,9 @@ bool timac_v9938_has_ports(pico9918_t* tms9918);
 /// 0xFFFFFFFF with no memory behind it
 uint32_t timac_v9938_address(pico9918_t* tms9918, int offset);
 
+/// The first byte of a palette write waiting for its second, or -1
+int timac_v9938_palette_latch(pico9918_t* tms9918);
+
 uint8_t* timac_v9938_vram(pico9918_t* tms9918);
 
 /// Status register `reg`, without the side effects of reading it

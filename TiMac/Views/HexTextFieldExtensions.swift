@@ -94,19 +94,19 @@ class HexByteFormatter: Formatter {
 
 
 /// Hex for `TextField(value:format:)` with an optional binding: empty text is nil.
-struct HexFormatStyle: ParseableFormatStyle {
+struct HexFormatStyle<Value: FixedWidthInteger & UnsignedInteger & Codable>: ParseableFormatStyle {
     var digits = 4
 
     var parseStrategy: Strategy { Strategy() }
 
-    func format(_ value: UInt16) -> String {
+    func format(_ value: Value) -> String {
         let s = String(value, radix: 16, uppercase: true)
         return String(repeating: "0", count: max(0, digits - s.count)) + s
     }
 
     struct Strategy: ParseStrategy {
-        func parse(_ value: String) throws -> UInt16 {
-            guard let v = UInt16(value.trimmingCharacters(in: .whitespaces).trimmingPrefix(">"), radix: 16) else {
+        func parse(_ value: String) throws -> Value {
+            guard let v = Value(value.trimmingCharacters(in: .whitespaces).trimmingPrefix(">"), radix: 16) else {
                 throw CocoaError(.formatting)
             }
             return v

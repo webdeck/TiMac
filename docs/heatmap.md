@@ -8,7 +8,7 @@
 - Layers: **Read** (CPU data reads with an instruction, as breakpoints count them), **Write**, **Execute** (`TMS9900CPU.fetchAtPC`, flagged by `MemoryBus.isInstructionFetch`). `isFetching` reads that aren't fetches (a MOV's discarded destination read) count as nothing. Debugger peeks and pokes (no instruction, or `ignoreSideEffects`) don't count.
 - A word access counts both bytes; a byte access one. Read-before-write of a byte write isn't a read.
 - Not memory, so not counted: the ports >8400->9FFF, the SAMS mapper registers at >4000 (mapper access on), >4000->5FFF with no card selected, and card registers (`DSRMemoryPool.heatOffset` returns nil: the FD1771/WD ports, HFDC tape/HDC/clock, TIPI's >5FF8->5FFF). Scratchpad mirrors count at >83xx.
-- VRAM: CPU accesses through >8800/>8C00 only (the byte read is the one behind the address register's prefetch); the VDP's own rendering isn't counted.
+- VRAM: CPU accesses through >8800/>8C00 only (the byte read is the one behind the address register's prefetch); the VDP's own rendering isn't counted, nor a V9938's command engine.
 - GROM: the data port, by GROM address (all bases folded into the GROM tab).
 
 ## Spaces
@@ -16,7 +16,7 @@
 | Tab | Space | Offset |
 |---|---|---|
 | CPU | `CPU` | CPU address |
-| VRAM | `VRAM` | VRAM address |
+| VRAM | `VRAM` | VRAM address; on a V9938 the physical one, to >2FFFF (over 64K only the 4K blocks used show). A click opens the VDP Explorer's VRAM tab at its page |
 | GROM | `GROM` | GROM address |
 | Banked | `SAMS RAM`, `Myarc RAM`, `CorComp RAM`, `Horizon RAM` | Physical offset in the card's RAM (`PagedCardRAM.ramHeatOffset`); Horizon includes the >5800 window pages and RAMBO at >6000 |
 | Banked | `Cartridge ROM` | `Module.currentRomBank` × 8K + (address − >6000) |

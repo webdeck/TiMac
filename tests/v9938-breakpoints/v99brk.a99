@@ -1,0 +1,76 @@
+* Uses every V9938 port once, for the breakpoints and the heat map. See README.md.
+       DEF  START
+       AORG >A000
+START  LWPI >8300
+       LIMI 0
+       LI   R3,REGS
+REG    MOV  *R3+,R0          register and value, through >8C02
+       JEQ  PAL
+       SWPB R0
+       MOVB R0,@>8C02
+       SWPB R0
+       MOVB R0,@>8C02
+       JMP  REG
+PAL    LI   R0,>5203         palette entry 5: red 5, blue 2, then green 3
+       MOVB R0,@>8C04
+       SWPB R0
+       MOVB R0,@>8C04
+IND    LI   R3,FILL          R#36 to R#46, through >8C06
+       LI   R4,11
+INDLP  MOVB *R3+,@>8C06
+       DEC  R4
+       JNE  INDLP
+       BL   @WAIT
+       LI   R0,>2091         R#17 at R#32: a copy, with its source
+       BL   @CTRL
+       LI   R3,COPY
+       LI   R4,15
+COPYLP MOVB *R3+,@>8C06
+       DEC  R4
+       JNE  COPYLP
+       BL   @WAIT
+WRITE  LI   R0,>068E         page 6: >18000
+       BL   @CTRL
+       LI   R0,>3452         >1234, to write
+       BL   @CTRL
+       LI   R0,>7700
+       MOVB R0,@>8C00        >77 to >19234
+READOK LI   R0,>048E         page 4: >10000
+       BL   @CTRL
+       LI   R0,>050A         >0A05, in the fill
+       BL   @CTRL
+       MOVB @>8800,R1        >AA from >10A05
+READCP LI   R0,>052C         >2C05, in the copy
+       BL   @CTRL
+       MOVB @>8800,R1        >AA from >12C05
+READNO LI   R0,>058E         page 5: >14000
+       BL   @CTRL
+       LI   R0,>0010         >1000, never written
+       BL   @CTRL
+       MOVB @>8800,R1        from >15000
+DONE   JMP  DONE
+
+* R0's two bytes to the address port
+CTRL   MOVB R0,@>8C02
+       SWPB R0
+       MOVB R0,@>8C02
+       RT
+
+* Waits for the command to end: S#2 bit 0, then back to S#0
+WAIT   MOV  R11,R10
+BUSY   LI   R0,>028F
+       BL   @CTRL
+       MOVB @>8802,R1
+       SRC  R1,9
+       JOC  BUSY
+       LI   R0,>008F
+       BL   @CTRL
+       B    *R10
+
+* >80 + register, value: Graphic 4 with the display on, palette entry 5, R#17 at R#36
+REGS   DATA >8808,>8006,>8140,>9005,>9124,0
+* HMMV to 10, 532, 30 x 40 dots of color >AA
+FILL   BYTE 10,0,>14,>02,30,0,40,0,>AA,0,>C0
+* HMMM from there to 10, 600
+COPY   BYTE 10,0,>14,>02,10,0,>58,>02,30,0,40,0,0,0,>D0,0
+       END  START

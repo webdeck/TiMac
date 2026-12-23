@@ -99,6 +99,13 @@ int main(void)
   CHECK("written", 0x77, vram[0x15234]);
   CHECK("address behind", 0x15234, timac_v9938_address(v, -1));
 
+  // A palette write waits for its second byte
+  CHECK("no palette byte", -1, timac_v9938_palette_latch(v));
+  pico9918_write_port(v, 2, 0x52);
+  CHECK("first palette byte", 0x52, timac_v9938_palette_latch(v));
+  pico9918_write_port(v, 2, 3);
+  CHECK("palette written", -1, timac_v9938_palette_latch(v));
+
   // Debugger edits: a register as a program writes it, and no command from R#46
   timac_v9938_set_register(v, 14, 2);
   CHECK("edited page moves the address", 0x09235, timac_v9938_address(v, 0));
