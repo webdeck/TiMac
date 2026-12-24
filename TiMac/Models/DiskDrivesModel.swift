@@ -409,7 +409,7 @@ final class DiskDrivesModel {
         }
         let controller = DiskController.saved
         if (showErrors && controller.checksFloppies) {
-            let problems = FloppyCompatibility.problems(image, driveType: driveType, singleDensityOnly: controller.readsSingleDensityOnly)
+            let problems = FloppyCompatibility.problems(image, driveType: driveType, singleDensityOnly: controller.readsSingleDensityOnly, maxTracks: controller.maxFloppyTracks)
             if (!problems.isEmpty && !Self.confirmIncompatibleInsert(url.lastPathComponent, drive: index, problems: problems, controller: controller)) {
                 if (accessing) {
                     url.stopAccessingSecurityScopedResource()
@@ -515,7 +515,7 @@ final class DiskDrivesModel {
                 return []
             }
             return FloppyCompatibility.problems(image, driveType: hfdc.floppies[index].driveType,
-                                                singleDensityOnly: controller.readsSingleDensityOnly)
+                                                singleDensityOnly: controller.readsSingleDensityOnly, maxTracks: controller.maxFloppyTracks)
         }
     }
 

@@ -31,7 +31,7 @@ enum CPUSpeed: Int, CaseIterable, Identifiable {
     }
 }
 
-final class TMS9900CPU: @unchecked Sendable {
+final class TMS9900CPU: InstructionCPU, @unchecked Sendable {
     static let shared = TMS9900CPU(memory: MemoryBus.shared, cru: TMS9901CRU.shared)
     
     var isRunning: Bool = false
@@ -1168,6 +1168,25 @@ final class TMS9900CPU: @unchecked Sendable {
         return memory.writeWord(addr, value, instruction: instruction)
     }
     
+
+    // `InstructionCPU`'s forms of the functions that have more parameters
+    var isDebugged: Bool { true }
+    var isFetching: Bool {
+        get { memory.isFetching }
+        set { memory.isFetching = newValue }
+    }
+    func readByte(_ addr: UInt16, instruction: TMS9900Instruction?) -> UInt8 {
+        return readByte(addr, instruction: instruction, ignoreSideEffects: false)
+    }
+    func readWord(_ addr: UInt16, instruction: TMS9900Instruction?) -> UInt16 {
+        return readWord(addr, instruction: instruction, ignoreSideEffects: false)
+    }
+    func readRegister(_ reg: UInt, instruction: TMS9900Instruction?) -> UInt16 {
+        return readRegister(reg, instruction: instruction, ignoreSideEffects: false)
+    }
+    func performBLWP(_ address: UInt16, xopArgumentAddress: UInt16?, instruction: TMS9900Instruction?) {
+        performBLWP(address, xopArgumentAddress: xopArgumentAddress, interruptMask: nil, instruction: instruction)
+    }
 
     func readRegister(_ reg: UInt, instruction: TMS9900Instruction? = nil, ignoreSideEffects: Bool = false) -> UInt16 {
         let r = UInt16(reg)

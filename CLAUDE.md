@@ -39,6 +39,7 @@ A TI-99/4A home computer emulator for macOS, written in Swift and SwiftUI.
 | SNUG EVPC | `EVPCCard.swift` | MAME `evpc.cpp` (LGPL-2.1+); part of the "TI-99/4A with EVPC" console, on the V9938. See `docs/console-vdp.md` |
 | SGCPU (TI-99/4P) | `SGCPUBoard.swift` | MAME `ti99_4p.cpp` (LGPL-2.1+); its GROMs come from the HSGPL, set up by TiMac. See `docs/console-vdp.md` |
 | TI-99/8 and Hexbus | `TI998Board.swift`, `ComputerBoard.swift`, `Hexbus.swift` | MAME `ti99_8.cpp`, `998board.cpp` (LGPL-2.1+), `hexbus.cpp` (BSD-3-Clause), on `TMS9995.swift`; shares `ComputerBoard` with the Geneve. See `docs/ti99_8.md` |
+| HX5102 Hexbus drive | `HX5102.swift`, `I8272A.swift` | MAME `hx5102.cpp`, `tp0370.cpp`, `upd765.cpp` (BSD-3-Clause); on the TI-99/8's Hexbus, with its own TMS9995; shares the HFDC's drives. See `docs/hx5102.md` |
 | Myarc HFDC | `HFDC/MyarcHFDC.swift`, `HDC9234.swift`, `MM58274C.swift` | Ported from MAME `hfdc.cpp`, `hdc92x4.cpp`, `fdc_pll.cpp`, `mm58274c.cpp`; drives and formats below |
 | Grommy2 | `Grommy2.swift` | Replaces the system GROMs (Erik Piehl); a Swift model of its documented behavior, not its firmware. Runs TePhOS 9t9. See `docs/grommy2.md` |
 | StrangeCart | `StrangeCartBoard.swift` | Erik Piehl's ARM cartridge; a Swift model of its images (SC21 from the user's `firmware-*.bin` and flash image), mailbox at >7FF0, SCD1 folder, GRAM. No StrangeBASIC. See `docs/strangecart.md` |
@@ -70,6 +71,7 @@ Details per area live in `docs/`. Read the file before working in that area, and
 | Console models (4A/4QI/EVPC/SGCPU/99/4), VDPs, pico9918-core, F18A | `docs/console-vdp.md` |
 | Geneve 9640 (mapper, TMS9995 timing, PFM 512, GenMod, keyboard, mouse) | `docs/geneve.md` |
 | TI-99/8 (mapper, timing, keyboard, Hexbus, what isn't fitted) | `docs/ti99_8.md` |
+| HX5102 Hexbus drive (device names, second CPU, 8272A, limits) | `docs/hx5102.md` |
 | Pasting text, keyboard input, key map, ALPHA LOCK, key pacing, joysticks, mechatronics mouse | `docs/input.md` |
 | UI refresh, view models, window size, full screen, memory edits, CRU Explorer | `docs/ui.md` |
 | Interrupts (levels, INTREQ), 9901 timer, clock mode, IDLE, system reset | `docs/interrupts.md` |

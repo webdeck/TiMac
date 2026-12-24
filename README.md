@@ -16,7 +16,7 @@ On first launch, you will need to select a folder that contains all the ROM imag
 
 ## Consoles
 
-TiMac can emulate the original TI-99/4, the popular TI-99/4A, and the updated TI-99/4QI (Quality Improved, which removed support for ROM-only cartridges).  **TI-99/4A with EVPC** is a TI-99/4A with SNUG's Enhanced Video Processor Card: a V9938 with 80 columns, set up with switches in the same tab or with `CALL EVPC` from TI BASIC (which needs memory expansion, and is in German).  **SGCPU (TI-99/4P)** is SNUG's TI-99/4A on an expansion card, with the EVPC, 1 MB of mapped memory and a faster 16-bit bus.  It has no cartridge port; its GROMs come from the HSGPL card, whose flash TiMac sets up the first time.  **TI-99/8** is the successor TI never released, with 64K of memory, TI Extended BASIC II, a 54-key keyboard and speech built in.  Its BASIC doesn't work with a TI-99/4A disk controller fitted, so choose None in Settings > Disks to use it.  You can select the console to emulate in the **Emulator** tab of the **Settings** window.
+TiMac can emulate the original TI-99/4, the popular TI-99/4A, and the updated TI-99/4QI (Quality Improved, which removed support for ROM-only cartridges).  **TI-99/4A with EVPC** is a TI-99/4A with SNUG's Enhanced Video Processor Card: a V9938 with 80 columns, set up with switches in the same tab or with `CALL EVPC` from TI BASIC (which needs memory expansion, and is in German).  **SGCPU (TI-99/4P)** is SNUG's TI-99/4A on an expansion card, with the EVPC, 1 MB of mapped memory and a faster 16-bit bus.  It has no cartridge port; its GROMs come from the HSGPL card, whose flash TiMac sets up the first time.  **TI-99/8** is the successor TI never released, with 64K of memory, TI Extended BASIC II, a 54-key keyboard and speech built in.  Its BASIC doesn't work with a TI-99/4A disk controller fitted, so choose the HX5102 Hexbus Drive, or None, in Settings > Disks to use it.  You can select the console to emulate in the **Emulator** tab of the **Settings** window.
 
 It also emulates the Geneve 9640, Myarc's computer on a card for the Peripheral Expansion Box, with a TMS9995 CPU, 512K of RAM and a V9938, and the GenMod, which gives it a MEMEX card's 2 MB.  It starts MDOS from a floppy disk in **DSK1** (it takes about 40 seconds) or a hard disk in **WDS1**; MDOS 6.70 and earlier need boot ROM 0.98 or 1.00, MDOS 7.30 and later need 2.00.  It works with all the disk controllers, and with the RS232/PIO cards, the TIPI (at CRU >1800), the Horizon RAMdisk (>1400), the IDE card (>1900), the SCSI card (>1200), the Speech Synthesizer, the SID Master 99 and the FORTi.  With a PFM 512 in place of the boot ROM, MDOS starts from flash memory in a few seconds, without a disk.  It runs MDOS's commands, and runs TI-99/4A cartridges from disk with MDOS's `GPL` program.  It needs `geneve.zip` in the ROMs folder (`genmod.zip` for the GenMod), and has no use for cartridges, tapes, TI memory expansion cards, CompactFlash adapters and the other devices that need a TI-99 console, so their menus and settings are disabled.
 
@@ -210,6 +210,7 @@ TiMac supports the following peripherals, configured in the **Settings** window 
   - CorComp Disk Controller (WD2793) and CorComp Disk Controller Rev A (WD1773), double density, DSK1–DSK4
   - Myarc Disk Controller (DDCC-1, WD1770 or WD1772), double density, DSK1–DSK4
   - SNUG BwG Disk Controller (WD1773), double density, DSK1–DSK4, with a clock that dates files
+  - HX5102 Hexbus Drive, for the TI-99/8's Hexbus port: double density, `DSK1`–`DSK4`, and the drive that works with its Extended BASIC II
   - [Myarc Hard and Floppy Disk Controller (HFDC)](https://www.ninerpedia.org/wiki/Floppy_Disk_and_Hard_Disk_Controller_Cards#Myarc_Hard_and_Floppy_Disk_Controller)
 - [TIPI](https://github.com/jedimatt42/tipi/wiki):
   - Running [locally on the Mac](https://github.com/jedimatt42/tipi/blob/main/emulation/local/README.md), or
@@ -898,6 +899,8 @@ TiMac builds on the work of many people and would not be possible without their 
 | `ti99_4p.cpp` | `SGCPUBoard.swift` | LGPL-2.1+ | Michael Zapf |
 | `ti99_8.cpp`, `998board.cpp` | `TI998Board.swift`, `Hexbus.swift` | LGPL-2.1+ | Michael Zapf |
 | `hexbus.cpp` | `Hexbus.swift` | BSD-3-Clause | Michael Zapf |
+| `hx5102.cpp`, `tp0370.cpp` | `HX5102.swift` | BSD-3-Clause | Michael Zapf |
+| `upd765.cpp` | `I8272A.swift` | BSD-3-Clause | Olivier Galibert |
 | `myarcmem.cpp` | `MyarcMemory.swift` | LGPL-2.1+ | Michael Zapf |
 | `horizon.cpp` | `HorizonRAMDisk.swift` | LGPL-2.1+ | Michael Zapf |
 | `pgram.cpp` | `PGRAMCard.swift` | LGPL-2.1+ | Michael Zapf |

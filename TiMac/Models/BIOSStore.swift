@@ -23,7 +23,7 @@ final class BIOSStore {
 
     /// A MAME ROM set: one zip.
     enum ROMSet: CaseIterable {
-        case console, console4QI, console4EV, console4P, console4, console8, evpc, geneve, genmod, speech, tiFDC, corcomp, corcompRevA, myarcDDCC, bwg, hfdc, tipi, gkracker, myarcMem, corcompMem, pcode, mbx, rs232, thermal, cf7, nanoPEB, scsi, scsi16
+        case console, console4QI, console4EV, console4P, console4, console8, evpc, geneve, genmod, speech, tiFDC, corcomp, corcompRevA, myarcDDCC, bwg, hfdc, hx5102, tipi, gkracker, myarcMem, corcompMem, pcode, mbx, rs232, thermal, cf7, nanoPEB, scsi, scsi16
 
         var zipName: String {
             switch self {
@@ -42,6 +42,7 @@ final class BIOSStore {
             case .corcompRevA: return "ti99_ccfdc.zip"
             case .myarcDDCC: return "ti99_ddcc1.zip"
             case .bwg: return "ti99_bwg.zip"
+            case .hx5102: return "ti_hx5102.zip"
             case .hfdc:    return "ti99_hfdc.zip"
             case .tipi:    return "ti99_tipi.zip"
             case .gkracker: return "ti99_gkracker.zip"
@@ -75,6 +76,7 @@ final class BIOSStore {
             case .corcompRevA: return "CorComp Disk Controller Rev A"
             case .myarcDDCC: return "Myarc Disk Controller"
             case .bwg: return "BwG Disk Controller"
+            case .hx5102: return "HX5102 Hexbus Drive"
             case .hfdc:    return "Myarc HFDC"
             case .tipi:    return "TIPI"
             case .gkracker: return "GRAM Kracker loader"
@@ -112,6 +114,7 @@ final class BIOSStore {
         case corcompRevADSRLow, corcompRevADSRHigh
         case myarcDDCCDSR
         case bwgDSR
+        case hx5102ROM1, hx5102ROM2
         case grom1EV, evpcDSR
         case console4PHigh, console4PLow
         case console8ROM0, console8ROM1, console8Pascal
@@ -158,6 +161,7 @@ final class BIOSStore {
             case .corcompRevADSRLow, .corcompRevADSRHigh: return .corcompRevA
             case .myarcDDCCDSR: return .myarcDDCC
             case .bwgDSR: return .bwg
+            case .hx5102ROM1, .hx5102ROM2: return .hx5102
             case .hfdcDSR: return .hfdc
             case .tipiDSR: return .tipi
             case .gkrackerLoader: return .gkracker
@@ -204,6 +208,8 @@ final class BIOSStore {
             case .corcompRevADSRHigh: return "ccfdc_v89mg.u2"
             case .myarcDDCCDSR: return "ddcc1.u3"
             case .bwgDSR: return "bwg_dsr.u15"
+            case .hx5102ROM1: return "hx5102_rom1.u25"
+            case .hx5102ROM2: return "hx5102_rom2.u29"
             case .grom1EV: return "994ev_grom1.u501"
             case .evpcDSR: return "evpc_dsr.u21"
             case .console4PHigh: return "sgcpu_hb.bin"
@@ -287,6 +293,8 @@ final class BIOSStore {
             case .corcompRevADSRHigh: return ["7744f777b51eedf614f766576bbc3f8c2c2e0042"]
             case .myarcDDCCDSR: return ["17af3130d3631b1bc1aa4d7e32a1b1feb66bbfb6"]
             case .bwgDSR: return ["6ad77033ed268f986d9a5439e65f7d391c4b7651"]
+            case .hx5102ROM1: return ["1532f6f23e0104326c21909cb0ec46936242a12a"]
+            case .hx5102ROM2: return ["2f1d01378943436f0abd5b20710f6c8c175fde13"]
             case .grom1EV: return ["1a98de5ee886dce705de5cce11034a7be31aceac"]
             case .evpcDSR: return ["6e8060f86e3bb9c36f244d88825e3fe237bfe9a9"]
             case .console4PHigh: return ["35e585b2dcd3f2a0005bebb15ede6c5b8c787366"]

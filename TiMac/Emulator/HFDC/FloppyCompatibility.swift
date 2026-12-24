@@ -15,16 +15,14 @@ import Foundation
 enum FloppyCompatibility {
 
     /// What the card reads
-    static func limits(card: String, singleDensityOnly: Bool) -> String {
-        return singleDensityOnly
-            ? "The \(card) reads single-density disks of up to 40 tracks."
-            : "The \(card) reads single- and double-density disks of up to 80 tracks."
+    static func limits(card: String, singleDensityOnly: Bool, maxTracks: Int) -> String {
+        return "The \(card) reads \(singleDensityOnly ? "single" : "single- and double")-density disks of up to \(maxTracks) tracks."
     }
 
     /// Why the card can't read this disk ("double density (MFM)", "80 tracks"…); empty when it
-    /// can. With singleDensityOnly false, only high density is a problem. Call under the CPU lock
+    /// can. With singleDensityOnly false, high density is a problem but double isn't. Call under the CPU lock
     /// for an inserted image.
-    static func problems(_ image: FloppyImage, driveType: FloppyDriveType, singleDensityOnly: Bool) -> [String] {
+    static func problems(_ image: FloppyImage, driveType: FloppyDriveType, singleDensityOnly: Bool, maxTracks: Int) -> [String] {
         var problems: [String] = []
         let geometry = image.getActualGeometry()
         // The recording, from the first formatted track: whichever cell size finds the most IDs
@@ -51,7 +49,8 @@ enum FloppyCompatibility {
         } else if (recording == nil && driveType == .drive35HD) {
             problems.append("high-density")
         }
-        if (singleDensityOnly && geometry.tracks > 40) {
+        // 80-track drives reach a few more, so no disk is too long for them
+        if (maxTracks < 80 && geometry.tracks > maxTracks) {
             problems.append("\(geometry.tracks) tracks")
         }
         return problems

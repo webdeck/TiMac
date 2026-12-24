@@ -902,6 +902,7 @@ enum DiskController: String, CaseIterable, Identifiable {
     case myarcDDCC
     case bwg
     case hfdc
+    case hx5102
 
     static let defaultsKey = "DiskController"
 
@@ -916,6 +917,7 @@ enum DiskController: String, CaseIterable, Identifiable {
         case .myarcDDCC: return "Myarc Disk Controller"
         case .bwg: return "BwG Disk Controller"
         case .hfdc: return "Myarc HFDC"
+        case .hx5102: return "HX5102 Hexbus Drive"
         }
     }
 
@@ -928,6 +930,7 @@ enum DiskController: String, CaseIterable, Identifiable {
         case .myarcDDCC: return MyarcDiskController.driveCount
         case .bwg: return BwGDiskController.driveCount
         case .hfdc: return MyarcHFDC.floppyCount
+        case .hx5102: return HX5102.driveCount
         }
     }
 
@@ -941,9 +944,12 @@ enum DiskController: String, CaseIterable, Identifiable {
     /// than anything but high density
     var readsSingleDensityOnly: Bool { return self == .tiFDC }
 
+    /// The tracks its ROM steps to
+    var maxFloppyTracks: Int { return (self == .tiFDC || self == .hx5102) ? 40 : 80 }
+
     /// What the card reads, for the warnings
     var floppyLimits: String {
-        return FloppyCompatibility.limits(card: title, singleDensityOnly: readsSingleDensityOnly)
+        return FloppyCompatibility.limits(card: title, singleDensityOnly: readsSingleDensityOnly, maxTracks: maxFloppyTracks)
     }
 
     /// Floppy drives the Disks menu, the Disk Explorer and the menu bar lights show: the TI card's

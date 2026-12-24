@@ -23,6 +23,34 @@ enum TMS9900AddressingMode {
     case shiftCount
 }
 
+/// What running an instruction needs of a CPU: the computer's (`TMS9900CPU`), or the one inside a Hexbus drive (`DriveCPU`)
+protocol InstructionCPU: AnyObject {
+    var pc: UInt16 { get }
+    var wp: UInt16 { get }
+    var st: TMS9900Status { get }
+    var tms9995: TMS9995? { get }
+    /// Whether the debugger's breakpoints and logs follow this CPU
+    var isDebugged: Bool { get }
+    var debugInstructions: Bool { get }
+    var returnTracker: ReturnTracker? { get }
+    var isFetching: Bool { get set }
+
+    func fetchAtPC(instruction: TMS9900Instruction?) -> UInt16
+    func setPC(_ address: UInt16, instruction: TMS9900Instruction?)
+    func setWP(_ address: UInt16, instruction: TMS9900Instruction?)
+    func setST(_ bits: UInt16)
+    func setIsIdling(_ isIdling: Bool)
+    func readByte(_ address: UInt16, instruction: TMS9900Instruction?) -> UInt8
+    func readWord(_ address: UInt16, instruction: TMS9900Instruction?) -> UInt16
+    func writeByte(_ address: UInt16, _ value: UInt8, instruction: TMS9900Instruction?)
+    func writeWord(_ address: UInt16, _ value: UInt16, instruction: TMS9900Instruction?)
+    func readRegister(_ register: UInt, instruction: TMS9900Instruction?) -> UInt16
+    func writeRegister(_ register: UInt, _ value: UInt16, instruction: TMS9900Instruction?)
+    func readCRUBit(_ cruAddress: UInt16, instruction: TMS9900Instruction?) -> Bool
+    func writeCRUBit(_ cruAddress: UInt16, _ bit: Bool, instruction: TMS9900Instruction?)
+    func performBLWP(_ address: UInt16, xopArgumentAddress: UInt16?, instruction: TMS9900Instruction?)
+}
+
 class TMS9900Operand: CustomStringConvertible, NSCopying {
     var mode: TMS9900AddressingMode
     var register: UInt?
@@ -100,7 +128,7 @@ class TMS9900Operand: CustomStringConvertible, NSCopying {
 
 
 class TMS9900Instruction: CustomStringConvertible, NSCopying {
-    var cpu: TMS9900CPU
+    var cpu: InstructionCPU
     var address: UInt16
     var words: [UInt16] = []
     var opcode: UInt16 = UInt16(0x0000)
@@ -122,7 +150,7 @@ class TMS9900Instruction: CustomStringConvertible, NSCopying {
     static let logger = Logger(label: "ti-instructions")
     
     
-    init(cpu: TMS9900CPU) {
+    init(cpu: InstructionCPU) {
         let startDecode = DispatchTime.now().uptimeNanoseconds
         self.cpu = cpu
         self.address = cpu.pc
@@ -135,7 +163,7 @@ class TMS9900Instruction: CustomStringConvertible, NSCopying {
     }
     
     // Only used for the X instruction
-    private init(cpu: TMS9900CPU, address: UInt16, opcode: UInt16) {
+    private init(cpu: InstructionCPU, address: UInt16, opcode: UInt16) {
         let startDecode = DispatchTime.now().uptimeNanoseconds
         self.cpu = cpu
         self.address = address
@@ -1267,7 +1295,7 @@ class TMS9900Instruction: CustomStringConvertible, NSCopying {
             opcodeName = "RSET"
             cycles += 12
             executor = { instr in
-                if (Breakpoints.shared.isArmed) {
+                if (Breakpoints.shared.isArmed && instr.cpu.isDebugged) {
                     Breakpoints.shared.unsupportedInstruction()
                 }
                 if (instr.cpu.tms9995 != nil) { instr.stAfter.setInterruptMask(0) }
@@ -1292,7 +1320,7 @@ class TMS9900Instruction: CustomStringConvertible, NSCopying {
             opcodeName = "CKON"
             cycles += 12
             executor = { instr in
-                if (Breakpoints.shared.isArmed) {
+                if (Breakpoints.shared.isArmed && instr.cpu.isDebugged) {
                     Breakpoints.shared.unsupportedInstruction()
                 }
                 if (instr.cpu.debugInstructions) {
@@ -1304,7 +1332,7 @@ class TMS9900Instruction: CustomStringConvertible, NSCopying {
             opcodeName = "CKOF"
             cycles += 12
             executor = { instr in
-                if (Breakpoints.shared.isArmed) {
+                if (Breakpoints.shared.isArmed && instr.cpu.isDebugged) {
                     Breakpoints.shared.unsupportedInstruction()
                 }
                 if (instr.cpu.debugInstructions) {
@@ -1316,7 +1344,7 @@ class TMS9900Instruction: CustomStringConvertible, NSCopying {
             opcodeName = "LREX"
             cycles += 12
             executor = { instr in
-                if (Breakpoints.shared.isArmed) {
+                if (Breakpoints.shared.isArmed && instr.cpu.isDebugged) {
                     Breakpoints.shared.unsupportedInstruction()
                 }
                 if (instr.cpu.debugInstructions) {
@@ -1332,14 +1360,14 @@ class TMS9900Instruction: CustomStringConvertible, NSCopying {
     
     private func invalidInstruction() {
         cycles += 6
-        if DebugOpcodes.shared.isOn, let name = DebugOpcodes.name(opcode) {
+        if DebugOpcodes.shared.isOn, let cpu = cpu as? TMS9900CPU, let name = DebugOpcodes.name(opcode) {
             opcodeName = name
-            executor = { instr in DebugOpcodes.shared.execute(instr.opcode, at: instr.address, cpu: instr.cpu) }
+            executor = { instr in DebugOpcodes.shared.execute(instr.opcode, at: instr.address, cpu: cpu) }
             return
         }
         executor = { instr in
             instr.cpu.tms9995?.trapUndefinedOpcode()
-            if (Breakpoints.shared.isArmed) {
+            if (Breakpoints.shared.isArmed && instr.cpu.isDebugged) {
                 Breakpoints.shared.invalidInstruction()
             }
             if (instr.cpu.debugInstructions) {
@@ -1377,7 +1405,7 @@ class TMS9900Instruction: CustomStringConvertible, NSCopying {
     // SIDE EFFECT: Auto-increment mode will increment the register the first time this is called for an operand
     private func readOperandWordValue(_ operand: TMS9900Operand) -> UInt16 {
         let addr = getEffectiveAddress(operand: operand)
-        if let tracker = cpu.returnTracker, !cpu.memory.isFetching, tracker.isMarked(addr) {
+        if let tracker = cpu.returnTracker, !cpu.isFetching, tracker.isMarked(addr) {
             readsReturnAddress = true
         }
         let value: UInt16 = readWord(addr)
@@ -1393,13 +1421,13 @@ class TMS9900Instruction: CustomStringConvertible, NSCopying {
             _ = getEffectiveAddress(operand: operand)
             return
         }
-        cpu.memory.isFetching = true
+        cpu.isFetching = true
         if (byte) {
             _ = readOperandByteValue(operand)
         } else {
             _ = readOperandWordValue(operand)
         }
-        cpu.memory.isFetching = false
+        cpu.isFetching = false
     }
 
     // SIDE EFFECT: Auto-increment mode will increment the register the first time this is called for an operand
@@ -1550,11 +1578,11 @@ class TMS9900Instruction: CustomStringConvertible, NSCopying {
 
     /// CRU breakpoints and the CRU Explorer's log see a whole instruction's transfer, not each bit.
     func cruAccess(isWrite: Bool, _ cruAddress: UInt16, _ count: UInt16, _ bits: UInt16) {
-        if (CRULog.shared.isRecording) {
+        if (CRULog.shared.isRecording && cpu.isDebugged) {
             CRULog.shared.record(pc: address, opcode: opcodeName ?? "", isWrite: isWrite,
                                  bitAddress: cruAddress, count: count, bits: bits)
         }
-        if (Breakpoints.shared.isArmed) {
+        if (Breakpoints.shared.isArmed && cpu.isDebugged) {
             Breakpoints.shared.cruTransfer(isWrite: isWrite, bitAddress: cruAddress, count: Int(count), bits: bits)
         }
     }

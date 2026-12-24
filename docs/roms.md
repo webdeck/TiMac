@@ -13,6 +13,7 @@
   - `ti99_ccdcc.zip`: `ccdcc_v89.u3` and `ccdcc_v89.u4`, the CorComp Disk Controller's 16K DSR (two 8K banks).
   - `ti99_ccfdc.zip`: `ccfdc_v89mg.u1` and `ccfdc_v89mg.u2`, the CorComp Disk Controller Rev A's.
   - `ti99_bwg.zip`: `bwg_dsr.u15`, the BwG Disk Controller's 32K DSR.
+  - `ti_hx5102.zip`: `hx5102_rom1.u25` and `hx5102_rom2.u29`, the HX5102 Hexbus drive's 16K (`docs/hx5102.md`).
   - `ti99_ddcc1.zip`: `ddcc1.u3`, the Myarc Disk Controller's 8K DSR (two 4K banks).
   - `ti99_hfdc.zip`: `hfdc_dsr.u34`.
   - `ti99_tipi.zip`: any of three DSRs, preferred in this order: a 2024 build (`roms/ti99_tipi.zip`, as `tipidsr.u2`), MAME's `tipidsr_2023.u2`, MAME's 2021 `tipidsr.u2`.

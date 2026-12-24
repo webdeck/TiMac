@@ -568,6 +568,7 @@ class MemoryBus {
     let corcomp: CorCompDiskController
     let corcompRevA: CorCompDiskController
     let bwg: BwGDiskController
+    let hx5102: HX5102
     /// The Myarc Disk Controller (DDCC-1), fitted at >1100 likewise
     let myarcDDCC: MyarcDiskController
     /// The Myarc memory card (a memory expansion choice) and the Horizon RAMdisk, each at its CRU base
@@ -654,6 +655,7 @@ class MemoryBus {
         self.corcomp = CorCompDiskController(hfdc: hfdc, revA: false)
         self.corcompRevA = CorCompDiskController(hfdc: hfdc, revA: true)
         self.bwg = BwGDiskController(hfdc: hfdc)
+        self.hx5102 = HX5102(hfdc: hfdc)
         self.myarcDDCC = MyarcDiskController(hfdc: hfdc)
         mainMemory.ramboCards = [sgcpu, horizon, ide, pgram, hsgpl]
 
@@ -701,11 +703,18 @@ class MemoryBus {
             dsrMemory[MyarcHFDC.cruAddress] = diskCard(controller)
         }
         activeDSRMemory = nil
+        fitHexbusDrive(controller)
         fitMemoryCards()
+    }
+
+    /// The HX5102 is on the TI-99/8's Hexbus, not in a slot, but shares the cards' drives
+    private func fitHexbusDrive(_ controller: DiskController) {
+        hx5102.fit(on: controller == .hx5102 ? ti998?.hexbus : nil)
     }
 
     /// The disk controller for the machine just chosen
     func refitDiskController() {
+        fitHexbusDrive(DiskController.saved)
         guard TIPIDSR.cruAddress != MyarcHFDC.cruAddress else { return }
         dsrMemory[MyarcHFDC.cruAddress] = diskCard(DiskController.saved)
     }
@@ -862,7 +871,7 @@ class MemoryBus {
         case .corcompRevA: return corcompRevA
         case .bwg: return geneve == nil ? bwg : hfdc
         case .myarcDDCC: return myarcDDCC
-        case .hfdc, .none: return hfdc
+        case .hfdc, .hx5102, .none: return hfdc
         }
     }
 
@@ -884,6 +893,8 @@ class MemoryBus {
         }
         corcompRevA.loadDSR()
         bwg.loadDSR()
+        hx5102.loadROM()
+        fitHexbusDrive(DiskController.saved)
         myarcDDCC.loadDSR()
         myarcMemory.loadDSR()
         corcompMemory.loadDSR(preferred: SettingsModel.getCorCompMemVersion())
@@ -931,6 +942,8 @@ class MemoryBus {
             bwg.advance(cycles: cycles)
         } else if (myarcDDCC.isEnabled) {
             myarcDDCC.advance(cycles: cycles)
+        } else if (hx5102.isEnabled) {
+            hx5102.advance(cycles: cycles)
         }
     }
     
@@ -954,6 +967,7 @@ class MemoryBus {
         for dsr in dsrMemory.values {
             dsr.resetCard()
         }
+        if (hx5102.isEnabled) { hx5102.reset() }
         activeDSRMemory = nil
         resetExpander()
     }

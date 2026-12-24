@@ -403,7 +403,7 @@ final class TI998Board: ComputerBoard {
                 + "Hexbus DSR \(isHexbusDSROn ? "on" : "off")  internal DSR \(isInternalDSROn ? "on" : "off")  key column \(keyboardColumn)",
             "map " + map.map { Self.hex(Int($0 & 0xffffff), 6) }.joined(separator: " "),
             "library GROM addresses " + libraries.map { Self.hex(Int($0.address), 4) }.joined(separator: " "),
-        ]
+        ] + hexbus.devices.compactMap { ($0 as? HX5102)?.stateDescription }
     }
 
     func canEdit(_ address: UInt16) -> Bool {

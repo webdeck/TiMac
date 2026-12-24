@@ -29,6 +29,7 @@ The Disk Explorer is in `docs/disk-explorer.md`; `tools/tipi-to-chd.py` in `docs
   - DIP switches (Settings, read by the DSR at reset): `BwGSlowStep`, `BwGShowClock` (date and time on the title screen), `BwGDrives` (1-4).
   - Not fitted on a Geneve: its wait states don't work there (MAME leaves it out too).
   - The DSR dates files it writes, and its open files are in VDP RAM as the TI card's.
+- **HX5102 Hexbus drive** (TI-99/8 only): `docs/hx5102.md`.
 - **HFDC (Myarc Hard and Floppy Disk Controller):** CRU >1100 (bit address `0x0880`), DSR ROM `hfdc_dsr.u34` from `ti99_hfdc.zip` (16 KB, four 4 KB pages). The default disk controller; changing it in Settings resets the console.
   - Four floppy drives (DSK1–4) and three MFM hard disks (WDS1–3), inserted from the **Disks** menu and restored at launch through read-write bookmarks (`HFDCFloppyBookmarkN`, `HFDCHardDiskBookmarkN`). `DiskDrivesModel` owns the files; disk swaps are hot (no reset), applied on the CPU thread through `TMS9900CPU.performAtInstructionBoundary`.
   - It's a bit-level port: the HDC9234 reads and writes flux (floppies, `FloppyDrive.swift`, from MAME `floppy.cpp`) and encoded track words (hard disks, `MFMHardDisk.swift`, from `mfmhd.cpp`/`mfm_hd.cpp`). MAME's structure and state names are kept so they can be compared.

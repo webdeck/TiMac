@@ -44,6 +44,7 @@ Once a second, if either side changed and:
 |---|---|---|
 | TI, CorComp, BwG | VDP buffers after the address in >8370, 518 bytes a file | first byte of the name isn't 0 |
 | Myarc DDCC-1 | card RAM >1D8 + >108k | drive number 1–4, 7 bytes before the name |
+| HX5102 | drive RAM >E1D2 + 518 bytes a file | first byte of the name isn't 0 |
 | HFDC | buffer RAM >3D5E − >252k | >FF, or >FE once written to |
 
 The TI's changes go first. If both sides changed a file, the TI's version keeps the name and the Mac's becomes `name (Mac copy).ext`. A file the TI deleted goes to the Trash after 5 s (some software deletes and rewrites a file to save it), or at eject.

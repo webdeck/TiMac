@@ -2073,7 +2073,7 @@ struct DiskSettingsView: View {
         Binding(get: { diskController }, set: { newValue in
             guard newValue != diskController else { return }
             DispatchQueue.main.async {
-                guard (newValue == .none) || !SettingsModel.reportCRUConflict(diskController: newValue),
+                guard newValue == .none || newValue == .hx5102 || !SettingsModel.reportCRUConflict(diskController: newValue),
                       SettingsModel.confirmDiskControllerChange(newValue) else { return }
                 diskController = newValue
                 SettingsModel.setDiskController(newValue)
@@ -2091,7 +2091,7 @@ struct DiskSettingsView: View {
                 }
                 .automationPickerStyle()
                 .fixedSize()
-                if (tipiCRUAddress == 0x1100) {
+                if (tipiCRUAddress == 0x1100 && diskController != .hx5102) {
                     Text("The TIPI is at CRU >1100 (Settings > TIPI), in the disk controller's place. Move it to fit a controller.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
@@ -2122,6 +2122,11 @@ struct DiskSettingsView: View {
                         .fixedSize()
                     }
                 }
+                if (diskController == .hx5102 && !(consoleModel.isTI998 && consoleModel.isAvailable)) {
+                    Text("The HX5102 plugs into the TI-99/8's Hexbus, so it isn't connected to this console.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
                 if (diskController == .bwg) {
                     if (consoleModel.isGeneve && consoleModel.isAvailable) {
                         Text("The BwG's wait states don't work in a Geneve, so it isn't fitted there.")
@@ -2145,12 +2150,12 @@ struct DiskSettingsView: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
-                Text("All the cards sit at CRU >1100, so only one is fitted. The TI Disk Controller (FD1771) has single-density drives DSK1–DSK3 and runs software that programs its chip directly, such as copy-protected disks. The CorComp cards (WD2793, Rev A WD1773) the Myarc Disk Controller (WD1770 or WD1772) and SNUG's BwG (WD1773) have double-density drives DSK1–DSK4. The Myarc HFDC has floppy drives DSK1–DSK4 and hard disks WDS1–WDS3. Changing this resets the console.")
+                Text("All the cards sit at CRU >1100, so only one is fitted. The TI Disk Controller (FD1771) has single-density drives DSK1–DSK3 and runs software that programs its chip directly, such as copy-protected disks. The CorComp cards (WD2793, Rev A WD1773) the Myarc Disk Controller (WD1770 or WD1772) and SNUG's BwG (WD1773) have double-density drives DSK1–DSK4. The Myarc HFDC has floppy drives DSK1–DSK4 and hard disks WDS1–WDS3. TI's HX5102 isn't a card but a drive for the TI-99/8's Hexbus: its disks are DSK1–DSK4 there. Changing this resets the console.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
-                if (consoleModel.isTI998 && consoleModel.isAvailable) {
-                    Text("The TI-99/8's Extended BASIC II stops at a blank screen while a TI-99/4A disk controller is fitted, as in MAME: it keeps its file requests outside VDP memory, where the controller looks for them. Cartridges can use the controller.")
+                if (consoleModel.isTI998 && consoleModel.isAvailable && diskController != .hx5102) {
+                    Text("The TI-99/8's Extended BASIC II stops at a blank screen while a TI-99/4A disk controller is fitted, as in MAME: it keeps its file requests outside VDP memory, where the controller looks for them. Cartridges can use the controller. For BASIC II, choose the HX5102 Hexbus Drive.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)

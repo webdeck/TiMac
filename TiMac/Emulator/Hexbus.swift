@@ -50,18 +50,29 @@ class HexbusDevice {
     /// Another device changed BAV* or HSK*.
     func busChanged(_ bus: Hexbus) {}
 
+    /// What the other devices leave high
+    var otherLines: UInt8 { bus?.devices.reduce(UInt8(0xff)) { $1 === self ? $0 : $0 & $1.ownLines } ?? 0xff }
+
     func setLines(_ lines: UInt8) {
         ownLines = lines
         guard let bus else { return }
         // The data lines aren't meant to be driven by two devices, so the last one's count (MAME)
-        let others = bus.devices.reduce(UInt8(0xff)) { $1 === self ? $0 : $0 & $1.ownLines }
-        let new = (others | Hexbus.data) & lines
+        let new = (otherLines | Hexbus.data) & lines
         guard ((new ^ bus.lines) & (Hexbus.hsk | Hexbus.bav)) != 0 else { return }
         bus.lines = new
         for device in bus.devices where device !== self { device.busChanged(bus) }
     }
 
     func releaseLines() { setLines(0xff) }
+
+    /// Holds HSK* low as well, while another device has it low
+    func latchHSK() { ownLines &= ~Hexbus.hsk }
+
+    /// Sets the lines of a saved state, which the other devices already know of.
+    func restoreLines(_ lines: UInt8) {
+        ownLines = lines
+        bus?.lines = (otherLines | Hexbus.data) & lines
+    }
 }
 
 

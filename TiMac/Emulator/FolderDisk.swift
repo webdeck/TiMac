@@ -342,7 +342,7 @@ extension DiskController {
     /// The formats for a folder's floppy, smallest first: two-sided, and what the card's DSR reads
     var folderFloppySizes: [FolderSync.Media.FloppySize] {
         let double = [(40, 18), (80, 18)], high = [(80, 36)]
-        let sizes = readsSingleDensityOnly ? [(40, 9)] : self == .hfdc ? double + high : double
+        let sizes = readsSingleDensityOnly ? [(40, 9)] : self == .hx5102 ? [(40, 18)] : self == .hfdc ? double + high : double
         return sizes.map { FolderSync.Media.FloppySize(tracks: $0.0, sectorsPerTrack: $0.1) }
     }
 
@@ -359,6 +359,8 @@ extension DiskController {
         switch (self) {
         case .none:
             return false
+        case .hx5102:
+            return MemoryBus.shared.hx5102.hasOpenFiles
         case .tiFDC, .corcomp, .corcompRevA, .bwg:
             // The disk buffers in VDP RAM, after the address in >8370: >AA, their end, the CRU base and
             // how many files; then for each file 6 bytes, its descriptor record and a sector. The

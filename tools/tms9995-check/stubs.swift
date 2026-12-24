@@ -1,7 +1,6 @@
 // What TMS9900Instruction.swift and TMS9995.swift need of the app.
 import Foundation
 
-final class StubMemory { var isFetching = false }
 final class Breakpoints {
     static let shared = Breakpoints()
     let isArmed = false
@@ -48,10 +47,11 @@ final class StubBus: TMS9995Bus {
 }
 
 /// The parts of the app's CPU that run one instruction on a TMS9995.
-final class TMS9900CPU {
+final class TMS9900CPU: InstructionCPU {
     var pc: UInt16 = 0, wp: UInt16 = 0
     var st = TMS9900Status()
-    let memory = StubMemory()
+    var isFetching = false
+    let isDebugged = true
     let debugInstructions = false
     var returnTracker: ReturnTracker? = nil
     var tms9995: TMS9995?
