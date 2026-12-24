@@ -19,6 +19,8 @@
 				<string>com.webdeck.timac.state</string>
 				<string>com.webdeck.timac.favorite</string>
 				<string>com.webdeck.timac.tifiles</string>
+				<string>com.webdeck.timac.archive</string>
+				<string>cx.c3.arc-archive</string>
 				<string>com.apple.macbinary-archive</string>
 				<string>com.webdeck.timac.gram-kracker</string>
 			</array>
