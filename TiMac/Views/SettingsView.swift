@@ -142,22 +142,24 @@ struct CartridgesSettingsView: View {
             NotOnGeneveCaption(what: "It has no cartridge port.",
                                sgcpu: "It has no cartridge port, and its HSGPL is always fitted.",
                                ti998: "Insert cartridges from the Cartridges menu; what's here is for the TI-99/4A.")
-            Text("FinalGROM99").font(.headline)
-            FinalGROM99SettingsView()
-            Divider()
-            Text("StrangeCart").font(.headline)
-            StrangeCartSettingsView()
-            Divider()
-            Text("GRAM Kracker").font(.headline)
-            GRAMKrackerSettingsView()
-            Divider()
-            Text("Multi-Cartridge Expander").font(.headline)
-            MultiCartridgeSettingsView()
-            Divider()
-            Text("PGRAM and HSGPL Cards").font(.headline)
-            GROMCardsSettingsView()
+            Group {
+                Text("FinalGROM99").font(.headline)
+                FinalGROM99SettingsView()
+                Divider()
+                Text("StrangeCart").font(.headline)
+                StrangeCartSettingsView()
+                Divider()
+                Text("GRAM Kracker").font(.headline)
+                GRAMKrackerSettingsView()
+                Divider()
+                Text("Multi-Cartridge Expander").font(.headline)
+                MultiCartridgeSettingsView()
+                Divider()
+                Text("PGRAM and HSGPL Cards").font(.headline)
+                GROMCardsSettingsView()
+            }
+            .notOnGeneve(norSGCPU: true)
         }
-        .notOnGeneve(norSGCPU: true)
     }
 }
 
@@ -176,6 +178,20 @@ extension View {
     func notOnGeneve(norSGCPU: Bool = false) -> some View { modifier(NotOnGeneve(norSGCPU: norSGCPU)) }
 }
 
+/// Says that a peripheral isn't fitted because of the chosen system
+private struct NotFittedLabel: View {
+    let text: String
+
+    init(_ text: String) { self.text = text }
+
+    var body: some View {
+        Label(text, systemImage: "exclamationmark.triangle.fill")
+            .font(.callout)
+            .foregroundStyle(.orange)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
 private struct NotOnGeneveCaption: View {
     let what: String
     /// The same for the SGCPU, when it has none either
@@ -186,17 +202,11 @@ private struct NotOnGeneveCaption: View {
 
     var body: some View {
         if (consoleModel.isGeneve && consoleModel.isAvailable) {
-            Text("Not used by the Geneve 9640. \(what)")
-                .font(.caption)
-                .foregroundStyle(.secondary)
+            NotFittedLabel("Not used by the Geneve 9640. \(what)")
         } else if (consoleModel.isTI998 && consoleModel.isAvailable) {
-            Text("Not used by the TI-99/8. \(ti998)")
-                .font(.caption)
-                .foregroundStyle(.secondary)
+            NotFittedLabel("Not used by the TI-99/8. \(ti998)")
         } else if let sgcpu, consoleModel.isSGCPU && consoleModel.isAvailable {
-            Text("Not used by the SGCPU. \(sgcpu)")
-                .font(.caption)
-                .foregroundStyle(.secondary)
+            NotFittedLabel("Not used by the SGCPU. \(sgcpu)")
         }
     }
 }
@@ -408,6 +418,9 @@ struct EmulatorSettingsView: View {
 
                 grommy2Group
                     .notOnGeneve(norSGCPU: true)
+                NotOnGeneveCaption(what: "The Grommy2 replaces the GROMs inside a TI console.",
+                                   sgcpu: "The Grommy2 replaces the GROMs inside a TI console.",
+                                   ti998: "The Grommy2 replaces the GROMs inside a TI-99/4A.")
 
                 HStack(spacing: 16) {
                     Toggle("RS232/PIO card 1 (>1300)", isOn: Binding(get: { rs232Card1Enabled && RS232Card.hasROM },
@@ -428,6 +441,9 @@ struct EmulatorSettingsView: View {
                     .notOnGeneve(norSGCPU: true)
                     .disabled(!ThermalPrinter.hasROM)
                     .help("The TI Thermal Printer (PHP1900), a sidecar: LIST \"TP\", OPEN #1:\"TP\"")
+                NotOnGeneveCaption(what: "The Thermal Printer plugs into the side of a TI console.",
+                                   sgcpu: "The Thermal Printer plugs into the side of a TI console.",
+                                   ti998: "The Thermal Printer plugs into the side of a TI-99/4A.")
                 Text(ThermalPrinter.hasROM ? "See the paper, feed it (or hold End) and choose where jobs go in Window > Thermal Printer."
                                            : "The Thermal Printer needs \(BIOSStore.ROMSet.thermal.zipName) in the ROMs folder.")
                     .font(.caption)
@@ -442,11 +458,13 @@ struct EmulatorSettingsView: View {
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
 
-                Group {
                 Toggle("P-Code card", isOn: Binding(get: { pcodeCardEnabled && PCodeCard.hasROMs },
                                                     set: { SettingsModel.switchPCodeCard($0) }))
                     .disabled(!PCodeCard.hasROMs)
                     .help("The UCSD p-System, at CRU >1F00")
+                    .notOnGeneve()
+                NotOnGeneveCaption(what: "The P-Code card works only with a TI console.",
+                                   ti998: "The P-Code card works only with a TI-99/4A.")
                 Text(PCodeCard.hasROMs ? "Starts the UCSD p-System at power-up. It needs 32K memory expansion and a disk controller. With a TIPI below >1100, it finds no disks: move the TIPI to >1200 or above, or turn it off."
                                        : "The P-Code card needs \(BIOSStore.ROMSet.pcode.zipName) in the ROMs folder.")
                     .font(.caption)
@@ -458,8 +476,9 @@ struct EmulatorSettingsView: View {
                         TMS9900CPU.shared.singleStepBoard = newValue
                     }
                     .help("Single-step hardware for the Editor/Assembler's DEBUG program: its S command then runs one instruction and returns to DEBUG, even in the console ROM, while E still runs freely. DEBUG turns the board on for each step through CRU >13C0, and the board sends LOAD after one instruction.")
-                }
-                .notOnGeneve()
+                    .notOnGeneve()
+                NotOnGeneveCaption(what: "The debugger board works only with a TI console.",
+                                   ti998: "The debugger board works only with a TI-99/4A.")
 
                 Toggle("Classic99 debug opcodes", isOn: $debugOpcodes)
                     .onChange(of: debugOpcodes) { _, newValue in
@@ -971,6 +990,11 @@ struct JoystickSettingsView: View {
                     actions = GameControllerJoysticks.shared[keyPath: actionsPath]
                 }
                 .onAppear { joystickPort = .current }
+                // Names the MBX first: the menu's other devices can be chosen
+                if (MBX.hasROM && consoleModel.hasTMS9995 && consoleModel.isAvailable) {
+                    NotFittedLabel(consoleModel.isTI998 ? "The MBX plugs into a TI-99/4A and can't be used by the TI-99/8."
+                                                        : "The MBX plugs into a TI console and can't be used by the Geneve 9640.")
+                }
 
                 if (joystickPort == .irHandsets) {
                     Toggle("Letter and Number Keys Type on the Handsets", isOn: $handsetsUseKeyboard)
@@ -2123,15 +2147,11 @@ struct DiskSettingsView: View {
                     }
                 }
                 if (diskController == .hx5102 && !(consoleModel.isTI998 && consoleModel.isAvailable)) {
-                    Label("The HX5102 plugs into the TI-99/8's Hexbus, so it isn't connected to this console.", systemImage: "exclamationmark.triangle.fill")
-                        .font(.callout)
-                        .foregroundStyle(.orange)
+                    NotFittedLabel("The HX5102 plugs into the TI-99/8's Hexbus, so it isn't connected to this console.")
                 }
                 if (diskController == .bwg) {
                     if (consoleModel.isGeneve && consoleModel.isAvailable) {
-                        Text("The BwG's wait states don't work in a Geneve, so it isn't fitted there.")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+                        NotFittedLabel("The BwG's wait states don't work in a Geneve, so it isn't fitted there.")
                     }
                     Picker("Head step:", selection: $bwgSlowStep) {
                         Text("6 ms").tag(false)
@@ -2169,11 +2189,11 @@ struct DiskSettingsView: View {
                 SCSISettingsGroup()
                 Divider()
                     .padding(.vertical, 6)
+                CF7SettingsGroup()
+                    .notOnGeneve(norSGCPU: true)
                 NotOnGeneveCaption(what: "CompactFlash adapters plug into a TI console.",
                                    sgcpu: "CompactFlash adapters plug into a TI console.",
                                    ti998: "CompactFlash adapters plug into a TI-99/4A.")
-                CF7SettingsGroup()
-                    .notOnGeneve(norSGCPU: true)
                 Spacer().frame(height: 10)
 
                 Text("Insert and eject disk images from the Disks menu. Floppy images can be V9T9 sector dumps (.dsk), PC99 track dumps (.dsk, .tdf), or HFE flux images (.hfe); hard disks are uncompressed MAME CHD images (.chd). Each floppy drive takes the type its image needs: 40-track 5.25\", 80-track 5.25\", or 3.5\" high density.")
@@ -2625,8 +2645,6 @@ struct MemoryExpansionSettingsView: View {
     var body: some View {
         HStack(alignment: .top) {
             VStack(alignment: .leading) {
-                NotOnGeneveCaption(what: "It has its own 512K, and 64K of faster RAM.",
-                                   sgcpu: "It has its own mapper and 1 MB.", ti998: "It has its own mapper and 64K.")
                 Picker("Memory Expansion:", selection: memoryExpansion) {
                     ForEach(MemoryExpansion.allCases) { expansion in
                         if case .myarc = expansion {
@@ -2644,6 +2662,8 @@ struct MemoryExpansionSettingsView: View {
                 .fixedSize()
                 .notOnGeneve(norSGCPU: true)
                 .help("The SuperAMS and the Myarc and CorComp cards replace the 32k expansion; the Myarc and CorComp cards' DSRs add a RAM disk")
+                NotOnGeneveCaption(what: "It has its own 512K, and 64K of faster RAM.",
+                                   sgcpu: "It has its own mapper and 1 MB.", ti998: "It has its own mapper and 64K.")
                 if !Self.hasMyarcROM {
                     Text("The Myarc card needs \(BIOSStore.ROMSet.myarcMem.zipName) in the ROMs folder.")
                         .font(.caption)
