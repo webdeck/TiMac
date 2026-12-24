@@ -484,8 +484,8 @@ final class SCSICDROM: SCSIDevice {
         return reply([UInt8(body.count >> 8), UInt8(body.count & 0xff)] + body, limit: Self.be16(cdb, 7))
     }
 
-    /// Adds the playing track, both channels into one, and moves the position on (audio callback).
-    func mixAudio(into buffer: inout [Int16], count: Int, outputRate: Float, gain: Float) {
+    /// Adds the playing track to `count` left/right pairs, and moves the position on (audio callback).
+    func mixAudio(into stereo: UnsafeMutablePointer<Int16>, count: Int, outputRate: Float, gain: Float) {
         audioLock.withLock {
             guard audioState.state == .playing else { return }
             let step = 44100 / Double(outputRate)
@@ -495,8 +495,8 @@ final class SCSICDROM: SCSIDevice {
                     frameLBA = audioState.lba
                 }
                 let s = Int(audioState.sample) * 2
-                let sample = (Float(frame[s]) + Float(frame[s + 1])) / 2
-                buffer[i] = Int16(clamping: Int(buffer[i]) + Int(sample * gain))
+                stereo[2 * i] = Int16(clamping: Int(stereo[2 * i]) + Int(Float(frame[s]) * gain))
+                stereo[2 * i + 1] = Int16(clamping: Int(stereo[2 * i + 1]) + Int(Float(frame[s + 1]) * gain))
                 audioState.sample += step
                 if audioState.sample >= Double(CDImage.audioFrameBytes / 4) {
                     audioState.sample -= Double(CDImage.audioFrameBytes / 4)
