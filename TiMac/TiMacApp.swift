@@ -292,6 +292,16 @@ struct TiMacApp: App {
         .windowResizability(.contentSize)
         .keyboardShortcut("m", modifiers: [.command, .shift])
 
+        Window("MDOS Explorer", id: AppWindowId.mdosExplorer.rawValue) {
+            MDOSView()
+                .fixedWindowContentSize(width: 900, height: 720)
+                .onAppear {
+                    handleWindowOnAppear(.mdosExplorer)
+                }
+        }
+        .windowResizability(.contentSize)
+        .keyboardShortcut("d", modifiers: [.command, .option, .shift])
+
         Window("p-Code Explorer", id: AppWindowId.pcodeExplorer.rawValue) {
             PCodeView()
                 .fixedWindowContentSize(width: 760, height: 500)

@@ -40,6 +40,8 @@ enum BreakpointKind: Int, Codable, CaseIterable, Identifiable {
     case fortiRegisterWrite
     case v9938PaletteWrite
     case v9938Command
+    case mdosCall
+    case mdosTaskSwitch
 
     var id: Int { rawValue }
 
@@ -73,6 +75,8 @@ enum BreakpointKind: Int, Codable, CaseIterable, Identifiable {
         case .fortiRegisterWrite: return "FORTi register write"
         case .v9938PaletteWrite: return "V9938 palette write"
         case .v9938Command:     return "V9938 command"
+        case .mdosCall:         return "MDOS call"
+        case .mdosTaskSwitch:   return "MDOS task switch"
         }
     }
 
@@ -107,11 +111,14 @@ enum BreakpointKind: Int, Codable, CaseIterable, Identifiable {
 
     var isMBX: Bool { self == .mbxPC || self == .mbxRead || self == .mbxWrite || self == .mbxCommand }
 
+    /// The address is a call (library, then opcode) or the header page of the task switched to
+    var isMDOS: Bool { self == .mdosCall || self == .mdosTaskSwitch }
+
     /// A TI BASIC line number or variable, not an address
     var isBasic: Bool { self == .basicLine || self == .basicVariable }
 
     var hasAddress: Bool { self != .interruptMask && self != .basicVariable }
-    var hasValue: Bool { self != .pc && self != .gplPC && self != .pcodePC && self != .mbxPC && self != .mbxCommand && self != .v9938Command && !isBasic }
+    var hasValue: Bool { self != .pc && self != .gplPC && self != .pcodePC && self != .mbxPC && self != .mbxCommand && self != .v9938Command && !isMDOS && !isBasic }
     var hasRange: Bool { self != .interruptMask && !isBasic }
     /// Addresses round down to even: instructions, words, and CRU R12 values (bit number x 2).
     var isEven: Bool { self == .pc || self == .memoryReadWord || self == .memoryWriteWord || self == .cruRead || self == .cruWrite }
@@ -127,6 +134,8 @@ enum BreakpointKind: Int, Codable, CaseIterable, Identifiable {
         case .speechCommand:        return 0x07
         case .mbxCommand:           return UInt32(MBXLinkLog.commandNames.count - 1)
         case .v9938PaletteWrite, .v9938Command: return 0x0f
+        case .mdosCall:             return 0x0fff
+        case .mdosTaskSwitch:       return 0xff
         case .interruptMask:        return 0
         case .basicLine:            return 32767
         case .basicVariable:        return 0
@@ -171,7 +180,7 @@ struct Breakpoint: Codable, Identifiable, Equatable {
     /// The largest value (and mask) the breakpoint takes.
     var valueMax: UInt16 {
         switch kind {
-        case .pc, .gplPC, .pcodePC, .mbxPC, .mbxCommand, .v9938Command, .basicLine, .basicVariable: return 0
+        case .pc, .gplPC, .pcodePC, .mbxPC, .mbxCommand, .v9938Command, .mdosCall, .mdosTaskSwitch, .basicLine, .basicVariable: return 0
         case .interruptMask:                 return 0xf
         case .memoryReadWord, .memoryWriteWord: return 0xffff
         case .soundRegisterWrite, .fortiRegisterWrite: return 0x3ff
@@ -496,6 +505,12 @@ final class Breakpoints: @unchecked Sendable {
                 hit(.breakpoint(bp.id), "p-Code PC reached >\(location.address.hex()) in \(location.memory.name)", byInstruction: false)
             }
         }
+        if (!byKind[BreakpointKind.mdosCall.rawValue].isEmpty && TMS9900CPU.shared.isAtMDOSCall) {
+            let (call, task, taskName, callPC) = TMS9900CPU.shared.mdosCallAtEntry
+            for bp in byKind[BreakpointKind.mdosCall.rawValue] where bp.contains(UInt(call.code)) {
+                hit(.breakpoint(bp.id), "MDOS call \(call.name) from \(taskName) (task >\(UInt8(task).hex())) >\(callPC.hex())", byInstruction: false)
+            }
+        }
         if let dialect = BasicDialect.atHook(pc, { MemoryBus.shared.readByte($0, ignoreSideEffects: true) }) {
             if (pc == dialect.lineStart) {
                 checkBasicLineStart(dialect)
@@ -813,6 +828,13 @@ final class Breakpoints: @unchecked Sendable {
         // The engine writes VRAM without the ports: its destination counts as written
         if (writtenVRAM != nil) {
             registers.forEachCommandDestination(value >> 4) { writtenVRAM?[$0] = true }
+        }
+    }
+
+    /// MDOS returned to another task than the last one. The CPU is at its next instruction.
+    func mdosTaskSwitch(to page: UInt8, _ name: String, from: UInt8) {
+        for bp in byKind[BreakpointKind.mdosTaskSwitch.rawValue] where bp.contains(page) {
+            hit(.breakpoint(bp.id), "MDOS switched from task >\(from.hex()) to >\(page.hex()) (\(name))", byInstruction: false)
         }
     }
 

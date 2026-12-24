@@ -517,7 +517,7 @@ A list of every menu item.  Items that need a paused emulator, a cartridge, a di
 
 **Window**
 - **TI-99/4A** (`⌘E`): the emulator window.
-- **BASIC Explorer** (`⌥⇧⌘B`), **Breakpoints** (`⇧⌘B`), **CPU Explorer** (`⇧⌘E`), **CRU Explorer** (`⌥⇧⌘C`), **Disk Explorer** (`⇧⌘D`), **GPL Explorer** (`⌥⇧⌘E`), **GROM Explorer** (`⌥⇧⌘G`), **Heat Map** (`⇧⌘H`), **MBX Explorer** (`⌥⇧⌘K`), **MBX Keypad** (`⌥⌘K`), **Memory Explorer** (`⌥⇧⌘M`), **Module Explorer** (`⇧⌘M`), **p-Code Explorer** (`⇧⌘P`), **Serial Explorer** (`⌥⇧⌘R`), **Sound Explorer** (`⌥⇧⌘S`), **Speech Explorer** (`⌥⇧⌘P`) and **VDP Explorer** (`⇧⌘V`): see **Explorers** below.
+- **BASIC Explorer** (`⌥⇧⌘B`), **Breakpoints** (`⇧⌘B`), **CPU Explorer** (`⇧⌘E`), **CRU Explorer** (`⌥⇧⌘C`), **Disk Explorer** (`⇧⌘D`), **GPL Explorer** (`⌥⇧⌘E`), **GROM Explorer** (`⌥⇧⌘G`), **Heat Map** (`⇧⌘H`), **MBX Explorer** (`⌥⇧⌘K`), **MBX Keypad** (`⌥⌘K`), **MDOS Explorer** (`⌥⇧⌘D`), **Memory Explorer** (`⌥⇧⌘M`), **Module Explorer** (`⇧⌘M`), **p-Code Explorer** (`⇧⌘P`), **Serial Explorer** (`⌥⇧⌘R`), **Sound Explorer** (`⌥⇧⌘S`), **Speech Explorer** (`⌥⇧⌘P`) and **VDP Explorer** (`⇧⌘V`): see **Explorers** below.
 - **Thermal Printer**: the Thermal Printer's paper and where its jobs go (see **Thermal Printer**).
 
 **Emulator window title bar**
@@ -580,6 +580,8 @@ The types of breakpoints are:
 - **Interrupt mask change**: When the interrupt mask changes (and optionally matches the provided value/mask).
 - **GPL PC at**: When the GPL interpreter is about to fetch a GPL instruction in the provided GROM address range.  Value, mask and bank do not apply.
 - **p-Code PC at**: When the p-System's interpreter is about to fetch a p-code instruction in the provided address range.  **Bank** limits it to the memory the code is in (CPU RAM, VDP RAM, P-Code GROM or console GROM).  The p-System can load a program somewhere else the next time, so set these once it is loaded.
+- **MDOS call**: When a task on a Geneve 9640 calls MDOS.  The address is the library's number, then the opcode: `>0701` is Memory: Get pages, and `>0700` to `>07FF` is any call to the memory library.  The Bank column shows the call's name.  The MDOS Explorer's call log can set these.
+- **MDOS task switch**: When MDOS gives the CPU to another task.  The address is the task's page, as the MDOS Explorer shows it; `>0000` to `>00FF` is any task.
 - **P-Code GROM read**: When a byte is read from the P-Code card's own GROMs.  **GROM/GRAM read** covers only the console's GROM ports.
 - **Sound register write**: When a write to the sound chip changes a register in the provided register range (`#0`–`#7`: tone 1–3 periods at 0, 2 and 4, attenuations at 1, 3, 5 and 7, the noise control at 6) and its new value matches the optional value/mask.  A tone period's value is all 10 bits, so it matches once both of its bytes are written.
 - **Speech command**: When a command written to the speech synthesizer is in the provided range (`#1` Read Byte, `#3` Read and Branch, `#4` Load Address, `#5` Speak, `#6` Speak External, `#7` Reset) and its value matches the optional value/mask.  The value is the speech ROM address for Speak, the byte read for Read Byte, and the low 4 bits of the command for the others (the address nibble for Load Address).
@@ -642,6 +644,17 @@ The Editor/Assembler disk's DEBUG program (the "99/4 DEBUGGER") runs in TiMac.  
 - **Pause/Resume** button: Pauses or resumes CPU execution.
 - **Step** button: Enabled when paused.  Runs until the interpreter fetches the next GPL instruction.
 - **Step Over** button: Enabled when paused at a GPL `CALL`.  Runs the subroutine and pauses after it returns.
+
+### MDOS Explorer
+
+Shows the Geneve 9640's operating system, MDOS, at work.  It has been tested with MDOS 6.50, 6.70 and 7.46.
+
+- **Tasks**: each task's page, state and time slices, with the current one marked.  Select one to see its registers, memory map, drives, prompt, path and command line.  While the CPU is paused you can edit them, except the map, the drive and the handles.  Text keeps its length.
+- **Memory**: who has each of the 256 physical pages, and how many are free.  Click a page for details, and **Show in Memory Explorer** to see its bytes.
+- **Calls**: **Record** logs each system call with its arguments and result.  The newest 500 show while recording, and all of the last 10,000 after **Stop**.  Filter by task or library.  Right-click a call to stop the next time it is made.
+- **Files**: the files tasks have open, what each drive is mapped to, the RAM disk and the print spoolers.
+- **Step Call**: when paused, runs until a task makes its next system call.
+- **Step Over**: when paused at a system call (the **At Call** light is on), runs until it returns to its task, even if other tasks run meanwhile.
 
 ### p-Code Explorer
 

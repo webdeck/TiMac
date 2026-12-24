@@ -255,6 +255,9 @@ struct BreakpointsView: View {
                     }
                     .labelsHidden()
                     .help("The memory the p-code is in")
+                } else if (row.breakpoint.kind == .mdosCall) {
+                    Text(row.breakpoint.endAddress == nil ? MDOSCall.name(code: Int(row.breakpoint.address)) : "")
+                        .help("The address is a library's number, then the opcode: >0701 is Memory: Get pages")
                 } else if (row.breakpoint.kind.hasBank) {
                     TextField("", value: binding(row.id).bank, format: .number)
                         .modifier(EmptyPrompt(text: "Any", isEmpty: row.breakpoint.bank == nil))

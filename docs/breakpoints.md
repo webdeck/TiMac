@@ -34,6 +34,8 @@ Every hook is `if Breakpoints.shared.isArmed { ... }`, one Bool load when nothin
 |---|---|
 | PC | the run loop in `TMS9900CPU.resume()` |
 | GPL PC | `checkPC`, when the PC is >0078 (the interpreter's fetch): tests `MemoryBus.gromReadAddress`, in GPL mode only on a Geneve. No value or bank. See `docs/gpl-explorer.md` |
+| MDOS call | `checkPC` at >0080 in a task's header page (`isAtMDOSCall`); address = library and opcode, a PAB's for I/O calls (`docs/mdos-explorer.md`) |
+| MDOS task switch | `TMS9900CPU.mdosReturned`, after the `RTWP` at >00AA to another task than the last; address = its header page |
 | p-Code PC | `checkPC`, when the CPU is at the p-System interpreter's fetch (`isAtPCodeFetch`): tests R8. `bank` is the memory the code is in (`PCodeLocation.Memory`: 0 CPU RAM, 1 VDP RAM, 2 P-Code GROM, 3 console GROM; a picker in the Bank column, cleared when the type changes). No value. See `docs/pcode-card.md` |
 | P-Code GROM read | `PCodeCard.readGROM` data reads, the byte the read returns. The card's GROMs have their own ports, so GROM/GRAM read never sees them. No write kind: they are ROM |
 | BASIC line, BASIC variable write | `checkPC`, when the PC is a line start (`BasicDialect.atHook`: the console ROM's, or XB's in its cartridge ROM); a variable write is noted by `vramWrite` (or `memoryWrite`, for XB's values in the 32K) and tested at the line done return, or the next line start. See `docs/basic-explorer.md` |

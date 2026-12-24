@@ -33,6 +33,7 @@ A binary plist (`PropertyListEncoder`) of `EmulatorSnapshot`: `version` (1; a ne
 - **SID Master 99** (`EmulatorSnapshot.sid`, optional, only while the card is on): exact through reSIDfp's own `saveState` (oscillators, envelopes, filter), plus the chip, the select latch and the registers. Pending writes are applied first. A state from another libresidfp version (`libraryVersion`) replays the registers instead. Voice mutes aren't saved.
 - **FORTi** (`EmulatorSnapshot.forti`, optional, only while the card is on): its four chips, each as the console chip (`TMS9919Sound.SavedState`; the clock counter is shared and taken from the console's). Pending writes are applied first. Mute/solo is not saved.
 - **Explorer positions** (`TMS9900CPU.SavedState.gplPC`, `pcodeMemory`, `pcodeAddress`, optional): the GPL PC and the p-code instruction in progress, so the GPL and p-Code Explorers and the MCP `pcode` state show them right after a restore (before 2026-12-18 they were empty after a relaunch, or stale).
+- **MDOS's open files** (`TMS9900CPU.SavedState.mdosFiles`, `mdosTask`, optional): the MDOS Explorer tracks them from system calls. A state without them shows no files opened before it, and nothing at all until MDOS runs a task.
 - **MBX** (`EmulatorStateModel.mbx`, optional): the 6809, RAM with the trained words, PIA, ADC and SP1000. Loading plugs the MBX in or takes it out to match. Held keys, sticks and queued microphone sound aren't saved, nor is the 6809 time left over after an MBX step or breakpoint (a few microseconds).
 
 ## What is not exact

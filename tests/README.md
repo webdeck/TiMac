@@ -30,6 +30,7 @@ In-app tests, run by hand or with the computer-use tools against a built TiMac (
 | `mbx/` | Milton Bradley MBX: TI link, keypad, joysticks, speech, recognition, saved state (`docs/mbx.md`) |
 | `v9938-breakpoints/` | V9938 breakpoints (VRAM over 16K, palette, indirect registers, commands), uninitialized VRAM check, heat map over 64K (`docs/breakpoints.md`) |
 | `geneve/` | Geneve 9640: boot ROM screens against MAME, instruction timing against MAME, debugging tools, what's disabled, relaunch (`docs/geneve.md`) |
+| `mdos-explorer/` | MDOS Explorer on MDOS 6.50, 6.70 and 7.46: tasks, pages, call log, open files, Step Call and Step Over across tasks, breakpoints, edits, reset, saved state (`docs/mdos-explorer.md`) |
 | `sid-master-99/` | SID Master 99: SID writes, CRU deselect around disk access, Sound Explorer SID tab, MCP, breakpoint, saved state, Settings (`docs/sid-master-99.md`) |
 
 The built-in TIPI's scripts stay in `tools/` (`test-tipi-web.sh`, `test-tipi-xb.sh`; see `docs/tipi.md`).

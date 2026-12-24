@@ -75,6 +75,11 @@ final class TMS9900CPU: @unchecked Sendable {
     private var pcodeStep: PCodeStep?
     private var hasPCodeStepStopped = false
     private var hasMBXStepStopped = false
+    /// Set while an MDOS Step Call or Step Over runs; cleared by the run loop's exit block
+    private var mdosStep: MDOSStep?
+    private var hasMDOSStepStopped = false
+    /// The header page of the MDOS task that ran last. CPU thread under lock.
+    private var mdosTask: UInt8?
     /// Set while a BASIC Step Line or Step Over runs; cleared by the run loop's exit block
     private var basicStep: BasicStep?
     private var hasBasicStepStopped = false
@@ -212,6 +217,106 @@ final class TMS9900CPU: @unchecked Sendable {
         // shortcut: a switch to a task whose stack is higher also stops here; compare the task's
         // stack bounds if p-System tasks need stepping
         return pcodeActivationRecord >= step.activationRecord && fetchedPCode != call
+    }
+
+    // MARK: MDOS
+
+    /// MDOS's memory, once it has run a task since the last reset: until then, what's there can be from before it.
+    /// Under the lock.
+    var mdosReader: MDOSReader? {
+        guard mdosTask != nil, let board = memory.geneve else { return nil }
+        let reader = MDOSReader { board.physicalByte($0) }
+        return reader.isPresent ? reader : nil
+    }
+
+    /// The next instruction is the entry of an MDOS system call, in the calling task's header page. Under the lock.
+    var isAtMDOSCall: Bool { pc == MDOS.callPC && isInMDOSHeader }
+
+    /// The code at the start of every task's header page is running: LIMI 0 and MOV *R11,R11 are at `MDOS.callPC`.
+    private var isInMDOSHeader: Bool {
+        guard wp == MDOS.callWP, let board = memory.geneve, board.isNativeMode, !board.isUnmapped else { return false }
+        let entry = Int(board.map[0]) * GeneveBoard.pageSize + Int(MDOS.callPC)
+        return board.physicalByte(entry) == 0x03 && board.physicalByte(entry + 1) == 0x00
+            && board.physicalByte(entry + 4) == 0xc2 && board.physicalByte(entry + 5) == 0xdb
+    }
+
+    private func peekByte(_ address: UInt16) -> UInt8 { memory.readByte(address, ignoreSideEffects: true) }
+    private func peekWord(_ address: UInt16) -> UInt16 { memory.readWord(address & 0xfffe, ignoreSideEffects: true) }
+
+    /// The running task's header page and name. In native mode the first 8K is its header.
+    private var mdosTaskName: String {
+        String(decoding: (0..<8).map { peekByte(UInt16(MDOS.name + $0)) }.map { (0x21..<0x7f).contains($0) ? $0 : 0x20 }, as: UTF8.self)
+            .trimmingCharacters(in: .whitespaces)
+    }
+
+    /// The call being made, at `isAtMDOSCall`. R11 has the address of the library's number, R13 and R14 are the caller's.
+    var mdosCallAtEntry: (call: MDOSCall, task: Int, taskName: String, pc: UInt16) {
+        let callerWP = peekWord(wp &+ 26), returnPC = peekWord(wp &+ 28)
+        let call = MDOSCall(library: UInt8(truncatingIfNeeded: peekWord(peekWord(wp &+ 22))),
+                            registers: (0..<8).map { peekWord(callerWP &+ UInt16($0 * 2)) }, read: peekByte)
+        // XOP @LIBRARY,0 is two words, XOP *R1,0 one
+        let isLong = (peekWord(returnPC &- 4) & 0xfff0) == 0x2c20
+        return (call, Int(memory.geneve?.map[0] ?? 0), mdosDisplayName, returnPC &- (isLong ? 4 : 2))
+    }
+
+    private var mdosDisplayName: String {
+        let name = mdosTaskName
+        return !name.isEmpty ? name : peekByte(UInt16(MDOS.state)) >= 0xfe ? "CLI" : "(no name)"
+    }
+
+    /// Runs until a task makes its next system call.
+    func stepMDOSCall() {
+        guard !isRunning else { return }
+        lock.withLock { mdosStep = MDOSStep(task: nil, wp: 0, returnPC: 0, hasLeftCall: !isAtMDOSCall) }
+        resume()
+    }
+
+    /// At a system call, runs until it returns to its task, whatever other tasks do meanwhile.
+    func stepOverMDOSCall() {
+        guard !isRunning else { return }
+        guard lock.withLock({ isAtMDOSCall }) else {
+            stepMDOSCall()
+            return
+        }
+        lock.withLock {
+            mdosStep = MDOSStep(task: memory.geneve?.map[0], wp: peekWord(wp &+ 26), returnPC: peekWord(wp &+ 28), hasLeftCall: false)
+        }
+        resume()
+    }
+
+    /// Before the instruction at `pc` runs, under the lock. True when a Step Call is done.
+    private func isMDOSStepDone() -> Bool {
+        guard let step = mdosStep, step.task == nil else { return false }
+        guard isAtMDOSCall else {
+            if (!step.hasLeftCall) { mdosStep?.hasLeftCall = true }
+            return false
+        }
+        return step.hasLeftCall
+    }
+
+    private func mdosCallStarted() {
+        let library = UInt8(truncatingIfNeeded: peekWord(peekWord(wp &+ 22)))
+        guard MDOSLog.shared.wants(library) else { return }
+        let (call, task, taskName, callPC) = mdosCallAtEntry
+        MDOSLog.shared.callStarted(call, task: task, taskName: taskName, pc: callPC,
+                                   wp: peekWord(wp &+ 26), returnPC: peekWord(wp &+ 28))
+    }
+
+    /// The RTWP to a task has run: a system call or an interrupt is over. True when that ends a Step Over.
+    private func mdosReturned() -> Bool {
+        guard let task = memory.geneve?.map[0] else { return false }
+        if (task != mdosTask) {
+            if let last = mdosTask, Breakpoints.shared.isArmed {
+                Breakpoints.shared.mdosTaskSwitch(to: task, mdosDisplayName, from: last)
+            }
+            mdosTask = task
+        }
+        MDOSLog.shared.taskResumed(task: Int(task), taskName: mdosDisplayName, wp: wp, pc: pc,
+                                   registers: (0..<8).map { peekWord(wp &+ UInt16($0 * 2)) }, read: peekByte)
+        // Fork's child comes back one word later
+        guard let step = mdosStep, step.task == task, step.wp == wp, pc == step.returnPC || pc == step.returnPC &+ 2 else { return false }
+        hasMDOSStepStopped = true
+        return true
     }
 
     // MARK: GPL
@@ -380,6 +485,10 @@ final class TMS9900CPU: @unchecked Sendable {
                             self.hasPCodeStepStopped = true
                             break
                         }
+                        if (self.mdosStep != nil && self.lock.withLock({ self.isMDOSStepDone() })) {
+                            self.hasMDOSStepStopped = true
+                            break
+                        }
                         if (self.basicStep != nil && self.lock.withLock({ self.isBasicStepDone() })) {
                             self.hasBasicStepStopped = true
                             break
@@ -414,7 +523,7 @@ final class TMS9900CPU: @unchecked Sendable {
                             // Show the instruction about to run, with the one that hit as the previous
                             isBreakpointHit = true
                             _ = self.decodeInstruction()
-                        } else if (self.returnTracker?.hasReturned == true || self.hasGPLStepStopped || self.hasPCodeStepStopped || self.hasBasicStepStopped || self.hasMBXStepStopped) {
+                        } else if (self.returnTracker?.hasReturned == true || self.hasGPLStepStopped || self.hasPCodeStepStopped || self.hasBasicStepStopped || self.hasMBXStepStopped || self.hasMDOSStepStopped) {
                             // Step Over: show the return point as current, the returning instruction as previous
                             _ = self.decodeInstruction()
                         }
@@ -425,6 +534,8 @@ final class TMS9900CPU: @unchecked Sendable {
                         self.pcodeStep = nil
                         self.hasPCodeStepStopped = false
                         self.hasMBXStepStopped = false
+                        self.mdosStep = nil
+                        self.hasMDOSStepStopped = false
                         MBX.shared.board?.cancelStep()
                         self.basicStep = nil
                         self.hasBasicStepStopped = false
@@ -544,6 +655,8 @@ final class TMS9900CPU: @unchecked Sendable {
         previousGPLPC = nil
         pcode = nil
         previousPCode = nil
+        mdosTask = nil
+        MDOSLog.shared.reset()
         Breakpoints.shared.resetHitCounts()
         let systemReset = systemResetPending
         if (systemResetPending) {
@@ -659,6 +772,8 @@ final class TMS9900CPU: @unchecked Sendable {
                 previousPCode = pcode
                 pcode = fetchedPCode
             }
+            let isMDOSReturn = instruction.address == MDOS.returnPC && instruction.opcode == 0x0380 && isInMDOSHeader
+            if (instruction.address == MDOS.callPC && isInMDOSHeader) { mdosCallStarted() }
             if (debugInstructions) {
                 lastInstructions[lastInstructionIndex] = "\(instruction.address.hex()): \(instruction.description)"
                 lastInstructionIndex = (lastInstructionIndex + 1) % lastInstructions.count
@@ -678,6 +793,10 @@ final class TMS9900CPU: @unchecked Sendable {
                 }
             }
             var hasReturned = false
+            if (isMDOSReturn && mdosReturned()) {
+                hasReturned = true
+                stopRunning = true
+            }
             if (!isStepping), let tracker = returnTracker, tracker.checkReturn(instruction, wpBefore: wpBefore, cpu: self) {
                 // Stop at the return point, not at an ISR entered after it; the interrupt is
                 // still requested and is taken on the next resume
@@ -1061,6 +1180,9 @@ extension TMS9900CPU {
         var gplPC: UInt16?
         var pcodeMemory: Int?
         var pcodeAddress: UInt16?
+        /// Absent in states older than the MDOS Explorer
+        var mdosFiles: [MDOSLog.OpenFile]?
+        var mdosTask: UInt8?
     }
 
     /// The registers while paused, where PC is the next instruction's address.
@@ -1068,7 +1190,9 @@ extension TMS9900CPU {
         lock.withLock {
             SavedState(pc: pc, wp: wp, st: st.getRawBits(), isIdling: isIdling,
                        isInterruptRequested: isInterruptRequested, skipInterruptCheck: skipInterruptCheck,
-                       gplPC: gplPC, pcodeMemory: pcode?.memory.rawValue, pcodeAddress: pcode?.address)
+                       gplPC: gplPC, pcodeMemory: pcode?.memory.rawValue, pcodeAddress: pcode?.address,
+                       mdosFiles: memory.geneve == nil ? nil : MDOSLog.shared.openFiles,
+                       mdosTask: mdosTask)
         }
     }
 
@@ -1086,6 +1210,8 @@ extension TMS9900CPU {
             pcode = state.pcodeMemory.flatMap(PCodeLocation.Memory.init(rawValue:)).flatMap { memory in
                 state.pcodeAddress.map { PCodeLocation(memory: memory, address: $0) } }
             previousPCode = nil
+            mdosTask = state.mdosTask
+            MDOSLog.shared.openFiles = state.mdosFiles ?? []
             resetPending = false
             systemResetPending = false
             systemResetPreparation = nil
@@ -1130,6 +1256,15 @@ private struct PCodeStep {
     let activationRecord: UInt16
     /// The CPU has left `PME.fetchPC`, so the next time it gets there is the next p-code instruction
     var hasLeftFetch: Bool
+}
+
+private struct MDOSStep {
+    /// Step Over: stop when the call returns to this task (its header page), with this workspace. Nil: at the next call.
+    let task: UInt8?
+    let wp: UInt16
+    let returnPC: UInt16
+    /// The CPU has left the call it was at, so the next one is another
+    var hasLeftCall: Bool
 }
 
 private struct GPLStep {

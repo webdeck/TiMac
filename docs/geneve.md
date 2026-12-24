@@ -140,6 +140,7 @@ Settings > Joysticks > **Geneve Mouse** (`GeneveMouse.defaultsKey`). It doesn't 
 
 - CPU and CRU Explorers: `TMS9995Display` is the decrementer, INT1 and INT4 (asserted, latched), the decrementer's interrupt and the MID flag. The CPU Explorer's window is taller on a Geneve (`hasTMS9995`).
 - CRU Explorer: the 9901's pins by the Geneve's names, and the TMS9995's flags as a device at >1EE0. They're live, and flags 2-4 can't be written.
+- MDOS Explorer: MDOS's tasks, memory pages, system calls and open files (`docs/mdos-explorer.md`).
 - Heat map: `MemoryBus.recordHeat` asks `GeneveBoard.place` where an address lands (`docs/heatmap.md`). Breakpoint checks: `docs/breakpoints.md`.
 
 ## Saved states

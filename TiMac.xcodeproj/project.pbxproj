@@ -27,6 +27,8 @@
 		3F8EBBFE50002A6FDBB2DCA0 /* MBXViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 73C75B286CC0CBB1DCD1008A /* MBXViewModel.swift */; };
 		428CA3C8AFE4FCE361530281 /* MyarcMemory.swift in Sources */ = {isa = PBXBuildFile; fileRef = 82F9A89D7358EF915008547E /* MyarcMemory.swift */; };
 		436CE6A38FE7509E570776F5 /* PCodeCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 549A05840E5BA9AD06B6B0AB /* PCodeCard.swift */; };
+		39236F46F85CE6B4265F3D9E /* MDOSLog.swift in Sources */ = {isa = PBXBuildFile; fileRef = 853F3DBAC9AD65694D8C05F3 /* MDOSLog.swift */; };
+		C19D93F121E6173F4D06856F /* MDOS.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2AC8778DAB9D54DF0CC3D96C /* MDOS.swift */; };
 		4BEA8DD8910A13F00C231151 /* Serial/EpsonFX80.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1E9FE5CCCF52BC9A5285365A /* Serial/EpsonFX80.swift */; };
 		51D7582FCCE5DB1237AA70A8 /* CRUViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0D07B74A2B53AB6105B198D4 /* CRUViewModel.swift */; };
 		5622702C695BF65EAD1F09B8 /* SoundView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 95F3095AA97103A0A672CD03 /* SoundView.swift */; };
@@ -37,6 +39,7 @@
 		6A1C0E2F9D4B4A7E8F3C2D10 /* GRAMKracker.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6A1C0E2F9D4B4A7E8F3C2D11 /* GRAMKracker.swift */; };
 		6CB1E31CD33C30A227E88AD4 /* ThermalPrinterView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F8ADF475C22131E37D432B65 /* ThermalPrinterView.swift */; };
 		6FA33B72F44C8BD17D13C136 /* PCodeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0EB9A29C53D31410424DC5F /* PCodeView.swift */; };
+		4CE986EFC1D932D06040D7A3 /* MDOSView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0210ABAF332C59D2ABE3F9A6 /* MDOSView.swift */; };
 		706ACFEA122313E500CBFC57 /* MCPThermalTool.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A2625802753BECA27A1383C /* MCPThermalTool.swift */; };
 		75E81AA53048DE755547942B /* MCPIDETool.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6A812114ACE138527BEFEBEB /* MCPIDETool.swift */; };
 		422BFE8A5A4D4220B81BCB55 /* MCPSCSITool.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2BBC4E6F8E0C4881BE87A380 /* MCPSCSITool.swift */; };
@@ -54,6 +57,7 @@
 		A41B329F456137B00C4A8277 /* HeatMap.swift in Sources */ = {isa = PBXBuildFile; fileRef = 53AB9E11BBA35DE3C348D95F /* HeatMap.swift */; };
 		A8AD377D64BABC25185E96D8 /* MBXLinkLog.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E46E6543ED912FB81C6FCE2 /* MBXLinkLog.swift */; };
 		AD3E70C026A16A53F5AC5E7F /* PCodeViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 479DB6E08D37377DB96EF6EE /* PCodeViewModel.swift */; };
+		CD185074CD47D46E3E1694BD /* MDOSViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = D7BC185D41642451A631828B /* MDOSViewModel.swift */; };
 		B35BB4AF139BDE8C74DA76E4 /* Serial/SerialEndpoints.swift in Sources */ = {isa = PBXBuildFile; fileRef = 35688519A84D522CDA6DE9D8 /* Serial/SerialEndpoints.swift */; };
 		B96ABFA597B9DF750E3CA7C3 /* Serial/SerialPort.swift in Sources */ = {isa = PBXBuildFile; fileRef = 740BF97C7B6AA7A2DCBF3144 /* Serial/SerialPort.swift */; };
 		BC00AC0130F0000000000001 /* MCPServer.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC00AC0230F0000000000002 /* MCPServer.swift */; };
@@ -243,12 +247,15 @@
 		380C077965D6B1E68C0123C4 /* GPLViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GPLViewModel.swift; sourceTree = "<group>"; };
 		3F3B8A9C4032CC57EB5C799E /* SoundViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SoundViewModel.swift; sourceTree = "<group>"; };
 		479DB6E08D37377DB96EF6EE /* PCodeViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PCodeViewModel.swift; sourceTree = "<group>"; };
+		D7BC185D41642451A631828B /* MDOSViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MDOSViewModel.swift; sourceTree = "<group>"; };
 		493F24392DC1EF4916B8481D /* MCPSerialTool.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MCPSerialTool.swift; sourceTree = "<group>"; };
 		49639CC0CD534E3EAFC43CE3 /* MBX.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MBX.swift; sourceTree = "<group>"; };
 		497CE955D588882D9053EBCC /* KeyboardSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardSettingsView.swift; sourceTree = "<group>"; };
 		4FB7E6B70E2F856037B01EA6 /* SpeechLog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpeechLog.swift; sourceTree = "<group>"; };
 		53AB9E11BBA35DE3C348D95F /* HeatMap.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HeatMap.swift; sourceTree = "<group>"; };
 		549A05840E5BA9AD06B6B0AB /* PCodeCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PCodeCard.swift; sourceTree = "<group>"; };
+		853F3DBAC9AD65694D8C05F3 /* MDOSLog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MDOSLog.swift; sourceTree = "<group>"; };
+		2AC8778DAB9D54DF0CC3D96C /* MDOS.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MDOS.swift; sourceTree = "<group>"; };
 		589416A44BE74ECB9BF83F52 /* MBXKeypadView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MBXKeypadView.swift; sourceTree = "<group>"; };
 		5C7A11E0A1B2C3D4E5F60002 /* StrangeCartBoard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StrangeCartBoard.swift; sourceTree = "<group>"; };
 		5E46E6543ED912FB81C6FCE2 /* MBXLinkLog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MBXLinkLog.swift; sourceTree = "<group>"; };
@@ -390,6 +397,7 @@
 		BCF0F99A0000000000000001 /* FinalGROM99.rpk */ = {isa = PBXFileReference; lastKnownFileType = file; path = FinalGROM99.rpk; sourceTree = "<group>"; };
 		C02E98BF28C34F873DA7B327 /* ThermalPrinter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ThermalPrinter.swift; sourceTree = "<group>"; };
 		C0EB9A29C53D31410424DC5F /* PCodeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PCodeView.swift; sourceTree = "<group>"; };
+		0210ABAF332C59D2ABE3F9A6 /* MDOSView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MDOSView.swift; sourceTree = "<group>"; };
 		C5DDA9CC8263767B8ABFA1B3 /* SerialViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SerialViewModel.swift; sourceTree = "<group>"; };
 		CF770B0EF1744DCB12C3C404 /* CorCompMemory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CorCompMemory.swift; sourceTree = "<group>"; };
 		D28C1378179E5F6D61E3F01B /* MBXView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MBXView.swift; sourceTree = "<group>"; };
@@ -507,6 +515,8 @@
 				0B1EC70002A54C1D8A2F6E01 /* ObjectLoader.swift */,
 				0B1EC70006A54C1D8A2F6E01 /* AssemblySymbols.swift */,
 				549A05840E5BA9AD06B6B0AB /* PCodeCard.swift */,
+				853F3DBAC9AD65694D8C05F3 /* MDOSLog.swift */,
+				2AC8778DAB9D54DF0CC3D96C /* MDOS.swift */,
 				1E9FE5CCCF52BC9A5285365A /* Serial/EpsonFX80.swift */,
 				75A55ABCD859047D385893D8 /* Serial/SerialPrinter.swift */,
 				35688519A84D522CDA6DE9D8 /* Serial/SerialEndpoints.swift */,
@@ -636,6 +646,7 @@
 				FF5891ADA9CD00C4D7F3383A /* HeatMapView.swift */,
 				31518826E8096926F29F97FA /* GPLView.swift */,
 				C0EB9A29C53D31410424DC5F /* PCodeView.swift */,
+				0210ABAF332C59D2ABE3F9A6 /* MDOSView.swift */,
 				D28C1378179E5F6D61E3F01B /* MBXView.swift */,
 				589416A44BE74ECB9BF83F52 /* MBXKeypadView.swift */,
 				86013051FB6F389B179B371B /* BasicView.swift */,
@@ -683,6 +694,7 @@
 				1BE207220186B74EA1D34DC0 /* HeatMapViewModel.swift */,
 				380C077965D6B1E68C0123C4 /* GPLViewModel.swift */,
 				479DB6E08D37377DB96EF6EE /* PCodeViewModel.swift */,
+				D7BC185D41642451A631828B /* MDOSViewModel.swift */,
 				73C75B286CC0CBB1DCD1008A /* MBXViewModel.swift */,
 				072CDDFE28B13C26E83E05C2 /* BasicViewModel.swift */,
 				BCB0A0E22B797F5600C1AA7E /* VDPViewModel.swift */,
@@ -962,6 +974,7 @@
 				1DA5E3B7A6A047FD35EC8A1F /* HeatMapViewModel.swift in Sources */,
 				26146847363B878A9FF36A7E /* GPLViewModel.swift in Sources */,
 				AD3E70C026A16A53F5AC5E7F /* PCodeViewModel.swift in Sources */,
+				CD185074CD47D46E3E1694BD /* MDOSViewModel.swift in Sources */,
 				3F8EBBFE50002A6FDBB2DCA0 /* MBXViewModel.swift in Sources */,
 				1A6E10C8E0C09735E9D9D338 /* BasicViewModel.swift in Sources */,
 				BC6A086A30AC95F800D20DA3 /* SAMSMemory.swift in Sources */,
@@ -978,6 +991,8 @@
 				0B1EC70001A54C1D8A2F6E01 /* ObjectLoader.swift in Sources */,
 				0B1EC70005A54C1D8A2F6E01 /* AssemblySymbols.swift in Sources */,
 				436CE6A38FE7509E570776F5 /* PCodeCard.swift in Sources */,
+				39236F46F85CE6B4265F3D9E /* MDOSLog.swift in Sources */,
+				C19D93F121E6173F4D06856F /* MDOS.swift in Sources */,
 				4BEA8DD8910A13F00C231151 /* Serial/EpsonFX80.swift in Sources */,
 				81031323F8FE971DA2B17181 /* Serial/SerialPrinter.swift in Sources */,
 				B35BB4AF139BDE8C74DA76E4 /* Serial/SerialEndpoints.swift in Sources */,
@@ -1046,6 +1061,7 @@
 				7CD06ED092D6351A9353C4F6 /* HeatMapView.swift in Sources */,
 				8C1E0B1DA0C0A55A8451CA5A /* GPLView.swift in Sources */,
 				6FA33B72F44C8BD17D13C136 /* PCodeView.swift in Sources */,
+				4CE986EFC1D932D06040D7A3 /* MDOSView.swift in Sources */,
 				8A0D88F7CAD404759F89F1EF /* MBXView.swift in Sources */,
 				9788C0A37BEB4491960E7D4B /* MBXKeypadView.swift in Sources */,
 				3DC5885C10759CEE8BDF381A /* BasicView.swift in Sources */,

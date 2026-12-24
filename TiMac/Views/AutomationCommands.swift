@@ -273,6 +273,9 @@ struct AutomationStateView: View {
         }.joined(separator: "  "))
         lines.append("Folder: " + (Automation.folder?.path ?? "none (open -a TiMac <folder>)"))
         lines.append("Last message: " + Automation.lastMessage)
+        if let mdos = TMS9900CPU.shared.synchronized({ TMS9900CPU.shared.mdosReader.map { ($0.tasks, $0.pageCounts) } }) {
+            lines.append("MDOS task \(mdos.0.first(where: \.isCurrent)?.displayName ?? "none") of \(mdos.0.count)  \(mdos.1.free) of \(mdos.1.total) pages free")
+        }
         return lines.joined(separator: "\n")
     }
 }

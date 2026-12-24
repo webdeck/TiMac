@@ -190,7 +190,7 @@ struct MCPTools {
     /// Replies with a content block (`text(_:)`, or an image) and whether it's an error
     let run: (_ arguments: [String: Any], _ reply: @escaping ([String: Any], Bool) -> Void) -> Void
 
-    static let all: [MCPTools] = [typeText, readScreen, state, peek, poke, open, loadObject, saveState, loadState, openWindow, closeWindow, cru, sound, heatMap, speech, grommy2, gramKracker, pcode, serial, thermal, ide, scsi, cf7, ramDisk, strangeCart, removeCartridge, reset, pause, resume, step, loadInterrupt, screenshot, quit, waitForText, breakpoints, joystick, mouse, mbx, menu, pasteboard, alert, ui]
+    static let all: [MCPTools] = [typeText, readScreen, state, peek, poke, open, loadObject, saveState, loadState, openWindow, closeWindow, cru, sound, heatMap, speech, grommy2, gramKracker, pcode, mdos, serial, thermal, ide, scsi, cf7, ramDisk, strangeCart, removeCartridge, reset, pause, resume, step, loadInterrupt, screenshot, quit, waitForText, breakpoints, joystick, mouse, mbx, menu, pasteboard, alert, ui]
 
     static func text(_ text: String) -> [String: Any] { ["type": "text", "text": text] }
 
@@ -693,12 +693,12 @@ struct MCPTools {
         name: "open_window",
         description: """
             Opens (or brings forward) an app window, as the Window menu does: main (the emulator), \
-            cpuExplorer, cruExplorer, gplExplorer, pcodeExplorer, mbxExplorer, basicExplorer, vdpExplorer, memoryExplorer, gromExplorer, diskExplorer, moduleExplorer, soundExplorer, speechExplorer, heatMap, \
+            cpuExplorer, cruExplorer, gplExplorer, pcodeExplorer, mdosExplorer, mbxExplorer, basicExplorer, vdpExplorer, memoryExplorer, gromExplorer, diskExplorer, moduleExplorer, soundExplorer, speechExplorer, heatMap, \
             breakpoints, mbxKeypad, about, settings; timingStats and slowOpcodeStats only with -Debug YES (else they close again). \
             tab picks a tab: Settings' (Emulator, Keyboard, Joysticks, Video, Memory, Disks, TIPI, Cartridges, Updates, ROMs; Debugging with -Debug YES), the VDP Explorer's (Registers, Command, Enhanced, Palette, Status, GPU, Tables, Sprites, \
             VRAM, Memory, Config; F18A tabs only while unlocked, Config only on a PICO9918, Command only on a V9938), the Disk \
             Explorer's (Catalog, Sectors, Track, Log; IDE and Clock while the IDE card is on), the CRU Explorer's (9901, Bits, Log) or the \
-            Sound Explorer's (soundExplorer: Scope, SID, FORTi, Log; SID and FORTi only while that card is on), the Speech Explorer's (speechExplorer: Scope, Log, Vocabulary), the Serial Explorer's (serialExplorer: Log, Terminal, Registers, Printer), the MBX Explorer's (mbxExplorer: CPU, Speech, I/O, Memory, Log) \
+            Sound Explorer's (soundExplorer: Scope, SID, FORTi, Log; SID and FORTi only while that card is on), the Speech Explorer's (speechExplorer: Scope, Log, Vocabulary), the Serial Explorer's (serialExplorer: Log, Terminal, Registers, Printer), the MBX Explorer's (mbxExplorer: CPU, Speech, I/O, Memory, Log), the MDOS Explorer's (mdosExplorer: Tasks, Memory, Calls, Files) \
             or the Heat Map's (heatMap: CPU, VRAM, GROM, Banked).
             """,
         inputSchema: [
@@ -766,13 +766,18 @@ struct MCPTools {
                             return "tab must be one of \(SerialTab.allCases.map(\.rawValue).joined(separator: ", "))"
                         }
                         app.serialViewModel.selectedTab = match
+                    case .mdosExplorer:
+                        guard let match = find(MDOSTab.allCases) else {
+                            return "tab must be one of \(MDOSTab.allCases.map(\.rawValue).joined(separator: ", "))"
+                        }
+                        app.mdosViewModel.selectedTab = match
                     case .heatMap:
                         guard let match = find(HeatTab.allCases) else {
                             return "tab must be one of \(HeatTab.allCases.map(\.rawValue).joined(separator: ", "))"
                         }
                         app.heatMapViewModel.selectedTab = match
                     default:
-                        return "Only settings, vdpExplorer, diskExplorer, cruExplorer, soundExplorer, speechExplorer, serialExplorer, mbxExplorer and heatMap have tabs"
+                        return "Only settings, vdpExplorer, diskExplorer, cruExplorer, soundExplorer, speechExplorer, serialExplorer, mbxExplorer, mdosExplorer and heatMap have tabs"
                     }
                 }
                 open(id)
@@ -1375,6 +1380,136 @@ struct MCPTools {
             }
         })
 
+    /// `body` with a reader of the Geneve's memory, under the CPU's lock; why not, without MDOS.
+    private static func withMDOS(_ body: (MDOSReader, GeneveBoard) -> String) -> (String, Bool) {
+        TMS9900CPU.shared.synchronized {
+            guard let board = MemoryBus.shared.geneve else { return ("The console isn't a Geneve", true) }
+            guard let reader = TMS9900CPU.shared.mdosReader else { return ("MDOS isn't running", true) }
+            return (body(reader, board), false)
+        }
+    }
+
+    private static func mdosStateText() -> (String, Bool) {
+        withMDOS { reader, _ in
+            let counts = reader.pageCounts
+            var lines = ["MDOS \(reader.version ?? "(unknown version)"), \(reader.tasks.count) tasks, \(counts.free) of \(counts.total) pages free, \(counts.fastFree) fast"]
+            let cpu = TMS9900CPU.shared
+            if (!cpu.isRunning && cpu.isAtMDOSCall) {
+                let (call, _, name, pc) = cpu.mdosCallAtEntry
+                lines.append("At call \(call.name) from \(name) >\(pc.hex())  \(call.arguments)")
+            }
+            lines.append("Log: \(MDOSLog.shared.isRecording ? "recording" : "stopped"), \(MDOSLog.shared.snapshot().total) calls")
+            return lines.joined(separator: "\n")
+        }
+    }
+
+    static let mdos = MCPTools(
+        name: "mdos",
+        description: """
+            The Geneve's operating system, MDOS, as the MDOS Explorer shows it. action state (default): version, free pages, \
+            and the system call the CPU is paused at. tasks: each task's header page, state, slices, saved WP/PC/ST, memory map, \
+            drive, strings and handles. pages: who has each physical page. files: open files, drives, floppy drives, RAM disk, \
+            spoolers. record starts logging system calls (hide_keyboard, default true, skips the keyboard library), stop, clear; \
+            log returns the last entries (limit, default 100; task, a header page in hex, and library, a number, filter). step (paused) runs to \
+            the next system call of any task; step_over, at a call, runs until it returns to its task, else it is a step. \
+            Breakpoints on calls and task switches: breakpoints kinds 28 and 29.
+            """,
+        inputSchema: [
+            "type": "object",
+            "properties": [
+                "action": ["type": "string", "enum": ["state", "tasks", "pages", "files", "record", "stop", "clear", "log", "step", "step_over"]],
+                "hide_keyboard": ["type": "boolean", "description": "record: skip keyboard calls (default true)"],
+                "limit": ["type": "integer", "description": "log: entries to return (default 100)"],
+                "task": ["type": "string", "description": "log: only this task's, its header page in hex"],
+                "library": ["type": "integer", "description": "log: only this library's calls, such as 8 for I/O"],
+            ],
+        ],
+        run: { arguments, reply in
+            func send(_ result: (String, Bool)) { reply(text(result.0), result.1) }
+            switch arguments["action"] as? String ?? "state" {
+            case "state":
+                send(mdosStateText())
+            case "tasks":
+                send(withMDOS { reader, _ in
+                    reader.tasks.map { task in
+                        let environment = reader.environment(of: task.page)
+                        var lines = ["\(task.isCurrent ? "* " : "  ")>\(UInt8(task.page).hex()) \(task.displayName): \(task.stateName) (>\(task.state.hex())), "
+                                     + "slices \(task.slices), parent >\(UInt8(task.parent).hex()), WP >\(task.wp.hex()) PC >\(task.pc.hex()) ST >\(task.st.hex())"]
+                        lines.append("    map " + task.map.map { $0.hex() }.joined(separator: " ") + "  handles " + environment.handles.map { $0.hex() }.joined(separator: " "))
+                        lines.append("    drive \(environment.currentDrive), prompt \"\(environment.prompt?.text ?? "")\", path \"\(environment.path?.text ?? "")\", "
+                                     + "command \"\(environment.commandLine?.text ?? "")\"")
+                        lines += environment.aliases.map { "    \($0.letter): \($0.device.text)  \($0.directory?.text ?? "")" }
+                        return lines.joined(separator: "\n")
+                    }.joined(separator: "\n")
+                })
+            case "pages", "files":
+                let isPages = arguments["action"] as? String == "pages"
+                let checked = withMDOS { _, _ in "" }
+                guard !checked.1 else { return send(checked) }
+                reply(text(MainActor.assumeIsolated {
+                    let model = AppModel.shared.mdosViewModel
+                    let tab = model.selectedTab
+                    model.selectedTab = isPages ? .memory : .files
+                    defer { model.selectedTab = tab }
+                    if (isPages) {
+                        // Runs of pages with the same owner on one line
+                        var lines: [String] = [model.pageCounts]
+                        var start = 0
+                        for page in 1...256 where page == 256 || model.pages[page].text != model.pages[start].text {
+                            let first = UInt8(start).hex(), last = UInt8(page - 1).hex()
+                            lines.append(">\(first)" + (start == page - 1 ? "" : "->\(last)") + " \(model.pages[start].text)")
+                            start = page
+                        }
+                        return lines.joined(separator: "\n")
+                    }
+                    var lines = ["Open files: " + (model.openFiles.isEmpty ? "none" : "")]
+                    lines += model.openFiles.map {
+                        "  \($0.taskName) (>\(UInt8($0.task).hex())) \($0.name)  \($0.mode) \($0.format)  record \($0.record)  reads \($0.reads)  writes \($0.writes)  error >\($0.error.hex())"
+                    }
+                    lines.append("Drives: " + model.drives.map { "\($0.name) \($0.deviceName)" }.joined(separator: "; "))
+                    lines.append("Floppies: " + model.floppies.map { "\($0.number) track >\($0.track.hex()) of \($0.tracks) step rate \($0.stepRate)" }.joined(separator: "; "))
+                    lines.append("RAM disk: " + (model.ramDisk.map { "\($0.name) \($0.sectors) sectors, \($0.pages.count) pages" } ?? "none"))
+                    lines.append("Spoolers: " + model.spoolers.map { "\($0.name) \($0.queued)/\($0.size)" }.joined(separator: "; "))
+                    return lines.joined(separator: "\n")
+                }), false)
+            case "record":
+                MDOSLog.shared.start(hideKeyboard: arguments["hide_keyboard"] as? Bool ?? true)
+                reply(text("Recording"), false)
+            case "stop":
+                MDOSLog.shared.stop()
+                reply(text("Stopped"), false)
+            case "clear":
+                MDOSLog.shared.clear()
+                reply(text("Cleared"), false)
+            case "log":
+                let (entries, total) = MDOSLog.shared.snapshot()
+                let task = hexArgument(arguments["task"]), library = arguments["library"] as? Int
+                let lines = entries.filter { (task ?? $0.task) == $0.task && (library ?? Int($0.call.library)) == Int($0.call.library) }
+                    .suffix(max(1, arguments["limit"] as? Int ?? 100)).map {
+                        "#\($0.sequence) \($0.taskName) (>\(UInt8($0.task).hex())) >\($0.pc.hex()) \($0.call.name)  \($0.call.arguments)  -> \($0.result ?? "...")"
+                    }
+                reply(text((["\(total) calls recorded"] + lines).joined(separator: "\n")), false)
+            case "step", "step_over":
+                let checked = withMDOS { _, _ in "" }
+                guard !checked.1 else { return send(checked) }
+                guard !TMS9900CPU.shared.isRunning else { return reply(text("Pause first"), true) }
+                if (arguments["action"] as? String == "step_over") { TMS9900CPU.shared.stepOverMDOSCall() } else { TMS9900CPU.shared.stepMDOSCall() }
+                let deadline = Date().addingTimeInterval(5)
+                func finish() {
+                    if TMS9900CPU.shared.isRunning, Date() < deadline {
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.01) { finish() }
+                        return
+                    }
+                    let (state, isError) = mdosStateText()
+                    let cpu = TMS9900CPU.shared
+                    reply(text((cpu.isRunning ? "Still running after 5 s\n" : "PC >\(cpu.pc.hex()) WP >\(cpu.wp.hex())\n") + state), isError)
+                }
+                finish()
+            default:
+                reply(text("Unknown action"), true)
+            }
+        })
+
     static let ramDisk = MCPTools(
         name: "ramdisk",
         description: """
@@ -1912,7 +2047,7 @@ struct MCPTools {
             A for any element of array A, or B(1,2); stops at the start of the line after the write; \
             "condition": any (default, even the same value), eq, ne, lt, le, gt, ge with "number" (or "text" \
             for eq/ne on a string), or range with "low", "high", "lowInclusive", "highInclusive"), 18 p-code PC (address of a p-code instruction; bank = the memory it is in: 0 CPU RAM, 1 VDP \
-            RAM, 2 P-Code GROM, 3 console GROM, none = any), 19 P-Code GROM read, 24 SID register write (the SID Master 99; address = register 0-31, value = the byte), 25 FORTi register write (any of its chips; address = register 0-7, value as kind 14), 26 V9938 palette write (address = entry 0-15, value = >RGB, 0-7 each), 27 V9938 command (address = R#46's high nibble: 0 STOP, 4 POINT, 5 PSET, 6 SRCH, 7 LINE, 8 LMMV, 9 LMMM, 10 LMCM, 11 LMMC, 12 HMMV, 13 HMMM, 14 YMMM, 15 HMMC). VRAM addresses go to >2FFFF on a V9938, in peek's order. checks: \
+            RAM, 2 P-Code GROM, 3 console GROM, none = any), 19 P-Code GROM read, 24 SID register write (the SID Master 99; address = register 0-31, value = the byte), 25 FORTi register write (any of its chips; address = register 0-7, value as kind 14), 26 V9938 palette write (address = entry 0-15, value = >RGB, 0-7 each), 27 V9938 command (address = R#46's high nibble: 0 STOP, 4 POINT, 5 PSET, 6 SRCH, 7 LINE, 8 LMMV, 9 LMMM, 10 LMCM, 11 LMMC, 12 HMMV, 13 HMMM, 14 YMMM, 15 HMMC), 28 MDOS call (address = library and opcode: >0701 is Memory: Get pages, >0700->07FF all of the library's), 29 MDOS task switch (address = the header page of the task switched to). VRAM addresses go to >2FFFF on a V9938, in peek's order. checks: \
             numbers, as listed with their labels in the reply.
             """,
         inputSchema: [

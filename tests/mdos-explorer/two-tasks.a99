@@ -1,0 +1,78 @@
+* Two MDOS tasks that keep making system calls, for testing the MDOS Explorer.
+* The parent keeps asking for the time. The child opens a file and keeps reading a
+* sector of DSK1, then asks for a key without having the keyboard, so MDOS runs only the
+* parent until that sets the child's state to 0 (Ready), every 8192 calls (about 3 seconds).
+* Each ends after a while.
+* Build and copy to a disk: see README.md
+       AORG >0400
+       B    @START
+UTIL   DATA 9
+IO     DATA 8
+KEYBD  DATA 5
+ENDTSK DATA 0
+PNAME  TEXT 'PARENT  '
+CNAME  TEXT 'CHILD   '
+* Opcode, flags (input, display, variable), error, buffer (3), record, length,
+* CPU memory and count (3), screen offset, name
+FILE   BYTE 0,>14,0,0
+       DATA SECTOR,0,80,0,0
+       BYTE 0,9
+       TEXT 'DSK1.NOTE'
+       EVEN
+READ   BYTE 10,0,0,0
+       DATA SECTOR,0,0,0,1
+       BYTE 0,5
+       TEXT 'DSK1.'
+       EVEN
+START  LWPI >F000
+       LI   R0,10             fork
+       XOP  @UTIL,0
+       JMP  PARENT            the child comes back one word later
+       LI   R1,CNAME
+       BL   @NAME
+       LI   R0,FILE
+       XOP  @IO,0
+       LI   R4,40
+CHILD  LI   R1,1              sectors: MDOS counts it down
+       MOV  R1,@READ+12
+       LI   R0,READ
+       XOP  @IO,0
+       DEC  R4
+       JNE  CHILD
+       SETO R1                input isn't the keyboard
+       MOVB R1,@>016A
+       LI   R0,5
+       XOP  @KEYBD,0
+       JMP  DONE
+PARENT MOV  R0,R6             the child's header page
+       SWPB R6
+       LI   R1,PNAME
+       BL   @NAME
+       LI   R4,60000
+TIME   LI   R0,1              get time
+       LI   R1,BUFFER
+       XOP  @UTIL,0
+       MOV  R4,R5
+       ANDI R5,>1FFF
+       JNE  NEXT
+       LIMI 0
+       MOVB @>F115,R5         the page at >A000
+       MOVB R6,@>F115
+       SB   @>A102,@>A102
+       MOVB R5,@>F115
+       LIMI 2
+NEXT   DEC  R4
+       JNE  TIME
+DONE   CLR  R0
+       XOP  @ENDTSK,0
+* The task's name, in its header page
+NAME   LI   R2,>0104
+       LI   R3,4
+COPY   MOV  *R1+,*R2+
+       DEC  R3
+       JNE  COPY
+       LIMI 2                 MDOS switches tasks on an interrupt; fork's child has them off
+       B    *R11
+BUFFER BSS  16
+SECTOR BSS  256
+       END

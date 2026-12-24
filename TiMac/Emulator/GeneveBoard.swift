@@ -194,7 +194,7 @@ final class GeneveBoard: TMS9995Bus {
 
     // MARK: Mapper
 
-    private func isMemory(_ page: Int) -> Bool {
+    func isMemory(_ page: Int) -> Bool {
         if (hasGenMod && !(isTIMode && page < 0x40)) {
             // The MEMEX is everywhere but in the boot ROM's pages, page >BA, where cards have their DSRs, and its mirrors
             return page >= 0xf0 || (page & 0x3f) != 0x3a
