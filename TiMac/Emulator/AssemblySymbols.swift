@@ -678,16 +678,17 @@ struct SymbolFile {
         return !symbols.isEmpty
     }
 
-    /// A linker map from tms9900-gcc: `                0x0000000000006040                name`. It has no code to check it by.
+    /// A linker map from tms9900-gcc: `                0x00006040                name` (16 digits from older ones). It has no
+    /// code to check it by. A C++ function is shown with its arguments, `draw(char const*, int)`, which are left out.
     private mutating func readGCCMap(_ lines: [[Character]]) -> Bool {
         guard lines.contains(where: { String($0).hasPrefix("Linker script and memory map") }) else { return false }
         for line in lines {
             guard line.starts(with: "                0x") else { continue }
             let fields = String(line).split { $0.isWhitespace }
             // An assignment, `_end = .`, names an address too; `. = 0x6000` and PROVIDE lines don't
-            guard fields.count == 2 || fields.count > 2 && fields[2] == "=", let value = Int(fields[0].dropFirst(2), radix: 16), value <= 0xffff,
+            guard fields.count == 2 || fields.count > 2 && (fields[2] == "=" || fields[1].contains("(")), let value = Int(fields[0].dropFirst(2), radix: 16), value <= 0xffff,
                   let first = fields[1].first, first.isLetter || first == "_", !Self.isGCCLabel(String(fields[1])) else { continue }
-            symbols.append(Symbol(name: String(fields[1]), value: value, isRelocatable: false))
+            symbols.append(Symbol(name: String(fields[1].prefix { $0 != "(" }), value: value, isRelocatable: false))
         }
         return !symbols.isEmpty
     }
