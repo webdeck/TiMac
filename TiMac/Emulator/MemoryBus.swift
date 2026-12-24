@@ -573,6 +573,8 @@ class MemoryBus {
     let rs232Cards = [RS232Card(cardIndex: 0), RS232Card(cardIndex: 1)]
     /// The Thermal Printer sidecar, at >1800 when on
     let thermalPrinter = ThermalPrinter()
+    /// CLIP and CLOCK, when on
+    let hostDevices = HostDevicesCard()
     
     @ReadByWindows private(set) var module: Module?
     
@@ -665,7 +667,7 @@ class MemoryBus {
     /// the disk controller (whose slots they never take: Settings refuses conflicts). Run it inside
     /// a system reset's `prepare`: the console finds the DSRs at power-up, and software sizes memory.
     func fitMemoryCards() {
-        for card in [myarcMemory, corcompMemory, horizon, ide, scsi, cf7, pcodeCard] + rs232Cards + [thermalPrinter] as [DSRMemoryPool] where dsrMemory[card.cruAddress] === card {
+        for card in [myarcMemory, corcompMemory, horizon, ide, scsi, cf7, pcodeCard] + rs232Cards + [thermalPrinter, hostDevices] as [DSRMemoryPool] where dsrMemory[card.cruAddress] === card {
             dsrMemory[card.cruAddress] = nil
         }
         let myarcSize = SettingsModel.getMyarcMemSize()
@@ -728,6 +730,13 @@ class MemoryBus {
         thermalPrinter.loadDSR()
         thermalPrinter.resetCard()
         fit(thermalPrinter, SettingsModel.getThermalPrinterEnabled())
+
+        // Last, as it takes whatever base is left
+        hostDevices.resetCard()
+        if let base = HostDevicesCard.cruChoices.first(where: { dsrMemory[$0 / 2] == nil }) {
+            hostDevices.cruAddress = base / 2
+            fit(hostDevices, UserDefaults.standard.bool(forKey: HostDevicesCard.enabledKey))
+        }
 
         mainMemory.cardRAM = myarcMemory.isEnabled ? myarcMemory : corcompMemory.isEnabled ? corcompMemory : ((horizon.isEnabled && horizon.has32K) ? horizon : nil)
         activeDSRMemory = nil
@@ -1187,6 +1196,7 @@ class MemoryBus {
         case is PCodeCard: return "P-Code card"
         case let card as RS232Card: return "RS232/PIO card \(card.cardIndex + 1)"
         case is ThermalPrinter: return "Thermal Printer"
+        case is HostDevicesCard: return "CLIP and CLOCK"
         default: return String(describing: type(of: dsr))
         }
     }
@@ -1578,6 +1588,8 @@ extension MemoryBus {
         var rs232Cards: [RS232Card.SavedState?]? = nil
         /// The Thermal Printer's latches and paper stepper; nil when it was off (the paper isn't saved)
         var thermalPrinter: ThermalPrinter.SavedState? = nil
+        /// CLIP's and CLOCK's open files; nil when they were off
+        var hostDevices: HostDevicesCard.SavedState? = nil
         /// The IDE card's latches, SRAM, clocks and drive registers; nil when it was off (the drives' images aren't saved)
         var ide: NouspikelIDE.SavedState? = nil
         /// The SCSI card's latches, SRAM, controller and transfer; nil when it was off (the devices' images aren't saved)
@@ -1615,6 +1627,7 @@ extension MemoryBus {
                    pcodeCard: pcodeCard.isEnabled ? pcodeCard.savedState : nil,
                    rs232Cards: rs232Cards.map { $0.isEnabled ? $0.savedState : nil },
                    thermalPrinter: thermalPrinter.isEnabled ? thermalPrinter.savedState : nil,
+                   hostDevices: hostDevices.isEnabled ? hostDevices.savedState : nil,
                    ide: ide.isEnabled ? ide.savedState : nil,
                    scsi: scsi.isEnabled ? scsi.savedState : nil,
                    cf7: cf7.isEnabled ? cf7.savedState : nil)
@@ -1667,6 +1680,9 @@ extension MemoryBus {
         }
         if let printer = state.thermalPrinter, thermalPrinter.isEnabled {
             thermalPrinter.restore(printer)
+        }
+        if let devices = state.hostDevices, hostDevices.isEnabled {
+            hostDevices.restore(devices)
         }
     }
 

@@ -165,6 +165,7 @@ struct EmulatorSettingsView: View {
     @AppStorage(RS232Card.enabledKeys[0]) private var rs232Card1Enabled = false
     @AppStorage(RS232Card.enabledKeys[1]) private var rs232Card2Enabled = false
     @AppStorage(ThermalPrinter.enabledKey) private var thermalPrinterEnabled = false
+    @AppStorage(HostDevicesCard.enabledKey) private var hostDevicesEnabled = false
     @AppStorage(SIDMaster99.enabledKey) private var sidMasterEnabled = false
     @AppStorage(FORTi.enabledKey) private var fortiEnabled = false
     @AppStorage(SIDMaster99.chipKey) private var sidMasterChip = SIDMaster99.Chip.mos6581.rawValue
@@ -307,6 +308,14 @@ struct EmulatorSettingsView: View {
                     .help("The TI Thermal Printer (PHP1900), a sidecar: LIST \"TP\", OPEN #1:\"TP\"")
                 Text(ThermalPrinter.hasROM ? "See the paper, feed it (or hold End) and choose where jobs go in Window > Thermal Printer."
                                            : "The Thermal Printer needs \(BIOSStore.ROMSet.thermal.zipName) in the ROMs folder.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                Toggle("Clipboard and clock devices (CLIP, CLOCK)", isOn: Binding(get: { hostDevicesEnabled },
+                                                                                  set: { SettingsModel.switchHostDevices($0) }))
+                    .help("OPEN #1:\"CLIP\" reads and writes the Mac clipboard, LIST \"CLIP\" copies a program to it, and OPEN #1:\"CLOCK\" reads the date and time")
+                Text("While this is on, any TI program can read and replace the Mac clipboard.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)

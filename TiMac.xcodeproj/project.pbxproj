@@ -183,6 +183,7 @@
 		E75EC6C485A34CC8B7678B6D /* MBXConsole.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7630999150C4494DB133F883 /* MBXConsole.swift */; };
 		EB6737375A692BB106B698A2 /* SerialExplorerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 160E489665FE5FA4FC4ECC4B /* SerialExplorerView.swift */; };
 		ECF76EB40EF458E50879EE3E /* CRULog.swift in Sources */ = {isa = PBXBuildFile; fileRef = 73772640658126849D0F6403 /* CRULog.swift */; };
+		81C6DFBBD646EC86456E9448 /* HostDevices.swift in Sources */ = {isa = PBXBuildFile; fileRef = 88F5F61041A09D7C0107B6F9 /* HostDevices.swift */; };
 		0F938F59D875E467732189BA /* DebugOpcodes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0F32FF3953B9A77250A3B3B7 /* DebugOpcodes.swift */; };
 		01201A35DF5AC10502395DF1 /* CycleCounter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2EE7DA85AACC656DA14B93F3 /* CycleCounter.swift */; };
 		F01DE2D230F0000100622E48 /* FolderDisk.swift in Sources */ = {isa = PBXBuildFile; fileRef = F01DE2D130F0000100622E48 /* FolderDisk.swift */; };
@@ -253,6 +254,7 @@
 		2BBC4E6F8E0C4881BE87A380 /* MCPSCSITool.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MCPSCSITool.swift; sourceTree = "<group>"; };
 		CF7A0004B5E94C1D8A2F6E01 /* MCPCF7Tool.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MCPCF7Tool.swift; sourceTree = "<group>"; };
 		73772640658126849D0F6403 /* CRULog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CRULog.swift; sourceTree = "<group>"; };
+		88F5F61041A09D7C0107B6F9 /* HostDevices.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HostDevices.swift; sourceTree = "<group>"; };
 		0F32FF3953B9A77250A3B3B7 /* DebugOpcodes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DebugOpcodes.swift; sourceTree = "<group>"; };
 		2EE7DA85AACC656DA14B93F3 /* CycleCounter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CycleCounter.swift; sourceTree = "<group>"; };
 		73C75B286CC0CBB1DCD1008A /* MBXViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MBXViewModel.swift; sourceTree = "<group>"; };
@@ -514,6 +516,7 @@
 				82F9A89D7358EF915008547E /* MyarcMemory.swift */,
 				CF770B0EF1744DCB12C3C404 /* CorCompMemory.swift */,
 				73772640658126849D0F6403 /* CRULog.swift */,
+				88F5F61041A09D7C0107B6F9 /* HostDevices.swift */,
 				0F32FF3953B9A77250A3B3B7 /* DebugOpcodes.swift */,
 				2EE7DA85AACC656DA14B93F3 /* CycleCounter.swift */,
 				A7938BDC12B85B2B876BAC60 /* SoundLog.swift */,
@@ -976,6 +979,7 @@
 				428CA3C8AFE4FCE361530281 /* MyarcMemory.swift in Sources */,
 				994AE1939F9189484B264DCD /* CorCompMemory.swift in Sources */,
 				ECF76EB40EF458E50879EE3E /* CRULog.swift in Sources */,
+				81C6DFBBD646EC86456E9448 /* HostDevices.swift in Sources */,
 				0F938F59D875E467732189BA /* DebugOpcodes.swift in Sources */,
 				01201A35DF5AC10502395DF1 /* CycleCounter.swift in Sources */,
 				2CFE2619BA2534115C2D953B /* SoundLog.swift in Sources */,

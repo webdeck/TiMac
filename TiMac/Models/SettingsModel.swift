@@ -495,6 +495,15 @@ class SettingsModel {
         }
     }
 
+    /// The switch in Settings for CLIP and CLOCK, which resets the console.
+    @MainActor static func switchHostDevices(_ newValue: Bool) {
+        DispatchQueue.main.async {
+            guard confirmResettingChange(newValue ? "Add the CLIP and CLOCK devices?" : "Remove the CLIP and CLOCK devices?") else { return }
+            UserDefaults.standard.set(newValue, forKey: HostDevicesCard.enabledKey)
+            TMS9900CPU.shared.resetSystem { MemoryBus.shared.fitMemoryCards() }
+        }
+    }
+
     static func getTIPICRUAddress() -> UInt16 {
         let value = UInt16(truncatingIfNeeded: UserDefaults.standard.integer(forKey: Self.tipiCRUAddress))
         return tipiCRUChoices.contains(value) ? value : 0x1000

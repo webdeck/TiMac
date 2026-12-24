@@ -197,6 +197,7 @@ TiMac supports the following peripherals, configured in the **Settings** window 
 - FORTi sound card, four more TMS9919 sound chips in stereo (see **FORTi**)
 - Up to two TI RS232/PIO cards, with their serial and parallel ports connected to files, pipes, serial devices, TCP or an emulated Epson FX-80 printer (see **RS232/PIO Cards**)
 - The TI Thermal Printer, printing to a Mac printer or PDFs (see **Thermal Printer**)
+- `CLIP` and `CLOCK` devices, as in Classic99: the Mac clipboard and the date and time from BASIC (see **Clipboard and Clock Devices**)
 - Disk Controllers:
   - [TI Single Density Floppy Disk Controller](https://www.ninerpedia.org/wiki/Floppy_Disk_and_Hard_Disk_Controller_Cards#Single-Density_Floppy_Disk_Controller_Card)
   - CorComp Disk Controller (WD2793) and CorComp Disk Controller Rev A (WD1773), double density, DSK1–DSK4
@@ -245,6 +246,15 @@ Each port is connected to something on the Mac in **Window** > **Serial Explorer
 - **Printer (Epson FX-80)**: an emulated dot-matrix printer, with its text styles and bit-image graphics.  A job ends when the TI sends nothing for some seconds (5 by default), or with **Print Now**.  Pages go to a Mac printer you choose, with no dialog, or to PDF files in a folder.  Each 11-inch page of the emulated paper is printed at 91% so it fits between ½ inch margins at the top and bottom, which most printers can't print on.
 
 Serial ports run at the rate the TI programs, so 9600 bps is about 1 KB a second.  The TI never misses a byte: one waits until the TI has read the one before.
+
+### Clipboard and Clock Devices
+
+Turn on **Clipboard and clock devices** in the **Emulator** tab of **Settings** (TiMac asks first, then resets the console).  They work as Classic99's do:
+
+- `CLIP` is the Mac clipboard as a text file.  `LIST "CLIP"` copies a program to it, and `OPEN #1:"CLIP",INPUT` reads its lines.  `OUTPUT`, `APPEND` and `UPDATE` work too; the clipboard changes when the file is closed.  Each record ends a line, unless you open `CLIP.NOCR` or `CLIP.NOLF`.  Lines longer than the record length (80 unless you give another) are split.  `OLD`, `SAVE` and `INTERNAL` files aren't supported.
+- `CLOCK` gives the weekday (0 is Sunday), the date and the time: `OPEN #1:"CLOCK"`, then `INPUT #1:A,B$,C$`.  It can't be set.
+
+While they're on, any TI program can read and replace the Mac clipboard.  macOS may ask you to allow it.
 
 ### Thermal Printer
 
@@ -355,6 +365,7 @@ The **Settings** window (`⌘,`) has these tabs:
   - **Classic99 debug opcodes** (off by default): lets a program control TiMac with the same extra opcodes as Classic99: `>0110` sets normal speed, `>0111` and `>0112` maximum speed, `>0113` pauses as a breakpoint does, and `>0114` quits TiMac.  `>012r` prints register *r* to the CPU Explorer's **Debug Log**: follow it with `>1001` (a `JMP` over the next word) and the address of a zero-terminated `printf` format, using `%d`, `%u`, `%x`, `%X` or `%c`.  A real TMS9900 does nothing for all of these.
   - **RS232/PIO card 1 (>1300)** and **RS232/PIO card 2 (>1500)**: fit the RS232/PIO cards (see **RS232/PIO Cards**).
   - **Thermal Printer (>1800)**: attaches the TI Thermal Printer (see **Thermal Printer**).
+  - **Clipboard and clock devices (CLIP, CLOCK)** (off by default): see **Clipboard and Clock Devices**.
   - **P-Code card**: fits the P-Code card (see **P-Code Card**).
   - **Volume**, with a test beep.
   - **Enable Speech Synthesizer** and **Play Cassette Audio** (both on by default).
