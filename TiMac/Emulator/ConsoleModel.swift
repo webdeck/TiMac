@@ -15,6 +15,8 @@ import Foundation
 ///   drops the search for ROM-only cartridges. CRU accesses don't reach the cartridge slot.
 /// - TI-99/4A with EVPC: a 4A whose VDP and sound chip moved to SNUG's EVPC (`EVPCCard`, a V9938), with a
 ///   GROM 1 patched for it (`ti99_4ev.zip`) and the card's DSR (`ti99_evpc.zip`).
+/// - TI-99/4P (SGCPU): SNUG's 4A console on a card in the box (`SGCPUBoard`, `ti99_4p.zip`), with the EVPC. It has no
+///   cartridge port and no GROMs; the HSGPL is always fitted and supplies them.
 /// - TI-99/4: its own ROM and GROMs (`ti99_4.zip`), a TMS9918 (no bitmap mode), and the 40-key
 ///   keyboard: columns 0-4, no Alpha Lock, joysticks on columns 5 and 6.
 /// - Geneve 9640: another computer, on a card in the Peripheral Expansion Box (`GeneveBoard`), with
@@ -24,6 +26,7 @@ enum ConsoleModel: String, CaseIterable, Identifiable {
     case ti99_4a
     case ti99_4qi
     case ti99_4ev
+    case ti99_4p
     case ti99_4
     case geneve
     case genmod
@@ -32,7 +35,14 @@ enum ConsoleModel: String, CaseIterable, Identifiable {
     var isGeneve: Bool { self == .geneve || self == .genmod }
 
     /// The EVPC card is part of the console
-    var hasEVPC: Bool { self == .ti99_4ev }
+    var hasEVPC: Bool { self == .ti99_4ev || isSGCPU }
+
+    var isSGCPU: Bool { self == .ti99_4p }
+
+    /// Why a cartridge can't be inserted, or nil
+    var noCartridgeMessage: String? {
+        isGeneve ? Self.notOnGeneveMessage : isSGCPU ? "The SGCPU (TI-99/4P) has no cartridge port. Choose another TI-99 in Settings > Emulator first." : nil
+    }
 
     /// Why a cartridge, E/A program or saved state is refused on a Geneve
     static let notOnGeneveMessage = "The Geneve 9640 is running. Choose a TI-99 in Settings > Emulator first."
@@ -43,7 +53,7 @@ enum ConsoleModel: String, CaseIterable, Identifiable {
     /// with the bits the TMS9918A ignores set in R2, R4, R5 and R6.
     var bootVDPRegisterTable: ClosedRange<UInt16> {
         switch self {
-        case .ti99_4a, .ti99_4ev, .geneve, .genmod: return 0x0451...0x0458  // unused on the Geneve
+        case .ti99_4a, .ti99_4ev, .ti99_4p, .geneve, .genmod: return 0x0451...0x0458  // unused on the Geneve
         case .ti99_4qi: return 0x042a...0x0431
         case .ti99_4:   return 0x0403...0x040a
         }
@@ -54,6 +64,7 @@ enum ConsoleModel: String, CaseIterable, Identifiable {
         case .ti99_4a:  return "TI-99/4A"
         case .ti99_4qi: return "TI-99/4QI"
         case .ti99_4ev: return "TI-99/4A with EVPC"
+        case .ti99_4p:  return "SGCPU (TI-99/4P)"
         case .ti99_4:   return "TI-99/4"
         case .geneve:   return "Geneve 9640"
         case .genmod:   return "Geneve 9640 GenMod"
@@ -74,6 +85,7 @@ enum ConsoleModel: String, CaseIterable, Identifiable {
         case .ti99_4a:  return [.console]
         case .ti99_4qi: return [.console, .console4QI]
         case .ti99_4ev: return [.console, .console4EV, .evpc]
+        case .ti99_4p:  return [.console, .console4EV, .evpc, .console4P]
         case .ti99_4:   return [.console4]
         case .geneve:   return [.geneve]
         case .genmod:   return [.genmod]
@@ -95,15 +107,19 @@ enum ConsoleModel: String, CaseIterable, Identifiable {
         switch self {
         case .ti99_4a, .ti99_4qi, .ti99_4ev, .geneve, .genmod: return (.consoleHigh, .consoleLow)
         case .ti99_4:             return (.console4High, .console4Low)
+        case .ti99_4p:            return (.console4PHigh, .console4PLow)
         }
     }
 
-    /// GROMs 0-2.
+    /// Where the ROM at >0000 starts in those files
+    var consoleROMOffset: Int { isSGCPU ? 0x2000 : 0 }
+
+    /// GROMs 0-2. The SGCPU has none; these go into its HSGPL (`HSGPLCard.installConsoleGROMs`), and the windows show them.
     var groms: [BIOSStore.ROM] {
         switch self {
         case .ti99_4a, .geneve, .genmod: return [.grom0, .grom1, .grom2]
         case .ti99_4qi: return [.grom0QI, .grom1, .grom2]
-        case .ti99_4ev: return [.grom0, .grom1EV, .grom2]
+        case .ti99_4ev, .ti99_4p: return [.grom0, .grom1EV, .grom2]
         case .ti99_4:   return [.grom0_4, .grom1_4, .grom2_4]
         }
     }
@@ -113,13 +129,13 @@ enum ConsoleModel: String, CaseIterable, Identifiable {
         switch self {
         case .ti99_4a, .ti99_4qi: return nil
         case .ti99_4: return .tms9918
-        case .ti99_4ev, .geneve, .genmod: return .v9938
+        case .ti99_4ev, .ti99_4p, .geneve, .genmod: return .v9938
         }
     }
 
     /// The 4QI doesn't pass CRU accesses to the cartridge slot (MAME `cruread`/`cruwrite`).
     var routesCRUToCartridge: Bool {
-        self != .ti99_4qi && !isGeneve
+        self != .ti99_4qi && !isGeneve && !isSGCPU
     }
 
     /// The TI-99/4's 40-key keyboard, scanned without Alpha Lock, with joysticks on columns 5-6.
@@ -129,7 +145,7 @@ enum ConsoleModel: String, CaseIterable, Identifiable {
 
     var keyboard: KeyboardKind {
         switch self {
-        case .ti99_4a, .ti99_4qi, .ti99_4ev: return .ti99_4a
+        case .ti99_4a, .ti99_4qi, .ti99_4ev, .ti99_4p: return .ti99_4a
         case .ti99_4: return .ti99_4
         case .geneve, .genmod: return .geneve
         }
@@ -179,7 +195,7 @@ enum Console {
     /// The Geneve's board and CPU, or the TI's
     static func selectBoard() {
         let bus = MemoryBus.shared
-        let wasGeneve = bus.geneve != nil
+        let wasGeneve = bus.geneve != nil, wasSGCPU = bus.sgcpu.isEnabled
         if (current.isGeneve) {
             let board = bus.geneve ?? GeneveBoard(memoryBus: bus)
             board.applySettings()
@@ -194,9 +210,10 @@ enum Console {
             UndoLog.shared.set(isOn: false)
             bus.refitDiskController()
             bus.fitMemoryCards()    // some fit only a TI
-        } else if (bus.evpc.isEnabled != current.hasEVPC) {
+        } else if (bus.evpc.isEnabled != current.hasEVPC || wasSGCPU != current.isSGCPU) {
             bus.fitMemoryCards()
         }
+        if (wasSGCPU != current.isSGCPU) { SettingsModel.applyConsoleAddOns() }
     }
 
     private static func selectVDP() {

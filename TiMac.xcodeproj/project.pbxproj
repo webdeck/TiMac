@@ -203,6 +203,7 @@
 		0F938F59D875E467732189BA /* DebugOpcodes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0F32FF3953B9A77250A3B3B7 /* DebugOpcodes.swift */; };
 		01201A35DF5AC10502395DF1 /* CycleCounter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2EE7DA85AACC656DA14B93F3 /* CycleCounter.swift */; };
 		7A22909C3409DC0FC668D779 /* EVPCCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = C674E6D9BCFCBE1A0A83CF20 /* EVPCCard.swift */; };
+		6CA32B92FCBD528B0A0C28B5 /* SGCPUBoard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 16EB1B2680E0618557D0B3BE /* SGCPUBoard.swift */; };
 		D66D53C7D0CF9EF06665075B /* BwGDiskController.swift in Sources */ = {isa = PBXBuildFile; fileRef = EC3B3AE0157D0D12BF70BC3C /* BwGDiskController.swift */; };
 		3F1F06D827992AA62043414F /* HSGPLCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4BE15D90E44F48C1176B47D2 /* HSGPLCard.swift */; };
 		BB53115F09E689C98E688EF4 /* PGRAMCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3D62381C79E15960BACAEF2 /* PGRAMCard.swift */; };
@@ -287,6 +288,7 @@
 		0F32FF3953B9A77250A3B3B7 /* DebugOpcodes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DebugOpcodes.swift; sourceTree = "<group>"; };
 		2EE7DA85AACC656DA14B93F3 /* CycleCounter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CycleCounter.swift; sourceTree = "<group>"; };
 		C674E6D9BCFCBE1A0A83CF20 /* EVPCCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EVPCCard.swift; sourceTree = "<group>"; };
+		16EB1B2680E0618557D0B3BE /* SGCPUBoard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SGCPUBoard.swift; sourceTree = "<group>"; };
 		EC3B3AE0157D0D12BF70BC3C /* BwGDiskController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BwGDiskController.swift; sourceTree = "<group>"; };
 		4BE15D90E44F48C1176B47D2 /* HSGPLCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HSGPLCard.swift; sourceTree = "<group>"; };
 		D3D62381C79E15960BACAEF2 /* PGRAMCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PGRAMCard.swift; sourceTree = "<group>"; };
@@ -573,6 +575,7 @@
 				0F32FF3953B9A77250A3B3B7 /* DebugOpcodes.swift */,
 				2EE7DA85AACC656DA14B93F3 /* CycleCounter.swift */,
 				C674E6D9BCFCBE1A0A83CF20 /* EVPCCard.swift */,
+				16EB1B2680E0618557D0B3BE /* SGCPUBoard.swift */,
 				EC3B3AE0157D0D12BF70BC3C /* BwGDiskController.swift */,
 				4BE15D90E44F48C1176B47D2 /* HSGPLCard.swift */,
 				D3D62381C79E15960BACAEF2 /* PGRAMCard.swift */,
@@ -1069,6 +1072,7 @@
 				0F938F59D875E467732189BA /* DebugOpcodes.swift in Sources */,
 				01201A35DF5AC10502395DF1 /* CycleCounter.swift in Sources */,
 				7A22909C3409DC0FC668D779 /* EVPCCard.swift in Sources */,
+				6CA32B92FCBD528B0A0C28B5 /* SGCPUBoard.swift in Sources */,
 				D66D53C7D0CF9EF06665075B /* BwGDiskController.swift in Sources */,
 				3F1F06D827992AA62043414F /* HSGPLCard.swift in Sources */,
 				BB53115F09E689C98E688EF4 /* PGRAMCard.swift in Sources */,

@@ -47,11 +47,24 @@ final class HSGPLCard: DSRMemoryPool, RAMBOCard, GROMPortCard {
 
     /// Inside a system reset's `prepare`
     func configure(isEnabled: Bool) {
-        isFlashMode = Self.isInFlashMode
+        isFlashMode = Self.isInFlashMode && !Console.current.isSGCPU     // it has no other GROMs
         guard isEnabled else { return }
         for (chip, file) in zip(chips, files) {
             file.loadOnce {
                 if (chip.load($0)) { _ = chip.takeFile() }
+            }
+        }
+    }
+
+    /// The setup the SGCPU was sold with: GROMs 0-2 in every bank, as the console's own answer at every GROM
+    /// base (the menu looks for GROM 0 at each). Only blank GROMs are filled.
+    func installConsoleGROMs(_ groms: [BIOSStore.ROM]) {
+        for (i, rom) in groms.enumerated() {
+            guard let data = BIOSStore.shared.data(rom) else { continue }
+            for chip in [Self.gromA, Self.gromB] {
+                for bank in 0..<8 {
+                    chips[chip].fillBlank(bank << 16 | i << 13, count: 0x2000, with: data)
+                }
             }
         }
     }

@@ -87,7 +87,7 @@ No schematic, emulator or published map exists. The model comes from the user's 
   - Flash: `AT29C040A`, 512K, 256-byte sectors, 7 ms a sector as MAME. One file per chip under `Application Support/HSGPL`, MAME's names and layout (two bytes of flags, then the chip), so MAME's nvram files load as they are. A new chip is >FF; MAME's is 0.
   - GRAM and RAM aren't battery-backed: they last until TiMac quits.
 - **Step Back** stops at a GROM access while the PGRAM is mapped in, and at every GROM access with the HSGPL.
-- **Missing software:** the PGRAM's `PGSYSTEM` disk and the HSGPL's DSR haven't been found. SNUG's `HSGPL80` control program (E/A option 5) needs a V9938, so run it on the 4A with EVPC, with the card's switch at Flash; it stops with "Wrong VDP-Type !" otherwise. Its Hardware page shows `????` for chips U4 and U1, in MAME too.
+- **Missing software:** the PGRAM's `PGSYSTEM` disk and the HSGPL's DSR haven't been found. SNUG's `HSGPL80` control program (E/A option 5) needs a V9938, so run it on the 4A with EVPC, with the card's switch at Flash; it stops with "Wrong VDP-Type !" otherwise. The SGCPU always has the card (`docs/console-vdp.md`). The program's Hardware page shows `????` for chips U4 and U1, in MAME too.
 
 ## Save state
 

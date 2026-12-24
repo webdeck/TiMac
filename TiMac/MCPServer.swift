@@ -1423,6 +1423,10 @@ struct MCPTools {
                     reply(text("fit needs enabled"), true)
                     return
                 }
+                if enable, let message = Console.current.noCartridgeMessage {
+                    reply(text(message), true)
+                    return
+                }
                 UserDefaults.standard.set(enable, forKey: GRAMKracker.enabledKey)
                 TMS9900CPU.shared.resetSystem { gk.setEnabled(enable) }
                 reply(text(enable ? "Fitted" : "Removed"), false)

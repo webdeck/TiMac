@@ -51,7 +51,7 @@ final class GRAMKracker {
         func label(_ value: Int) -> String { options.first { $0.0 == value }?.1 ?? "\(value)" }
     }
 
-    private(set) var isEnabled = UserDefaults.standard.bool(forKey: enabledKey)
+    private(set) var isEnabled = !Console.current.isSGCPU && UserDefaults.standard.bool(forKey: enabledKey)
     /// Index 1-5 as `Switch.rawValue`; index 0 unused
     @ReadByWindows private var sw = [0] + Switch.allCases.map { $0.storedValue }
     private var ram = [UInt8](repeating: 0, count: size)

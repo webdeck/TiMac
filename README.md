@@ -16,7 +16,7 @@ On first launch, you will need to select a folder that contains all the ROM imag
 
 ## Consoles
 
-TiMac can emulate the original TI-99/4, the popular TI-99/4A, and the updated TI-99/4QI (Quality Improved, which removed support for ROM-only cartridges).  **TI-99/4A with EVPC** is a TI-99/4A with SNUG's Enhanced Video Processor Card: a V9938 with 80 columns, set up with switches in the same tab or with `CALL EVPC` from TI BASIC (which needs memory expansion, and is in German).  You can select the console to emulate in the **Emulator** tab of the **Settings** window.
+TiMac can emulate the original TI-99/4, the popular TI-99/4A, and the updated TI-99/4QI (Quality Improved, which removed support for ROM-only cartridges).  **TI-99/4A with EVPC** is a TI-99/4A with SNUG's Enhanced Video Processor Card: a V9938 with 80 columns, set up with switches in the same tab or with `CALL EVPC` from TI BASIC (which needs memory expansion, and is in German).  **SGCPU (TI-99/4P)** is SNUG's TI-99/4A on an expansion card, with the EVPC, 1 MB of mapped memory and a faster 16-bit bus.  It has no cartridge port; its GROMs come from the HSGPL card, whose flash TiMac sets up the first time.  You can select the console to emulate in the **Emulator** tab of the **Settings** window.
 
 It also emulates the Geneve 9640, Myarc's computer on a card for the Peripheral Expansion Box, with a TMS9995 CPU, 512K of RAM and a V9938, and the GenMod, which gives it a MEMEX card's 2 MB.  It starts MDOS from a floppy disk in **DSK1** (it takes about 40 seconds) or a hard disk in **WDS1**; MDOS 6.70 and earlier need boot ROM 0.98 or 1.00, MDOS 7.30 and later need 2.00.  It works with all the disk controllers, and with the RS232/PIO cards, the TIPI (at CRU >1800), the Horizon RAMdisk (>1400), the IDE card (>1900), the SCSI card (>1200), the Speech Synthesizer, the SID Master 99 and the FORTi.  With a PFM 512 in place of the boot ROM, MDOS starts from flash memory in a few seconds, without a disk.  It runs MDOS's commands, and runs TI-99/4A cartridges from disk with MDOS's `GPL` program.  It needs `geneve.zip` in the ROMs folder (`genmod.zip` for the GenMod), and has no use for cartridges, tapes, TI memory expansion cards, CompactFlash adapters and the other devices that need a TI-99 console, so their menus and settings are disabled.
 
@@ -396,7 +396,7 @@ The Disk Explorer lists the card as **CF**.  Pick a volume by number or name; na
 
 The **Settings** window (`⌘,`) has these tabs:
 - **Emulator**:
-  - **Console**: TI-99/4, TI-99/4A, TI-99/4QI, TI-99/4A with EVPC or Geneve 9640 (see **Consoles**).
+  - **Console**: TI-99/4, TI-99/4A, TI-99/4QI, TI-99/4A with EVPC, SGCPU (TI-99/4P) or Geneve 9640 (see **Consoles**).
   - **Turbo** and **TI mode** (Geneve 9640 GenMod only): the GenMod's two switches.  Turbo runs the MEMEX card's memory without wait states, and works at any time.  TI mode uses the Geneve's own 512K for the first 512K, which MDOS's `GPL` program and so TI-99/4A software needs; off, that's MEMEX memory too, and faster with Turbo.  Changing it resets the machine.
   - **Boot ROM** (Geneve only): version 0.98 (the usual one; the GenMod has none), 1.00 or 2.00, or **PFM 512** or **PFM 512A**, the 512K flash memory that replaces the ROM.  A new PFM holds a copy of boot ROM 2.00, so it starts MDOS 7.30 or later from disk.  To put MDOS in it, run the tools in the `PFM` folder of the MDOS distribution: `PFMCOREUP COREV802`, then `PFMSYS SYSTEM-SYS`, and reset.  Hold the space bar during a reset for its boot menu.  `PFM512F DSK2.` copies a 360K disk to its flash disk; `REMAP 6T` and `ASSIGN F=DSK6:` make that drive F.  **Erase PFM…** makes it as new, for when the Geneve no longer starts from it.
   - **Grommy2**: fits the Grommy2 board, with its firmware version, wires and switches (see **Grommy2 and TePhOS 9t9**).
@@ -895,6 +895,7 @@ TiMac builds on the work of many people and would not be possible without their 
 | `myarcfdc.cpp` | `MyarcDiskController.swift` | LGPL-2.1+ | Michael Zapf |
 | `bwg.cpp` | `BwGDiskController.swift` | LGPL-2.1+ | Michael Zapf |
 | `evpc.cpp` | `EVPCCard.swift` | LGPL-2.1+ | Michael Zapf |
+| `ti99_4p.cpp` | `SGCPUBoard.swift` | LGPL-2.1+ | Michael Zapf |
 | `myarcmem.cpp` | `MyarcMemory.swift` | LGPL-2.1+ | Michael Zapf |
 | `horizon.cpp` | `HorizonRAMDisk.swift` | LGPL-2.1+ | Michael Zapf |
 | `pgram.cpp` | `PGRAMCard.swift` | LGPL-2.1+ | Michael Zapf |

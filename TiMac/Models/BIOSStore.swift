@@ -23,7 +23,7 @@ final class BIOSStore {
 
     /// A MAME ROM set: one zip.
     enum ROMSet: CaseIterable {
-        case console, console4QI, console4EV, console4, evpc, geneve, genmod, speech, tiFDC, corcomp, corcompRevA, myarcDDCC, bwg, hfdc, tipi, gkracker, myarcMem, corcompMem, pcode, mbx, rs232, thermal, cf7, nanoPEB, scsi, scsi16
+        case console, console4QI, console4EV, console4P, console4, evpc, geneve, genmod, speech, tiFDC, corcomp, corcompRevA, myarcDDCC, bwg, hfdc, tipi, gkracker, myarcMem, corcompMem, pcode, mbx, rs232, thermal, cf7, nanoPEB, scsi, scsi16
 
         var zipName: String {
             switch self {
@@ -31,6 +31,7 @@ final class BIOSStore {
             case .console4QI: return "ti99_4qi.zip"
             case .console4EV: return "ti99_4ev.zip"
             case .evpc:    return "ti99_evpc.zip"
+            case .console4P: return "ti99_4p.zip"
             case .console4: return "ti99_4.zip"
             case .geneve:  return "geneve.zip"
             case .genmod:  return "genmod.zip"
@@ -62,6 +63,7 @@ final class BIOSStore {
             case .console4QI: return "TI-99/4QI GROM 0"
             case .console4EV: return "TI-99/4A with EVPC GROM 1"
             case .evpc:    return "EVPC"
+            case .console4P: return "SGCPU (TI-99/4P)"
             case .console4: return "TI-99/4 ROM and GROMs"
             case .geneve:  return "Geneve 9640 boot ROMs"
             case .genmod:  return "Geneve GenMod boot ROMs"
@@ -109,6 +111,7 @@ final class BIOSStore {
         case myarcDDCCDSR
         case bwgDSR
         case grom1EV, evpcDSR
+        case console4PHigh, console4PLow
         case hfdcDSR
         case tipiDSR
         case gkrackerLoader
@@ -130,6 +133,7 @@ final class BIOSStore {
             case .grom0QI: return .console4QI
             case .grom1EV: return .console4EV
             case .evpcDSR: return .evpc
+            case .console4PHigh, .console4PLow: return .console4P
             case .console4High, .console4Low, .grom0_4, .grom1_4, .grom2_4: return .console4
             case .geneveBoot098, .geneveBoot100, .geneveBoot200: return .geneve
             case .genmodBoot100, .genmodBoot200: return .genmod
@@ -187,6 +191,8 @@ final class BIOSStore {
             case .bwgDSR: return "bwg_dsr.u15"
             case .grom1EV: return "994ev_grom1.u501"
             case .evpcDSR: return "evpc_dsr.u21"
+            case .console4PHigh: return "sgcpu_hb.bin"
+            case .console4PLow: return "sgcpu_lb.bin"
             case .hfdcDSR:     return "hfdc_dsr.u34"
             case .tipiDSR:     return "tipidsr.u2"
             case .gkrackerLoader: return "gkracker.bin"
@@ -243,6 +249,8 @@ final class BIOSStore {
             case .bwgDSR: return ["6ad77033ed268f986d9a5439e65f7d391c4b7651"]
             case .grom1EV: return ["1a98de5ee886dce705de5cce11034a7be31aceac"]
             case .evpcDSR: return ["6e8060f86e3bb9c36f244d88825e3fe237bfe9a9"]
+            case .console4PHigh: return ["35e585b2dcd3f2a0005bebb15ede6c5b8c787366"]
+            case .console4PLow: return ["dec141fe2eea0b930859cbe1ebd715ac29fa8ecb"]
             case .hfdcDSR:     return ["11df2ecef51de6f543e4eaf8b2529d3e65d0bd59"]
             case .gkrackerLoader: return ["a3bd5257c63e190800921b52dbe3ffa91ad91113"]
             case .myarcMemDSR: return ["4dc7fdfa46842957bcbb0cf2c37764e4bb6d877a"]
@@ -582,7 +590,7 @@ final class BIOSStore {
     static func runFolderPanel() -> URL? {
         let panel = NSOpenPanel()
         panel.title = "Choose the TI-99/4A ROM Folder"
-        panel.message = "Choose the folder with MAME's TI-99/4A ROM sets: ti99_4a.zip, and optionally ti99_4qi.zip, ti99_4ev.zip and ti99_evpc.zip, ti99_4.zip, geneve.zip, genmod.zip, ti99_speech.zip, ti99_fdc.zip, ti99_hfdc.zip, ti99_tipi.zip, ti99_gkracker.zip, ti99_pcode.zip, ti99_rs232.zip, ti99_thermal.zip and ti99_whtscsi.zip, or ti99_complete.zip."
+        panel.message = "Choose the folder with MAME's TI-99/4A ROM sets: ti99_4a.zip, and optionally ti99_4qi.zip, ti99_4ev.zip and ti99_evpc.zip, ti99_4p.zip, ti99_4.zip, geneve.zip, genmod.zip, ti99_speech.zip, ti99_fdc.zip, ti99_hfdc.zip, ti99_tipi.zip, ti99_gkracker.zip, ti99_pcode.zip, ti99_rs232.zip, ti99_thermal.zip and ti99_whtscsi.zip, or ti99_complete.zip."
         panel.prompt = "Choose"
         panel.canChooseDirectories = true
         panel.canChooseFiles = false

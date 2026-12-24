@@ -65,15 +65,15 @@ class MemoryPool {
     }
 
     /// Loads a 16-bit ROM stored as MAME stores it (ROM_LOAD16_BYTE): one file holds the even
-    /// (high) bytes and the other the odd (low) bytes. `count` is the size of each file.
+    /// (high) bytes and the other the odd (low) bytes. `count` is the size taken from each file, at `from`.
     @discardableResult
-    func loadInterleavedBIOSROMs(high: BIOSStore.ROM, low: BIOSStore.ROM, start: Int = 0, count: Int) -> Bool {
+    func loadInterleavedBIOSROMs(high: BIOSStore.ROM, low: BIOSStore.ROM, from: Int = 0, start: Int = 0, count: Int) -> Bool {
         UnsafeMutableBufferPointer<UInt8>(start: buffer + start, count: 2 * count).initialize(repeating: 0)
         guard let highData = BIOSStore.shared.data(high), let lowData = BIOSStore.shared.data(low),
-              highData.count >= count, lowData.count >= count else { return false }
+              highData.count >= from + count, lowData.count >= from + count else { return false }
         for i in 0..<count {
-            buffer[start + 2 * i] = highData[highData.startIndex + i]
-            buffer[start + 2 * i + 1] = lowData[lowData.startIndex + i]
+            buffer[start + 2 * i] = highData[highData.startIndex + from + i]
+            buffer[start + 2 * i + 1] = lowData[lowData.startIndex + from + i]
         }
         return true
     }
@@ -410,7 +410,7 @@ class MainMemoryPool: OverlayedModuleMemoryPool {
     /// from the BIOS folder.
     func loadConsoleROM() {
         let roms = Console.current.consoleROMs
-        loadInterleavedBIOSROMs(high: roms.high, low: roms.low, count: Self.mainMemoryBankSize / 2)
+        loadInterleavedBIOSROMs(high: roms.high, low: roms.low, from: Console.current.consoleROMOffset, count: Self.mainMemoryBankSize / 2)
         BasicDialect.lineStartPC = BasicDialect.findLineStart(in: bytes, count: Self.mainMemoryBankSize)
         BasicDialect.lineDonePC = BasicDialect.lineStartPC.flatMap {
             BasicDialect.findLineDone(in: bytes, count: Self.mainMemoryBankSize, lineStart: $0)
@@ -575,6 +575,8 @@ class MemoryBus {
     let pgram = PGRAMCard()
     let hsgpl = HSGPLCard()
     let evpc = EVPCCard()
+    /// Enabled while the console is the SGCPU
+    let sgcpu = SGCPUBoard()
     /// The two cards that answer the GROM ports, when fitted
     private var gromCards: [GROMPortCard] = []
     let corcompMemory = CorCompMemory()
@@ -647,7 +649,7 @@ class MemoryBus {
         self.corcompRevA = CorCompDiskController(hfdc: hfdc, revA: true)
         self.bwg = BwGDiskController(hfdc: hfdc)
         self.myarcDDCC = MyarcDiskController(hfdc: hfdc)
-        mainMemory.ramboCards = [horizon, ide, pgram, hsgpl]
+        mainMemory.ramboCards = [sgcpu, horizon, ide, pgram, hsgpl]
 
         loadDSRs()
         fitMemoryCards()
@@ -707,13 +709,17 @@ class MemoryBus {
     /// a system reset's `prepare`: the console finds the DSRs at power-up, and software sizes memory.
     func fitMemoryCards() {
         if let base = horizon.phoenixCRUAddress, dsrMemory[base] === horizon { dsrMemory[base] = nil }
-        for card in [evpc, myarcMemory, corcompMemory, horizon, pgram, hsgpl, ide, scsi, cf7, pcodeCard] + rs232Cards + [thermalPrinter, hostDevices] as [DSRMemoryPool] where dsrMemory[card.cruAddress] === card {
+        for card in [evpc, sgcpu, myarcMemory, corcompMemory, horizon, pgram, hsgpl, ide, scsi, cf7, pcodeCard] + rs232Cards + [thermalPrinter, hostDevices] as [DSRMemoryPool] where dsrMemory[card.cruAddress] === card {
             dsrMemory[card.cruAddress] = nil
         }
         // Before the others, as the console doesn't work without it
         if (Console.current.hasEVPC) { evpc.configure() }
         evpc.resetCard()
         fit(evpc, Console.current.hasEVPC)
+        let isSGCPU = Console.current.isSGCPU
+        if (isSGCPU) { sgcpu.loadROMs() }
+        sgcpu.resetCard()
+        fit(sgcpu, isSGCPU)
 
         let myarcSize = SettingsModel.getMyarcMemSize()
         myarcMemory.cruAddress = SettingsModel.getMyarcMemCRUBase() / 2
@@ -780,8 +786,9 @@ class MemoryBus {
         pgram.configure()
         pgram.resetCard()
         fit(pgram, PGRAMCard.savedSize != nil)
-        let wantsHSGPL = UserDefaults.standard.bool(forKey: HSGPLCard.enabledKey)
+        let wantsHSGPL = isSGCPU || UserDefaults.standard.bool(forKey: HSGPLCard.enabledKey)
         hsgpl.configure(isEnabled: wantsHSGPL)
+        if (isSGCPU) { hsgpl.installConsoleGROMs(Console.current.groms) }
         hsgpl.resetCard()
         fit(hsgpl, wantsHSGPL)
         gromCards = ([pgram, hsgpl] as [GROMPortCard]).filter(\.isEnabled)
@@ -808,7 +815,9 @@ class MemoryBus {
 
     /// Also the disk controllers, TIPI, Speech Synthesizer and sound cards work on a Geneve, not these others.
     private func fit(_ card: DSRMemoryPool, _ enable: Bool) {
+        // Those that plug into a console's side or replace the SGCPU's own RAM or GROMs don't fit the SGCPU.
         let enable = enable && (geneve == nil || card is RS232Card || card === horizon || card === ide || card === scsi)
+            && !(Console.current.isSGCPU && [myarcMemory, corcompMemory, pgram, cf7, thermalPrinter].contains { $0 === card })
         if enable, let other = dsrMemory[card.cruAddress], other.isEnabled || other is TIPIDSR {
             MemoryBus.logger.warning("MemoryBus: CRU >\((card.cruAddress * 2).hex()) is taken; \(Self.cruDeviceName(card)) not fitted")
             card.isEnabled = false
@@ -914,7 +923,7 @@ class MemoryBus {
     func scrambleRAM() {
         let ram = mainMemory.bytes.baseAddress!
         arc4random_buf(ram + 0x2000, 0x2000)
-        arc4random_buf(ram + 0x8300, 0x0100)
+        arc4random_buf(ram + 0x8000, 0x0400)
         arc4random_buf(ram + 0xa000, 0x6000)
         sams.scramble()
         if (!myarcMemory.keepsRAM) { myarcMemory.scramble() }
@@ -946,7 +955,7 @@ class MemoryBus {
     private func selectCartridgeSlot(_ slot: Int) {
         let expander = MultiCartridge.shared
         expander.active = slot
-        let selected = expander.activeModule
+        let selected = Console.current.isSGCPU ? nil : expander.activeModule     // no cartridge port
         guard selected !== module else { return }
         module = selected
         gromMemory.module = selected
@@ -1063,8 +1072,8 @@ class MemoryBus {
         var addr = UInt16(address & UInt16(0xfffe))
         
         if (addr >= UInt16(0x8000) && addr < UInt16(0x8400)) {
-            // Scratchpad - no wait states - 0x80xx, 0x81xx, and 0x82xx all mapped to 0x83xx
-            if ((addr & UInt16(0xff00)) != UInt16(0x8300)) {
+            // Scratchpad - no wait states - 0x80xx, 0x81xx, and 0x82xx all mapped to 0x83xx, but on the SGCPU
+            if ((addr & UInt16(0xff00)) != UInt16(0x8300) && !sgcpu.isEnabled) {
                 let newAddr = UInt16(0x8300) | (addr & UInt16(0x00ff))
                 if (isDebug) {
                     MemoryBus.logger.info("MemoryBus: Mapping read from scratchpad RAM: address=\(address.hex()) to \(newAddr.hex()) \(instructionToString(instruction))")
@@ -1072,13 +1081,13 @@ class MemoryBus {
                 addr = newAddr
             }
         }
-        else if ((addr >= UInt16(0x2000)) && (instruction != nil)) {
+        else if ((addr >= UInt16(0x2000)) && (instruction != nil) && !isOnWideBus(addr)) {
             // Anything other than ROM (<0x2000) or Scratchpad has 4 cycles added for wait states on 8-bit bus
             instruction!.cycles += 4
         }
         
         if (addr >= UInt16(0x4000) && addr < UInt16(0x6000)) {
-            if (sams.isEnabled && sams.isMapperAccessEnabled) {
+            if (isSAMSMapperAddress(addr)) {
                 return sams.readMapperWord(addr)
             }
             if let dsrMemory = activeDSRMemory {
@@ -1178,8 +1187,8 @@ class MemoryBus {
         }
         
         if (addr >= UInt16(0x8000) && addr < UInt16(0x8400)) {
-            // Scratchpad - no wait states - 0x80xx, 0x81xx, and 0x82xx all mapped to 0x83xx
-            if ((addr & UInt16(0xff00)) != UInt16(0x8300)) {
+            // Scratchpad - no wait states - 0x80xx, 0x81xx, and 0x82xx all mapped to 0x83xx, but on the SGCPU
+            if ((addr & UInt16(0xff00)) != UInt16(0x8300) && !sgcpu.isEnabled) {
                 let newAddr = UInt16(0x8300) | (addr & UInt16(0x00ff))
                 if (isDebug) {
                     MemoryBus.logger.info("MemoryBus: Mapping write to scratchpad RAM: address=\(address.hex()) to \(newAddr.hex()), value=\(value.hex()) \(instructionToString(instruction))")
@@ -1193,7 +1202,7 @@ class MemoryBus {
             }
             return
         }
-        else if (instruction != nil) {
+        else if (instruction != nil && !isOnWideBus(addr)) {
             // Anything other than ROM (<0x2000) or Scratchpad has 4 cycles added for wait states on 8-bit bus
             instruction!.cycles += 4
         }
@@ -1273,8 +1282,15 @@ class MemoryBus {
     
     
     
+    /// On the SGCPU's 16-bit bus, without wait states
+    @inline(__always)
+    private func isOnWideBus(_ address: UInt16) -> Bool {
+        sgcpu.isEnabled && sgcpu.isWide(address, isDSROn: activeDSRMemory === sgcpu, isMapperOn: sams.isMapperAccessEnabled)
+    }
+
+    /// The SGCPU's DSR hides its mapper registers
     private func isSAMSMapperAddress(_ address: UInt16) -> Bool {
-        return sams.isEnabled && sams.isMapperAccessEnabled && address >= UInt16(0x4000) && address < UInt16(0x6000)
+        return sams.isEnabled && sams.isMapperAccessEnabled && !(sgcpu.isEnabled && activeDSRMemory === sgcpu) && address >= UInt16(0x4000) && address < UInt16(0x6000)
     }
     
     public func getDSRfor(cruAddress: UInt16) -> DSRMemoryPool? {
@@ -1376,6 +1392,7 @@ class MemoryBus {
         case let card as MyarcDiskController: return card.name
         case is BwGDiskController: return "BwG Disk Controller"
         case is EVPCCard: return "EVPC"
+        case is SGCPUBoard: return "SGCPU"
         case let card as MyarcMemory: return "Myarc \(card.sizeInKB)K memory"
         case let card as CorCompMemory: return "CorComp \(card.sizeInKB)K memory"
         case is HorizonRAMDisk: return "Horizon RAMdisk"
@@ -1911,6 +1928,8 @@ extension MemoryBus {
         switch address {
         case 0x0000..<0x2000, 0x8300..<0x8400:
             return true
+        case 0x8000..<0x8300:
+            return sgcpu.isEnabled
         case 0x2000..<0x4000, 0xa000...0xffff:
             return has32kExpansion || sams.isEnabled || mainMemory.cardRAM != nil
         case 0x4000..<0x6000:
@@ -2012,6 +2031,7 @@ extension MemoryBus {
         var hsgpl: HSGPLCard.SavedState? = nil
         /// The EVPC's NOVRAM, latches and palette; nil when the console has none
         var evpc: EVPCCard.SavedState? = nil
+        var sgcpu: SGCPUBoard.SavedState? = nil
         /// The P-Code card's ROM bank and GROM address; nil when it was off
         var pcodeCard: PCodeCard.SavedState? = nil
         /// The RS232/PIO cards' chips and latches; nil for a card that was off (host connections aren't saved)
@@ -2057,6 +2077,7 @@ extension MemoryBus {
                    pgram: pgram.isEnabled ? pgram.savedState : nil,
                    hsgpl: hsgpl.isEnabled ? hsgpl.savedState : nil,
                    evpc: evpc.isEnabled ? evpc.savedState : nil,
+                   sgcpu: sgcpu.isEnabled ? sgcpu.savedState : nil,
                    pcodeCard: pcodeCard.isEnabled ? pcodeCard.savedState : nil,
                    rs232Cards: rs232Cards.map { $0.isEnabled ? $0.savedState : nil },
                    thermalPrinter: thermalPrinter.isEnabled ? thermalPrinter.savedState : nil,
@@ -2090,6 +2111,7 @@ extension MemoryBus {
         if let saved = state.pgram, pgram.isEnabled { pgram.restore(saved) }
         if let saved = state.hsgpl, hsgpl.isEnabled { hsgpl.restore(saved) }
         if let saved = state.evpc, evpc.isEnabled { evpc.restore(saved) }
+        if let saved = state.sgcpu, sgcpu.isEnabled { sgcpu.restore(saved) }
         if let myarc = state.myarcMemory, myarcMemory.isEnabled {
             myarcMemory.restore(myarc)
         }

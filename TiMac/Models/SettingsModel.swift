@@ -69,7 +69,7 @@ class SettingsModel {
         return UserDefaults.standard.bool(forKey: Self.samsEnabled)
     }
     static func setSAMSEnabled(_ newValue: Bool) {
-        MemoryBus.shared.sams.isEnabled = newValue
+        if (!Console.current.isSGCPU) { MemoryBus.shared.sams.isEnabled = newValue }
     }
 
     /// The SuperAMS size in megabytes (1, 2, 4 or 8); 1 when never set.
@@ -112,7 +112,7 @@ class SettingsModel {
     static func getCorCompMemKeepRAM() -> Bool { UserDefaults.standard.bool(forKey: Self.corcompMemKeepRAM) }
 
     static func setSAMSSize(_ newValue: Int) {
-        MemoryBus.shared.sams.sizeInMB = newValue
+        if (!Console.current.isSGCPU) { MemoryBus.shared.sams.sizeInMB = newValue }
     }
     
     static func getCPUSpeed() -> CPUSpeed {
@@ -348,7 +348,7 @@ class SettingsModel {
         var cards: [(name: String, base: UInt16, place: String)] = [("TIPI", tipiCRU, "Settings > TIPI")]
         if (diskController != .none) { cards.append((diskController.title, 0x1100, "Settings > Disks")) }
         if (console.hasEVPC) { cards.append(("EVPC", EVPCCard.cruBase, "Settings > Emulator")) }
-        if (samsEnabled) { cards.append(("SuperAMS", 0x1e00, "Settings > Memory")) }
+        if (samsEnabled || console.isSGCPU) { cards.append(("SuperAMS", 0x1e00, "Settings > Memory")) }
         if let base = myarcCRU { cards.append(("Myarc memory card", base, "Settings > Memory")) }
         if let base = corcompCRU { cards.append(("CorComp memory card", base, "Settings > Memory")) }
         if (horizon.isEnabled) {
@@ -356,7 +356,7 @@ class SettingsModel {
             if let base = horizon.secondCRUBase { cards.append(("Horizon's Phoenix half", base, "Settings > Memory")) }
         }
         if let base = pgramCRU { cards.append(("PGRAM card", base, "Settings > Cartridges")) }
-        if (hsgpl) { cards.append(("HSGPL card", HSGPLCard.cruBase, "Settings > Cartridges")) }
+        if (hsgpl || console.isSGCPU) { cards.append(("HSGPL card", HSGPLCard.cruBase, "Settings > Cartridges")) }
         if (pcodeCard) { cards.append(("P-Code card", PCodeCard.cruBase, "Settings > Emulator")) }
         for (i, on) in rs232Cards.enumerated() where on {
             cards.append(("RS232/PIO card \(i + 1)", RS232Card.cruBases[i], "Settings > Emulator"))
@@ -374,6 +374,9 @@ class SettingsModel {
             let unfitted = ["SuperAMS", "Myarc memory card", "CorComp memory card", "P-Code card", "Thermal Printer",
                             cf7.adapter?.name, "nanoPEB's serial port"]
             cards.removeAll { unfitted.contains($0.name) }
+        } else if (console.isSGCPU) {
+            let unfitted = ["Myarc memory card", "CorComp memory card", "PGRAM card", "Thermal Printer", cf7.adapter?.name, "nanoPEB's serial port"]
+            cards.removeAll { unfitted.contains($0.name) }
         }
         for (i, a) in cards.enumerated() {
             for b in cards[(i + 1)...] where b.base == a.base {
@@ -384,7 +387,7 @@ class SettingsModel {
         }
         // Their power-up sets the top of VDP memory without looking at the cards before them, so the
         // adapter's DSR then searches forever for its buffer (docs/cf7.md)
-        if !isGeneve, let adapter = cf7.adapter, cf7.cruBase < 0x1100, diskController == .hfdc || diskController == .myarcDDCC {
+        if !isGeneve, !console.isSGCPU, let adapter = cf7.adapter, cf7.cruBase < 0x1100, diskController == .hfdc || diskController == .myarcDDCC {
             return "The \(adapter.name) doesn't work at a lower CRU address than the \(diskController.title), which takes its video memory. Put it above >1100, or choose another disk controller, in Settings > Disks."
         }
         return nil
@@ -714,24 +717,30 @@ class SettingsModel {
         UserDefaults.standard.set(try? JSONEncoder().encode(newValue), forKey: Self.breakpoints)
     }
 
+    /// Fits what replaces parts of a console: none of these on the SGCPU, which has its own mapper and 1 MB
+    static func applyConsoleAddOns() {
+        let bus = MemoryBus.shared, isSGCPU = Console.current.isSGCPU
+        bus.sams.isEnabled = isSGCPU || getSAMSEnabled()
+        bus.sams.sizeInMB = SAMSMemory.fittedSize
+        let grommy2Enabled = !isSGCPU && UserDefaults.standard.bool(forKey: Grommy2.enabledKey)
+        if Grommy2.shared.isEnabled != grommy2Enabled {
+            Grommy2.shared.setEnabled(grommy2Enabled)
+        }
+        let gramKrackerEnabled = !isSGCPU && UserDefaults.standard.bool(forKey: GRAMKracker.enabledKey)
+        if GRAMKracker.shared.isEnabled != gramKrackerEnabled {
+            GRAMKracker.shared.setEnabled(gramKrackerEnabled)
+        }
+    }
+
     /// Applies every setting to the running machine after a saved state wrote them (`EmulatorStateModel`).
     /// Run it as a `resetSystem` preparation, as the changes that reset the console are.
     static func applySavedSettings() {
         let bus = MemoryBus.shared
         bus.has32kExpansion = getMemory32kEnabled()
-        bus.sams.isEnabled = getSAMSEnabled()
-        bus.sams.sizeInMB = getSAMSSize()
         Grommy2.shared.hasAddressWires = UserDefaults.standard.bool(forKey: Grommy2.addressWiresKey)
-        let grommy2Enabled = UserDefaults.standard.bool(forKey: Grommy2.enabledKey)
-        if Grommy2.shared.isEnabled != grommy2Enabled {
-            Grommy2.shared.setEnabled(grommy2Enabled)
-        }
         MultiCartridge.shared.reloadSettings()
         GRAMKracker.shared.reloadSwitches()
-        let gramKrackerEnabled = UserDefaults.standard.bool(forKey: GRAMKracker.enabledKey)
-        if GRAMKracker.shared.isEnabled != gramKrackerEnabled {
-            GRAMKracker.shared.setEnabled(gramKrackerEnabled)
-        }
+        applyConsoleAddOns()
         setCPUSpeed(getCPUSpeed())
         TMS9900CPU.shared.singleStepBoard = UserDefaults.standard.bool(forKey: TMS9900CPU.singleStepBoardKey)
         DebugOpcodes.shared.isOn = UserDefaults.standard.bool(forKey: DebugOpcodes.enabledKey)

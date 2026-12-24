@@ -137,8 +137,8 @@ final class CartridgeModel {
 
     /// Reads, optionally confirms, and inserts an .rpk or .bin (resetting the console), showing an alert if it can't be read
     func openCartridgeFile(_ url: URL, confirm: Bool) {
-        guard !Console.current.isGeneve else {
-            Self.showError("Unable to insert the cartridge", ConsoleModel.notOnGeneveMessage)
+        if let message = Console.current.noCartridgeMessage {
+            Self.showError("Unable to insert the cartridge", message)
             return
         }
         let module: Module
@@ -288,7 +288,7 @@ final class CartridgeModel {
     /// (the MCP server), it neither asks nor shows an alert, and returns the error instead.
     @discardableResult
     func insertStrangeCart(confirm: Bool = true) -> String? {
-        guard !Console.current.isGeneve else { return ConsoleModel.notOnGeneveMessage }
+        if let message = Console.current.noCartridgeMessage { return message }
         guard !confirm || !NSApp.isShowingModal else { return nil }
         do {
             let module = try makeStrangeCartModule()

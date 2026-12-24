@@ -648,7 +648,7 @@ final class Breakpoints: @unchecked Sendable {
         if (checks.isEmpty) {
             return
         }
-        if (addr >= 0x8000 && addr < 0x8300) {
+        if (addr >= 0x8000 && addr < 0x8300 && !MemoryBus.shared.sgcpu.isEnabled) {
             check(.scratchpadMirrorRead, "\(read) duplicate scratchpad >\(address.hex())")
         }
         if (addr >= 0x8400 && addr < 0xa000) {
@@ -724,7 +724,7 @@ final class Breakpoints: @unchecked Sendable {
             }
         } else if (addr >= 0x6000 && addr < 0x8000), let module = bus.module, module.isUnbankedROM {
             check(.romWrite, "\(wrote) cartridge ROM >\(address.hex())")
-        } else if (addr >= 0x8000 && addr < 0x8300) {
+        } else if (addr >= 0x8000 && addr < 0x8300 && !MemoryBus.shared.sgcpu.isEnabled) {
             check(.scratchpadMirrorWrite, "\(wrote) duplicate scratchpad >\(address.hex())")
         } else if (addr >= 0x8400 && addr < 0xa000) {
             if (!Self.isStandardPort(address)) {
@@ -810,7 +810,7 @@ final class Breakpoints: @unchecked Sendable {
     // if a board's RAM needs it
     private func isRAMWritten(_ address: UInt16) -> Bool? {
         if (address >= 0x8000 && address < 0x8400) {
-            return writtenRAM?[Int(0x8300 | (address & 0x00ff))]
+            return writtenRAM?[Self.scratchpadIndex(address)]
         }
         guard Self.isExpansionRAM(address) else {
             return nil
@@ -822,9 +822,14 @@ final class Breakpoints: @unchecked Sendable {
         return bus.has32kExpansion ? writtenRAM?[Int(address)] : nil
     }
 
+    /// The TI's 256 bytes repeat; the SGCPU has all 1K
+    private static func scratchpadIndex(_ address: UInt16) -> Int {
+        Int(MemoryBus.shared.sgcpu.isEnabled ? address : 0x8300 | (address & 0x00ff))
+    }
+
     private func markRAMWritten(_ address: UInt16) {
         if (address >= 0x8000 && address < 0x8400) {
-            writtenRAM?[Int(0x8300 | (address & 0x00ff))] = true
+            writtenRAM?[Self.scratchpadIndex(address)] = true
         } else if (Self.isExpansionRAM(address)) {
             let bus = MemoryBus.shared
             if (bus.sams.isEnabled) {

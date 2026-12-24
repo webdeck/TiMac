@@ -52,6 +52,14 @@ final class AT29C040A {
         return true
     }
 
+    /// Puts `data` in an erased area, leaving one with anything in it alone
+    func fillBlank(_ address: Int, count: Int, with data: Data) {
+        let start = address + Self.header
+        guard data.count <= count, file[start..<(start + count)].allSatisfy({ $0 == 0xff }) else { return }
+        file.replaceSubrange(start..<(start + data.count), with: data)
+        isModified = true
+    }
+
     func takeFile() -> Data {
         isModified = false
         return Data(file)

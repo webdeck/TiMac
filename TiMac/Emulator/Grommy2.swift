@@ -69,7 +69,7 @@ final class Grommy2 {
     }
 
     // Settings, read on the CPU thread
-    private(set) var isEnabled = UserDefaults.standard.bool(forKey: enabledKey)
+    private(set) var isEnabled = !Console.current.isSGCPU && UserDefaults.standard.bool(forKey: enabledKey)
     var version: Version { Version(rawValue: UserDefaults.standard.string(forKey: Self.versionKey) ?? "") ?? .v0_7_91 }
     /// Mode 0 decodes the GROM base only with the A12/A13 wires (Settings); kept here, as reads check it.
     var hasAddressWires = UserDefaults.standard.bool(forKey: addressWiresKey)

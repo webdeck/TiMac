@@ -434,7 +434,7 @@ extension MemoryBus {
             }
         } else if (addr >= 0x8400 && addr < 0xa000) {
             return
-        } else if (addr >= 0x8000 && addr < 0x8400) {
+        } else if (addr >= 0x8000 && addr < 0x8400 && !sgcpu.isEnabled) {
             cpuAddr = 0x8300 | (addr & 0x00ff)   // the scratchpad mirrors
         }
         func cardRAM(_ card: PagedCardRAM) -> (name: String, size: Int, offset: Int)? {

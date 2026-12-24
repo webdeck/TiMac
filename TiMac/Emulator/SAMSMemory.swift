@@ -32,11 +32,13 @@ class SAMSMemory: PagedCardRAM {
     static let sizesInMB: [Int] = [1, 2, 4, 8, 16, 32]
     static let maxMemorySize: Int = 32 * 0x100000
 
-    var isEnabled: Bool = SettingsModel.getSAMSEnabled()
+    /// The SGCPU has its own, always 1 MB
+    static var fittedSize: Int { Console.current.isSGCPU ? 1 : SettingsModel.getSAMSSize() }
+    var isEnabled: Bool = Console.current.isSGCPU || SettingsModel.getSAMSEnabled()
 
     /// The card's size in megabytes, one of `sizesInMB`. Changing it keeps the RAM and the
     /// registers; pages past the new size wrap. Read without a lock on the CPU thread.
-    var sizeInMB: Int = SettingsModel.getSAMSSize() {
+    var sizeInMB: Int = SAMSMemory.fittedSize {
         didSet {
             let mask = Self.pageMask(forMB: sizeInMB)
             fillWithPowerUpPattern(to: (mask + 1) * Self.pageSize)
@@ -45,7 +47,7 @@ class SAMSMemory: PagedCardRAM {
     }
 
     /// The card's page count less one: page numbers wrap at the card's size.
-    private(set) var pageMask: Int = SAMSMemory.pageMask(forMB: SettingsModel.getSAMSSize())
+    private(set) var pageMask: Int = SAMSMemory.pageMask(forMB: SAMSMemory.fittedSize)
 
     var pageCount: Int { pageMask + 1 }
     var memorySize: Int { pageCount * Self.pageSize }

@@ -139,7 +139,8 @@ private extension View {
 struct CartridgesSettingsView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            NotOnGeneveCaption(what: "It has no cartridge port.")
+            NotOnGeneveCaption(what: "It has no cartridge port.",
+                               sgcpu: "It has no cartridge port, and its HSGPL is always fitted.")
             Text("FinalGROM99").font(.headline)
             FinalGROM99SettingsView()
             Divider()
@@ -155,31 +156,38 @@ struct CartridgesSettingsView: View {
             Text("PGRAM and HSGPL Cards").font(.headline)
             GROMCardsSettingsView()
         }
-        .notOnGeneve()
+        .notOnGeneve(norSGCPU: true)
     }
 }
 
 
-/// Disables what a TI-99 has and the Geneve 9640 doesn't, while the Geneve is the machine.
+/// Disables what a TI-99 has and the Geneve 9640 doesn't, while the Geneve is the machine, and the same for the SGCPU
 private struct NotOnGeneve: ViewModifier {
+    let norSGCPU: Bool
     @AppStorage(ConsoleModel.defaultsKey) private var consoleModel = ConsoleModel.defaultModel
 
     func body(content: Content) -> some View {
-        content.disabled(consoleModel.isGeneve && consoleModel.isAvailable)
+        content.disabled((consoleModel.isGeneve || norSGCPU && consoleModel.isSGCPU) && consoleModel.isAvailable)
     }
 }
 
 extension View {
-    func notOnGeneve() -> some View { modifier(NotOnGeneve()) }
+    func notOnGeneve(norSGCPU: Bool = false) -> some View { modifier(NotOnGeneve(norSGCPU: norSGCPU)) }
 }
 
 private struct NotOnGeneveCaption: View {
     let what: String
+    /// The same for the SGCPU, when it has none either
+    var sgcpu: String? = nil
     @AppStorage(ConsoleModel.defaultsKey) private var consoleModel = ConsoleModel.defaultModel
 
     var body: some View {
         if (consoleModel.isGeneve && consoleModel.isAvailable) {
             Text("Not used by the Geneve 9640. \(what)")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        } else if let sgcpu, consoleModel.isSGCPU && consoleModel.isAvailable {
+            Text("Not used by the SGCPU. \(sgcpu)")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
@@ -392,7 +400,7 @@ struct EmulatorSettingsView: View {
                 }
 
                 grommy2Group
-                    .notOnGeneve()
+                    .notOnGeneve(norSGCPU: true)
 
                 HStack(spacing: 16) {
                     Toggle("RS232/PIO card 1 (>1300)", isOn: Binding(get: { rs232Card1Enabled && RS232Card.hasROM },
@@ -410,7 +418,7 @@ struct EmulatorSettingsView: View {
 
                 Toggle("Thermal Printer (>1800)", isOn: Binding(get: { thermalPrinterEnabled && ThermalPrinter.hasROM },
                                                                 set: { SettingsModel.switchThermalPrinter($0) }))
-                    .notOnGeneve()
+                    .notOnGeneve(norSGCPU: true)
                     .disabled(!ThermalPrinter.hasROM)
                     .help("The TI Thermal Printer (PHP1900), a sidecar: LIST \"TP\", OPEN #1:\"TP\"")
                 Text(ThermalPrinter.hasROM ? "See the paper, feed it (or hold End) and choose where jobs go in Window > Thermal Printer."
@@ -1947,7 +1955,7 @@ struct VideoSettingsView: View {
                 if let required = model.requiredVDP {
                     // The saved choice is kept for when the console changes back
                     Text("VDP: \(required.title)")
-                    Text(model.isGeneve ? "The Geneve 9640 has a V9938." : "The \(model.title) has only a TMS9918 (no bitmap mode).")
+                    Text(model.isGeneve ? "The Geneve 9640 has a V9938." : model.hasEVPC ? "The EVPC card has a V9938." : "The \(model.title) has only a TMS9918 (no bitmap mode).")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 } else {
@@ -2143,9 +2151,10 @@ struct DiskSettingsView: View {
                 SCSISettingsGroup()
                 Divider()
                     .padding(.vertical, 6)
-                NotOnGeneveCaption(what: "CompactFlash adapters plug into a TI console.")
+                NotOnGeneveCaption(what: "CompactFlash adapters plug into a TI console.",
+                                   sgcpu: "CompactFlash adapters plug into a TI console.")
                 CF7SettingsGroup()
-                    .notOnGeneve()
+                    .notOnGeneve(norSGCPU: true)
                 Spacer().frame(height: 10)
 
                 Text("Insert and eject disk images from the Disks menu. Floppy images can be V9T9 sector dumps (.dsk), PC99 track dumps (.dsk, .tdf), or HFE flux images (.hfe); hard disks are uncompressed MAME CHD images (.chd). Each floppy drive takes the type its image needs: 40-track 5.25\", 80-track 5.25\", or 3.5\" high density.")
@@ -2597,7 +2606,8 @@ struct MemoryExpansionSettingsView: View {
     var body: some View {
         HStack(alignment: .top) {
             VStack(alignment: .leading) {
-                NotOnGeneveCaption(what: "It has its own 512K, and 64K of faster RAM.")
+                NotOnGeneveCaption(what: "It has its own 512K, and 64K of faster RAM.",
+                                   sgcpu: "It has its own mapper and 1 MB.")
                 Picker("Memory Expansion:", selection: memoryExpansion) {
                     ForEach(MemoryExpansion.allCases) { expansion in
                         if case .myarc = expansion {
@@ -2613,7 +2623,7 @@ struct MemoryExpansionSettingsView: View {
                 }
                 .automationPickerStyle()
                 .fixedSize()
-                .notOnGeneve()
+                .notOnGeneve(norSGCPU: true)
                 .help("The SuperAMS and the Myarc and CorComp cards replace the 32k expansion; the Myarc and CorComp cards' DSRs add a RAM disk")
                 if !Self.hasMyarcROM {
                     Text("The Myarc card needs \(BIOSStore.ROMSet.myarcMem.zipName) in the ROMs folder.")
