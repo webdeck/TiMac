@@ -141,6 +141,8 @@ To change the keys and buttons, open the **Joysticks** tab of the **Settings** w
 
 On a real TI-99/4A, `ALPHA LOCK` down blocks joystick up.  Turn on **Alpha Lock Blocks Joystick Up** in the **Joysticks** tab of the **Settings** window to emulate this.
 
+On the TI-99/4, **Joystick Port** also offers **IR Handsets**, the infrared keypads and joysticks TI canceled before the console shipped, which its ROM still supports.  The Mac's letter and number keys then type on handsets 1 and 2, and joysticks 1 and 2 steer theirs with 15 positions an axis; `CALL JOYST` returns -7 to 7.
+
 To use the [Mechatronics Mouse](https://www.ninermame.org/using/mouse/mecmouse) instead of the joysticks, set **Joystick Port** to **Mechatronics Mouse** in the **Joysticks** tab of the **Settings** window.  Click the emulator screen to capture the Mac's pointer for the mouse.  Press `Escape`, or switch to another window or app, to release it.
 
 ## Disks

@@ -814,6 +814,7 @@ class MemoryBus {
         }
         CassettePort.shared.advance(cycles: cycles)
         MBX.shared.advance(cycles: cycles)
+        IRHandsets.shared.advance(cycles: cycles)
         if (rs232Cards[0].isEnabled) { rs232Cards[0].advance(cycles: cycles) }
         if (rs232Cards[1].isEnabled) { rs232Cards[1].advance(cycles: cycles) }
         if (thermalPrinter.isEnabled) { thermalPrinter.advance(cycles: cycles) }

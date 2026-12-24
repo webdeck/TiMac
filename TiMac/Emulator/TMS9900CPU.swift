@@ -577,6 +577,7 @@ final class TMS9900CPU: @unchecked Sendable {
             SIDMaster99.shared.powerUp()
             MechatronicsMouse.shared.reset()
             MBX.shared.consoleReset()
+            IRHandsets.shared.reset()
             CassettePort.shared.reset()
             GRAMKracker.shared.reset()
             if (scrambleRAMAtReset) {

@@ -16,6 +16,7 @@ A TI-99/4A home computer emulator for macOS, written in Swift and SwiftUI.
 | Keyboard | `KeyboardMatrix.swift`, `KeyMap.swift` | Mac keys are remappable (Settings > Keyboard); see `docs/input.md` |
 | Joysticks | `GameControllerJoysticks.swift` | Game controllers via the GameController framework |
 | Mechatronics mouse | `MechatronicsMouse.swift` | From MAME `mecmouse.cpp`, with the adapter's flip-flop instead of MAME's axis swap; see **Joysticks** |
+| TI-99/4 IR handsets | `IRHandsets.swift` | MAME `handset.cpp` (LGPL-2.1+), corrected from the console ROM's handshake; see `docs/input.md` |
 | Cassette decks CS1/CS2 | `Cassette.swift`, `CassettePort.swift` | From MAME `cassette.cpp`, `cassimg.cpp`, `wavfile.cpp` (BSD-3-Clause); wired as `ti99_4x.cpp`. See `docs/cassette.md` |
 | TIPI DSR | `TIPIDSR.swift`, `TIPIWebSocketConnection.swift`, `TIPILocalServer.swift` | Talks to a TIPI over WebSocket, or runs the built-in one (see `docs/tipi.md`). The client is NWWebSocket's, adapted (MIT): the package drops empty messages, and TIPI sends an empty DIS/VAR record as a zero-length binary message, so the TI hung waiting for it. The package still supplies the `WebSocketConnection` protocols |
 | SuperAMS (1, 2, 4, 8, 16 or 32 MB) | `SAMSMemory.swift` | Follows MAME `samsmem.cpp`; CRU >1E00, bit 0 = mapper registers at >4000, bit 1 = mapping mode. Over 1 MB, as Classic99 and js99er: see **Settings** |
@@ -83,7 +84,7 @@ Details per area live in `docs/`. Read the file before working in that area, and
 | Saved states (`.tistate`, what's exact, media, PICO9918 limits) | `docs/save-state.md` |
 | Favorites (contents, switching, `.tifavorite` files) | `docs/favorites.md` |
 | Automation launch flag (background-clickable pickers, Automation menu) | `docs/automation.md` |
-| MCP server launch flag (`type`, `read_screen`, `state`, `peek`/`poke`, `open`, `load_object`, `open_window`/`close_window`, `ui`, `menu`, `alert`, `pasteboard`, `remove_cartridge`, `save_state`/`load_state`, `pause`/`step`/`step_back`, `load_interrupt`, `cycles`, `debug_log`, `speak_screen`, `favorites`, `screenshot`, `quit`, `wait_for_text`, `breakpoints`, `joystick`, `cru`, `sound` (with the SID and FORTi), `heatmap`, `speech`, `grommy2`, `gramkracker`, `expander`, `pcode`, `serial`, `thermal`, `mbx`, `strangecart`, `ramdisk`, `ide`, `scsi`, `cf7` tools) | `docs/mcp.md` |
+| MCP server launch flag (`type`, `read_screen`, `state`, `peek`/`poke`, `open`, `load_object`, `open_window`/`close_window`, `ui`, `menu`, `alert`, `pasteboard`, `remove_cartridge`, `save_state`/`load_state`, `pause`/`step`/`step_back`, `load_interrupt`, `cycles`, `debug_log`, `speak_screen`, `favorites`, `screenshot`, `quit`, `wait_for_text`, `breakpoints`, `joystick`, `cru`, `sound` (with the SID and FORTi), `heatmap`, `speech`, `grommy2`, `gramkracker`, `expander`, `handsets`, `pcode`, `serial`, `thermal`, `mbx`, `strangecart`, `ramdisk`, `ide`, `scsi`, `cf7` tools) | `docs/mcp.md` |
 | Licenses of ported code, packages and bundled tools; what a release needs | `docs/licensing.md` |
 | Check for Updates (Sparkle), the appcast, making a release | `docs/updates.md` |
 | Help > Report a Bug (the zip, `LogRing` stdout/stderr capture, prefilled GitHub issue) | `docs/bug-reports.md` |
@@ -158,6 +159,7 @@ Details per area live in `docs/`. Read the file before working in that area, and
 | Fit the SCSI card, pick its DSR and block mode, insert disks and CDs by ID, make an image | `scsi` (`state`, `set`, `insert`, `eject`, `new_image`) | Settings > Disks, the Disks menu |
 | Fit the CF7+ or nanoPEB, insert its card, make one, load or save a volume | `cf7` (`state`, `set`, `insert`, `new_image`, `import`, `export`) | Settings > Disks, the Disk Explorer |
 | Insert the StrangeCart, list or select its images | `strangecart` (`state`, `insert`, `select`) | Cartridges > Insert StrangeCart, Settings > Cartridges |
+| Connect the TI-99/4's IR handsets, hold their keys and joysticks | `handsets` (`state`, `set`, `hold`) | Settings > Joysticks |
 | Hold joystick directions | `joystick` | the Automation menu's Hold/Release |
 | Quit the app | `quit` (the app ignores `kill`'s SIGTERM) | `kill -9` |
 | Read a window's controls, press, select (table rows), type into a field, pick a pop-up item | `ui` (`list` with `filter`, `press`, `select`, `set`; `frames` for paused/running row sizes) | computer-use screenshots and clicks, `app_ax_find` |

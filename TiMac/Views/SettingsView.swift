@@ -687,6 +687,7 @@ struct GRAMKrackerSettingsView: View {
 /// What's on the joystick port, and the Mac keys and controller buttons that work the TI's joysticks
 struct JoystickSettingsView: View {
     @State private var joystickPort = JoystickPortDevice.current
+    @AppStorage(IRHandsets.keyboardKey) private var handsetsUseKeyboard = true
     @AppStorage(TMS9901CRU.alphaLockBlocksJoystickUpKey) private var alphaLockBlocksJoystickUp = false
     @AppStorage(ConsoleModel.defaultsKey) private var consoleModel = ConsoleModel.defaultModel
     @State private var keyCodes = KeyboardMatrix.shared.joystickKeyCodes
@@ -709,7 +710,9 @@ struct JoystickSettingsView: View {
         HStack(alignment: .top) {
             VStack(alignment: .leading, spacing: 8) {
                 Picker("Joystick Port:", selection: $joystickPort) {
-                    ForEach(JoystickPortDevice.allCases.filter { $0 != .mbx || MBX.hasROM }, id: \.self) {
+                    ForEach(JoystickPortDevice.allCases.filter {
+                        ($0 != .mbx || MBX.hasROM) && ($0 != .irHandsets || consoleModel == .ti99_4 || joystickPort == .irHandsets)
+                    }, id: \.self) {
                         Text($0.title).tag($0)
                     }
                 }
@@ -721,6 +724,13 @@ struct JoystickSettingsView: View {
                     actions = GameControllerJoysticks.shared[keyPath: actionsPath]
                 }
                 .onAppear { joystickPort = .current }
+
+                if (joystickPort == .irHandsets) {
+                    Toggle("Letter and Number Keys Type on the Handsets", isOn: $handsetsUseKeyboard)
+                        .help("Handset 1 has the left half of the keyboard and handset 2 the right, with NEXT on Shift and B. Off, the keys go to the console.")
+                    Text("The TI-99/4's canceled infrared handsets. Joysticks 1 and 2 below steer theirs.")
+                        .foregroundColor(.gray)
+                }
 
                 // Only the TI-99/4A has the bug; other consoles show it off and keep the saved choice
                 let hasAlphaLockBug = (consoleModel.isAvailable ? consoleModel : .ti99_4a) == .ti99_4a

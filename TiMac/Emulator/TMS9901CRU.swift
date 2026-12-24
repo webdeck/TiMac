@@ -455,7 +455,7 @@ class TMS9901CRU {
         // The TI-99/4's P1 is the IR handset's input (MAME `psi_input_4`: joyport bit 5). With
         // joysticks instead of a handset it reads 1. The console ROM's KSCAN waits for it.
         if ((effectiveCruAddress == ConsoleCRUBit.notConnected17.rawValue) && Console.current.hasFortyKeyKeyboard) {
-            return true
+            return !IRHandsets.shared.isAttached || IRHandsets.shared.state.clock
         }
 
         if let mode = Self.cruConsoleBitMode[effectiveCruAddress] {
@@ -513,6 +513,10 @@ class TMS9901CRU {
             }
         }
         
+        if (effectiveCruAddress == ConsoleCRUBit.notConnected16.rawValue) && IRHandsets.shared.isActive {
+            IRHandsets.shared.setAcknowledge(bit)
+        }
+
         if let mode = Self.cruConsoleBitMode[effectiveCruAddress] {
             if ((mode != .output) && (mode != .inputOutput) && (mode != .interrupt)) {
                 if (isDebug) {
@@ -728,6 +732,9 @@ class TMS9901CRU {
         }
         if (getRawBit(ConsoleCRUBit.keyboardColumnBit3.rawValue, logging: false)) {
             col = col | 1
+        }
+        if (col >= 5) && IRHandsets.shared.isAttached {
+            return IRHandsets.shared.readDataLine(row)
         }
         switch col {
         case 0...4:

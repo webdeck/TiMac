@@ -711,6 +711,7 @@ class SettingsModel {
         TMS9901CRU.shared.alphaLockBlocksJoystickUp = UserDefaults.standard.bool(forKey: TMS9901CRU.alphaLockBlocksJoystickUpKey)
         MechatronicsMouse.shared.setAttached(JoystickPortDevice.current == .mechatronicsMouse)
         MBX.shared.setAttached(UserDefaults.standard.bool(forKey: MBX.defaultsKey))
+        IRHandsets.shared.setAttached(JoystickPortDevice.current == .irHandsets)
         SIDMaster99.shared.reloadSettings()
         FORTi.shared.reloadSettings()
         VDPRenderClock.refreshRate = UserDefaults.standard.integer(forKey: VDPRenderClock.refreshRateKey) == 50 ? 50 : 60

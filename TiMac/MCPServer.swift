@@ -190,7 +190,7 @@ struct MCPTools {
     /// Replies with a content block (`text(_:)`, or an image) and whether it's an error
     let run: (_ arguments: [String: Any], _ reply: @escaping ([String: Any], Bool) -> Void) -> Void
 
-    static let all: [MCPTools] = [typeText, readScreen, state, peek, poke, open, loadObject, saveState, loadState, openWindow, closeWindow, cru, sound, heatMap, speech, grommy2, gramKracker, expander, pcode, serial, thermal, ide, scsi, cf7, ramDisk, strangeCart, removeCartridge, reset, pause, resume, step, stepBack, loadInterrupt, cycles, debugLog, screenshot, quit, waitForText, breakpoints, joystick, mbx, menu, pasteboard, alert, ui, speakScreen, favorites]
+    static let all: [MCPTools] = [typeText, readScreen, state, peek, poke, open, loadObject, saveState, loadState, openWindow, closeWindow, cru, sound, heatMap, speech, grommy2, gramKracker, expander, handsets, pcode, serial, thermal, ide, scsi, cf7, ramDisk, strangeCart, removeCartridge, reset, pause, resume, step, stepBack, loadInterrupt, cycles, debugLog, screenshot, quit, waitForText, breakpoints, joystick, mbx, menu, pasteboard, alert, ui, speakScreen, favorites]
 
     static func text(_ text: String) -> [String: Any] { ["type": "text", "text": text] }
 
@@ -1188,6 +1188,48 @@ struct MCPTools {
                 reply(text(text1), false)
             default:
                 reply(text("action must be state, record, stop, clear, log or power_cycle"), true)
+            }
+        })
+
+    static let handsets = MCPTools(
+        name: "handsets",
+        description: """
+            The TI-99/4's infrared handsets (Settings > Joysticks). action state (default): what each last sent. set connects \
+            them to the joystick port or not (connected). hold presses keys (CLR, GO, SET, NEXT, 0-9, STOP, E=, /, *, NO, YES) on a \
+            handset until changed, releasing its others, and moves its joystick to x, y (-7 to 7, right and up positive).
+            """,
+        inputSchema: [
+            "type": "object",
+            "properties": [
+                "action": ["type": "string", "enum": ["state", "set", "hold"]],
+                "connected": ["type": "boolean"],
+                "handset": ["type": "integer", "description": "1 (default) to 4"],
+                "keys": ["type": "array", "items": ["type": "string", "enum": IRHandsets.keyNames]],
+                "x": ["type": "integer"], "y": ["type": "integer"],
+            ],
+        ],
+        run: { arguments, reply in
+            switch arguments["action"] as? String ?? "state" {
+            case "state": break
+            case "set":
+                JoystickPortDevice.select(arguments["connected"] as? Bool ?? true ? .irHandsets : .joysticks)
+            case "hold":
+                let handset = (arguments["handset"] as? Int ?? 1) - 1
+                let names = arguments["keys"] as? [String] ?? [], keys = names.compactMap(IRHandsets.keyNames.firstIndex)
+                let x = arguments["x"] as? Int, y = arguments["y"] as? Int, range = -IRHandsets.center...IRHandsets.center
+                guard (0..<IRHandsets.handsetCount).contains(handset), keys.count == names.count, range.contains(x ?? 0), range.contains(y ?? 0) else {
+                    reply(text("handset must be 1 to 4, x and y -7 to 7, and keys from \(IRHandsets.keyNames.joined(separator: " "))"), true)
+                    return
+                }
+                for key in IRHandsets.keyNames.indices { IRHandsets.shared.setKey(handset: handset, key: key, keys.contains(key)) }
+                IRHandsets.shared.setStick(handset: handset, x == nil && y == nil ? nil : (IRHandsets.center + (x ?? 0), IRHandsets.center + (y ?? 0)))
+            default:
+                reply(text("action must be state, set or hold"), true)
+                return
+            }
+            // Two frames, so what was held has been sent
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+                reply(text(TMS9900CPU.shared.synchronized { IRHandsets.shared.statusText }), false)
             }
         })
 

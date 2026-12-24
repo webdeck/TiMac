@@ -277,6 +277,7 @@ class KeyboardMatrix {
     /// A Mac key going down or up. The entry found when it went down is the one released, whatever
     /// the modifiers are by then. Returns false if it's no TI key.
     private func setMacKeyPressed(keyCode: CGKeyCode, isPressed: Bool, modifierFlags: NSEvent.ModifierFlags) -> Bool {
+        if (IRHandsets.shared.applyKeyEvent(keyCode, isPressed: isPressed)) { return true }
         let joystickKey = joystickKeys.firstIndex { $0.code == keyCode }
         if let joystickKey {
             matrix[joystickKeys[joystickKey].row][6 + joystickKeys[joystickKey].stick] = isPressed
@@ -432,7 +433,7 @@ class KeyboardMatrix {
     func applyKeyEvent(keyCode: CGKeyCode, isPressed: Bool, modifierFlags: NSEvent.ModifierFlags, isModifier: Bool = false) -> Bool {
         // A release goes with its press, which may have been found with modifiers that are up now
         let isMapped = (!isPressed && (keyPressStart[keyCode] != nil)) || joystickKeys.contains { $0.code == keyCode }
-            || (macKeyMap(fortyKey: Console.current.hasFortyKeyKeyboard).lookup(keyCode, modifiers: Self.modifierBits(modifierFlags)) != nil)
+            || IRHandsets.shared.hasKey(keyCode) || (macKeyMap(fortyKey: Console.current.hasFortyKeyKeyboard).lookup(keyCode, modifiers: Self.modifierBits(modifierFlags)) != nil)
         guard isMapped else {
             return setMacKeyPressed(keyCode: keyCode, isPressed: isPressed, modifierFlags: modifierFlags)
         }
@@ -504,6 +505,7 @@ class KeyboardMatrix {
     // elsewhere. Alpha Lock is a latch rather than a held key, so it's left alone. Writes each
     // element in place, so the CPU thread reading the matrix never sees it reallocated.
     func releaseAllKeys() {
+        IRHandsets.shared.releaseKeys()
         lastShiftedKey = nil
         pacingEpoch += 1
         if heldKeys.values.contains(where: { $0.ti == .paperFeed }) { MemoryBus.shared.thermalPrinter.pressFeed(false) }

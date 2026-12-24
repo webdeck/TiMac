@@ -70,6 +70,8 @@ struct EmulatorSnapshot: Codable {
     var forti: [TMS9919Sound.SavedState]?
     /// The multi-cartridge expander's slots 2 to 4 and the slot selected, if it's plugged in (absent in older files)
     var expander: Expander?
+    /// The TI-99/4's handsets, if they're connected (absent in older files)
+    var handsets: IRHandsets.SavedState?
 
     struct Expander: Codable {
         var modules: [Module.SavedState?]
@@ -207,7 +209,8 @@ final class EmulatorStateModel {
                 tipi: (bus.dsrMemory[TIPIDSR.cruAddress] as? TIPIDSR)?.savedState,
                 mbx: MBX.shared.savedState, sid: SIDMaster99.shared.savedState,
                 forti: FORTi.shared.savedState,
-                expander: MultiCartridge.shared.isEnabled ? .init(modules: MultiCartridge.shared.modules.dropFirst().map { $0?.savedState }, active: MultiCartridge.shared.active) : nil)
+                expander: MultiCartridge.shared.isEnabled ? .init(modules: MultiCartridge.shared.modules.dropFirst().map { $0?.savedState }, active: MultiCartridge.shared.active) : nil,
+                handsets: IRHandsets.shared.isAttached ? IRHandsets.shared.state : nil)
         }
         try snapshot.encoded().write(to: url, options: .atomic)
     }
@@ -439,6 +442,9 @@ final class EmulatorStateModel {
                 MBX.shared.restore(state)
             }
             TMS9901CRU.shared.restore(snapshot.cru)
+            if let state = snapshot.handsets, IRHandsets.shared.isAttached {
+                IRHandsets.shared.restore(state)
+            }
             cpu.restore(snapshot.cpu)
         }
         KeyboardMatrix.shared.releaseAllKeys()
