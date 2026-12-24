@@ -2123,9 +2123,9 @@ struct DiskSettingsView: View {
                     }
                 }
                 if (diskController == .hx5102 && !(consoleModel.isTI998 && consoleModel.isAvailable)) {
-                    Text("The HX5102 plugs into the TI-99/8's Hexbus, so it isn't connected to this console.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                    Label("The HX5102 plugs into the TI-99/8's Hexbus, so it isn't connected to this console.", systemImage: "exclamationmark.triangle.fill")
+                        .font(.callout)
+                        .foregroundStyle(.orange)
                 }
                 if (diskController == .bwg) {
                     if (consoleModel.isGeneve && consoleModel.isAvailable) {
