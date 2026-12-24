@@ -61,6 +61,11 @@ class CartridgeBoard {
         }
     }
 
+    /// A write or CRU bit changes nothing but `romPage`, `ramPage` and `ram`, which Step Back can undo
+    var hasOnlyPagesAndRAM: Bool {
+        self is Paged12kBoard || self is Paged7Board || self is PagedCRUBoard || self is MiniMemoryBoard || self is SuperSpaceBoard
+    }
+
     func setRomPage(_ page: Int) {
         romPage = page & romMask
     }

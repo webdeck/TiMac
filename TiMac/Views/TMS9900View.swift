@@ -77,6 +77,7 @@ struct TMS9900View: View {
                     Spacer().frame(height: 20)
 
                     TMS9900CycleCounter(model: model)
+                    TMS9900StepBack(model: model)
 
                     TMS9900DebugLog(model: model)
                 }
@@ -122,6 +123,25 @@ private struct TMS9900CycleCounter: View {
         }
         Text(verbatim: "Last \(results.last)  Min \(results.minimum)  Max \(results.maximum)  Average \(results.average)  Count \(results.count)")
             .foregroundColor(model.isCountingCycles ? .primary : .secondary)
+    }
+}
+
+
+/// Records what the CPU does, so Step Back can undo it.
+private struct TMS9900StepBack: View {
+    @Bindable var model: TMS9900ViewModel
+
+    var body: some View {
+        HStack {
+            Toggle("Record for Step Back", isOn: $model.isRecordingUndo)
+                .help("Keep what the last million instructions changed. Sound, speech, disks, the timer and the screen's timing aren't undone.")
+            Text(verbatim: model.stepBackNote ?? "")
+                .foregroundColor(.secondary)
+                .lineLimit(1)
+                .truncationMode(.middle)
+                .help(model.stepBackNote ?? "")
+            Spacer()
+        }
     }
 }
 
@@ -184,6 +204,12 @@ private struct TMS9900RunButtons: View {
             } label: { RunButtonLabel(isPause: false) }
             .labelStyle(.iconOnly)
         }
+        Button("Step Back", systemImage: "backward.end.fill") {
+            model.stepBack()
+        }
+        .disabled(!model.canStepBack)
+        .labelStyle(.iconOnly)
+        .help("Step Back: undo the last instruction (turn on Record for Step Back first)")
         Button("Step", systemImage: "forward.end.fill") {
             model.step();
         }

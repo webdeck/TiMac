@@ -101,6 +101,25 @@ final class TMS9900ViewModel: RefreshableViewModel {
         refresh()
     }
 
+    /// Records what each instruction changes, for Step Back
+    var isRecordingUndo = false {
+        didSet {
+            guard !isRefreshing else { return }
+            cpu.lock.withLock { UndoLog.shared.set(isOn: isRecordingUndo) }
+            stepBackNote = nil
+            refresh()
+        }
+    }
+    private(set) var canStepBack = false
+    /// Why the last Step Back stopped, or what it left; until the CPU moves on
+    private(set) var stepBackNote: String?
+
+    func stepBack() {
+        let result = cpu.stepBack()
+        stepBackNote = result.note
+        refresh()
+    }
+
     private(set) var debugLog: [String] = []
 
     func clearDebugLog() {
@@ -127,15 +146,18 @@ final class TMS9900ViewModel: RefreshableViewModel {
     }
 
     func resume() {
+        stepBackNote = nil
         cpu.resume()
         update(\.isRunning, to: true)
     }
 
     func step() {
+        stepBackNote = nil
         cpu.step()
     }
 
     func stepOver() {
+        stepBackNote = nil
         cpu.stepOver()
         update(\.isRunning, to: cpu.isRunning)
     }
@@ -165,6 +187,7 @@ final class TMS9900ViewModel: RefreshableViewModel {
         var newRegisters = [UInt16](repeating: 0, count: 16)
         var newVdpAddress: UInt16 = 0
         var newGromAddress: UInt16 = 0
+        var newUndo = (isOn: false, canStepBack: false)
         var newCycles = (isOn: false, start: UInt16(0), end: UInt16(0), results: CycleCounter.Results())
 
         cpu.lock.withLock {
@@ -185,6 +208,7 @@ final class TMS9900ViewModel: RefreshableViewModel {
             }
             newVdpAddress = VDP.current.address
             newGromAddress = cpu.memory.gromAddress
+            newUndo = (UndoLog.shared.isOn, !cpu.isRunning && UndoLog.shared.count > 0)
             let counter = CycleCounter.shared
             newCycles = (counter.isOn, counter.start, counter.end, counter.results)
         }
@@ -206,6 +230,8 @@ final class TMS9900ViewModel: RefreshableViewModel {
         update(\.registers, to: newRegisters)
         update(\.vdpAddress, to: newVdpAddress)
         update(\.gromAddress, to: newGromAddress)
+        update(\.isRecordingUndo, to: newUndo.isOn)
+        update(\.canStepBack, to: newUndo.canStepBack)
         update(\.isCountingCycles, to: newCycles.isOn)
         update(\.cycleStart, to: newCycles.start)
         update(\.cycleEnd, to: newCycles.end)

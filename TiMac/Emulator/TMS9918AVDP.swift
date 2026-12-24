@@ -223,6 +223,15 @@ final class TMS9918AVDP: VideoDisplayProcessor {
         memory.setByte(address & (memorySize - 1), value)
     }
 
+    func liveVRAMByte(_ address: Int) -> UInt8 { memory.getByte(address) }
+
+    func setStatusRegister(_ register: Int, _ value: UInt8) {
+        statusRegisterLock.withLock() {
+            statusRegister = value
+            updateInterruptLine()
+        }
+    }
+
     var isRenderLoopRunning: Bool { renderThread != nil }
 
     func detach() {

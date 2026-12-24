@@ -428,6 +428,7 @@ final class ObjectFileModel {
         let cpu = TMS9900CPU.shared
         cpu.performAtInstructionBoundary {
             let bus = MemoryBus.shared
+            UndoLog.shared.clear()
             if (entry != nil) {
                 Self.setUpMachine(isOptionFive: isOptionFive)
             }

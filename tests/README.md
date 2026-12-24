@@ -30,6 +30,7 @@ In-app tests, run by hand or with the computer-use tools against a built TiMac (
 | `sid-master-99/` | SID Master 99: SID writes, CRU deselect around disk access, Sound Explorer SID tab, MCP, breakpoint, saved state, Settings (`docs/sid-master-99.md`) |
 | `cpu-speed/` | Emulator > Speed, Pause When Inactive, Reset with Scrambled RAM (`docs/settings.md`) |
 | `cycle-counter/` | CPU Explorer's Count Cycles and the `cycles` tool (`docs/ui.md`) |
+| `step-back/` | Step Back, the undo log and the `step_back` tool (`docs/ui.md`) |
 | `debug-opcodes/` | Classic99 debug opcodes, and more than 4 sprites on a line (`docs/settings.md`, `docs/console-vdp.md`) |
 | `superams-32mb/` | SuperAMS at 16 and 32 MB (`docs/settings.md`) |
 | `clip-clock/` | `CLIP` and `CLOCK` devices (`docs/settings.md`) |

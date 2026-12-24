@@ -272,6 +272,24 @@ class Module {
     }
 
     /// A write to ROM space: cartridge RAM or a bank switch, depending on the board.
+    /// The banks selected, for Step Back; nil for a board with more state than its banks and RAM
+    var undoPage: UInt64? {
+        get {
+            guard let board = board else { return UInt64(rom?.currentBank ?? 0) }
+            guard board.hasOnlyPagesAndRAM else { return nil }
+            return UInt64(board.romPage) | UInt64(board.ramPage) << 32
+        }
+        set {
+            guard let page = newValue else { return }
+            if let board = board {
+                board.setRomPage(Int(page & 0xffffffff))
+                board.ramPage = Int(page >> 32)
+            } else {
+                rom?.currentBank = Int(page)
+            }
+        }
+    }
+
     func writeRomByte(_ address: UInt16, _ value: UInt8) {
         if let board = board {
             board.writeByte(Int(address - moduleAddressOffset), value)

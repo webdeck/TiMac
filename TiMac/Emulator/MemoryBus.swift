@@ -971,6 +971,7 @@ class MemoryBus {
             if (isDebug) {
                 MemoryBus.logger.info("MemoryBus: SAMS mapper register \(((address >> 1) & 0x000f).hex()) = \(value.hex()) \(instructionToString(instruction))")
             }
+            if (UndoLog.shared.isOn) { UndoLog.shared.add(.samsRegister, address & 0xfffe, UInt64(sams.readMapperWord(address))) }
             sams.writeMapperByte(address, value)
             return
         }
@@ -1037,6 +1038,7 @@ class MemoryBus {
         }
         if (addr >= UInt16(0x4000) && addr < UInt16(0x6000)) {
             if (sid.isMapped(addr)) {
+                if (UndoLog.shared.isOn) { UndoLog.shared.touched(.sound) }
                 // The card sees each byte the multiplexer writes (odd, then even); a byte write's
                 // other byte is the read-before-write's, which it isn't given
                 if (!isByte) {
@@ -1050,10 +1052,12 @@ class MemoryBus {
                 if (isDebug) {
                     MemoryBus.logger.info("MemoryBus: SAMS mapper register \(((addr >> 1) & 0x000f).hex()) = \(UInt8(value >> 8).hex()) \(instructionToString(instruction))")
                 }
+                if (UndoLog.shared.isOn) { UndoLog.shared.add(.samsRegister, addr, UInt64(sams.readMapperWord(addr))) }
                 sams.writeMapperWord(addr, value)
                 return
             }
             if let dsrMemory = activeDSRMemory {
+                if (UndoLog.shared.isOn) { UndoLog.shared.touched(.card) }
                 dsrMemory.setWord(addr - DSRMemoryPool.dsrMemoryOffset, value)
                 if let instr = instruction {
                     instr.cycles += dsrMemory.takeWaitCycles()
@@ -1074,8 +1078,20 @@ class MemoryBus {
             // Fall through so write is logged to mainMemory for debugging
         }
         
+        let isUndoLogged = UndoLog.shared.isOn && !(addr >= 0x8400 && addr < 0xa000)
+        let isCartridgeWrite = addr >= 0x6000 && addr < 0x8000
+        let undoPage = isUndoLogged && isCartridgeWrite ? module?.undoPage : nil
+        // A read of a board that does more than hold banks and RAM could change it
+        let undoWord = !isUndoLogged || isCartridgeWrite && undoPage == nil && module != nil ? 0 : wordForUndo(addr)
         mainMemory.setByte(addr + 1, UInt8(value & UInt16(0x00ff)))
         mainMemory.setByte(addr, UInt8(value >> 8))
+        if (isUndoLogged) {
+            if (isCartridgeWrite) {
+                logCartridgeWrite(addr, word: undoWord, page: undoPage)
+            } else {
+                UndoLog.shared.add(.memory, addr, UInt64(undoWord))
+            }
+        }
         
         if (addr >= UInt16(0x6000) && addr < UInt16(0x8000)), let m = module {
             // A cartridge that did slow work for this write (the FinalGROM99 loading an image)
@@ -1215,6 +1231,20 @@ class MemoryBus {
     }
     
     func writeDeviceCRUBit(cruAddress: UInt16, cruBit: Bool) {
+        let undoLog = UndoLog.shared
+        // The console's own bits aren't a cartridge's or a card's
+        if (undoLog.isOn && cruAddress >= ConsoleCRUBit.count.rawValue) {
+            if (Console.current.routesCRUToCartridge), module?.board != nil {
+                logCartridgePage(module?.undoPage)
+            }
+            if (sams.isEnabled && (cruAddress & SAMSMemory.cruAddressMask) == SAMSMemory.cruAddress) {
+                if (undoLog.needs(.samsFlags)) {
+                    undoLog.add(.samsFlags, 0, (sams.isMapperAccessEnabled ? 1 : 0) | (sams.isMappingEnabled ? 2 : 0))
+                }
+            } else if (getDSRfor(cruAddress: cruAddress & 0x0f80) != nil) {
+                undoLog.touched(.card)
+            }
+        }
         if (Console.current.routesCRUToCartridge) {
             module?.writeCRUBit(cruAddress, cruBit)
         }
@@ -1236,6 +1266,7 @@ class MemoryBus {
             // Ignore
             return UInt8(0x00)
         case 0x8800: // VDP Read
+            if (UndoLog.shared.isOn && instruction != nil) { logVDPRead(address) }
             vdpLatchedByte = nil
             if (HeatMap.shared.isRecording && (address & 0x0002) == 0) {
                 recordVRAMHeat((vdp.address &- 1) & 0x3fff, .read)  // the byte prefetched behind the address register
@@ -1256,6 +1287,7 @@ class MemoryBus {
                 instr.cycles += 48
             }
             if (speech.isPresent) {
+                if (UndoLog.shared.isOn) { UndoLog.shared.touched(.speech) }
                 return speech.readByte()
             }
             if (isDebug) {
@@ -1276,6 +1308,7 @@ class MemoryBus {
     }
     
     private func readGROM(_ address: UInt16, instruction: TMS9900Instruction? = nil) -> UInt8 {
+        if (UndoLog.shared.isOn) { logGROMState() }
         gromAddressChanging = false // Reading resets address setting
         module?.setGromBase(Int((address >> 2) & 0x000f))
         if Grommy2.shared.isEnabled {
@@ -1332,6 +1365,7 @@ class MemoryBus {
             if let instr = instruction {
                 instr.cycles += 28
             }
+            if (UndoLog.shared.isOn) { UndoLog.shared.touched(.sound) }
             let (register, newValue) = sound.writeByte(value)
             if Breakpoints.shared.isArmed {
                 Breakpoints.shared.soundRegisterWrite(register, newValue)
@@ -1347,6 +1381,7 @@ class MemoryBus {
             // Ignore
             break
         case 0x8c00: // VDP Write
+            if (UndoLog.shared.isOn) { logVDPWrite(address, value) }
             if ((address & 0x0002) == 0) {
                 vdpLatchedByte = nil
                 if (Breakpoints.shared.isArmed) {
@@ -1373,6 +1408,7 @@ class MemoryBus {
                 instr.cycles += 64
             }
             if (speech.isPresent) {
+                if (UndoLog.shared.isOn) { UndoLog.shared.touched(.speech) }
                 // Writes are held off while the Speak External FIFO is full
                 let (waitCycles, result) = speech.writeByte(value)
                 if let instr = instruction {
@@ -1399,6 +1435,117 @@ class MemoryBus {
         }
     }
     
+    // MARK: Step Back
+
+    private func logVDPAddress() {
+        guard UndoLog.shared.needs(.vdpAddress) else { return }
+        UndoLog.shared.add(.vdpAddress, 0, UInt64(vdp.address) | UInt64(vdpLatchedByte ?? 0) << 16 | (vdpLatchedByte == nil ? 0 : 1 << 24))
+    }
+
+    private func logVDPRead(_ address: UInt16) {
+        logVDPAddress()
+        // Reading the status clears its flags; an F18A's other status registers clear none
+        if ((address & 0x0002) != 0), !(vdp.isUnlocked && (vdp.f18aState?.registers[15] ?? 0) & 0x0f != 0) {
+            UndoLog.shared.add(.vdpStatus, 0, UInt64(vdp.statusRegister))
+        }
+    }
+
+    private func logVDPWrite(_ address: UInt16, _ value: UInt8) {
+        logVDPAddress()
+        if ((address & 0x0002) == 0) {
+            let vramAddress = vdp.address & 0x3fff
+            UndoLog.shared.add(.vram, vramAddress, UInt64(vdp.liveVRAMByte(Int(vramAddress))))
+        } else if (vdpLatchedByte != nil && (value & 0x80) != 0) {
+            // VR57 unlocks an F18A, and from VR8 on they start the GPU, move the palette port and the like
+            let number = Int(value & 0x3f)
+            if (number == 57 || vdp.isUnlocked && number > 7) {
+                UndoLog.shared.touched(.f18a)
+            } else {
+                UndoLog.shared.add(.vdpRegister, UInt16(number & 7), UInt64(vdp.registers[number & 7]))
+            }
+        }
+    }
+
+    private func logGROMState() {
+        guard UndoLog.shared.needs(.grom) else { return }
+        UndoLog.shared.add(.grom, gromAddress, UInt64(gromCurrentByteAddress) | UInt64(gromCurrentByte) << 16 | (gromAddressChanging ? 1 << 24 : 0))
+        UndoLog.shared.add(.gromStep, 0, gromLastStep.map { UInt64($0.previous) | UInt64($0.next) << 16 | 1 << 32 } ?? 0)
+    }
+
+    private func wordForUndo(_ address: UInt16) -> UInt16 {
+        UInt16(mainMemory.getByte(address)) << 8 | UInt16(mainMemory.getByte(address + 1))
+    }
+
+    private func logCartridgePage(_ page: UInt64?) {
+        if let page = page {
+            UndoLog.shared.add(.cartridgePage, 0, page)
+        } else {
+            UndoLog.shared.touched(.cartridge)
+        }
+    }
+
+    /// After the write: one that left the banks alone and changed the word went to the cartridge's RAM
+    private func logCartridgeWrite(_ address: UInt16, word: UInt16, page: UInt64?) {
+        if (GRAMKracker.shared.isEnabled || mainMemory.cardRAM != nil || module != nil && page == nil) {
+            UndoLog.shared.touched(.cartridge)
+        } else if (page != module?.undoPage) {
+            logCartridgePage(page)
+        } else if (wordForUndo(address) != word) {
+            UndoLog.shared.add(.cartridgeRAM, address, UInt64(word))
+        }
+    }
+
+    /// Puts back what one change replaced. The VDP's address is `undoVDPAddress`'s. Paused only.
+    func undo(_ change: UndoLog.Change) {
+        let value = change.value
+        switch change.kind {
+        case .memory, .cartridgeRAM:
+            mainMemory.setByte(change.address + 1, UInt8(value & 0xff))
+            mainMemory.setByte(change.address, UInt8(value >> 8))
+        case .cartridgePage:
+            module?.undoPage = value
+        case .vram:
+            vdp.pokeVRAM(Int(change.address), UInt8(value))
+        case .vdpRegister:
+            vdp.setRegister(Int(change.address), UInt8(value))
+        case .vdpStatus:
+            vdp.setStatusRegister(0, UInt8(value))
+        case .vdpAddress:
+            break
+        case .grom:
+            gromAddress = change.address
+            gromCurrentByteAddress = UInt16(truncatingIfNeeded: value)
+            gromCurrentByte = UInt8(truncatingIfNeeded: value >> 16)
+            gromAddressChanging = (value >> 24) != 0
+        case .gromStep:
+            gromLastStep = value == 0 ? nil : (UInt16(truncatingIfNeeded: value), UInt16(truncatingIfNeeded: value >> 16))
+        case .cruBit, .cruOutputs, .cruState:
+            TMS9900CPU.shared.cru.undo(change)
+        case .samsRegister:
+            sams.writeMapperWord(change.address, UInt16(value))
+        case .samsFlags:
+            sams.writeCRUBit(0, (value & 1) != 0)
+            sams.writeCRUBit(1, (value & 2) != 0)
+        case .gpl, .pcode:
+            TMS9900CPU.shared.undoExplorers(change)
+        }
+    }
+
+    /// Through the ports, so that the VDP's read-ahead byte is right for a read address. (After a write address,
+    /// the chip would have an older byte there, as with saved states.)
+    func undoVDPAddress(_ value: UInt64) {
+        let address = (UInt16(truncatingIfNeeded: value) &- 1) & 0x3fff
+        _ = vdp.mappedRead(0x8800, instruction: nil)    // drops half an address
+        vdp.mappedWrite(0x8c02, UInt8(address & 0xff), instruction: nil)
+        vdp.mappedWrite(0x8c02, UInt8(address >> 8), instruction: nil)
+        vdpLatchedByte = nil
+        if ((value >> 24) != 0) {
+            let first = UInt8(truncatingIfNeeded: value >> 16)
+            vdp.mappedWrite(0x8c02, first, instruction: nil)
+            vdpLatchedByte = first
+        }
+    }
+
     /// The GROM address `delta` bytes on, wrapping within its 8K GROM, unless the cartridge rolls over (UberGROM).
     private func gromStep(_ address: UInt16, by delta: Int16) -> UInt16 {
         let next = UInt16(bitPattern: Int16(bitPattern: address) &+ delta)
@@ -1415,6 +1562,11 @@ class MemoryBus {
     }
 
     private func writeGROM(_ address: UInt16, _ value: UInt8, instruction: TMS9900Instruction? = nil) {
+        if (UndoLog.shared.isOn) {
+            logGROMState()
+            // GRAM, or a board that takes commands there
+            if ((address & 0x0002) == 0) { UndoLog.shared.touched(.grom) }
+        }
         module?.setGromBase(Int((address >> 2) & 0x000f))
         if Grommy2.shared.isEnabled {
             Grommy2.shared.gromBase = Int((address >> 2) & 0x000f)

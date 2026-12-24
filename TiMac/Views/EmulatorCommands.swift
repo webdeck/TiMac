@@ -107,6 +107,12 @@ struct EmulatorCommands: Commands {
             .keyboardShortcut("s", modifiers: [.command, .shift])
             .disabled(model.isRunning || !model.canStepOver)
 
+            Button("Step Back") {
+                model.stepBack()
+            }
+            .keyboardShortcut("s", modifiers: [.command, .option])
+            .disabled(!model.canStepBack)
+
             Picker("Speed", selection: Binding(
                 get: { cpuSpeed },
                 set: { cpuSpeed = $0; SettingsModel.setCPUSpeed($0) }

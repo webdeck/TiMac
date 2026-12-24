@@ -190,7 +190,7 @@ struct MCPTools {
     /// Replies with a content block (`text(_:)`, or an image) and whether it's an error
     let run: (_ arguments: [String: Any], _ reply: @escaping ([String: Any], Bool) -> Void) -> Void
 
-    static let all: [MCPTools] = [typeText, readScreen, state, peek, poke, open, loadObject, saveState, loadState, openWindow, closeWindow, cru, sound, heatMap, speech, grommy2, gramKracker, pcode, serial, thermal, ide, scsi, cf7, ramDisk, strangeCart, removeCartridge, reset, pause, resume, step, loadInterrupt, cycles, debugLog, screenshot, quit, waitForText, breakpoints, joystick, mbx, menu, pasteboard, alert, ui, speakScreen, favorites]
+    static let all: [MCPTools] = [typeText, readScreen, state, peek, poke, open, loadObject, saveState, loadState, openWindow, closeWindow, cru, sound, heatMap, speech, grommy2, gramKracker, pcode, serial, thermal, ide, scsi, cf7, ramDisk, strangeCart, removeCartridge, reset, pause, resume, step, stepBack, loadInterrupt, cycles, debugLog, screenshot, quit, waitForText, breakpoints, joystick, mbx, menu, pasteboard, alert, ui, speakScreen, favorites]
 
     static func text(_ text: String) -> [String: Any] { ["type": "text", "text": text] }
 
@@ -1742,6 +1742,43 @@ struct MCPTools {
             }
             TMS9900CPU.shared.step(count: count)
             reply(text(pcText()), false)
+        })
+
+    static let stepBack = MCPTools(
+        name: "step_back",
+        description: """
+            Undoes instructions while paused. First turn recording on with enabled (it takes 48 MB, and starts empty), \
+            then run; the last million instructions or so are kept until a reset, a state or a program is loaded. count (default 1) \
+            undoes that many, stopping early after an instruction that used the sound chip, speech or the cassette port \
+            (the CPU's side is undone, the chip keeps what it was sent), and before one that used an expansion card, \
+            a cartridge with more than banks and RAM, GRAM or the F18A registers. Memory, VRAM, the VDP and GROM \
+            addresses, the 9901, SuperAMS and cartridge banks are put back; the timer's count and the screen's timing aren't. \
+            Replies with how many were undone, the next PC and why it stopped. With neither argument: whether it's on, and how many are kept.
+            """,
+        inputSchema: [
+            "type": "object",
+            "properties": [
+                "enabled": ["type": "boolean"],
+                "count": ["type": "integer", "description": "Instructions to undo, 1-1000000"],
+            ],
+        ],
+        run: { arguments, reply in
+            let cpu = TMS9900CPU.shared
+            if let isOn = arguments["enabled"] as? Bool {
+                cpu.lock.withLock { UndoLog.shared.set(isOn: isOn) }
+                MainActor.assumeIsolated { AppModel.shared.refreshAllModels(force: true) }
+            }
+            guard let count = arguments["count"] as? Int else {
+                let (isOn, kept) = cpu.lock.withLock { (UndoLog.shared.isOn, UndoLog.shared.count) }
+                reply(text(isOn ? "On, \(kept) instructions kept" : "Off"), false)
+                return
+            }
+            guard (1...1_000_000).contains(count), !cpu.isRunning else {
+                reply(text(cpu.isRunning ? "Pause first" : "count must be 1-1000000"), true)
+                return
+            }
+            let result = cpu.stepBack(count: count)
+            reply(text("Undid \(result.undone)\n\(pcText())" + (result.note.map { "\n\($0)" } ?? "")), result.undone == 0)
         })
 
     static let debugLog = MCPTools(

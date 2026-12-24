@@ -51,6 +51,7 @@ Streamable HTTP, JSON responses only: `POST` a JSON-RPC message, get one JSON re
 | `pause` | none | Through `TMS9900ViewModel`, so the UI follows. Replies once the run thread has stopped (up to 2 s), with the next instruction's PC |
 | `resume` | none | Resumes |
 | `cycles` | `action`: `state`, `start` (`from`, `to`), `clear`, `stop` | Cycles between two addresses (`CycleCounter`), as the CPU Explorer's Count Cycles: last, min, max, average, count. |
+| `step_back` | `enabled`, `count` | Turns the undo log on or off, or undoes `count` instructions while paused; with neither, whether it's on and how many are kept. Says why it stopped (`docs/ui.md`, **Step Back**). |
 | `debug_log` | `enabled`, `clear` | Classic99's debug opcodes (`DebugOpcodes`): turns them on or off, and returns what programs printed. |
 | `favorites` | `action` (`list` default, `show`, `add`, `apply`, `update`, `rename`, `duplicate`, `move`, `remove`, `export`, `import`), `name`, `new_name`, `position`, `path` | The Favorites menu's list (`docs/favorites.md`). `apply` resets the console without asking. |
 | `speak_screen` | `action` (`state` default, `speak`, `stop`, `clear`), `changes` | Edit > Speak Screen and Speak Screen Changes (heard on the Mac); returns what was said. |

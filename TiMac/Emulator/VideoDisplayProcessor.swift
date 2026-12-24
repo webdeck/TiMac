@@ -126,6 +126,7 @@ protocol VideoDisplayProcessor: AnyObject {
     /// (pico9918-core), so code that must see the latest write (the TI BASIC Explorer and
     /// breakpoints) reads this instead.
     func liveVRAM() -> [UInt8]
+    func liveVRAMByte(_ address: Int) -> UInt8
 
     var isRenderLoopRunning: Bool { get }
     func startRenderLoop()

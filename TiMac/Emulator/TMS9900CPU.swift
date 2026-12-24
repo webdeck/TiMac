@@ -556,6 +556,7 @@ final class TMS9900CPU: @unchecked Sendable {
     }
     
     private func resetInternal() {
+        UndoLog.shared.clear()
         resetPending = false
         singleStepRequested = false
         singleStepArmed = false
@@ -664,14 +665,18 @@ final class TMS9900CPU: @unchecked Sendable {
         }
 
         lock.withLock {
+            let undoLog = UndoLog.shared
+            if (undoLog.isOn) { undoLog.begin(pc: pc, wp: wp, st: st.getRawBits(), skipsInterruptCheck: skipInterruptCheck) }
             let instruction = decodeInstruction(isStepping: isStepping)
             let counter = CycleCounter.shared
             if (counter.isOn) { counter.willRun(instruction.address) }
             if (instruction.address == GPL.fetchPC) {
+                if (undoLog.isOn) { undoLog.add(.gpl, 0, Self.packed(gplPC) | Self.packed(previousGPLPC) << 32) }
                 previousGPLPC = gplPC
                 gplPC = memory.gromCurrentByteAddress
             }
             if (instruction.address == PME.fetchPC && isPCodeInterpreter) {
+                if (undoLog.isOn) { undoLog.add(.pcode, 0, Self.packed(pcode) | Self.packed(previousPCode) << 32) }
                 previousPCode = pcode
                 pcode = fetchedPCode
             }
@@ -1052,6 +1057,7 @@ extension TMS9900CPU {
     /// Paused only. Decodes the instruction at the restored PC, as a reset does.
     func restore(_ state: SavedState) {
         lock.withLock {
+            UndoLog.shared.clear()
             pc = state.pc
             wp = state.wp
             st.setRawBits(state.st)
@@ -1074,6 +1080,52 @@ extension TMS9900CPU {
             previousInstruction = nil
         }
     }
+}
+
+
+// MARK: - Step Back
+
+extension TMS9900CPU {
+    /// An optional address as a word of the undo log: bit 16 says there is one
+    private static func packed(_ address: UInt16?) -> UInt64 {
+        address.map { UInt64($0) | 1 << 16 } ?? 0
+    }
+
+    private static func packed(_ pcode: PCodeLocation?) -> UInt64 {
+        pcode.map { UInt64($0.address) | UInt64($0.memory.rawValue + 1) << 16 } ?? 0
+    }
+
+    private static func pcode(_ packed: UInt64) -> PCodeLocation? {
+        PCodeLocation.Memory(rawValue: Int((packed >> 16) & 0xff) - 1).map { PCodeLocation(memory: $0, address: UInt16(truncatingIfNeeded: packed)) }
+    }
+
+    /// Puts the registers back as they were before `step`. Caller holds `lock`.
+    func undo(to step: UndoLog.Step) {
+        pc = step.pc
+        wp = step.wp
+        st.setRawBits(step.st)
+        skipInterruptCheck = step.skipsInterruptCheck
+        isIdling = false
+    }
+
+    /// The explorers' GPL and p-code instructions
+    func undoExplorers(_ change: UndoLog.Change) {
+        let word = { (value: UInt64) in (value & 0x10000) == 0 ? nil : UInt16(truncatingIfNeeded: value) }
+        if (change.kind == .gpl) {
+            (gplPC, previousGPLPC) = (word(change.value), word(change.value >> 32))
+        } else {
+            (pcode, previousPCode) = (Self.pcode(change.value & 0xffffffff), Self.pcode(change.value >> 32))
+        }
+    }
+
+    /// Decodes the instruction at PC, as a restored state does. Caller holds `lock`.
+    func decodeAfterUndo() {
+        currentInstruction = nil
+        _ = decodeInstruction()
+        previousInstruction = nil
+    }
+
+    func refreshAfterStepBack() { refreshUI() }
 }
 
 

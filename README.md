@@ -504,6 +504,7 @@ A list of every menu item.  Items that need a paused emulator, a cartridge, a di
 - **Pause** / **Resume** (`⌘P`): stops or restarts the emulated CPU.  Sound is muted while paused.
 - **Step** (`⌘S`): when paused, runs one instruction.
 - **Step Over** (`⇧⌘S`): when paused at a `BL`, `BLWP` or `XOP` instruction, runs the subroutine and pauses when it returns.
+- **Step Back** (`⌥⌘S`): undoes the last instruction, while the CPU Explorer's **Record for Step Back** is on.
 - **Speed**: how fast the CPU runs: Normal (the real TI's speed), 2×, 4×, 8×, or Maximum, as fast as your Mac allows.  The screen's 60 or 50 frames a second, sound and speech keep their speed.  Pasting uses the maximum until the pasted text has been typed.  Leave it at Normal for games and anything that depends on timing.  It's saved between launches.
 - **Pause When Inactive**: pauses the emulator while you use another app, and resumes it when you come back.  If you paused it yourself, it stays paused.
 - **Reset Console** (`⌘R`): resets the console, as if you'd switched it off and on.  TiMac asks first.
@@ -628,6 +629,7 @@ There is also a button to export the breakpoints to a file to save for later, an
 - **VDP Address**: Current address used for reading or writing to VDP memory.  This is editable when paused.
 - **GROM Address**: Current address used for reading from GROM memory.  This is editable when paused.
 - **Count Cycles**: Counts the CPU cycles from the **From** address until the **To** address is reached, with the last, minimum, maximum and average counts.  The instruction at **From** is counted, the one at **To** isn't.  Use the same address in both to time a loop.  Interrupts that happen on the way are counted too, so **Min** is the time without one.  Changing an address starts over.
+- **Record for Step Back**: Keeps what the last million or so instructions changed (a few seconds), so that the **Step Back** button (**Emulator** > **Step Back**, `⌥⌘S`) can undo them one at a time while paused.  Registers, memory, VDP RAM, the VDP's and GROMs' addresses, keyboard and interrupt lines, SuperAMS pages and most cartridges' banks go back.  Sound, speech, cassettes, the timer and the screen's timing don't: a note names the chip that keeps what it was sent.  You can't step back past an instruction that used an expansion card (such as a disk controller), GRAM or the F18A's own registers.  A reset, a saved state or a loaded program empties the record.  It uses 48 MB while it's on.
 - **Debug Log**: What the program printed with `>012r`, shown while **Classic99 debug opcodes** is on in the **Emulator** tab of **Settings**.  **Show** opens the whole log.
 - **Pause/Resume** button (**Emulator** > **Pause**/**Resume**, `⌘P`): Pauses or resumes CPU execution.  Audio is muted while paused.
 - **Single-Step** button (**Emulator** > **Step**, `⌘S`): Enabled when paused.  Executes the next instruction only.

@@ -217,6 +217,7 @@ class TMS9901CRU {
         if (Breakpoints.shared.isArmed) {
             Breakpoints.shared.cruWrite(cruAddress, bit)
         }
+        if (UndoLog.shared.isOn) { logUndo(cruAddress, bit) }
         // See readBit for why clock mode is handled before remapping
         if (isTimerMode), let consoleAddr = getConsoleAddress(cruAddress), (consoleAddr >= 1), (consoleAddr <= 15) {
             writeClockModeBit(consoleAddr, bit)
@@ -238,6 +239,46 @@ class TMS9901CRU {
     }
     
     
+    // MARK: Step Back
+
+    private func logUndo(_ cruAddress: UInt16, _ bit: Bool) {
+        let log = UndoLog.shared
+        let address = getEffectiveAddress(cruAddress, remapMirrors: false)
+        guard isConsoleBit(address) || (isTimerMode && getConsoleAddress(cruAddress) != nil) else {
+            log.add(.cruBit, address, getRawBit(address) ? 1 : 0)
+            return
+        }
+        if (address >= ConsoleCRUBit.cs1Motor.rawValue && address <= ConsoleCRUBit.csMicrophoneOutput.rawValue && getRawBit(address) != bit) {
+            log.touched(.cassette)
+        }
+        guard log.needs(.cruState) else { return }
+        log.add(.cruOutputs, 0, (0..<ConsoleCRUBit.count.rawValue).reduce(UInt64(0)) { $0 | (getRawBit($1) ? 1 << UInt64($1) : 0) })
+        log.add(.cruState, 0, UInt64(interruptMask) | UInt64(clockRegister) << 16 | UInt64(clockReadRegister) << 32
+                | (isTimerMode ? 1 << 48 : 0) | (isTimerInterruptPending ? 1 << 49 : 0))
+    }
+
+    /// The timer's count isn't undone: it runs on with time
+    func undo(_ change: UndoLog.Change) {
+        let value = change.value
+        switch change.kind {
+        case .cruBit:
+            setRawBit(change.address, value != 0)
+        case .cruOutputs:
+            for bit in 0..<ConsoleCRUBit.count.rawValue { setRawBit(bit, (value >> UInt64(bit)) & 1 != 0) }
+            selectJoystickPortLines()
+        default:
+            interruptLock.withLock {
+                interruptMask = UInt16(truncatingIfNeeded: value)
+                clockRegister = UInt16(truncatingIfNeeded: value >> 16)
+                clockReadRegister = UInt16(truncatingIfNeeded: value >> 32)
+                isTimerMode = (value >> 48) & 1 != 0
+                isTimerInterruptPending = (value >> 49) & 1 != 0
+                prioritizeInterrupts()
+            }
+        }
+    }
+
+
     // MARK: Interrupts
     
     // Called by the device driving INTn* whenever its level changes
