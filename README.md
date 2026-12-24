@@ -445,6 +445,7 @@ TiMac can show your program's labels in place of addresses: in the CPU Explorer,
 Other tools' files work too:
 
 - **Asm994a** and **A99** listings, with source lines.
+- **GenLINK**, on a Geneve: the file its `DEBUG` command writes, with every label GenASM's `G` flag kept, or its list file with `SYMTAB`'s output.  A **GenASM** list file (`S` flag) works too, once its program is loaded.  Export them from the disk with the Disk Explorer.
 - **GCC for the TMS9900**: the linked `.elf` file, which TiMac checks against the program or cartridge, or the linker's map file (`-Map`), which has no code to check.  GCC's own labels (`L12`) are left out, and there are no source lines.
 
 There are three ways to load them:

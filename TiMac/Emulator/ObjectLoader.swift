@@ -156,18 +156,30 @@ enum ObjectLoader {
         return TIObjectDecoder.decode(TIFileDecoder.records(file, data: data))?.object.map(Contents.object)
     }
 
+    /// The disk file in a TIFILES file
+    private static func tiFile(_ bytes: [UInt8]) -> (TIDiskFile, data: [UInt8])? {
+        guard let file = TIFilesImage.parse(bytes).image else { return nil }
+        var fdr = [UInt8](repeating: 0, count: 256)
+        fdr[0x0c] = file.flags
+        fdr[0x0d] = file.recordsPerSector
+        fdr[0x10] = file.eofOffset
+        fdr[0x11] = file.recordLength
+        fdr[0x12] = file.level3.0
+        fdr[0x13] = file.level3.1
+        return (TIDiskFile(name: "", sectors: file.sectors + 1, type: "", isProtected: false, fdr: fdr), file.data)
+    }
+
+    /// The records of a TIFILES file, a line feed after each; nil if it isn't one, or is a program
+    static func lines(ofTIFILES bytes: [UInt8]) -> [UInt8]? {
+        guard let (file, data) = tiFile(bytes), file.fdr[0x0c] & 0x01 == 0 else { return nil }
+        return TIFileDecoder.records(file, data: data).flatMap { $0 + [10] }
+    }
+
     /// A Mac file: TIFILES, or the bytes alone (80-byte records, lines of text, or a memory image);
     /// nil if it's neither kind
     static func read(_ bytes: [UInt8]) -> Contents? {
-        if let file = TIFilesImage.parse(bytes).image {
-            var fdr = [UInt8](repeating: 0, count: 256)
-            fdr[0x0c] = file.flags
-            fdr[0x0d] = file.recordsPerSector
-            fdr[0x10] = file.eofOffset
-            fdr[0x11] = file.recordLength
-            fdr[0x12] = file.level3.0
-            fdr[0x13] = file.level3.1
-            return read(TIDiskFile(name: "", sectors: file.sectors + 1, type: "", isProtected: false, fdr: fdr), data: file.data)
+        if let (file, data) = tiFile(bytes) {
+            return read(file, data: data)
         }
         if (isMemoryImage(bytes)) {
             return .image(bytes)

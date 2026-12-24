@@ -763,6 +763,40 @@ let a99 = symbolFile("GAME", """
 check(values(a99) == ["PNTANS=a006", "SAVRTN=a004", "START=a000", "VMBW=2110e"], "A99 symbols \(values(a99))")
 check(a99.absoluteBytes == [0xa000: 0xc8, 0xa001: 0x0b, 0xa002: 0xa0, 0xa003: 4, 0xa004: 0, 0xa005: 0] && a99.relocatableBytes.isEmpty, "A99 bytes \(a99.absoluteBytes)")
 
+// GenASM 1.03 and GenLINK, as they write them (run on the Geneve, MDOS 7.46)
+let genasm = symbolFile("TEST", """
+
+0 undefined symbol(s),
+4 global symbol(s) used.
+Symbol listing:
+0032  D COUNT
+DSK2.TEST, Line #19
+__DSK2.TEST, Line #12
+0019 A  MAX
+DSK2.TEST, Line #20
+0018  R OTHER
+DSK2.TEST, Line #3
+000A A  R10
+DSK2.TEST, Line #0
+0022    SUBR
+DSK2.TEST, Line #14
+
+End of assembly
+Statement #22, Line #22, File:DSK2.TEST
+""")
+check(genasm.symbols.map { "\($0.name)=\($0.value) \($0.isRelocatable) \($0.isEquate)" }
+      == ["COUNT=50 true false", "MAX=25 false true", "SUBR=34 true false"], "GenASM symbols \(genasm.symbols)")
+let genlink = symbolFile("LINKLST", "SYMTAB\r\nDEF table listing:\r\n0400 OTHER\r\n0432 COUNT\r\nUNDEF\r\nUndefined REF listing:\r\nSTATUS\r\n"
+    + "Start Current End\r\n0400  040A    FF80\r\n")
+check(values(genlink) == ["COUNT=432", "OTHER=400"], "GenLINK symbols \(values(genlink))")
+var genlinkDebug: [UInt8] = []
+for (numbers, text) in [([4, 4, 0, 3, 0, 1, 0, 0, 4], "HERE"), ([0, 25, 0, 20, 0, 0, 0, 0, 3], "MAX"), ([10, 0, 1, 10], "DSK2.TEST2"), ([0, 0, 9], "DSK2.TEST")] as [([UInt8], String)] {
+    genlinkDebug += numbers + Array(text.utf8) + [10]
+}
+let genlinkFile = SymbolFile(name: "TESTS", bytes: genlinkDebug)!
+check(genlinkFile.symbols.map(\.name) == ["HERE", "MAX"] && genlinkFile.symbols[0].value == 0x404 && genlinkFile.symbols[1].isEquate, "GenLINK debug file")
+for length in 0..<genlinkDebug.count { _ = SymbolFile(name: "TESTS", bytes: Array(genlinkDebug.prefix(length))) }
+
 // GCC: a map, and an ELF of two banks at >6000 with data in RAM
 let gccMap = symbolFile("GAME", """
 Memory Configuration

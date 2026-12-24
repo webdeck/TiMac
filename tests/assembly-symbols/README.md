@@ -114,4 +114,13 @@ The formats are checked by `tools/object-loader-check/run.sh`; `-real <listing o
 2. Insert a cartridge built with GCC, then load its `.elf`. Expected: its symbols, with functions' names in the CPU Explorer; another cartridge's is refused.
 3. Load an object file beside its Asm994a listing of the same name. Expected: the symbols load with it.
 
-Last run: 2026-12-24, passed on the 4A.
+## GenASM and GenLINK (Geneve)
+
+With MDOS in DSK1 and, in DSK2, a copy of the GenASM disk with a small DIS/VAR 80 source and this control file (`CTL`): `ADD DSK2.TESTO`, `DEBUG DSK2.TESTS`, `SYMTAB`, `SAVEALL DSK2.TESTP,0`, `EXIT`, with `LIST DSK2.LINKLST` first.
+
+1. `ASM TEST,TESTO,TESTL,RSG`, then `LINK CTL`. Export `TESTS`, `LINKLST` and `TESTL`.
+2. Load Symbols… with `TESTS`, plain and as TIFILES, then `LINKLST`. Expected: every label, then the DEFs only.
+3. Load `TESTL`. Expected: refused, because its labels are relocatable; the message names GenLINK's file.
+4. With `TESTS` loaded, set a PC breakpoint on a label's address and run `TESTP`. Expected: it stops there, and `state` and the CPU Explorer name the label.
+
+Last run: 2026-12-24, passed on the 4A and the Geneve.

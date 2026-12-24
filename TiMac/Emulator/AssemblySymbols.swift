@@ -65,10 +65,13 @@ struct SymbolFile {
     }
     private(set) var source: [SourceLine] = []
     var isGPL: Bool { !gplLines.isEmpty }
+    private var isGenASM = false
 
     /// nil if it's neither kind
     init?(name: String, bytes: [UInt8]) {
         self.name = name
+        // A listing written on the TI or Geneve, exported from its disk
+        let bytes = ObjectLoader.lines(ofTIFILES: bytes) ?? bytes
         if (bytes.starts(with: "XGA99 CROSS-ASSEMBLER".utf8)) {
             readXGA99Listing(bytes)
             guard isGPL else { return nil }
@@ -81,6 +84,9 @@ struct SymbolFile {
         }
         if (bytes.starts(with: [0x7f, 0x45, 0x4c, 0x46])) {
             guard readELF(bytes) else { return nil }
+            return
+        }
+        if readGenLINKDebug(bytes) {
             return
         }
         let text = String(decoding: bytes, as: UTF8.self)
@@ -97,7 +103,7 @@ struct SymbolFile {
             let end = lines.firstIndex(where: isTable) ?? lines.endIndex
             readListing(ArraySlice(lines[..<end].compactMap { columns.xas99($0) } + lines[end...].compactMap(Self.asm994aTableEntry)), isTI: false, isPacked: true)
             placeCartridge()
-        } else if !readGCCMap(lines), !readEquates(lines) {
+        } else if !readGCCMap(lines), !readGenASM(lines), !readGenLINK(lines), !readEquates(lines) {
             return nil
         }
     }
@@ -692,6 +698,74 @@ struct SymbolFile {
         return !symbols.isEmpty
     }
 
+    // MARK: GenASM and GenLINK (the Geneve's)
+
+    /// GenLINK's default block starts here, so a smaller value is taken for an EQU's number
+    private static let genlinkStart = 0x0400
+
+    /// GenASM's list file with the S flag: `0004    HERE`, a flag A for an absolute value and D or R for a
+    /// DEF or REF in the columns between, then where it is defined. It shows no code.
+    private mutating func readGenASM(_ lines: [[Character]]) -> Bool {
+        guard let start = lines.firstIndex(where: { String($0) == "Symbol listing:" }) else { return false }
+        isGenASM = true
+        for (index, line) in lines.enumerated().dropFirst(start + 1) {
+            guard line.count > 8, let value = Self.hexWord(line.prefix(4)), line[4] == " ", line[7] == " ",
+                  "A ".contains(line[5]), "DR ".contains(line[6]) else { continue }
+            // R0-R15 from the R flag are on line 0; a REF's value is where it's used
+            let place = index + 1 < lines.count ? String(lines[index + 1]) : ""
+            guard line[6] != "R", !place.hasSuffix(", Line #0") else { continue }
+            symbols.append(Symbol(name: String(line[8...]), value: value, isRelocatable: line[5] == " ", isEquate: line[5] == "A"))
+        }
+        return !symbols.isEmpty
+    }
+
+    /// GenLINK's list file (its LIST command) with SYMTAB's output: `0400 START`, the DEFs' addresses
+    private mutating func readGenLINK(_ lines: [[Character]]) -> Bool {
+        for (index, line) in lines.enumerated() where String(line) == "DEF table listing:" {
+            symbols = lines[(index + 1)...].prefix { $0.count > 5 && $0[4] == " " && Self.hexWord($0.prefix(4)) != nil }.map {
+                let value = Self.hexWord($0.prefix(4)) ?? 0
+                return Symbol(name: String($0[5...]), value: value, isRelocatable: false, isEquate: value < Self.genlinkStart)
+            }
+        }
+        return !symbols.isEmpty
+    }
+
+    private static func hexWord(_ digits: ArraySlice<Character>) -> Int? {
+        digits.allSatisfy { $0.isHexDigit } ? Int(String(digits), radix: 16) : nil
+    }
+
+    /// The file GenLINK's DEBUG command writes: every global symbol, as address, line, file and type
+    /// words with a counted name, an empty record, then the files as a number and a counted name. As records with a line
+    /// feed after each, which is how TIFILES are read here and how xdm99 saves them.
+    private mutating func readGenLINKDebug(_ bytes: [UInt8]) -> Bool {
+        var at = 0
+        var isInFiles = false
+        var found: [Symbol] = []
+        func name(_ start: Int) -> String? {
+            guard start < bytes.count, (1...31).contains(bytes[start]) else { return nil }
+            let end = start + 1 + Int(bytes[start])
+            guard end < bytes.count, bytes[end] == 10, bytes[(start + 1)..<end].allSatisfy({ (33...126).contains($0) }) else { return nil }
+            return String(decoding: bytes[(start + 1)..<end], as: UTF8.self)
+        }
+        while at < bytes.count {
+            if !isInFiles, let text = name(at + 8) {
+                let value = Int(bytes[at]) << 8 | Int(bytes[at + 1])
+                found.append(Symbol(name: text, value: value, isRelocatable: false, isEquate: value < Self.genlinkStart))
+                at += 10 + text.utf8.count
+            } else if !isInFiles, bytes[at] == 10 {
+                isInFiles = true
+                at += 1
+            } else if isInFiles, let text = name(at + 2) {
+                at += 4 + text.utf8.count
+            } else {
+                return false
+            }
+        }
+        guard isInFiles, !found.isEmpty else { return false }
+        symbols = found
+        return true
+    }
+
     /// A line of the TI assembler's symbol table, after END: `    A2      0100      ABOPA   00BC`
     private static func tiTableEntries(_ line: [Character]) -> [Symbol] {
         guard line.starts(with: "    "), line.count > 4, !line[4].isWhitespace else { return [] }
@@ -887,7 +961,9 @@ struct SymbolFile {
     func base(in program: ObjectLoader.Program?, fileName: String) throws -> Int {
         guard let program = program else {
             guard !needsModule else {
-                throw ObjectLoaderError("\(fileName) has relocatable labels. Load its program first, with Load E/A Program….")
+                throw ObjectLoaderError("\(fileName) has relocatable labels. " + (isGenASM
+                    ? "Load its program first, or for one linked on a Geneve, the file GenLINK's DEBUG command writes."
+                    : "Load its program first, with Load E/A Program…."))
             }
             return 0
         }
