@@ -3,6 +3,56 @@
     <channel>
         <title>TiMac</title>
         <item>
+            <title>2.0b2</title>
+            <pubDate>Wed, 23 Dec 2026 22:27:41 -0800</pubDate>
+            <link>https://github.com/webdeck/TiMac</link>
+            <sparkle:channel>beta</sparkle:channel>
+            <sparkle:version>13</sparkle:version>
+            <sparkle:shortVersionString>2.0b2</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>14.6</sparkle:minimumSystemVersion>
+            <description sparkle:format="markdown"><![CDATA[# TiMac 2.0 beta 2
+
+This is a beta, so expect some bugs. Please report them with **Help > Report a Bug**. To stay on the regular releases, leave **Include beta versions** off in **Settings > Updates**.
+
+New since beta 1:
+
+## SCSI card
+
+TiMac now emulates Western Horizon Technologies' SCSI host adapter, on the TI-99/4A and the Geneve. **Its ROM is not included with TiMac.**
+
+- **Hard disks and CD-ROMs:** up to seven, at SCSI IDs 0–6. The TI calls the disks `SCS1` to `SCS7`. CDs are `.iso` files, or `.cue` sheets with their `.bin` files.
+- **CD audio** plays in stereo when a program asks the drive to play a track.
+- **Disks > New SCSI Image…** makes a hard disk of 16 to 260 MB, ready to use.
+- **Geneve:** MDOS calls the disks `SCS1:` and up, and can start from one without a floppy.
+- **Disk Explorer:** shows the SCSI hard disks, logs SCSI commands, and has a new **SCSI** tab.
+
+To set it up, put `ti99_whtscsi.zip` (DSR 1.5) or the 64K DSR 1.6b `.bin` in your ROMs folder, then turn the card on in **Settings > Disks**.
+
+## MDOS Explorer
+
+A new window (`⌥⇧⌘D`) shows the Geneve's operating system at work. Tested with MDOS 6.50, 6.70 and 7.46.
+
+- **Tasks and memory:** each task's registers, memory map and settings, and who has each page of memory.
+- **Calls:** a log of system calls with their arguments and results.
+- **Files:** open files, drives, hard disks, the TIPI and the print spoolers.
+- **Step Call** and **Step Over** go from one system call to the next. New breakpoints stop on an MDOS call or a task switch.
+
+## ABASIC in the BASIC Explorer
+
+The BASIC Explorer now works with the Geneve's Advanced BASIC. Tested with ABASIC 4.06, 4.08 and 4.09.
+
+- **Everything Extended BASIC has:** the listing, variables, stack, files, sprites and links, with breakpoints on lines and variables.
+- **Step Statement** runs one statement at a time, for lines with `::`.
+- **Status** tab: event lines, memory, the last error and the function keys' text.
+- **Saved programs:** the Disk Explorer and Quick Look list ABASIC programs.
+
+## Geneve setup
+
+New to the Geneve? The setup steps are in the [beta 1 notes](https://github.com/webdeck/TiMac/releases/tag/v2.0b1).
+]]></description>
+            <enclosure url="https://github.com/webdeck/TiMac/releases/download/v2.0b2/TiMac-2.0b2.dmg" length="69255860" type="application/octet-stream" sparkle:edSignature="nWnzkwDdmSwWm2BuUmsHvGySKojFZWf77wAO1B/r8Qq2DpncDpYV2Sp/6qcoVAMYjVgtZ6I4qrat+f6oAQSACg=="/>
+        </item>
+        <item>
             <title>2.0b1</title>
             <pubDate>Wed, 23 Dec 2026 14:12:14 -0800</pubDate>
             <link>https://github.com/webdeck/TiMac</link>
