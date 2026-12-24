@@ -7,3 +7,4 @@ Things that need Mike, collected while the stages for `docs/follow-ups.md` and t
 - **Your clipboard:** testing `CLIP` replaced what was on the Mac clipboard. Its plain text was put back, but not its formatting (it held rich text copied from a web page).
 - **Favorites:** try dragging to reorder in Favorites > Manage Favorites…, and Quick Look (space bar) on an exported `.tifavorite` in Finder. Both were checked only without the mouse and Finder.
 - **Betas:** decide whether to release one after the small items and tools, and one after the cards.
+- **GCC map file, if you have one.** The `.elf` reader is proven with a real program, but no linker map (`-Map`) was on this Mac, so that reader has only been tested with made-up text. Load one with Load Symbols… and see that its labels appear.

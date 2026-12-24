@@ -3,7 +3,8 @@
 //  TiMac
 //
 //  Labels for the debugger: reads xas99's listing (-L, with or without -S) and symbol file (-E), and
-//  the TI assembler's listing (such as the console ROM's source), the console GROMs' GPL listing and xga99's,
+//  the TI assembler's listing (such as the console ROM's source), Asm994a's and A99's, GCC's ELF and map files,
+//  the console GROMs' GPL listing and xga99's,
 //  finds which module of a loaded program each belongs to, and relocates it. No emulator state,
 //  so tools/object-loader-check compiles it alone. See docs/object-files.md.
 //
@@ -78,6 +79,10 @@ struct SymbolFile {
             guard isGPL else { return nil }
             return
         }
+        if (bytes.starts(with: [0x7f, 0x45, 0x4c, 0x46])) {
+            guard readELF(bytes) else { return nil }
+            return
+        }
         let text = String(decoding: bytes, as: UTF8.self)
         let lines = text.split(omittingEmptySubsequences: false) { $0.isNewline }.map { Array($0) }
         if (text.hasPrefix("XAS99 CROSS-ASSEMBLER")) {
@@ -87,7 +92,12 @@ struct SymbolFile {
         } else if (lines.prefix(4).contains { String($0).contains("99/4 ASSEMBLER") }) {
             readListing(lines[...], isTI: true)
             placeCartridge()
-        } else if !readEquates(lines) {
+        } else if var columns = Columns.of(lines.prefix(4).map { String($0) }) {
+            let isTable = { (line: [Character]) in String(line).contains("------ Symbol Listing ------") }
+            let end = lines.firstIndex(where: isTable) ?? lines.endIndex
+            readListing(ArraySlice(lines[..<end].compactMap { columns.xas99($0) } + lines[end...].compactMap(Self.asm994aTableEntry)), isTI: false, isPacked: true)
+            placeCartridge()
+        } else if !readGCCMap(lines), !readEquates(lines) {
             return nil
         }
     }
@@ -117,7 +127,8 @@ struct SymbolFile {
     }
 
     /// Columns: line number, address, word (5, with r or e after one the linker changes), cycles (3), source
-    private mutating func readListing(_ lines: ArraySlice<[Character]>, isTI: Bool) {
+    /// `isPacked`: a word at an odd address is the bytes from there on, as Asm994a lists BYTE and TEXT
+    private mutating func readListing(_ lines: ArraySlice<[Character]>, isTI: Bool, isPacked: Bool = false) {
         enum Section { case relocatable, absolute, dummy, displaced }
         var section = Section.relocatable
         /// Whether linking moves the code: an XORG's as the section before it
@@ -171,7 +182,7 @@ struct SymbolFile {
             let address = Int(column(5..<9), radix: 16)
             let word = column(10..<14), mark = column(14..<15)
             if let address = address {
-                addBytes(word, mark, at: address, isMoving ? unitBase : nil, bank: bank, isLoaded: section != .dummy)
+                addBytes(word, mark, at: isPacked || word.contains(" ") ? address : address & ~1, isMoving ? unitBase : nil, bank: bank, isLoaded: section != .dummy)
                 if (isMoving && section != .dummy) {
                     unitEnd = max(unitEnd, address + (word == "    " ? 0 : 2))
                 }
@@ -516,7 +527,7 @@ struct SymbolFile {
         let digits = Array(word)
         let isWord = !digits.contains(" ")
         for (index, text) in [String(digits[0..<2]), String(digits[2..<4])].enumerated() {
-            let at = isWord ? (address & ~1) + index : address
+            let at = isWord ? address + index : address
             if let base = base {
                 relocatableBytes[base + at] = mark == " " ? UInt8(text, radix: 16) ?? relocatableBytes[base + at] : nil
             } else if let bank = bank {
@@ -554,6 +565,131 @@ struct SymbolFile {
         guard line.count > 6, line[0..<2].allSatisfy({ $0 == " " }),
               line[2..<6].allSatisfy({ $0.isNumber }) || line[2..<6].allSatisfy({ $0 == " " }) else { return nil }
         return Array(line[2...].prefix(15)) + Array("   ") + line.dropFirst(17)
+    }
+
+    /// Where a listing that starts with the assembler's name has its columns. Each word of a line is on
+    /// a line of its own with the same number, and an EQU's value is beside address 0000.
+    private struct Columns {
+        let address: Int, word: Int, source: Int
+        /// In a DEF, whose other names' values follow at address 0000
+        private var isDefinition = false
+
+        private init(address: Int, word: Int, source: Int) {
+            (self.address, self.word, self.source) = (address, word, source)
+        }
+
+        static func of(_ heading: [String]) -> Columns? {
+            // Asm994a, and by Classic99's map reader Winasm99 (its heading is a guess): `  68b 0000 834C HANIM   EQU`, with b for a copied file
+            if (heading.contains { $0.hasPrefix("Asm994a ") || $0.lowercased().hasPrefix("winasm99 ") }) {
+                return Columns(address: 6, word: 11, source: 16)
+            }
+            // A99: `   7 0000   2110     VMBW    EQU >2110`
+            return heading.contains { $0.contains("9640 and 99/4A Assembler") } ? Columns(address: 5, word: 12, source: 21) : nil
+        }
+
+        /// The line in xas99's columns; nil for a heading, or a register equate, which has no number
+        mutating func xas99(_ listed: [Character]) -> [Character]? {
+            let digits = String(listed.prefix(4).contains { $0 != " " } ? listed.drop { $0 == " " }.prefix { $0.isNumber } : [])
+            // Numbers over 9999 push the other columns along
+            let shift = max(0, digits.count - 4)
+            let line = listed + Array(repeating: " ", count: max(0, source + shift - listed.count))
+            guard !digits.isEmpty, line[..<(4 + shift)].allSatisfy({ $0 == " " || $0.isNumber }) else { return nil }
+            var address = Array(line[(address + shift)..<(address + shift + 4)]), word = Array(line[(word + shift)..<(word + shift + 4)])
+            // ' after a word the linker changes
+            let mark = line[self.word + shift + 4]
+            let source = Array(line[(source + shift)...])
+            let blank = Array("    "), isMore = source.allSatisfy { $0.isWhitespace } && address != blank
+            // The second field is the directive if there's a label. Only EQU's word means something of these.
+            let fields = String(source).split(maxSplits: 2) { $0.isWhitespace }.map { $0.uppercased() }
+            let directive = source.first?.isWhitespace == false ? fields.dropFirst().first : fields.first
+            if (isMore && isDefinition) { return nil }
+            isDefinition = directive == "DEF"
+            switch directive {
+            case "EQU": address = blank
+            case "BSS", "BES", "EVEN": word = blank
+            case "DEF", "REF", "AORG", "RORG", "DORG", "COPY", "IDT", "TITL", "END": (address, word) = (blank, blank)
+            default: break
+            }
+            let number = isMore ? "    " : String(repeating: "0", count: max(0, 4 - digits.count)) + digits
+            return Array("\(number) \(String(address)) \(String(word))\(mark)    ") + source
+        }
+    }
+
+    /// ` ACLOG1 ABS:D5EA ACLOG1`, the last being the whole name, as a line of xas99's table. Asm994a's names for
+    /// the registers are left out.
+    private static func asm994aTableEntry(_ line: [Character]) -> [Character]? {
+        let fields = String(line).split { $0.isWhitespace }
+        guard fields.count >= 2, let colon = fields[1].firstIndex(of: ":"), let value = Int(fields[1][fields[1].index(after: colon)...], radix: 16) else { return nil }
+        let name = fields.count > 2 ? fields[2] : fields[0]
+        if (name.uppercased() == "R\(value)") { return nil }
+        return Array("    \(name) >\(String(value, radix: 16)) : \(fields[1].hasPrefix("REL") ? "REL" : "ABS")")
+    }
+
+    // MARK: GCC
+
+    /// GCC's own labels: `L12`, `.L12`
+    private static func isGCCLabel(_ name: String) -> Bool {
+        name.wholeMatch(of: /\.?L[0-9]+/) != nil
+    }
+
+    /// A linked program or cartridge from tms9900-gcc: its symbols, and the bytes of the sections it doesn't
+    /// write to. Sections at the same addresses are a cartridge's banks, in the file's order.
+    private mutating func readELF(_ bytes: [UInt8]) -> Bool {
+        func word(_ offset: Int, _ size: Int) -> Int? {
+            guard offset >= 0, offset + size <= bytes.count else { return nil }
+            return bytes[offset..<(offset + size)].reduce(0) { $0 << 8 | Int($1) }
+        }
+        // 32-bit, big-endian, an executable, for the TMS9900
+        guard bytes.count > 52, bytes[4] == 1, bytes[5] == 2, word(16, 2) == 2, word(18, 2) == 0xabba,
+              let table = word(32, 4), let size = word(46, 2), size >= 40, let count = word(48, 2) else { return false }
+        struct Section { let type, flags, address, offset, size, link: Int; var bank: Int? = nil }
+        var sections: [Section] = []
+        for index in 0..<count {
+            let at = table + index * size
+            guard let type = word(at + 4, 4), let flags = word(at + 8, 4), let address = word(at + 12, 4),
+                  let offset = word(at + 16, 4), let length = word(at + 20, 4), let link = word(at + 24, 4) else { return false }
+            sections.append(Section(type: type, flags: flags, address: address, offset: offset, size: length, link: link))
+        }
+        // Loaded (2) and not written to (1), with bytes in the file
+        let code = sections.indices.filter { sections[$0].type == 1 && sections[$0].flags & 3 == 2 && sections[$0].size > 0 }
+        let isBanked = { (index: Int) in
+            code.contains { $0 != index && sections[$0].address < sections[index].address + sections[index].size && sections[index].address < sections[$0].address + sections[$0].size }
+        }
+        for (bank, index) in code.filter(isBanked).enumerated() { sections[index].bank = bank }
+        for index in code {
+            let section = sections[index]
+            guard section.offset + section.size <= bytes.count, section.address + section.size <= 0x10000 else { return false }
+            for offset in 0..<section.size {
+                let byte = bytes[section.offset + offset]
+                if let bank = section.bank { bankBytes[bank, default: [:]][section.address + offset] = byte } else { absoluteBytes[section.address + offset] = byte }
+            }
+        }
+        guard let names = sections.first(where: { $0.type == 2 }), sections.indices.contains(names.link) else { return false }
+        for at in stride(from: names.offset, to: names.offset + names.size, by: 16) {
+            guard let name = word(at, 4), let value = word(at + 4, 4), let info = word(at + 12, 1), let index = word(at + 14, 2) else { return false }
+            // No type, data or a function; not undefined (0) or common (>FFF2). >FFF1 is a number.
+            let start = sections[names.link].offset + name
+            guard info & 15 <= 2, index != 0, index == 0xfff1 || sections.indices.contains(index), value <= 0xffff, start < bytes.count else { continue }
+            let text = String(decoding: bytes[start...].prefix { $0 != 0 }, as: UTF8.self)
+            guard !text.isEmpty, !Self.isGCCLabel(text) else { continue }
+            symbols.append(Symbol(name: text, value: value, isRelocatable: false, isEquate: index == 0xfff1, bank: index == 0xfff1 ? nil : sections[index].bank))
+        }
+        placeBanks()
+        return !symbols.isEmpty
+    }
+
+    /// A linker map from tms9900-gcc: `                0x0000000000006040                name`. It has no code to check it by.
+    private mutating func readGCCMap(_ lines: [[Character]]) -> Bool {
+        guard lines.contains(where: { String($0).hasPrefix("Linker script and memory map") }) else { return false }
+        for line in lines {
+            guard line.starts(with: "                0x") else { continue }
+            let fields = String(line).split { $0.isWhitespace }
+            // An assignment, `_end = .`, names an address too; `. = 0x6000` and PROVIDE lines don't
+            guard fields.count == 2 || fields.count > 2 && fields[2] == "=", let value = Int(fields[0].dropFirst(2), radix: 16), value <= 0xffff,
+                  let first = fields[1].first, first.isLetter || first == "_", !Self.isGCCLabel(String(fields[1])) else { continue }
+            symbols.append(Symbol(name: String(fields[1]), value: value, isRelocatable: false))
+        }
+        return !symbols.isEmpty
     }
 
     /// A line of the TI assembler's symbol table, after END: `    A2      0100      ABOPA   00BC`

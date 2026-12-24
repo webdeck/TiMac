@@ -414,6 +414,11 @@ TiMac can show your program's labels in place of addresses: in the CPU Explorer,
 - `xas99.py -R game.a99 -o game.obj -L game.lst -S`: a listing, the better choice.  It has the local labels (`!loop`), and tells labels from `EQU` numbers.
 - `xas99.py -R game.a99 -o game.obj -E game.sym`: a symbol file.
 
+Other tools' files work too:
+
+- **Asm994a** and **A99** listings, with source lines.
+- **GCC for the TMS9900**: the linked `.elf` file, which TiMac checks against the program or cartridge, or the linker's map file (`-Map`), which has no code to check.  GCC's own labels (`L12`) are left out, and there are no source lines.
+
 There are three ways to load them:
 
 - Choose them together with the program in **Load E/A Program…**.
