@@ -124,13 +124,13 @@ final class WHTSCSI: DSRMemoryPool {
         diskWriteCount &+= 1
     }
 
-    /// Adds the CD-ROMs' audio to the sound chip's output (called from its audio callback).
-    func mixAudio(into buffer: inout [Int16], count: Int, outputRate: Float) {
+    /// Adds the CD-ROMs' audio to the output's left/right pairs (called from the audio callback).
+    func mixAudio(into stereo: UnsafeMutablePointer<Int16>, count: Int, outputRate: Float) {
         guard isEnabled, TMS9900CPU.shared.isRunning else { return }
         let players = audioLock.withLock { cdroms }
         guard !players.isEmpty else { return }
         let gain = 0.75 * TMS9919Sound.shared.getMasterVolume()
-        for player in players { player.mixAudio(into: &buffer, count: count, outputRate: outputRate, gain: gain) }
+        for player in players { player.mixAudio(into: stereo, count: count, outputRate: outputRate, gain: gain) }
     }
 
     // MARK: Decoding

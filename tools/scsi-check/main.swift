@@ -70,12 +70,12 @@ check(half + pioIn(412, 1) == Array(img.d[5*512..<6*512]), "restored transfer");
 func cueError(_ s: String, _ f: [String: Data] = ["a.bin": Data(count: 2352*300)]) -> Bool { do { _ = try CDImage(cue: s) { f[$0] }; return false } catch { return true } }
 var bin = Data()
 for i in 0..<100 { var s = Data(count: 2352); s[16] = UInt8(i); s[2063] = 0xee; bin.append(s) }
-for i in 0..<200 { bin.append(Data((0..<1176).flatMap { _ in [UInt8(i), 0x01] })) }
+for i in 0..<200 { bin.append(Data((0..<588).flatMap { _ in [UInt8(i), 0x01, UInt8(i), 0x02] })) }
 let cue = "REM x\r\nFILE \"C:\\rips\\a b.bin\" BINARY\r\n  TRACK 01 MODE1/2352\r\n    INDEX 01 00:00:00\r\n  TRACK 02 AUDIO\r\n    INDEX 00 00:01:25\r\n    INDEX 01 00:01:50\r\n  TRACK 03 AUDIO\r\n    PREGAP 00:02:00\r\n    INDEX 01 00:02:50\r\n"
 let cd = try! CDImage(cue: cue) { $0 == "a b.bin" ? bin : nil }
 check(cd.tracks.map(\.start) == [0, 125, 350] && cd.sectorCount == 450, "tracks \(cd.tracks) \(cd.sectorCount)")
 let d9 = cd.readData(9)!; check(d9[0] == 9 && d9[2047] == 0xee && d9.count == 2048, "data"); check(cd.readData(130) == nil, "audio is not data")
-var fr = [Int16](repeating: 0, count: 1176); cd.readAudio(125, into: &fr); check(fr[0] == 0x0119 && fr[1175] == 0x0119, "audio \(fr[0])")
+var fr = [Int16](repeating: 0, count: 1176); cd.readAudio(125, into: &fr); check(fr[0] == 0x0119 && fr[1175] == 0x0219, "audio \(fr[0])")
 cd.readAudio(250, into: &fr); check(fr[0] == 0, "gap"); cd.readAudio(350, into: &fr); check(fr[0] == 0x0164, "track 3 \(fr[0])")
 let H = "FILE \"a.bin\" BINARY\n"
 check(!cueError(H + "TRACK 01 AUDIO\nINDEX 01 00:00:00"), "good")
@@ -92,7 +92,7 @@ let toc = cmd([0x43,0,0,0,0,0,0,0,100,0], 36).0; check(toc[0...3] == [0,34,1,3] 
 check(cmd([0x28,0,0,0,0,9,0,0,1,0], 2048).0[0] == 9, "read"); check(cmd([0x28,0,0,0,0,200,0,0,1,0]).1 == 2, "read audio refused")
 check(cmd([0x48,0,0,0,1,1,0,1,1,0]).1 == 2, "data track doesn't play")
 check(cmd([0x48,0,0,0,2,1,0,3,1,0]).1 == 0 && rom.audio.state == .playing && rom.audio.end == 450, "play")
-var out = [Int16](repeating: 0, count: 588); rom.mixAudio(into: &out, count: 588, outputRate: 44100, gain: 1); check(out[0] == 0x0119 && rom.audio.lba == 126, "mix")
+var out = [Int16](repeating: 5, count: 1176); rom.mixAudio(into: &out, count: 588, outputRate: 44100, gain: 1); check(out[0] == 0x011e && out[1] == 0x021e && out[1175] == 0x021e && rom.audio.lba == 126, "mix")
 check(cmd([0x4b,0,0,0,0,0,0,0,0,0]).1 == 0 && rom.audio.state == .paused, "pause"); check(cmd([0x42,2,0x40,1,0,0,0,0,16,0], 16).0[1] == 0x12, "sub-channel")
 _ = cmd([0x4b,0,0,0,0,0,0,0,1,0]); check(rom.audio.state == .playing, "resume")
 for _ in 0..<400 { rom.mixAudio(into: &out, count: 588, outputRate: 44100, gain: 1) }; check(rom.audio.state == .completed, "completed")

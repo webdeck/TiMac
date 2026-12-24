@@ -29,7 +29,7 @@ Western Horizon Technologies' SCSI card: an NCR 53C80, 64K of EPROM and 32K of S
 
 - **Hard disks:** raw or uncompressed CHD images with 512-byte sectors. The volume layout is the IDE DSR's (`IDEVolumeFormat`), without a partition table; the DSR's sources agree (`getddr`, `allocate`). New SCSI Image shares `createIDEImage`. FORMAT UNIT succeeds without erasing.
 - **CD-ROMs:** `.iso` (2048-byte sectors), or `.cue` with MODE1/2048, MODE1/2352, MODE2/2352 and AUDIO tracks. A CUE's files are looked up by name in the sheet's own folder only. The sandbox can't read them through the sheet, so `chooseCUEFolder` asks for the folder once; `insertSCSI` keeps a bookmark of it, also when no panel was needed. Eject by START STOP UNIT only stops the audio.
-- **CD audio:** `SCSICDROM.mixAudio` from the sound callback, silent and stopped while the CPU is paused.
+- **CD audio:** `SCSICDROM.mixAudio` from the sound callback, in stereo, silent and stopped while the CPU is paused.
 - The DSR caches directories and sizes in its SRAM, so reset the console after swapping or editing a disk it has used.
 
 ## Calling the DSR
