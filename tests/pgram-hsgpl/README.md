@@ -11,4 +11,7 @@ Setup: TiMac Test with `-MCPServer YES -AutomationMenu YES`, a cartridge folder 
 5. Pause, `save_state`, reset, `load_state`. Expected: Extended BASIC goes on. Quit, start again, turn the bits on. Expected: it's still in the card.
 6. Settings > Cartridges: each control changes `gromcards` `state`; a CRU address another card has is refused with its name; a file that isn't 512K is refused.
 
-Not tested: the cards' own software (`docs/action-items.md`), **Load flash chip** with a real file through the Open panel (`gromcards` `load` does the same).
+7. HSGPL software: load the four chips of a set-up card (MAME's nvram files) and reset. Expected: a "PRESS ANY KEY, SELECT GRM-BASE" title; `1` shows GRM-BASE #1. TI BASIC, `CALL HSGPL`, `+`, `F`, `DSK1.TICALC`, `L` writes TI-CALC (extracted from its archive) into bank 1: it's in the menu of base 1, and runs.
+8. PGRAM software: TIPI off, **Clear**, then set it up from the PGSYSTEM disk as in `docs/memory-cards.md`. Expected: `CALL PG` opens the same menu as MAME's; 1 (Initialize), then 2 with `DSK1.PARSEC` in GRAM Kracker format, and Parsec is in the console's menu and starts.
+
+Not tested: **Load flash chip** with a real file through the Open panel (`gromcards` `load` does the same).
