@@ -225,6 +225,7 @@ struct AutomationStateView: View {
             lines.append("R0-R7  " + registers[0..<8].joined(separator: " "))
             lines.append("R8-R15 " + registers[8..<16].joined(separator: " "))
             if let board = memory.board { lines += board.stateLines }
+            if (memory.hexbusInterface.isEnabled) { lines.append(memory.hx5102.stateDescription) }
             // The console ISR counts VDP interrupts here: 60 a second (50 at 50 Hz) when interrupts arrive
             // GPL: the instruction about to be fetched (paused at >0078) or in progress
             let gplPC = cpu.gplInstructionAddress.map { hex($0, 4) + (BreakpointKind.gplPC.location($0).map { " (\($0))" } ?? "") } ?? "none"

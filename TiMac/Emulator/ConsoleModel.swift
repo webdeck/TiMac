@@ -231,6 +231,7 @@ enum Console {
             bus.refitDiskController()
             bus.fitMemoryCards()    // some fit only a TI
         } else if (bus.evpc.isEnabled != current.hasEVPC || wasSGCPU != current.isSGCPU) {
+            bus.refitDiskController()
             bus.fitMemoryCards()
         }
         if (wasSGCPU != current.isSGCPU || wasTI998 != current.isTI998) { SettingsModel.applyConsoleAddOns() }

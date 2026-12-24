@@ -210,7 +210,7 @@ TiMac supports the following peripherals, configured in the **Settings** window 
   - CorComp Disk Controller (WD2793) and CorComp Disk Controller Rev A (WD1773), double density, DSK1–DSK4
   - Myarc Disk Controller (DDCC-1, WD1770 or WD1772), double density, DSK1–DSK4
   - SNUG BwG Disk Controller (WD1773), double density, DSK1–DSK4, with a clock that dates files
-  - HX5102 Hexbus Drive, for the TI-99/8's Hexbus port: double density, `DSK1`–`DSK4`, and the drive that works with its Extended BASIC II
+  - HX5102 Hexbus Drive: double density, `DSK1`–`DSK4`. It plugs into the TI-99/8's Hexbus port, where it's the drive that works with Extended BASIC II, or into a TI-99/4 or 4A through TI's Hexbus Interface (CRU >1700), which is fitted with it. The interface needs its DSR, `hexbus-4a-dsr.bin`, in the ROMs folder; `tools/make-hexbus-rom.py` makes it from The Cyc CD's `P1700R0.ROM`
   - [Myarc Hard and Floppy Disk Controller (HFDC)](https://www.ninerpedia.org/wiki/Floppy_Disk_and_Hard_Disk_Controller_Cards#Myarc_Hard_and_Floppy_Disk_Controller)
 - [TIPI](https://github.com/jedimatt42/tipi/wiki):
   - Running [locally on the Mac](https://github.com/jedimatt42/tipi/blob/main/emulation/local/README.md), or

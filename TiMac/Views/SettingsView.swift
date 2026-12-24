@@ -2097,7 +2097,7 @@ struct DiskSettingsView: View {
         Binding(get: { diskController }, set: { newValue in
             guard newValue != diskController else { return }
             DispatchQueue.main.async {
-                guard newValue == .none || newValue == .hx5102 || !SettingsModel.reportCRUConflict(diskController: newValue),
+                guard newValue == .none || !SettingsModel.reportCRUConflict(diskController: newValue),
                       SettingsModel.confirmDiskControllerChange(newValue) else { return }
                 diskController = newValue
                 SettingsModel.setDiskController(newValue)
@@ -2147,7 +2147,11 @@ struct DiskSettingsView: View {
                     }
                 }
                 if (diskController == .hx5102 && !(consoleModel.isTI998 && consoleModel.isAvailable)) {
-                    NotFittedLabel("The HX5102 plugs into the TI-99/8's Hexbus, so it isn't connected to this console.")
+                    if (consoleModel.isAvailable && (consoleModel.hasTMS9995 || consoleModel.isSGCPU)) {
+                        NotFittedLabel("The HX5102 plugs into a TI-99/8, or a TI-99/4A's Hexbus Interface, so it isn't connected to this console.")
+                    } else if (!BIOSStore.shared.isAvailable(.hexbus)) {
+                        NotFittedLabel("On a TI-99/4A, the HX5102 needs the Hexbus Interface's DSR (hexbus-4a-dsr.bin) in the ROMs folder, so it isn't connected.")
+                    }
                 }
                 if (diskController == .bwg) {
                     if (consoleModel.isGeneve && consoleModel.isAvailable) {
@@ -2170,7 +2174,7 @@ struct DiskSettingsView: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
-                Text("All the cards sit at CRU >1100, so only one is fitted. The TI Disk Controller (FD1771) has single-density drives DSK1–DSK3 and runs software that programs its chip directly, such as copy-protected disks. The CorComp cards (WD2793, Rev A WD1773), the Myarc Disk Controller (WD1770 or WD1772) and SNUG's BwG (WD1773) have double-density drives DSK1–DSK4. The Myarc HFDC has floppy drives DSK1–DSK4 and hard disks WDS1–WDS3. TI's HX5102 isn't a card but a drive for the TI-99/8's Hexbus: its disks are DSK1–DSK4 there. Changing this resets the console.")
+                Text("All the cards sit at CRU >1100, so only one is fitted. The TI Disk Controller (FD1771) has single-density drives DSK1–DSK3 and runs software that programs its chip directly, such as copy-protected disks. The CorComp cards (WD2793, Rev A WD1773), the Myarc Disk Controller (WD1770 or WD1772) and SNUG's BwG (WD1773) have double-density drives DSK1–DSK4. The Myarc HFDC has floppy drives DSK1–DSK4 and hard disks WDS1–WDS3. TI's HX5102 isn't a card but a drive for the Hexbus, DSK1–DSK4: the TI-99/8 has a Hexbus port, and a TI-99/4A gets TI's Hexbus Interface (CRU >1700) with it. Changing this resets the console.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)

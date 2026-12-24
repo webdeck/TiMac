@@ -346,7 +346,12 @@ class SettingsModel {
                             hsgpl: Bool = UserDefaults.standard.bool(forKey: HSGPLCard.enabledKey),
                             console: ConsoleModel = Console.effectiveSaved) -> String? {
         var cards: [(name: String, base: UInt16, place: String)] = [("TIPI", tipiCRU, "Settings > TIPI")]
-        if (diskController != .none) { cards.append((diskController.title, 0x1100, "Settings > Disks")) }
+        if (diskController == .hx5102) {
+            // On the TI-99/8's own Hexbus, or a TI-99/4A's interface
+            if (!console.hasTMS9995 && !console.isSGCPU) { cards.append(("Hexbus Interface", HexbusInterface.cruBase, "Settings > Disks")) }
+        } else if (diskController != .none) {
+            cards.append((diskController.title, 0x1100, "Settings > Disks"))
+        }
         if (console.hasEVPC) { cards.append(("EVPC", EVPCCard.cruBase, "Settings > Emulator")) }
         if (samsEnabled || console.isSGCPU) { cards.append(("SuperAMS", 0x1e00, "Settings > Memory")) }
         if let base = myarcCRU { cards.append(("Myarc memory card", base, "Settings > Memory")) }

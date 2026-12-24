@@ -23,7 +23,7 @@ final class BIOSStore {
 
     /// A MAME ROM set: one zip.
     enum ROMSet: CaseIterable {
-        case console, console4QI, console4EV, console4P, console4, console8, evpc, geneve, genmod, speech, tiFDC, corcomp, corcompRevA, myarcDDCC, bwg, hfdc, hx5102, tipi, gkracker, myarcMem, corcompMem, pcode, mbx, rs232, thermal, cf7, nanoPEB, scsi, scsi16
+        case console, console4QI, console4EV, console4P, console4, console8, evpc, geneve, genmod, speech, tiFDC, corcomp, corcompRevA, myarcDDCC, bwg, hfdc, hx5102, tipi, gkracker, myarcMem, corcompMem, pcode, mbx, rs232, thermal, cf7, nanoPEB, scsi, scsi16, hexbus
 
         var zipName: String {
             switch self {
@@ -56,6 +56,7 @@ final class BIOSStore {
             case .nanoPEB: return "nanoPEB EEPROM .bin"
             case .scsi:    return "ti99_whtscsi.zip"
             case .scsi16:  return "SCSI DSR v1.6b .bin"
+            case .hexbus:  return "Hexbus Interface DSR .bin"
             }
         }
 
@@ -90,13 +91,14 @@ final class BIOSStore {
             case .nanoPEB: return "nanoPEB"
             case .scsi:    return "WHT SCSI card"
             case .scsi16:  return "WHT SCSI card, DSR 1.6b"
+            case .hexbus:  return "TI-99/4A Hexbus Interface"
             }
         }
 
         var isRequired: Bool { self == .console }
 
         /// Not a MAME set: loose files in the folder, any name, matched by SHA1; found when any of its ROMs is.
-        var isLoose: Bool { [.corcompMem, .mbx, .cf7, .nanoPEB, .scsi16].contains(self) }
+        var isLoose: Bool { [.corcompMem, .mbx, .cf7, .nanoPEB, .scsi16, .hexbus].contains(self) }
 
         var roms: [ROM] { ROM.allCases.filter { $0.set == self } }
     }
@@ -141,6 +143,7 @@ final class BIOSStore {
         case nanoPEBROM
         case scsiDSR15
         case scsiDSR16b
+        case hexbusDSR
 
         var set: ROMSet {
             switch self {
@@ -176,6 +179,7 @@ final class BIOSStore {
             case .nanoPEBROM: return .nanoPEB
             case .scsiDSR15: return .scsi
             case .scsiDSR16b: return .scsi16
+            case .hexbusDSR: return .hexbus
             }
         }
 
@@ -262,6 +266,7 @@ final class BIOSStore {
             case .nanoPEBROM: return "NanoPEB EEPROM Dump.bin"
             case .scsiDSR15: return "scsidsr150.u6"
             case .scsiDSR16b: return "SCSI DSR v1.6b.bin"
+            case .hexbusDSR: return "hexbus-4a-dsr.bin"
             }
         }
 
@@ -346,6 +351,7 @@ final class BIOSStore {
             case .nanoPEBROM: return ["e908807af8bf10edcaad70ade6eab0e90ce58b25"]   // version 1 (TMS9902), not in MAME
             case .scsiDSR15: return ["f8d8861863e6a17042428e94967fd4ffc4b9d1de"]
             case .scsiDSR16b: return ["37a180a699c54100e5750b0252f70c4d695fd635"]   // not in MAME
+            case .hexbusDSR: return ["a50f14650c8b36d32389c4ca55678ec656d75149"]    // tools/make-hexbus-rom.py, not in MAME
             case .tipiDSR:
                 return ["4863d07e112fc8f70582bf3167496c74239743be",     // 2024 build (not in MAME)
                         "70950e647d5a5102695580064b0bf8d2703586d3",     // MAME tipidsr_2023.u2

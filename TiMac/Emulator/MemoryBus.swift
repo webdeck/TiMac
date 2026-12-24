@@ -586,6 +586,9 @@ class MemoryBus {
     let ide = NouspikelIDE()
     /// The WHT SCSI host adapter, at its CRU base
     let scsi = WHTSCSI()
+    /// The TI-99/4A's Hexbus Interface, fitted when the HX5102 is chosen
+    let hexbusInterface = HexbusInterface()
+    private var wantsHexbusInterface = false
     /// The CF7+ or nanoPEB, at its CRU base (the nanoPEB's serial half is `rs232Cards[0]`)
     let cf7 = CF7Card()
     /// The P-Code card, at >1F00 when on
@@ -660,6 +663,8 @@ class MemoryBus {
         mainMemory.ramboCards = [sgcpu, horizon, ide, pgram, hsgpl]
 
         loadDSRs()
+        hexbusInterface.loadROM()
+        fitHexbusDrive(DiskController.saved)
         fitMemoryCards()
     }
     
@@ -707,9 +712,13 @@ class MemoryBus {
         fitMemoryCards()
     }
 
-    /// The HX5102 is on the TI-99/8's Hexbus, not in a slot, but shares the cards' drives
+    /// The HX5102 is on the TI-99/8's Hexbus, or the TI-99/4A's Hexbus Interface (which `fitMemoryCards` then
+    /// fits), not in a slot, but shares the cards' drives
     private func fitHexbusDrive(_ controller: DiskController) {
-        hx5102.fit(on: controller == .hx5102 ? ti998?.hexbus : nil)
+        let console = Console.current
+        wantsHexbusInterface = controller == .hx5102 && !console.hasTMS9995 && !console.isSGCPU && hexbusInterface.hasROM
+        let bus = wantsHexbusInterface ? hexbusInterface.hexbus : console.isTI998 ? ti998?.hexbus : nil
+        hx5102.fit(on: controller == .hx5102 ? bus : nil)
     }
 
     /// The disk controller for the machine just chosen
@@ -724,7 +733,7 @@ class MemoryBus {
     /// a system reset's `prepare`: the console finds the DSRs at power-up, and software sizes memory.
     func fitMemoryCards() {
         if let base = horizon.phoenixCRUAddress, dsrMemory[base] === horizon { dsrMemory[base] = nil }
-        for card in [evpc, sgcpu, myarcMemory, corcompMemory, horizon, pgram, hsgpl, ide, scsi, cf7, pcodeCard] + rs232Cards + [thermalPrinter, hostDevices] as [DSRMemoryPool] where dsrMemory[card.cruAddress] === card {
+        for card in [evpc, sgcpu, myarcMemory, corcompMemory, horizon, pgram, hsgpl, ide, scsi, cf7, pcodeCard] + rs232Cards + [thermalPrinter, hexbusInterface, hostDevices] as [DSRMemoryPool] where dsrMemory[card.cruAddress] === card {
             dsrMemory[card.cruAddress] = nil
         }
         // Before the others, as the console doesn't work without it
@@ -797,6 +806,9 @@ class MemoryBus {
         thermalPrinter.loadDSR()
         thermalPrinter.resetCard()
         fit(thermalPrinter, SettingsModel.getThermalPrinterEnabled())
+
+        hexbusInterface.resetCard()
+        fit(hexbusInterface, wantsHexbusInterface)
 
         pgram.configure()
         pgram.resetCard()
@@ -894,6 +906,7 @@ class MemoryBus {
         corcompRevA.loadDSR()
         bwg.loadDSR()
         hx5102.loadROM()
+        hexbusInterface.loadROM()
         fitHexbusDrive(DiskController.saved)
         myarcDDCC.loadDSR()
         myarcMemory.loadDSR()
@@ -1435,6 +1448,7 @@ class MemoryBus {
         case is PCodeCard: return "P-Code card"
         case let card as RS232Card: return "RS232/PIO card \(card.cardIndex + 1)"
         case is ThermalPrinter: return "Thermal Printer"
+        case is HexbusInterface: return "Hexbus Interface"
         case is HostDevicesCard: return "CLIP and CLOCK"
         default: return String(describing: type(of: dsr))
         }

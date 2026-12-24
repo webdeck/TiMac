@@ -2,9 +2,10 @@
 //  Hexbus.swift
 //  TiMac
 //
-//  TI's Hexbus, a 4-bit serial-chained bus for small peripherals, and Oso, the TI-99/8's chip for it. See docs/ti99_8.md.
+//  TI's Hexbus, a 4-bit serial-chained bus for small peripherals, the TP0370 bus controller, and Oso, the
+//  TI-99/8's chip for it. See docs/ti99_8.md and docs/hx5102.md.
 //
-//  From MAME bus/hexbus/hexbus.cpp (BSD-3-Clause) and bus/ti99/internal/998board.cpp (LGPL-2.1+), both by Michael Zapf.
+//  From MAME bus/hexbus/hexbus.cpp and tp0370.cpp (BSD-3-Clause) and bus/ti99/internal/998board.cpp (LGPL-2.1+), both by Michael Zapf.
 //
 
 import Foundation
@@ -72,6 +73,67 @@ class HexbusDevice {
     func restoreLines(_ lines: UInt8) {
         ownLines = lines
         bus?.lines = (otherLines | Hexbus.data) & lines
+    }
+}
+
+
+/// TI's bus controller TP0370, or 1052911 with fewer pins, for a CPU that does the protocol itself: the HX5102's, and
+/// the TI-99/4A Hexbus Interface's. A nibble register each way, and a control and status register.
+class HexbusController: HexbusDevice {
+    struct Registers: Codable {
+        var transmit: UInt8 = 0xf0, received: UInt8 = 0
+        var isInhibited = true, isDisabled = true
+        var isBAVLow = false, isHSKLow = false
+        var hasInterrupt = false, isMessageComing = false, hasMessageStarted = false, isAnswering = false
+    }
+    final var controller = Registers()
+
+    final func readControllerStatus() -> UInt8 {
+        let state: UInt8
+        if (controller.hasMessageStarted) { state = 0xc0 }
+        else if (controller.hasInterrupt) { state = 0x80 }
+        else { state = controller.isDisabled || controller.isInhibited ? 0x40 : 0 }
+        controller.hasMessageStarted = false
+        return state | (controller.isBAVLow ? 0x20 : 0) | (controller.isHSKLow ? 0x10 : 0)
+    }
+
+    final func writeControl(_ value: UInt8) {
+        let isBAVLow = value & 0x20 != 0, isHSKLow = value & 0x10 != 0
+        controller.isDisabled = value & 0x80 != 0
+        controller.isInhibited = value & 0x40 != 0
+        if (isHSKLow && controller.hasInterrupt) {
+            controller.hasInterrupt = false
+            return
+        }
+        // Answering: the handshake it makes itself isn't a nibble to take
+        if (isHSKLow) { controller.isAnswering = true }
+        // An unread nibble keeps HSK low until the interrupt is reset
+        let holdsHSK = controller.hasInterrupt && !controller.isDisabled && !controller.isInhibited
+        let lines = Hexbus.lines(nibble: holdsHSK ? 0x0f : controller.transmit >> 4, isBAVLow: isBAVLow, isHSKLow: isHSKLow || holdsHSK)
+        let level = otherLines & lines
+        controller.isBAVLow = level & Hexbus.bav == 0
+        controller.isHSKLow = level & Hexbus.hsk == 0
+        setLines(lines)
+    }
+
+    override func busChanged(_ bus: Hexbus) {
+        let (wasBAVLow, wasHSKLow) = (controller.isBAVLow, controller.isHSKLow)
+        controller.isBAVLow = bus.isBAVLow
+        controller.isHSKLow = bus.isHSKLow
+        guard !controller.isDisabled else { return }
+        if (controller.isBAVLow && !wasBAVLow) {
+            controller.isInhibited = false
+            controller.isMessageComing = true
+        } else if (!controller.isBAVLow && wasBAVLow) {
+            controller.isAnswering = false
+        }
+        guard !controller.isInhibited, controller.isHSKLow, !wasHSKLow, !controller.isAnswering else { return }
+        controller.received = bus.nibble
+        controller.hasMessageStarted = controller.isMessageComing && !controller.hasMessageStarted
+        if (controller.hasMessageStarted) { controller.isMessageComing = false }
+        // It holds the handshake until its CPU has taken the nibble
+        latchHSK()
+        controller.hasInterrupt = true
     }
 }
 

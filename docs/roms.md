@@ -14,6 +14,7 @@
   - `ti99_ccfdc.zip`: `ccfdc_v89mg.u1` and `ccfdc_v89mg.u2`, the CorComp Disk Controller Rev A's.
   - `ti99_bwg.zip`: `bwg_dsr.u15`, the BwG Disk Controller's 32K DSR.
   - `ti_hx5102.zip`: `hx5102_rom1.u25` and `hx5102_rom2.u29`, the HX5102 Hexbus drive's 16K (`docs/hx5102.md`).
+  - `hexbus-4a-dsr.bin` (loose, 8K, found by size and SHA-1 under any name): the TI-99/4A Hexbus Interface's DSR. Not in MAME; `tools/make-hexbus-rom.py` makes it from `P1700R0.ROM` (`docs/hx5102.md`). A 4K dump of an earlier version isn't accepted: its second half is missing.
   - `ti99_ddcc1.zip`: `ddcc1.u3`, the Myarc Disk Controller's 8K DSR (two 4K banks).
   - `ti99_hfdc.zip`: `hfdc_dsr.u34`.
   - `ti99_tipi.zip`: any of three DSRs, preferred in this order: a 2024 build (`roms/ti99_tipi.zip`, as `tipidsr.u2`), MAME's `tipidsr_2023.u2`, MAME's 2021 `tipidsr.u2`.

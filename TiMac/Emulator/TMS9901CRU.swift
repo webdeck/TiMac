@@ -363,6 +363,7 @@ class TMS9901CRU {
         case thermalPrinter = 3
         case ide = 4
         case scsi = 5
+        case hexbus = 6
     }
     private var peripheralInterruptSources: UInt8 = 0
 

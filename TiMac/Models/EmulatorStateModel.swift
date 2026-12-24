@@ -65,6 +65,7 @@ struct EmulatorSnapshot: Codable {
     var bwg: BwGDiskController.SavedState?
     /// The TI-99/8's Hexbus drive, if it's fitted (absent in older files)
     var hx5102: HX5102.SavedState?
+    var hexbusInterface: HexbusInterface.SavedState?
     var tipi: TIPIDSR.SavedState?
     /// The Geneve, if it's the console (absent in older files)
     var geneve: GeneveBoard.SavedState?
@@ -214,6 +215,7 @@ final class EmulatorStateModel {
                 corcomp: [bus.corcomp, bus.corcompRevA].first(where: \.isEnabled)?.savedState,
                 myarcDDCC: bus.myarcDDCC.isEnabled ? bus.myarcDDCC.savedState : nil,
                 bwg: bus.bwg.isEnabled ? bus.bwg.savedState : nil, hx5102: bus.hx5102.isEnabled ? bus.hx5102.savedState : nil,
+                hexbusInterface: bus.hexbusInterface.isEnabled ? bus.hexbusInterface.savedState : nil,
                 tipi: (bus.dsrMemory[TIPIDSR.cruAddress] as? TIPIDSR)?.savedState,
                 geneve: bus.geneve?.savedState, ti998: bus.ti998?.savedState, mbx: MBX.shared.savedState, sid: SIDMaster99.shared.savedState,
                 forti: FORTi.shared.savedState,
@@ -458,6 +460,7 @@ final class EmulatorStateModel {
                 bus.ti998?.restore(state)
             }
             // After the board, whose end of the Hexbus it answers
+            if let state = snapshot.hexbusInterface, bus.hexbusInterface.isEnabled { bus.hexbusInterface.restore(state) }
             if let state = snapshot.hx5102, bus.hx5102.isEnabled { bus.hx5102.restore(state) }
             if let state = snapshot.handsets, IRHandsets.shared.isAttached {
                 IRHandsets.shared.restore(state)

@@ -103,19 +103,11 @@ final class DriveCPU: InstructionCPU {
 }
 
 
-final class HX5102: HexbusDevice, TMS9995Bus {
+final class HX5102: HexbusController, TMS9995Bus {
     static let driveCount = 4
     /// The monoflops for the motors and the watchdog of a transfer (200 kΩ with 47 and 10 µF), as the TI Disk Controller's
     private static let motorPulse: EmuTime = .seconds(0.33 * 200_000 * 47e-6), motorRetrigger: EmuTime = .seconds(47e-6 * 220)
     private static let watchdogPulse: EmuTime = .seconds(0.33 * 200_000 * 10e-6), watchdogRetrigger: EmuTime = .seconds(10e-6 * 220)
-
-    /// The TP0370's registers
-    fileprivate struct BusController: Codable {
-        var transmit: UInt8 = 0xf0, received: UInt8 = 0
-        var isInhibited = true, isDisabled = true
-        var isBAVLow = false, isHSKLow = false
-        var hasInterrupt = false, isMessageComing = false, hasMessageStarted = false, isAnswering = false
-    }
 
     private unowned let hfdc: MyarcHFDC
     private var scheduler: EmulatedScheduler { hfdc.scheduler }
@@ -125,7 +117,6 @@ final class HX5102: HexbusDevice, TMS9995Bus {
 
     private var rom = [UInt8](repeating: 0xff, count: 0x4000)
     private var ram = [UInt8](repeating: 0, count: 0x1000)
-    private var controller = BusController()
     /// Two 74LS259s: 1 motor, 3 step inward, 5 step, 6 watchdog, 7 releases the 8272A's reset, 8-11 drives, 14 wait states
     private var latch: UInt16 = 0
     private var motorStart: EmuTime = -.infinity, watchdogStart: EmuTime = -.infinity
@@ -190,7 +181,7 @@ final class HX5102: HexbusDevice, TMS9995Bus {
 
     func reset() {
         latch = 0
-        controller = BusController()
+        controller = Registers()
         releaseLines()
         motorTimer.reset()
         watchdogTimer.reset()
@@ -337,60 +328,11 @@ final class HX5102: HexbusDevice, TMS9995Bus {
     }
 
 
-    // MARK: Bus controller (TP0370, or 1052911)
-
-    private func readControllerStatus() -> UInt8 {
-        let state: UInt8
-        if (controller.hasMessageStarted) { state = 0xc0 }
-        else if (controller.hasInterrupt) { state = 0x80 }
-        else { state = controller.isDisabled || controller.isInhibited ? 0x40 : 0 }
-        controller.hasMessageStarted = false
-        return state | (controller.isBAVLow ? 0x20 : 0) | (controller.isHSKLow ? 0x10 : 0)
-    }
-
-    private func writeControl(_ value: UInt8) {
-        let isBAVLow = value & 0x20 != 0, isHSKLow = value & 0x10 != 0
-        controller.isDisabled = value & 0x80 != 0
-        controller.isInhibited = value & 0x40 != 0
-        if (isHSKLow && controller.hasInterrupt) {
-            controller.hasInterrupt = false
-            return
-        }
-        // Answering: the handshake it makes itself isn't a nibble to take
-        if (isHSKLow) { controller.isAnswering = true }
-        let lines = Hexbus.lines(nibble: controller.transmit >> 4, isBAVLow: isBAVLow, isHSKLow: isHSKLow)
-        let level = otherLines & lines
-        controller.isBAVLow = level & Hexbus.bav == 0
-        controller.isHSKLow = level & Hexbus.hsk == 0
-        setLines(lines)
-    }
-
-    override func busChanged(_ bus: Hexbus) {
-        let (wasBAVLow, wasHSKLow) = (controller.isBAVLow, controller.isHSKLow)
-        controller.isBAVLow = bus.isBAVLow
-        controller.isHSKLow = bus.isHSKLow
-        guard !controller.isDisabled else { return }
-        if (controller.isBAVLow && !wasBAVLow) {
-            controller.isInhibited = false
-            controller.isMessageComing = true
-        } else if (!controller.isBAVLow && wasBAVLow) {
-            controller.isAnswering = false
-        }
-        guard !controller.isInhibited, controller.isHSKLow, !wasHSKLow, !controller.isAnswering else { return }
-        controller.received = bus.nibble
-        controller.hasMessageStarted = controller.isMessageComing && !controller.hasMessageStarted
-        if (controller.hasMessageStarted) { controller.isMessageComing = false }
-        // It holds the handshake until its CPU has taken the nibble
-        latchHSK()
-        controller.hasInterrupt = true
-    }
-
-
     // MARK: Saved state
 
     /// Restored after the HFDC, which sets the emulated time and the drives' mechanisms.
     struct SavedState: Codable {
-        fileprivate var cpu: DriveCPU.SavedState, fdc: I8272A.SavedState, controller: BusController
+        fileprivate var cpu: DriveCPU.SavedState, fdc: I8272A.SavedState, controller: Registers
         fileprivate var ram: [UInt8], latch: UInt16, ownLines: UInt8
         fileprivate var motorTimer: EmulatedTimerState, watchdogTimer: EmulatedTimerState
         fileprivate var motorStart: EmuTime, watchdogStart: EmuTime, target: EmuTime

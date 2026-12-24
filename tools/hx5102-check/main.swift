@@ -71,6 +71,16 @@ for (name, mfm, gap, sectors) in [("FM", UInt8(0), UInt8(0x16), UInt8(9)), ("MFM
         check(run([0x06 | (mfm ^ 0x40), h, 0, head, 3, 1, 3, 0x0a, 0xff]).result[1] == 0x01, "\(name) disk, wrong density")
     }
 }
+// Disk Manager 3 leaves a volume record with 40 sectors a track after formatting through the Hexbus Interface
+do {
+    var dump = [UInt8](repeating: 0xe5, count: 2 * 40 * 16 * 256)
+    dump.replaceSubrange(10..<20, with: [5, 0, 40, 0x44, 0x53, 0x4b, 0x20, 40, 2, 2])
+    let format = TI99SectorDumpFormat()
+    let image = FloppyDrive.loadImage(ImageBytes(dump), format: format, driveType: .drive525DD)!
+    var saved = ImageBytes()
+    check(format.save(&saved, variants: FloppyDriveType.drive525DD.variants, image: image) && saved.bytes == dump, "a wrong sector count in the volume record")
+}
+
 print("8272A OK")
 
 
