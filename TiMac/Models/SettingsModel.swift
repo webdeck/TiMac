@@ -701,6 +701,7 @@ class SettingsModel {
             GRAMKracker.shared.setEnabled(gramKrackerEnabled)
         }
         setCPUSpeed(getCPUSpeed())
+        TMS9900CPU.shared.singleStepBoard = UserDefaults.standard.bool(forKey: TMS9900CPU.singleStepBoardKey)
         DebugOpcodes.shared.isOn = UserDefaults.standard.bool(forKey: DebugOpcodes.enabledKey)
         VDP.hasNoSpriteLimit = UserDefaults.standard.bool(forKey: VDP.noSpriteLimitKey)
         TMS9919Sound.shared.setMasterVolume(volume: Float(getMasterVolume()))

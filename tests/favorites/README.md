@@ -1,0 +1,12 @@
+# Favorites
+
+Last run: 2026-12-24, passed.
+
+Setup: TiMac Test with `-MCPServer YES -AutomationMenu YES`, `carts` granted.
+
+1. With Extended BASIC and 32K, `favorites` `add` `XB`. With `parsec.rpk` and `ramdisk` `sams16`, `add` `Parsec`. `apply` each in turn. Expected: running from the title screen with that cartridge and memory (`ramdisk`); `state` VDP and console too, when a third favorite uses the TI-99/4.
+2. `duplicate`, `rename`, `move` to each end, `remove`. Expected: the list follows; a taken name gets a number.
+3. `export`, `import`, and `open` the file. Expected: the setup is switched to. A junk file, a missing file and a wrong name give errors.
+4. Insert a copy of a cartridge, `add`, delete the copy, insert another, `apply`. Expected: `… is missing, so no cartridge is inserted.`
+5. `menu` Favorites > Add Current Setup…, `alert` `press` Add with `text`. Then Manage Favorites…: `ui` `select` a row, press the arrows, Duplicate and Remove….
+6. Quit. `open -g -a <test TiMac.app> <file>.tifavorite --args -MCPServer YES` (no automation). Expected: an alert with the setup; Cancel changes nothing, Add to Favorites adds it, Switch switches.

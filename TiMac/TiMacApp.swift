@@ -18,7 +18,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         SettingsModel.setAppearance(SettingsModel.getAppearance())
     }
 
+    /// A file that starts the app is opened before `applicationDidFinishLaunching`
+    @MainActor static var hasLaunched = false
+
     func applicationDidFinishLaunching(_ notification: Notification) {
+        Self.hasLaunched = true
         NSWindow.allowsAutomaticWindowTabbing = false
         TIPILocalServer.shared.update()
         MBX.shared.setAttached(JoystickPortDevice.current == .mbx)
@@ -80,6 +84,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             Automation.report("Folder \(url.path)")
         } else if (EmulatorStateModel.isStateFile(url)) {
             EmulatorStateModel.shared.openStateURL(url)
+        } else if (FavoritesModel.isFavoriteFile(url)) {
+            FavoritesModel.shared.openURL(url)
         } else if (DiskDrivesModel.isDiskImage(url)) {
             DiskDrivesModel.shared.openDiskImageURL(url)
         } else if (TapeDecksModel.isTape(url)) {
@@ -94,7 +100,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// A folder, or a file whose extension says what it is
     @MainActor static func isKnownType(_ url: URL) -> Bool {
         url.hasDirectoryPath || url.pathExtension.lowercased() == "rpk" || BinModule.isBin(url) || DiskDrivesModel.isDiskImage(url)
-            || TapeDecksModel.isTape(url) || EmulatorStateModel.isStateFile(url)
+            || TapeDecksModel.isTape(url) || EmulatorStateModel.isStateFile(url) || FavoritesModel.isFavoriteFile(url)
     }
 }
 
@@ -186,6 +192,7 @@ struct TiMacApp: App {
             EmulatorCommands()
             DiskCommands()
             TapeCommands()
+            FavoritesCommands()
             AutomationCommands()
         }
 
@@ -237,6 +244,14 @@ struct TiMacApp: App {
         }
         .windowResizability(.contentSize)
         .keyboardShortcut("d", modifiers: [.command, .shift])
+
+        Window("Favorites", id: AppWindowId.favorites.rawValue) {
+            FavoritesView()
+                .frame(minWidth: 620, minHeight: 320)
+                .onAppear {
+                    handleWindowOnAppear(.favorites)
+                }
+        }
 
         Window("GPL Explorer", id: AppWindowId.gplExplorer.rawValue) {
             GPLView()

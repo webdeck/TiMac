@@ -471,10 +471,12 @@ extension NSApplication {
     }
 
     /// Runs the action now, or once no modal alert or panel is up (checked every half second).
-    /// Files opened from Finder use it, so each one's alert waits for the one before it.
+    /// Files opened from Finder use it, so each one's alert waits for the one before it. One that
+    /// starts the app also waits for the launch to finish, which its alert would hold up.
     func performWhenNoModal(_ action: @escaping () -> Void) {
-        if (isShowingModal) {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [self] in
+        let isLaunched = AppDelegate.hasLaunched
+        if (isShowingModal || !isLaunched) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + (isLaunched ? 0.5 : 0.1)) { [self] in
                 performWhenNoModal(action)
             }
         } else {

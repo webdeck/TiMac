@@ -40,6 +40,7 @@
 		75E81AA53048DE755547942B /* MCPIDETool.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6A812114ACE138527BEFEBEB /* MCPIDETool.swift */; };
 		422BFE8A5A4D4220B81BCB55 /* MCPSCSITool.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2BBC4E6F8E0C4881BE87A380 /* MCPSCSITool.swift */; };
 		CF7A0003B5E94C1D8A2F6E01 /* MCPCF7Tool.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF7A0004B5E94C1D8A2F6E01 /* MCPCF7Tool.swift */; };
+		F935A87C985BEFEF91BC068C /* MCPFavoritesTool.swift in Sources */ = {isa = PBXBuildFile; fileRef = 72D44776DFD78B7817C5280B /* MCPFavoritesTool.swift */; };
 		7CD06ED092D6351A9353C4F6 /* HeatMapView.swift in Sources */ = {isa = PBXBuildFile; fileRef = FF5891ADA9CD00C4D7F3383A /* HeatMapView.swift */; };
 		8014E43814518AA6CF9951CC /* SpeechLog.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4FB7E6B70E2F856037B01EA6 /* SpeechLog.swift */; };
 		81031323F8FE971DA2B17181 /* Serial/SerialPrinter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 75A55ABCD859047D385893D8 /* Serial/SerialPrinter.swift */; };
@@ -81,6 +82,7 @@
 		BC5541042B6D5F9D001CF9C9 /* AppModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC5541032B6D5F9D001CF9C9 /* AppModel.swift */; };
 		BC5592802B6F4EDD00EDC0F8 /* TMS9900ViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC55927F2B6F4EDD00EDC0F8 /* TMS9900ViewModel.swift */; };
 		BC5592822B6F5C7F00EDC0F8 /* TiMacViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC5592812B6F5C7F00EDC0F8 /* TiMacViewModel.swift */; };
+		AAA165769B797B3BD8D205C2 /* FavoritesModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2691672798D1BB75AD8EAE2 /* FavoritesModel.swift */; };
 		2EF357FCC8DDD0CE61C7F0B0 /* ScreenSpeaker.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6D2A6DA478B3CB16A6468490 /* ScreenSpeaker.swift */; };
 		BC5592842B6F5D7C00EDC0F8 /* RefreshableViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC5592832B6F5D7C00EDC0F8 /* RefreshableViewModel.swift */; };
 		BC59F6C230AD252C00622E48 /* Quartz.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = BC59F6C130AD252B00622E48 /* Quartz.framework */; };
@@ -148,6 +150,7 @@
 		BCCA55E80000000100C0FFEE /* CassettePort.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCCA55E70000000100C0FFEE /* CassettePort.swift */; };
 		BCCA55E80000000200C0FFEE /* TapeDecksModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCCA55E70000000200C0FFEE /* TapeDecksModel.swift */; };
 		BCCA55E80000000300C0FFEE /* TapeCommands.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCCA55E70000000300C0FFEE /* TapeCommands.swift */; };
+		A7ADAD58AB4C2DBE6E84DC61 /* FavoritesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0FAF65FD9F853D1A5E5B1B4C /* FavoritesView.swift */; };
 		BCD0C5000000000000000002 /* README.md in Resources */ = {isa = PBXBuildFile; fileRef = BCD0C5000000000000000001 /* README.md */; };
 		BCD0C5000000000000000004 /* LICENSE.md in Resources */ = {isa = PBXBuildFile; fileRef = BCD0C5000000000000000003 /* LICENSE.md */; };
 		BCD0C5000000000000000006 /* Apache-2.0.txt in Resources */ = {isa = PBXBuildFile; fileRef = BCD0C5000000000000000005 /* Apache-2.0.txt */; };
@@ -254,6 +257,7 @@
 		6A812114ACE138527BEFEBEB /* MCPIDETool.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MCPIDETool.swift; sourceTree = "<group>"; };
 		2BBC4E6F8E0C4881BE87A380 /* MCPSCSITool.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MCPSCSITool.swift; sourceTree = "<group>"; };
 		CF7A0004B5E94C1D8A2F6E01 /* MCPCF7Tool.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MCPCF7Tool.swift; sourceTree = "<group>"; };
+		72D44776DFD78B7817C5280B /* MCPFavoritesTool.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MCPFavoritesTool.swift; sourceTree = "<group>"; };
 		73772640658126849D0F6403 /* CRULog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CRULog.swift; sourceTree = "<group>"; };
 		88F5F61041A09D7C0107B6F9 /* HostDevices.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HostDevices.swift; sourceTree = "<group>"; };
 		0F32FF3953B9A77250A3B3B7 /* DebugOpcodes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DebugOpcodes.swift; sourceTree = "<group>"; };
@@ -299,6 +303,7 @@
 		BC5541032B6D5F9D001CF9C9 /* AppModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppModel.swift; sourceTree = "<group>"; };
 		BC55927F2B6F4EDD00EDC0F8 /* TMS9900ViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TMS9900ViewModel.swift; sourceTree = "<group>"; };
 		BC5592812B6F5C7F00EDC0F8 /* TiMacViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TiMacViewModel.swift; sourceTree = "<group>"; };
+		E2691672798D1BB75AD8EAE2 /* FavoritesModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FavoritesModel.swift; sourceTree = "<group>"; };
 		6D2A6DA478B3CB16A6468490 /* ScreenSpeaker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScreenSpeaker.swift; sourceTree = "<group>"; };
 		BC5592832B6F5D7C00EDC0F8 /* RefreshableViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RefreshableViewModel.swift; sourceTree = "<group>"; };
 		BC59F6BF30AD252B00622E48 /* TIFilePreview.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = TIFilePreview.appex; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -366,6 +371,7 @@
 		BCCA55E70000000100C0FFEE /* CassettePort.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CassettePort.swift; sourceTree = "<group>"; };
 		BCCA55E70000000200C0FFEE /* TapeDecksModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TapeDecksModel.swift; sourceTree = "<group>"; };
 		BCCA55E70000000300C0FFEE /* TapeCommands.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TapeCommands.swift; sourceTree = "<group>"; };
+		0FAF65FD9F853D1A5E5B1B4C /* FavoritesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FavoritesView.swift; sourceTree = "<group>"; };
 		BCD0C5000000000000000001 /* README.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = README.md; sourceTree = SOURCE_ROOT; };
 		BCD0C5000000000000000003 /* LICENSE.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = LICENSE.md; sourceTree = SOURCE_ROOT; };
 		BCD0C5000000000000000005 /* Apache-2.0.txt */ = {isa = PBXFileReference; lastKnownFileType = text; name = "Apache-2.0.txt"; path = "licenses/Apache-2.0.txt"; sourceTree = SOURCE_ROOT; };
@@ -594,6 +600,7 @@
 				6A812114ACE138527BEFEBEB /* MCPIDETool.swift */,
 				2BBC4E6F8E0C4881BE87A380 /* MCPSCSITool.swift */,
 				CF7A0004B5E94C1D8A2F6E01 /* MCPCF7Tool.swift */,
+				72D44776DFD78B7817C5280B /* MCPFavoritesTool.swift */,
 				BC9ADA052B5E31A80087E044 /* Views */,
 				BC9ADA062B5E31B20087E044 /* Models */,
 				BC55927E2B6F4E1200EDC0F8 /* Emulator */,
@@ -644,6 +651,7 @@
 				B6AD7FF6CC57D28945CF81E5 /* HexEditCommands.swift */,
 				BC6A088E30AD1A0300D20DA3 /* DiskCommands.swift */,
 				BCCA55E70000000300C0FFEE /* TapeCommands.swift */,
+				0FAF65FD9F853D1A5E5B1B4C /* FavoritesView.swift */,
 				BC59F70130AD5A5500622E48 /* DiskExplorerView.swift */,
 				BCDA5D2630AD5DEC00646F21 /* DiskCatalogPanelPreview.swift */,
 				BC99B3EF30B13435003EE9BE /* ModuleExplorerView.swift */,
@@ -664,6 +672,7 @@
 				BC5541032B6D5F9D001CF9C9 /* AppModel.swift */,
 				BC5592832B6F5D7C00EDC0F8 /* RefreshableViewModel.swift */,
 				BC5592812B6F5C7F00EDC0F8 /* TiMacViewModel.swift */,
+				E2691672798D1BB75AD8EAE2 /* FavoritesModel.swift */,
 				6D2A6DA478B3CB16A6468490 /* ScreenSpeaker.swift */,
 				BC55927F2B6F4EDD00EDC0F8 /* TMS9900ViewModel.swift */,
 				0D07B74A2B53AB6105B198D4 /* CRUViewModel.swift */,
@@ -893,6 +902,7 @@
 				BCFCFBA63334E10FCC034710 /* EmulatorStateModel.swift in Sources */,
 				0B1EC70003A54C1D8A2F6E01 /* ObjectFileModel.swift in Sources */,
 				BC5592822B6F5C7F00EDC0F8 /* TiMacViewModel.swift in Sources */,
+				AAA165769B797B3BD8D205C2 /* FavoritesModel.swift in Sources */,
 				2EF357FCC8DDD0CE61C7F0B0 /* ScreenSpeaker.swift in Sources */,
 				BCC2644D2C51F56B0045A334 /* SettingsView.swift in Sources */,
 				0433FC111E80EAA707D3C0A8 /* KeyboardSettingsView.swift in Sources */,
@@ -903,6 +913,7 @@
 				75E81AA53048DE755547942B /* MCPIDETool.swift in Sources */,
 				422BFE8A5A4D4220B81BCB55 /* MCPSCSITool.swift in Sources */,
 				CF7A0003B5E94C1D8A2F6E01 /* MCPCF7Tool.swift in Sources */,
+				F935A87C985BEFEF91BC068C /* MCPFavoritesTool.swift in Sources */,
 				BC6A087430ACD65400D20DA3 /* FinalGROM99Board.swift in Sources */,
 				BC5592842B6F5D7C00EDC0F8 /* RefreshableViewModel.swift in Sources */,
 				BC93DB1630BB72CC005CC9EF /* TMS9900Disassembler.swift in Sources */,
@@ -1040,6 +1051,7 @@
 				BCC44B212B705F96009665E0 /* TMS9918AVDP.swift in Sources */,
 				BC6A088F30AD1A0300D20DA3 /* DiskCommands.swift in Sources */,
 				BCCA55E80000000300C0FFEE /* TapeCommands.swift in Sources */,
+				A7ADAD58AB4C2DBE6E84DC61 /* FavoritesView.swift in Sources */,
 				BC893F6E30BCD59200793192 /* UberGROMBoard.swift in Sources */,
 				CE94C0D00E1688592957330E /* Grommy2.swift in Sources */,
 				6A1C0E2F9D4B4A7E8F3C2D10 /* GRAMKracker.swift in Sources */,

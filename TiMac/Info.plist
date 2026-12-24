@@ -46,6 +46,18 @@
 		</dict>
 		<dict>
 			<key>CFBundleTypeName</key>
+			<string>TiMac Favorite</string>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>LSHandlerRank</key>
+			<string>Owner</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>com.webdeck.timac.favorite</string>
+			</array>
+		</dict>
+		<dict>
+			<key>CFBundleTypeName</key>
 			<string>TI-99/4A Cassette Tape</string>
 			<key>CFBundleTypeRole</key>
 			<string>Editor</string>
@@ -96,6 +108,23 @@
 				<key>public.filename-extension</key>
 				<array>
 					<string>tistate</string>
+				</array>
+			</dict>
+		</dict>
+		<dict>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.data</string>
+			</array>
+			<key>UTTypeDescription</key>
+			<string>TiMac Favorite</string>
+			<key>UTTypeIdentifier</key>
+			<string>com.webdeck.timac.favorite</string>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>tifavorite</string>
 				</array>
 			</dict>
 		</dict>

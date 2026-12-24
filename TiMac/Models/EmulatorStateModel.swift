@@ -89,18 +89,40 @@ struct EmulatorSnapshot: Codable {
 }
 
 
+/// Every setting and what's inserted, without the machine's state: a favorite (`Favorite`), and the
+/// part of a saved state that is applied first.
+struct EmulatorSetup: Codable {
+    var appVersion: String
+    var saved: Date
+    /// As in `EmulatorSnapshot`
+    var settings: Data
+    var media: [String: EmulatorSnapshot.MediaFile]
+    var consoleModel: String
+    var vdpType: String
+    var screen: Data?
+    var cartridge: String?
+
+    func readSettings() throws -> [String: Any] {
+        guard let settings = try PropertyListSerialization.propertyList(from: settings, format: nil) as? [String: Any] else {
+            throw StateError("Its settings are unreadable.")
+        }
+        return settings
+    }
+}
+
+
 @MainActor
 final class EmulatorStateModel {
     static let shared = EmulatorStateModel()
 
     static let stateType = UTType(exportedAs: "com.webdeck.timac.state", conformingTo: .data)
 
-    /// Settings that aren't saved or restored: the Mac's folders, the windows' places and the joystick controls
+    /// Settings that aren't saved or restored: the Mac's folders, the recent files, Sparkle's (SU), the windows' places and the joystick controls
     private static let localKeys: Set<String> = [
         BIOSStore.folderBookmarkKey, "DiskPreviewFolderBookmarks", SettingsView.tabKey, "EmulatorWindowScale", ScreenSpeaker.speaksChangesKey,
         SettingsModel.breakpoints, KeyboardMatrix.joystickKeysKey, KeyboardMatrix.keyMapKeys[0], KeyboardMatrix.keyMapKeys[1], KeyboardMatrix.alphaLockOppositeKey, GameControllerJoysticks.buttonActionsKey, GameControllerJoysticks.mbxButtonActionsKey, "Debug", "MCPServer", "MCPPort", "AutomationMenu",
     ]
-    private static let localPrefixes = ["NS", "Apple", "com.apple.", "com_apple_", SerialConnections.defaultsPrefix]
+    private static let localPrefixes = ["NS", "Apple", "com.apple.", "com_apple_", "SU", "Recent", SerialConnections.defaultsPrefix]
 
     /// The settings that are bookmarks of files in the drives and cartridge port
     static var mediaKeys: [String] {
@@ -108,6 +130,7 @@ final class EmulatorStateModel {
             + (1...MyarcHFDC.floppyCount).map { "HFDCFloppyBookmark\($0)" }
             + (1...MyarcHFDC.hardDiskCount).map { "HFDCHardDiskBookmark\($0)" }
             + (1...CassettePort.driveCount).map { "CassetteBookmark\($0)" }
+            + (0..<2).map(DiskDrivesModel.ideBookmarkKey)
             + (0..<WHTSCSI.deviceCount).map(DiskDrivesModel.scsiBookmarkKey)
             + [DiskDrivesModel.cfBookmarkKey]
     }
@@ -159,32 +182,13 @@ final class EmulatorStateModel {
         guard !cpu.isRunning else {
             throw StateError("Pause the emulator first.")
         }
-        DiskDrivesModel.shared.flushAll()
-        TapeDecksModel.shared.flushAll()
-        CartridgeModel.shared.loadedModule?.saveRAM()
-
-        let defaults = UserDefaults.standard.persistentDomain(forName: Self.domainName) ?? [:]
-        let settings = defaults.filter { Self.isSaved($0.key) }
-        let settingsData = try PropertyListSerialization.data(fromPropertyList: settings, format: .binary, options: 0)
-        var media: [String: EmulatorSnapshot.MediaFile] = [:]
-        for key in Self.mediaKeys {
-            if let bookmark = defaults[key] as? Data, let file = Self.mediaFile(bookmark) {
-                media[key] = file
-            }
-        }
-
+        let setup = try currentSetup()
         let bus = MemoryBus.shared
         let vdp = try VDP.current.saveState()
-        let screen = VDP.current.latestFrame(ifNewerThan: -1)?.image.flatMap {
-            NSBitmapImageRep(cgImage: $0).representation(using: .png, properties: [:])
-        }
-        let cartridge = Self.cartridgeTitle()
         let snapshot = cpu.synchronized {
             EmulatorSnapshot(
-                appVersion: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "",
-                saved: Date(), settings: settingsData, media: media,
-                consoleModel: Console.current.rawValue, vdpType: VDP.currentType.rawValue,
-                screen: screen, cartridge: cartridge,
+                appVersion: setup.appVersion, saved: setup.saved, settings: setup.settings, media: setup.media,
+                consoleModel: setup.consoleModel, vdpType: setup.vdpType, screen: setup.screen, cartridge: setup.cartridge,
                 cpu: cpu.savedState, bus: bus.savedState, sams: bus.sams.savedState, cru: TMS9901CRU.shared.savedState,
                 vdp: vdp, sound: TMS9919Sound.shared.savedState,
                 speech: TMS5220Speech.shared.savedState, mouse: MechatronicsMouse.shared.savedState,
@@ -197,6 +201,32 @@ final class EmulatorStateModel {
                 forti: FORTi.shared.savedState)
         }
         try snapshot.encoded().write(to: url, options: .atomic)
+    }
+
+    /// The settings and media now in use. Changed disks, tapes and cartridge RAM are written back first.
+    func currentSetup() throws -> EmulatorSetup {
+        flushMedia()
+        let defaults = UserDefaults.standard.persistentDomain(forName: Self.domainName) ?? [:]
+        let settings = try PropertyListSerialization.data(fromPropertyList: defaults.filter { Self.isSaved($0.key) }, format: .binary, options: 0)
+        var media: [String: EmulatorSnapshot.MediaFile] = [:]
+        for key in Self.mediaKeys {
+            if let bookmark = defaults[key] as? Data, let file = Self.mediaFile(bookmark) {
+                media[key] = file
+            }
+        }
+        let screen = VDP.current.latestFrame(ifNewerThan: -1)?.image.flatMap {
+            NSBitmapImageRep(cgImage: $0).representation(using: .png, properties: [:])
+        }
+        return EmulatorSetup(appVersion: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "",
+                             saved: Date(), settings: settings, media: media,
+                             consoleModel: Console.current.rawValue, vdpType: VDP.currentType.rawValue,
+                             screen: screen, cartridge: Self.cartridgeTitle())
+    }
+
+    private func flushMedia() {
+        DiskDrivesModel.shared.flushAll()
+        TapeDecksModel.shared.flushAll()
+        CartridgeModel.shared.loadedModule?.saveRAM()
     }
 
     /// The file a bookmark refers to, with its size and date
@@ -315,16 +345,13 @@ final class EmulatorStateModel {
         return alert.runModal() == .alertFirstButtonReturn
     }
 
-    /// Settings first, then the console they configure, then the media, then each chip's state.
-    private func apply(_ snapshot: EmulatorSnapshot, settings: [String: Any]) -> [String] {
-        var warnings = mediaWarnings(snapshot.media, settings: settings)
-        // A paste can't go on: the keys it holds are released below, and it would wait for them forever
+    /// The settings, the console they configure (reset), then the media. Returns what couldn't be set
+    /// up as saved. `isExact`: a saved state, which also needs the media unchanged since.
+    func applySetup(_ setup: EmulatorSetup, settings: [String: Any], isExact: Bool) -> [String] {
+        var warnings = mediaWarnings(setup.media, settings: settings, isExact: isExact)
+        // A paste can't go on: the keys it holds are released after, and it would wait for them forever
         TextPaster.shared.stop()
-
-        // Nothing waiting to be written is lost
-        DiskDrivesModel.shared.flushAll()
-        TapeDecksModel.shared.flushAll()
-        CartridgeModel.shared.loadedModule?.saveRAM()
+        flushMedia()    // nothing waiting to be written is lost
 
         let defaults = UserDefaults.standard
         let current = defaults.persistentDomain(forName: Self.domainName) ?? [:]
@@ -335,18 +362,26 @@ final class EmulatorStateModel {
             defaults.set(value, forKey: key)
         }
 
-        let cpu = TMS9900CPU.shared
-        cpu.resetSystem {
+        TMS9900CPU.shared.resetSystem {
             SettingsModel.applySavedSettings()
         }
         CartridgeModel.shared.reloadFromDefaults()
         DiskDrivesModel.shared.reloadFromDefaults()
         TapeDecksModel.shared.reloadFromDefaults()
 
-        if (Console.current.rawValue != snapshot.consoleModel) {
-            let saved = ConsoleModel(rawValue: snapshot.consoleModel)?.title ?? snapshot.consoleModel
+        if (Console.current.rawValue != setup.consoleModel) {
+            let saved = ConsoleModel(rawValue: setup.consoleModel)?.title ?? setup.consoleModel
             warnings.append("The \(saved)'s ROMs aren't in the BIOS folder: it starts as the \(Console.current.title).")
         }
+        return warnings
+    }
+
+    /// The setup, then each chip's state.
+    private func apply(_ snapshot: EmulatorSnapshot, settings: [String: Any]) -> [String] {
+        let setup = EmulatorSetup(appVersion: snapshot.appVersion, saved: snapshot.saved, settings: snapshot.settings, media: snapshot.media,
+                                  consoleModel: snapshot.consoleModel, vdpType: snapshot.vdpType)
+        var warnings = applySetup(setup, settings: settings, isExact: true)
+        let cpu = TMS9900CPU.shared
         let bus = MemoryBus.shared
         cpu.synchronized {
             bus.restore(snapshot.bus)
@@ -397,7 +432,7 @@ final class EmulatorStateModel {
     }
 
     /// The media files that are gone or have changed since the state was saved
-    private func mediaWarnings(_ media: [String: EmulatorSnapshot.MediaFile], settings: [String: Any]) -> [String] {
+    private func mediaWarnings(_ media: [String: EmulatorSnapshot.MediaFile], settings: [String: Any], isExact: Bool) -> [String] {
         var warnings: [String] = []
         for key in Self.mediaKeys {
             guard let saved = media[key] else {
@@ -405,9 +440,10 @@ final class EmulatorStateModel {
             }
             let name = (saved.path as NSString).lastPathComponent
             guard let bookmark = settings[key] as? Data, let now = Self.mediaFile(bookmark), now.size != nil else {
-                warnings.append("\(name) is missing, so its drive is empty.")
+                warnings.append("\(name) is missing, so \(key == "loadedModuleBookmark" ? "no cartridge is inserted" : "its drive is empty").")
                 continue
             }
+            guard isExact else { continue }
             let isSameDate = (now.modified == nil && saved.modified == nil)
                 || (now.modified.flatMap { a in saved.modified.map { abs(a.timeIntervalSince($0)) < 0.001 } } ?? false)
             if (now.size != saved.size || !isSameDate) {
