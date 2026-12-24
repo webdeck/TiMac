@@ -3,4 +3,3 @@
 Things that need Mike, collected while the stages for `docs/follow-ups.md` and the feature gaps are built. Remove an entry once it's handled.
 
 - **Betas:** decide whether to release one after the small items and tools, and one after the cards.
-- **GCC map file, if you have one.** The `.elf` reader is proven with a real program, but no linker map (`-Map`) was on this Mac, so that reader has only been tested with made-up text. Load one with Load Symbols… and see that its labels appear.

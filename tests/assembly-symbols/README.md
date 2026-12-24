@@ -112,7 +112,10 @@ The formats are checked by `tools/object-loader-check/run.sh`; `-real <listing o
 
 1. Load Symbols… with an Asm994a listing of the 4A's console ROM (`ROM-4A.lst`). Expected: 888 console ROM symbols, and the CPU Explorer shows its labels.
 2. Insert a cartridge built with GCC, then load its `.elf`. Expected: its symbols, with functions' names in the CPU Explorer; another cartridge's is refused.
-3. Load an object file beside its Asm994a listing of the same name. Expected: the symbols load with it.
+3. Build the cartridge in `gcc/` with tms9900-gcc (github.com/mburkley/tms9900-gcc): `make -C tests/assembly-symbols/gcc TOOLS=<its bin folder> OUT=<a folder outside the repository>`. Insert `gcctest.bin` and choose GCC TEST. Expected: `GCC SUM 5050`.
+   - Load Symbols… with `gcctest.map`. Expected: 13 symbols. A PC breakpoint on `add_up`, then a reset and GCC TEST again, stops at it, and the CPU Explorer shows `BL   @add_up` and the label `add_up`.
+   - `tools/object-loader-check/run.sh -map <gcctest.map> <gcctest.elf>`. Expected: `All passed`; only static functions and `start.asm`'s local labels are "only in the ELF". Repeat with `FLAGS="-Os -ffunction-sections"` in another folder, which adds libgcc's symbols.
+4. Load an object file beside its Asm994a listing of the same name. Expected: the symbols load with it.
 
 ## GenASM and GenLINK (Geneve)
 

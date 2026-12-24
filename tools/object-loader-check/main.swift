@@ -797,7 +797,7 @@ let genlinkFile = SymbolFile(name: "TESTS", bytes: genlinkDebug)!
 check(genlinkFile.symbols.map(\.name) == ["HERE", "MAX"] && genlinkFile.symbols[0].value == 0x404 && genlinkFile.symbols[1].isEquate, "GenLINK debug file")
 for length in 0..<genlinkDebug.count { _ = SymbolFile(name: "TESTS", bytes: Array(genlinkDebug.prefix(length))) }
 
-// GCC: a map, and an ELF of two banks at >6000 with data in RAM
+// GCC: a map in an older linker's columns, one from tests/assembly-symbols/gcc with C++ lines added, and an ELF of two banks at >6000 with data in RAM
 let gccMap = symbolFile("GAME", """
 Memory Configuration
 Linker script and memory map
@@ -809,6 +809,26 @@ Linker script and memory map
                 0x000000000000a192                _end = .
 """)
 check(values(gccMap) == ["_end=a192", "_start=6040"], "GCC map \(values(gccMap))")
+let gcc14Map = symbolFile("GAME", """
+rom              0x00006000         0x00002000         xr
+Linker script and memory map
+.text           0x00006000      0x1c8
+ .text          0x00006000       0x4c start.o
+                0x0000601a                _start
+ .text.show_number
+                0x0000606e       0x9e main.o
+                0x0000606e                show_number
+                0x0000634a                add_up(unsigned int)
+                0x00006360                game::draw(char const*, int)
+                0x000061c8                        . = ALIGN (0x2)
+.data           0x0000a000        0xa load address 0x000061c8
+                0x0000a00a                        __data_end = .
+                0x000061c8                        __data_load = LOADADDR (.data)
+ *fill*         0x0000a009        0x1 
+                [!provide]                        PROVIDE (unused_name = .)
+""")
+check(values(gcc14Map) == ["__data_end=a00a", "__data_load=61c8", "_start=601a", "add_up=634a", "game::draw=6360", "show_number=606e"],
+      "GCC 14 map \(values(gcc14Map))")
 func elf(_ type: Int = 2) -> [UInt8] {
     func be(_ value: Int, _ size: Int) -> [UInt8] { (0..<size).reversed().map { UInt8(value >> ($0 * 8) & 255) } }
     let strings = Array("\0start\0two\0data\0L4\0NUM\0".utf8)
@@ -840,6 +860,18 @@ if let index = CommandLine.arguments.firstIndex(of: "-real") {
     let wrong = bytes.keys.filter { !(image.indices.contains($0 - base) && image[$0 - base] == bytes[$0]) }.sorted().prefix(8)
     print("differing:", wrong.map { String($0, radix: 16) }.joined(separator: " "))
     print("\(file.symbols.count) symbols, \(file.source.count) statements, \(same) of \(bytes.count) bytes match; cartridge \(file.isCartridge), console \(file.isConsole)")
+}
+
+// `-map <linker map> <ELF>`: a real map's symbols against those of the program it was written with. C++ names differ, since
+// the ELF has them mangled.
+if let index = CommandLine.arguments.firstIndex(of: "-map") {
+    let files = CommandLine.arguments[(index + 1)...].prefix(2).map { path in
+        // A map doesn't tell a constant from an address
+        Set(SymbolFile(name: "X", bytes: Array(try! Data(contentsOf: URL(fileURLWithPath: path))))!.symbols.map { "\($0.name)=\(String($0.value, radix: 16))" })
+    }
+    print("map: \(files[0].sorted().joined(separator: " "))")
+    print("only in the ELF: \(files[1].subtracting(files[0]).sorted().joined(separator: " "))")
+    check(!files[0].isEmpty && files[0].isSubset(of: files[1]), "map symbols the ELF doesn't have: \(files[0].subtracting(files[1]).sorted())")
 }
 
 print(failures == 0 ? "All passed" : "\(failures) failed")
