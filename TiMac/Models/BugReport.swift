@@ -4,6 +4,7 @@
 //
 //  Help > Report a Bug…: one .zip with what's needed to investigate (the user's description, the
 //  Mac and app versions, settings, a saved state, the screen, recent output, the disk command log,
+//  crash reports,
 //  and the loaded media's names and SHA-1s, never their contents), then a prefilled GitHub issue.
 //  See docs/bug-reports.md.
 //
@@ -170,6 +171,7 @@ enum BugReport {
         }
         try write(settingsText(), "settings.txt")
         try copyLogFiles(to: folder)
+        try copyCrashReports(to: folder)
         return reportText(description)
     }
 
@@ -295,6 +297,31 @@ enum BugReport {
     private static func mediaBookmarks() -> [(slot: String, bookmark: Data)] {
         EmulatorStateModel.mediaKeys.compactMap { key in
             UserDefaults.standard.data(forKey: key).map { (slotName(key), $0) }
+        }
+    }
+    /// The newest 5 crash reports macOS wrote for this app. It moves the ones sent to Apple to Retired.
+    /// The sandbox lets the app read this folder through an exception in TiMac.entitlements.
+    private static func copyCrashReports(to folder: URL) throws {
+        guard let home = getpwuid(getuid())?.pointee.pw_dir else { return }
+        let reports = URL(fileURLWithPath: String(cString: home)).appendingPathComponent("Library/Logs/DiagnosticReports", isDirectory: true)
+        let files = [reports, reports.appendingPathComponent("Retired", isDirectory: true)]
+            .flatMap { (try? FileManager.default.contentsOfDirectory(at: $0, includingPropertiesForKeys: nil)) ?? [] }
+            .filter { $0.lastPathComponent.hasPrefix("TiMac-") && $0.pathExtension == "ips" }
+            .sorted { $0.lastPathComponent > $1.lastPathComponent }  // the name holds the date
+        // The first line is a JSON header. Its bundle ID tells TiMac from the test build
+        let texts = Array(files.lazy.compactMap { file -> (name: String, text: String)? in
+            guard let text = try? String(contentsOf: file, encoding: .utf8), let header = text.split(separator: "\n").first,
+                  let json = try? JSONSerialization.jsonObject(with: Data(header.utf8)) as? [String: Any],
+                  json["bundleID"] as? String == Bundle.main.bundleIdentifier else { return nil }
+            return (file.lastPathComponent, text)
+        }.prefix(5))
+        guard !texts.isEmpty else { return }
+        let destination = folder.appendingPathComponent("crashes", isDirectory: true)
+        try FileManager.default.createDirectory(at: destination, withIntermediateDirectories: true)
+        for (name, text) in texts {
+            // JSON may write / as \/, which would hide the home folder from redact
+            try redact(text.replacingOccurrences(of: "\\/", with: "/"))
+                .write(to: destination.appendingPathComponent(name), atomically: true, encoding: .utf8)
         }
     }
 

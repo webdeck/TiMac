@@ -477,7 +477,7 @@ TiMac also includes a Quick Look extension for the Finder.  If you select a save
 
 ## Reporting Bugs
 
-Choose **Help** > **Report a Bug…**.  The emulator pauses while you describe what happened and how to make it happen again.  **Save Report…** saves a `.zip` file and opens a new GitHub issue with your description filled in; drag the `.zip` file into the issue before submitting it.  The file holds a saved state, the screen, your settings, recent log output, and the names and checksums of the inserted cartridge, disks, and tapes, but not the files themselves.  Your home folder's name is removed from the text files.
+Choose **Help** > **Report a Bug…**.  The emulator pauses while you describe what happened and how to make it happen again.  **Save Report…** saves a `.zip` file and opens a new GitHub issue with your description filled in; drag the `.zip` file into the issue before submitting it.  The file holds a saved state, the screen, your settings, recent log output, TiMac's latest crash reports from macOS, and the names and checksums of the inserted cartridge, disks, and tapes, but not the files themselves.  Your home folder's name is removed from the text files.
 
 ## Updates
 

@@ -22,12 +22,13 @@
 | `log.txt` | The last 2000 lines of stdout and stderr (`LogRing`, below) |
 | `disk-commands.txt` | `DiskCommandLog`, when not empty |
 | `logs/` | The last 64 KB of each swift-log file in the container's `Library/Logs` written since launch |
+| `crashes/` | The newest 5 of macOS's crash reports (`TiMac-*.ips`) for this bundle ID, from `~/Library/Logs/DiagnosticReports` and its `Retired` folder. The sandbox needs the read-only exception for that folder in `TiMac.entitlements` |
 
 Media contents never go in the zip: cartridge, disk and tape images are often copyrighted. Match them by SHA-1.
 
 ## Privacy
 
-Text files replace the home folder (the real one and the sandbox container's) with `~`. The `.tistate` still has full media paths; the window says the report holds file names.
+Text files replace the home folder (the real one and the sandbox container's) with `~`. The crash reports' `\/` is written as `/` first, so the replacement finds the paths; they keep macOS's anonymous `crashReporterKey`. The `.tistate` still has full media paths; the window says the report holds file names.
 
 ## LogRing
 
