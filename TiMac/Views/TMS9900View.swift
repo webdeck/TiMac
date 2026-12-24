@@ -73,6 +73,10 @@ struct TMS9900View: View {
                         CPUHexField(model: model, value: \.gromAddress)
                         Spacer()
                     }
+
+                    Spacer().frame(height: 20)
+
+                    TMS9900CycleCounter(model: model)
                 }
 
                 Spacer()
@@ -93,6 +97,29 @@ private struct CPUHexField: View {
     var body: some View {
         HexField(value: Binding(get: { model[keyPath: value] }, set: { model[keyPath: value] = $0 }),
                  isEditable: !model.isRunning)
+    }
+}
+
+
+/// Counts cycles between two addresses, running or stepped.
+private struct TMS9900CycleCounter: View {
+    @Bindable var model: TMS9900ViewModel
+
+    var body: some View {
+        let results = model.cycleResults
+        HStack {
+            Toggle("Count Cycles", isOn: $model.isCountingCycles)
+                .help("Count CPU cycles from the first address until the second is reached")
+            Text("From:").bold()
+            HexField(value: $model.cycleStart, isEditable: true)
+            Text("To:").bold()
+            HexField(value: $model.cycleEnd, isEditable: true)
+            Button("Clear") { model.clearCycleCounter() }
+                .disabled(results.count == 0)
+            Spacer()
+        }
+        Text(verbatim: "Last \(results.last)  Min \(results.minimum)  Max \(results.maximum)  Average \(results.average)  Count \(results.count)")
+            .foregroundColor(model.isCountingCycles ? .primary : .secondary)
     }
 }
 

@@ -597,6 +597,7 @@ There is also a button to export the breakpoints to a file to save for later, an
 - **R0-R15**: The values of the 16 workspace registers.  These are editable when paused.
 - **VDP Address**: Current address used for reading or writing to VDP memory.  This is editable when paused.
 - **GROM Address**: Current address used for reading from GROM memory.  This is editable when paused.
+- **Count Cycles**: Counts the CPU cycles from the **From** address until the **To** address is reached, with the last, minimum, maximum and average counts.  The instruction at **From** is counted, the one at **To** isn't.  Use the same address in both to time a loop.  Interrupts that happen on the way are counted too, so **Min** is the time without one.  Changing an address starts over.
 - **Pause/Resume** button (**Emulator** > **Pause**/**Resume**, `⌘P`): Pauses or resumes CPU execution.  Audio is muted while paused.
 - **Single-Step** button (**Emulator** > **Step**, `⌘S`): Enabled when paused.  Executes the next instruction only.
 - **Step-Over** button (**Emulator** > **Step Over**, `⇧⌘S`): Enabled when paused at a `BL`, `BLWP`, or `XOP` instruction.  Executes the subroutine and pauses after it returns to the caller.

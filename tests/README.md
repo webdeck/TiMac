@@ -29,5 +29,6 @@ In-app tests, run by hand or with the computer-use tools against a built TiMac (
 | `mbx/` | Milton Bradley MBX: TI link, keypad, joysticks, speech, recognition, saved state (`docs/mbx.md`) |
 | `sid-master-99/` | SID Master 99: SID writes, CRU deselect around disk access, Sound Explorer SID tab, MCP, breakpoint, saved state, Settings (`docs/sid-master-99.md`) |
 | `cpu-speed/` | Emulator > Speed, Pause When Inactive, Reset with Scrambled RAM (`docs/settings.md`) |
+| `cycle-counter/` | CPU Explorer's Count Cycles and the `cycles` tool (`docs/ui.md`) |
 
 The built-in TIPI's scripts stay in `tools/` (`test-tipi-web.sh`, `test-tipi-xb.sh`; see `docs/tipi.md`).

@@ -209,7 +209,7 @@ struct TiMacApp: App {
 
         Window("CPU Explorer", id: AppWindowId.cpuExplorer.rawValue) {
             TMS9900View()
-                .fixedWindowContentSize(width: 560, height: 420)
+                .fixedWindowContentSize(width: 560, height: 490)
                 .onAppear {
                     handleWindowOnAppear(.cpuExplorer)
                 }

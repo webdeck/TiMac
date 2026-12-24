@@ -665,6 +665,8 @@ final class TMS9900CPU: @unchecked Sendable {
 
         lock.withLock {
             let instruction = decodeInstruction(isStepping: isStepping)
+            let counter = CycleCounter.shared
+            if (counter.isOn) { counter.willRun(instruction.address) }
             if (instruction.address == GPL.fetchPC) {
                 previousGPLPC = gplPC
                 gplPC = memory.gromCurrentByteAddress
@@ -730,6 +732,7 @@ final class TMS9900CPU: @unchecked Sendable {
                 instruction.cycles += Int((DispatchTime.now().uptimeNanoseconds - start) / nanosecondsPerCycle)
             }
 
+            if (counter.isOn) { counter.didRun(cycles: instruction.cycles) }
             let instructionCycleNS: dispatch_time_t = dispatch_time_t(instruction.cycles) * nanosecondsPerCycle
             let nextInstructionTime: dispatch_time_t = instructionDispatchTime + instructionCycleNS
 
@@ -792,6 +795,7 @@ final class TMS9900CPU: @unchecked Sendable {
             if (hasPendingActions) {
                 runPendingActions()
             }
+            if (CycleCounter.shared.isOn) { CycleCounter.shared.didRun(cycles: cycles) }
             instructionDispatchTime += dispatch_time_t(cycles) * nanosecondsPerCycle
         }
     }

@@ -190,7 +190,7 @@ struct MCPTools {
     /// Replies with a content block (`text(_:)`, or an image) and whether it's an error
     let run: (_ arguments: [String: Any], _ reply: @escaping ([String: Any], Bool) -> Void) -> Void
 
-    static let all: [MCPTools] = [typeText, readScreen, state, peek, poke, open, loadObject, saveState, loadState, openWindow, closeWindow, cru, sound, heatMap, speech, grommy2, gramKracker, pcode, serial, thermal, ide, scsi, cf7, ramDisk, strangeCart, removeCartridge, reset, pause, resume, step, loadInterrupt, screenshot, quit, waitForText, breakpoints, joystick, mbx, menu, pasteboard, alert, ui]
+    static let all: [MCPTools] = [typeText, readScreen, state, peek, poke, open, loadObject, saveState, loadState, openWindow, closeWindow, cru, sound, heatMap, speech, grommy2, gramKracker, pcode, serial, thermal, ide, scsi, cf7, ramDisk, strangeCart, removeCartridge, reset, pause, resume, step, loadInterrupt, cycles, screenshot, quit, waitForText, breakpoints, joystick, mbx, menu, pasteboard, alert, ui]
 
     static func text(_ text: String) -> [String: Any] { ["type": "text", "text": text] }
 
@@ -1742,6 +1742,40 @@ struct MCPTools {
             }
             TMS9900CPU.shared.step(count: count)
             reply(text(pcText()), false)
+        })
+
+    static let cycles = MCPTools(
+        name: "cycles",
+        description: """
+            Counts CPU cycles from one address until another is reached, as the CPU Explorer's Count \
+            Cycles does: the start instruction counts, the end one doesn't, and the same address for \
+            both times a loop. Interrupts on the way count, so the minimum is the time without one. \
+            action state (default): last, minimum, maximum, average and count. start (from, to) clears \
+            the results and counts from then on, clear, stop.
+            """,
+        inputSchema: [
+            "type": "object",
+            "properties": [
+                "action": ["type": "string", "enum": ["state", "start", "clear", "stop"]],
+                "from": ["type": "string", "description": "start: hex address, or a label of the program loaded"],
+                "to": ["type": "string", "description": "start: hex address, or a label of the program loaded"],
+            ],
+        ],
+        run: { arguments, reply in
+            let cpu = TMS9900CPU.shared, counter = CycleCounter.shared
+            switch arguments["action"] as? String ?? "state" {
+            case "start":
+                guard let from = labelArgument(arguments["from"], .pc), let to = labelArgument(arguments["to"], .pc),
+                      from <= 0xffff, to <= 0xffff else {
+                    reply(text("from and to must be hex addresses or labels"), true)
+                    return
+                }
+                cpu.lock.withLock { counter.set(isOn: true, start: UInt16(from), end: UInt16(to)) }
+            case "clear": cpu.lock.withLock { counter.clear() }
+            case "stop": cpu.lock.withLock { counter.set(isOn: false, start: counter.start, end: counter.end) }
+            default: break
+            }
+            reply(text(cpu.lock.withLock { counter.statusText }), false)
         })
 
     static let loadInterrupt = MCPTools(

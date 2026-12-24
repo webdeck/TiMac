@@ -89,6 +89,23 @@ final class TMS9900ViewModel: RefreshableViewModel {
         }
     }
 
+    // The cycle counter works running or paused
+    var isCountingCycles = false { didSet { setCycleCounter() } }
+    var cycleStart: UInt16 = 0 { didSet { setCycleCounter() } }
+    var cycleEnd: UInt16 = 0 { didSet { setCycleCounter() } }
+    private(set) var cycleResults = CycleCounter.Results()
+
+    private func setCycleCounter() {
+        guard !isRefreshing else { return }
+        cpu.lock.withLock { CycleCounter.shared.set(isOn: isCountingCycles, start: cycleStart, end: cycleEnd) }
+        refresh()
+    }
+
+    func clearCycleCounter() {
+        cpu.lock.withLock { CycleCounter.shared.clear() }
+        refresh()
+    }
+
     var debugInstructions: Bool = SettingsModel.getDebugInstructions() {
         didSet {
             guard !isRefreshing else { return }
@@ -141,6 +158,7 @@ final class TMS9900ViewModel: RefreshableViewModel {
         var newRegisters = [UInt16](repeating: 0, count: 16)
         var newVdpAddress: UInt16 = 0
         var newGromAddress: UInt16 = 0
+        var newCycles = (isOn: false, start: UInt16(0), end: UInt16(0), results: CycleCounter.Results())
 
         cpu.lock.withLock {
             newIsRunning = cpu.isRunning
@@ -160,6 +178,8 @@ final class TMS9900ViewModel: RefreshableViewModel {
             }
             newVdpAddress = VDP.current.address
             newGromAddress = cpu.memory.gromAddress
+            let counter = CycleCounter.shared
+            newCycles = (counter.isOn, counter.start, counter.end, counter.results)
         }
 
         isRefreshing = true
@@ -179,5 +199,9 @@ final class TMS9900ViewModel: RefreshableViewModel {
         update(\.registers, to: newRegisters)
         update(\.vdpAddress, to: newVdpAddress)
         update(\.gromAddress, to: newGromAddress)
+        update(\.isCountingCycles, to: newCycles.isOn)
+        update(\.cycleStart, to: newCycles.start)
+        update(\.cycleEnd, to: newCycles.end)
+        update(\.cycleResults, to: newCycles.results)
     }
 }
