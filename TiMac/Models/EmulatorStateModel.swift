@@ -68,6 +68,13 @@ struct EmulatorSnapshot: Codable {
     var sid: SIDMaster99.SavedState?
     /// The FORTi card's four chips, if it's fitted (absent in older files)
     var forti: [TMS9919Sound.SavedState]?
+    /// The multi-cartridge expander's slots 2 to 4 and the slot selected, if it's plugged in (absent in older files)
+    var expander: Expander?
+
+    struct Expander: Codable {
+        var modules: [Module.SavedState?]
+        var active: Int
+    }
 
     private struct Version: Decodable {
         var version: Int
@@ -133,6 +140,7 @@ final class EmulatorStateModel {
             + (0..<2).map(DiskDrivesModel.ideBookmarkKey)
             + (0..<WHTSCSI.deviceCount).map(DiskDrivesModel.scsiBookmarkKey)
             + [DiskDrivesModel.cfBookmarkKey]
+            + (2...MultiCartridge.slotCount).map(MultiCartridge.bookmarkKey)
     }
 
     private init() {}
@@ -192,13 +200,14 @@ final class EmulatorStateModel {
                 cpu: cpu.savedState, bus: bus.savedState, sams: bus.sams.savedState, cru: TMS9901CRU.shared.savedState,
                 vdp: vdp, sound: TMS9919Sound.shared.savedState,
                 speech: TMS5220Speech.shared.savedState, mouse: MechatronicsMouse.shared.savedState,
-                cassette: CassettePort.shared.savedState, module: bus.module?.savedState,
+                cassette: CassettePort.shared.savedState, module: MultiCartridge.shared.modules[0]?.savedState,
                 hfdc: bus.hfdc.savedState, tiFDC: bus.tiFDC.savedState,
                 corcomp: [bus.corcomp, bus.corcompRevA].first(where: \.isEnabled)?.savedState,
                 myarcDDCC: bus.myarcDDCC.isEnabled ? bus.myarcDDCC.savedState : nil,
                 tipi: (bus.dsrMemory[TIPIDSR.cruAddress] as? TIPIDSR)?.savedState,
                 mbx: MBX.shared.savedState, sid: SIDMaster99.shared.savedState,
-                forti: FORTi.shared.savedState)
+                forti: FORTi.shared.savedState,
+                expander: MultiCartridge.shared.isEnabled ? .init(modules: MultiCartridge.shared.modules.dropFirst().map { $0?.savedState }, active: MultiCartridge.shared.active) : nil)
         }
         try snapshot.encoded().write(to: url, options: .atomic)
     }
@@ -226,7 +235,7 @@ final class EmulatorStateModel {
     private func flushMedia() {
         DiskDrivesModel.shared.flushAll()
         TapeDecksModel.shared.flushAll()
-        CartridgeModel.shared.loadedModule?.saveRAM()
+        CartridgeModel.shared.saveCartridgeRAM()
     }
 
     /// The file a bookmark refers to, with its size and date
@@ -384,9 +393,15 @@ final class EmulatorStateModel {
         let cpu = TMS9900CPU.shared
         let bus = MemoryBus.shared
         cpu.synchronized {
+            if let state = snapshot.expander, MultiCartridge.shared.isEnabled {
+                for (module, state) in zip(MultiCartridge.shared.modules.dropFirst(), state.modules) {
+                    if let state = state { module?.restore(state) }
+                }
+                bus.restoreExpander(slot: state.active)
+            }
             bus.restore(snapshot.bus)
             bus.sams.restore(snapshot.sams)
-            if let module = bus.module, let state = snapshot.module {
+            if let module = MultiCartridge.shared.modules[0], let state = snapshot.module {
                 module.restore(state)
             }
             if (VDP.currentType.rawValue == snapshot.vdpType) {
@@ -440,7 +455,7 @@ final class EmulatorStateModel {
             }
             let name = (saved.path as NSString).lastPathComponent
             guard let bookmark = settings[key] as? Data, let now = Self.mediaFile(bookmark), now.size != nil else {
-                warnings.append("\(name) is missing, so \(key == "loadedModuleBookmark" ? "no cartridge is inserted" : "its drive is empty").")
+                warnings.append("\(name) is missing, so \(key == "loadedModuleBookmark" ? "no cartridge is inserted" : key.hasPrefix("MultiCartridge") ? "its slot is empty" : "its drive is empty").")
                 continue
             }
             guard isExact else { continue }
