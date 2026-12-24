@@ -583,7 +583,8 @@ final class TI99SectorDumpFormat: TI99FloppyFormat, @unchecked Sendable {
             tracks = Int(vib[17])
         }
 
-        if (tracks == 0 || heads == 0 || sectorCount == 0) {
+        // Over 36 sectors: Disk Manager 3 writes the track count there when the Hexbus Interface formats
+        if (tracks == 0 || heads == 0 || sectorCount == 0 || sectorCount > 36) {
             haveVIB = false
         }
 
