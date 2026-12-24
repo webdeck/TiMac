@@ -106,6 +106,7 @@ final class MDOSViewModel: RefreshableViewModel {
     // Files
     private(set) var openFiles: [MDOSLog.OpenFile] = []
     private(set) var drives: [MDOSReader.Drive] = []
+    private(set) var hardDisks: [MDOSReader.HardDisk] = []
     private(set) var floppies: [MDOSReader.Floppy] = []
     private(set) var ramDisk: MDOSReader.RAMDisk?
     private(set) var spoolers: [MDOSReader.Spooler] = []
@@ -191,6 +192,7 @@ final class MDOSViewModel: RefreshableViewModel {
             case .calls: break
             case .files:
                 update(\.drives, to: reader.drives)
+                update(\.hardDisks, to: reader.hardDisks)
                 update(\.floppies, to: reader.floppies)
                 update(\.ramDisk, to: reader.ramDisk)
                 update(\.spoolers, to: reader.spoolers)
@@ -221,6 +223,7 @@ final class MDOSViewModel: RefreshableViewModel {
         update(\.pages, to: [])
         update(\.pageCounts, to: "")
         update(\.drives, to: [])
+        update(\.hardDisks, to: [])
         update(\.floppies, to: [])
         update(\.ramDisk, to: nil)
         update(\.spoolers, to: [])

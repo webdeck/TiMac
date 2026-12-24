@@ -652,7 +652,7 @@ Shows the Geneve 9640's operating system, MDOS, at work.  It has been tested wit
 - **Tasks**: each task's page, state and time slices, with the current one marked.  Select one to see its registers, memory map, drives, prompt, path and command line.  While the CPU is paused you can edit them, except the map, the drive and the handles.  Text keeps its length.
 - **Memory**: who has each of the 256 physical pages, and how many are free.  Click a page for details, and **Show in Memory Explorer** to see its bytes.
 - **Calls**: **Record** logs each system call with its arguments and result.  The newest 500 show while recording, and all of the last 10,000 after **Stop**.  Filter by task or library.  Right-click a call to stop the next time it is made.
-- **Files**: the files tasks have open, what each drive is mapped to, the RAM disk and the print spoolers.
+- **Files**: the files tasks have open, what each `DSK` drive is mapped to, the hard disks (`HDS1`–`HDS3` on the HFDC, and the SCSI, IDE or Horizon drive `SCSMAP` has set for each `SCS`), the TIPI, the RAM disk and the print spoolers.
 - **Step Call**: when paused, runs until a task makes its next system call.
 - **Step Over**: when paused at a system call (the **At Call** light is on), runs until it returns to its task, even if other tasks run meanwhile.
 

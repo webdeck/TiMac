@@ -22,6 +22,10 @@ Nothing depends on the version. Physical page 0 is the kernel, and everything el
 - **A task's header page** is the first 8K of its memory: state >0102, slices left >0103, name >0104, saved WP, PC and ST >010C, page list >0112, map >0114, drive >011C, PATH >011E, prompt >0124, command line >0128, drive aliases >012A, handles >016A. Its >F000->F07F are kept at >0180 while another task runs.
 - **Pages:** the memory manager's page, from >200E: counts, the lists of free fast and slow pages, and the shared types.
 - **Drives, RAM disk, spoolers:** the I/O library's code points at its tables from >200A up.
+- **Hard disks:** page >15 (the HFDC's code) has the CRU address of the HFDC MDOS found at >0016 and the SCSI card's at >0018, 0 for none. It starts with "HD", which MDOS clears when there's no HFDC. Page >12 (the SCSI code) has `SCSMAP`'s table at >040A, a word for each `SCSn`: 0 to 6 a SCSI ID, 7 IDE1, 8 and 9 the Horizons at >1400 and >1600, 17 to 24 IDE1 to IDE8. MDOS takes `HDS1` to `HDS3`, and `SCS1` to `SCS6` (`SCS3` in 6.x). These two page numbers are fixed in the source, and the same in 6.50, 6.70 and 7.46.
+- **TIPI:** the first page of library 12 (7.x only) has the enabled flag at >0002 and, at >0008, the CRU address MDOS found the card at, 0 for none.
+
+The list is what MDOS is set to use, not what is inserted. It doesn't say whether a drive has a disk, or whether an IDE card or a Horizon is there.
 
 `GPL` takes the pages for its GROMs, cartridge and TI memory out of these lists (>33->3F and >EC->EF, usually). They show as "In no list", and MDOS's free count leaves them out too.
 

@@ -359,6 +359,47 @@ struct MDOSReader {
         return (1...9).map { Drive(number: $0, mapping: byte(map + $0)) }
     }
 
+    struct HardDisk: Equatable, Identifiable {
+        var name: String
+        var deviceName: String
+        var id: String { name }
+    }
+
+    /// The HFDC's drives, the SCSI, IDE and Horizon disks SCSMAP has set, and the TIPI
+    var hardDisks: [HardDisk] {
+        var disks: [HardDisk] = []
+        func card(_ cru: UInt16) -> String? { (0x1000...0x1f00).contains(cru) ? "at >\(cru.hex())" : nil }
+        // The second HFDC code page's header, "HD", has the CRU addresses of the cards MDOS found, 0 for none.
+        // MDOS clears the "HD" when there is no HFDC
+        let hfdcPage = 0x15 * 0x2000, scsiPage = 0x12 * 0x2000 + 0x400
+        guard [0x4844, 0].contains(word(hfdcPage)) else { return [] }
+        let hfdc = card(word(hfdcPage + 0x16)), scsi = card(word(hfdcPage + 0x18))
+        for drive in 1...3 {
+            disks.append(HardDisk(name: "HDS\(drive)", deviceName: hfdc.map { "HFDC \($0), drive \(drive)" } ?? "No HFDC found"))
+        }
+        // "SCSI V7.42", then SCSMAP's table, a word for each SCSn. MDOS 6.x takes SCS1 to SCS3
+        if (word(scsiPage) == 0x5343 && word(scsiPage + 2) == 0x5349) {
+            for drive in 1...(byte(scsiPage + 6) >= 0x37 ? 6 : 3) {
+                let unit = Int(word(scsiPage + 0x0a + (drive - 1) * 2)), device: String
+                switch unit {
+                case 0...6:   device = "SCSI " + (scsi.map { "\($0), ID \(unit)" } ?? "ID \(unit), no card found")
+                case 7:       device = "IDE, IDE1"
+                case 8:       device = "Horizon at >1400"
+                case 9:       device = "Horizon at >1600"
+                case 17...24: device = "IDE, IDE\(unit - 16)"
+                default:      device = "None"
+                }
+                disks.append(HardDisk(name: "SCS\(drive)", deviceName: device))
+            }
+        }
+        // The TIPI code page's header: a jump, the enabled flag, two entries and the CRU address. MDOS 6.x has none
+        let tipi = libraryPage(12, 1) * 0x2000
+        if (tipi != 0 && tipi != 0xff * 0x2000) {
+            disks.append(HardDisk(name: "TIP1", deviceName: card(word(tipi + 8)).map { "TIPI \($0)" + (word(tipi + 2) == 0 ? ", disabled" : "") } ?? "No TIPI found"))
+        }
+        return disks
+    }
+
     struct Floppy: Equatable, Identifiable {
         var number: Int
         var track: UInt8

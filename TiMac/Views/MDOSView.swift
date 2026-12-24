@@ -407,6 +407,13 @@ private struct MDOSFilesTab: View {
                     }
                 }
                 VStack(alignment: .leading, spacing: 4) {
+                    Text("Hard disks and TIPI").bold()
+                        .help("The HFDC, SCSI card and TIPI MDOS found when it started, and what SCSMAP has set each SCS drive to")
+                    ForEach(model.hardDisks) { disk in
+                        Text(verbatim: "\(disk.name)  \(disk.deviceName)")
+                    }
+                }
+                VStack(alignment: .leading, spacing: 4) {
                     Text("Floppy drives").bold()
                     ForEach(model.floppies) { floppy in
                         Text(verbatim: "\(floppy.number)  " + (floppy.track == 0xff ? "track unknown" : "track \(floppy.track)")

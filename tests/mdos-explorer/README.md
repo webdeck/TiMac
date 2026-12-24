@@ -2,7 +2,7 @@
 
 Covers the MDOS Explorer window and MCP `mdos` on a running Geneve: tasks, pages, call log, open files, steps, breakpoints, edits, reset and saved state (`docs/mdos-explorer.md`).
 
-Last run: 2026-12-23, passed on 6.50, 6.70 and 7.46 (steps 8 and 9 on 6.50 and 7.46, 11 on 7.46, 13 and 14 on 7.46 with a temporary hook for the menus and light mode).
+Last run: 2026-12-23, passed on 6.50, 6.70 and 7.46 (15 on all three, its card changes on 7.46; steps 8 and 9 on 6.50 and 7.46, 11 on 7.46, 13 and 14 on 7.46 with a temporary hook for the menus and light mode).
 
 `two-tasks.a99` is an MDOS program that forks. Its parent keeps asking for the time. Its child opens `DSK1.NOTE`, reads sectors, then asks for a key it can't get, and waits until the parent wakes it.
 
@@ -40,3 +40,4 @@ On each version, with the window open from before the boot:
 12. On a TI-99/4A the window says it needs a Geneve.
 13. In `TWO`, stop at a switch to >EF and select CHILD on the Tasks tab. Its WP, PC, ST and R4 go to its saved values in its header page (`peek` `space` `physical`); PARENT's go to the CPU (`state`). CHILD's State 01: it waits until PARENT wakes it. CHILD's PC at `DONE` in the listing: it ends.
 14. By hand: right-click a task, then a call in the log. "Break on Switch to This Task", "Break on (call)" and "Break on Any (library) Call" make breakpoints that stop. Look at the four tabs in light and dark mode.
+15. Files tab and `files`, "Hard disks and TIPI", with the HFDC, SCSI and TIPI: `HDS1` to `HDS3`, `SCS1` to `SCS6` (`SCS3` on 6.x) and, on 7.x, `TIP1`. After `SCSMAP 1A`, `SCSMAP 26` and `SCSMAP 38` they agree with what `SCSMAP` alone prints. Boot without the SCSI card, then with the CorComp controller: "no card found" and "No HFDC found", and the rest stays.

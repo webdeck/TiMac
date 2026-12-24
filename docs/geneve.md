@@ -43,6 +43,7 @@ A 512K Atmel AT29C040 (PFM 512, 512-byte sectors) or AT29C040A (PFM 512A, 256-by
 - **File.** `Application Support/Geneve/pfm512.nvram` and `pfm512a.nvram`, in MAME's layout: version, flags (1 protected, 2 and 4 the locked boot blocks), then the flash. Saved 5 s after a sector is written, on changing the boot ROM or console and on quit. A saved state doesn't hold it, as with the Grommy2's flash.
 - MDOS boots from it in about 6 s. Its menu's name table is at VRAM >10000.
 - `ASSIGN` wants the colon: `ASSIGN F=DSK6:`. `F=DSK6` doubles the device name, and `DIR F:` says "Device error".
+- **Drive letters stop at `J`** until `LASTDRIVE = P` (the highest it takes) raises the limit: `ASSIGN K=TIP1:` before it says "Syntax error in command". It works only in `AUTOEXEC`, on the drive MDOS boots from, and needs the spaces around `=`. From the 7.46 source (`MAXDRV`, `CLI/BATCMDS`), not run here.
 
 ## GenMod and MEMEX
 

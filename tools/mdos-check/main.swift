@@ -91,6 +91,21 @@ check(r.version == "7.46", "version")
 var v670 = m
 v670.set(7 * 0x2000 + 0x100, text: "MDOS v6.70, compiled October 04, 2009")
 check(v670.reader.version == "6.70", "6.70's version")
+check(r.hardDisks.map(\.deviceName) == Array(repeating: "No HFDC found", count: 3), "no HFDC")
+let cards = makeMDOS()
+cards.set(0x15 * 0x2000, 0x4844)
+cards.set(0x15 * 0x2000 + 0x16, 0x1100, 0)
+cards.set(0x12 * 0x2000 + 0x400, text: "SCSI V7.42")
+cards.set(0x12 * 0x2000 + 0x40a, 0, 7, 8, 9, 24, 99, 6)
+cards.set(0x400 + 12 * 8, 0x0016, 0xffff, 0x2018)
+check(cards.reader.hardDisks.map(\.deviceName) == ["HFDC at >1100, drive 1", "HFDC at >1100, drive 2", "HFDC at >1100, drive 3", "SCSI ID 0, no card found",
+    "IDE, IDE1", "Horizon at >1400", "Horizon at >1600", "IDE, IDE8", "None", "No TIPI found"], "hard disks")
+cards.set(0x15 * 0x2000 + 0x16, 0, 0x1200)
+cards.set(0x12 * 0x2000 + 0x400, text: "SCSI V2.00")
+cards.set(0x16 * 0x2000, 0x100d, 0, 0x6100, 0x6200, 0x1800)
+check(cards.reader.hardDisks.map(\.name) == ["HDS1", "HDS2", "HDS3", "SCS1", "SCS2", "SCS3", "TIP1"], "6.x's SCSI drives")
+check(cards.reader.hardDisks[0].deviceName == "No HFDC found" && cards.reader.hardDisks[3].deviceName == "SCSI at >1200, ID 0"
+    && cards.reader.hardDisks[6].deviceName == "TIPI at >1800, disabled", "cards found")
 check(r.tasks.map(\.page) == [6, 0x21] && r.currentTaskPage == 0x21, "tasks")
 let edit = r.tasks[1]
 check(edit.displayName == "EDIT" && edit.stateName == "Ready" && edit.slice == 3 && edit.slices == 4 && edit.pc == 0x0a10, "task")

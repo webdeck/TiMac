@@ -1467,6 +1467,7 @@ struct MCPTools {
                         "  \($0.taskName) (>\(UInt8($0.task).hex())) \($0.name)  \($0.mode) \($0.format)  record \($0.record)  reads \($0.reads)  writes \($0.writes)  error >\($0.error.hex())"
                     }
                     lines.append("Drives: " + model.drives.map { "\($0.name) \($0.deviceName)" }.joined(separator: "; "))
+                    lines.append("Hard disks and TIPI: " + model.hardDisks.map { "\($0.name) \($0.deviceName)" }.joined(separator: "; "))
                     lines.append("Floppies: " + model.floppies.map { "\($0.number) track >\($0.track.hex()) of \($0.tracks) step rate \($0.stepRate)" }.joined(separator: "; "))
                     lines.append("RAM disk: " + (model.ramDisk.map { "\($0.name) \($0.sectors) sectors, \($0.pages.count) pages" } ?? "none"))
                     lines.append("Spoolers: " + model.spoolers.map { "\($0.name) \($0.queued)/\($0.size)" }.joined(separator: "; "))
