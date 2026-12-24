@@ -1354,7 +1354,7 @@ struct MCPTools {
             The memory expansion and the RAM disk cards (Settings > Memory). action state (default): the memory \
             expansion (none, 32k, a SuperAMS, the Myarc or CorComp card with its CRU base and page) and the Horizon 4000B \
             (fitted or not, CRU base, size, bank and page, ROS on, RAMBO). set changes any of: memory (none, 32k, \
-            sams1, sams2, sams4, sams8, myarc128, myarc512, corcomp256, corcomp512), myarc_cru (>1000 or >1900), myarc_keep (keep its RAM in a file), \
+            sams1, sams2, sams4, sams8, sams16, sams32, myarc128, myarc512, corcomp256, corcomp512), myarc_cru (>1000 or >1900), myarc_keep (keep its RAM in a file), \
             corcomp_cru (>1000 or >1400), corcomp_version (3.1 or 2.42), corcomp_keep, horizon (true/false), horizon_cru, \
             chip_size (128 or 512, K per chip), chip_count (0-32 in fours), ros_32k, card_32k, rambo; CRU bases as \
             ">1900". It refuses a CRU conflict, and resets the console without asking. clear erases the Horizon's RAM and ROS, \
@@ -1366,7 +1366,7 @@ struct MCPTools {
             "type": "object",
             "properties": [
                 "action": ["type": "string", "enum": ["state", "set", "clear", "save", "restore"]],
-                "memory": ["type": "string", "enum": ["none", "32k", "sams1", "sams2", "sams4", "sams8", "myarc128", "myarc512", "corcomp256", "corcomp512"]],
+                "memory": ["type": "string", "enum": ["none", "32k", "sams1", "sams2", "sams4", "sams8", "sams16", "sams32", "myarc128", "myarc512", "corcomp256", "corcomp512"]],
                 "myarc_cru": ["type": "string", "description": "set: the Myarc card's CRU base, >1000 or >1900"],
                 "myarc_keep": ["type": "boolean", "description": "set: keep the Myarc card's RAM in a file (the later card powered by its own external supply)"],
                 "corcomp_cru": ["type": "string", "description": "set: the CorComp card's CRU base, >1000 or >1400 (the second card, DSK6)"],
@@ -1404,7 +1404,7 @@ struct MCPTools {
                     } else if memory.hasPrefix("corcomp"), let size = Int(memory.dropFirst(7)), CorCompMemory.sizesInKB.contains(size) {
                         corcompSize = size
                     } else if (memory != "none" && memory != "32k") {
-                        reply(text("memory must be none, 32k, sams1, sams2, sams4, sams8, myarc128, myarc512, corcomp256 or corcomp512"), true)
+                        reply(text("memory must be none, 32k, sams1, sams2, sams4, sams8, sams16, sams32, myarc128, myarc512, corcomp256 or corcomp512"), true)
                         return
                     }
                 }

@@ -29,15 +29,19 @@ class SAMSMemory: PagedCardRAM {
     static let pageSize: Int = 0x1000
     static let registerCount: Int = 16
     /// The sizes offered, in megabytes.
-    static let sizesInMB: [Int] = [1, 2, 4, 8]
-    static let maxMemorySize: Int = 8 * 0x100000
+    static let sizesInMB: [Int] = [1, 2, 4, 8, 16, 32]
+    static let maxMemorySize: Int = 32 * 0x100000
 
     var isEnabled: Bool = SettingsModel.getSAMSEnabled()
 
     /// The card's size in megabytes, one of `sizesInMB`. Changing it keeps the RAM and the
     /// registers; pages past the new size wrap. Read without a lock on the CPU thread.
     var sizeInMB: Int = SettingsModel.getSAMSSize() {
-        didSet { pageMask = Self.pageMask(forMB: sizeInMB) }
+        didSet {
+            let mask = Self.pageMask(forMB: sizeInMB)
+            fillWithPowerUpPattern(to: (mask + 1) * Self.pageSize)
+            pageMask = mask
+        }
     }
 
     /// The card's page count less one: page numbers wrap at the card's size.
@@ -52,21 +56,30 @@ class SAMSMemory: PagedCardRAM {
     private var mapperLow = [UInt8](repeating: 0, count: SAMSMemory.registerCount)
     /// Each register's odd (low) byte: the page's high bits on cards over 1 MB.
     private var mapperHigh = [UInt8](repeating: 0, count: SAMSMemory.registerCount)
-    // Allocated at the largest size, so a size change never reallocates under the CPU thread
+    // Allocated at the largest size, so a size change never reallocates under the CPU thread. Only the
+    // part a chosen size needs is written, so the Mac gives no memory to the rest.
     private let ram: UnsafeMutableBufferPointer<UInt8>
 
     init() {
         ram = UnsafeMutableBufferPointer<UInt8>.allocate(capacity: Self.maxMemorySize)
-        // Same >FF00 power-up pattern as the 32K expansion in MainMemoryPool
-        for i in 0..<Self.maxMemorySize {
-            ram[i] = (i & 1 == 0) ? UInt8(0xff) : UInt8(0x00)
-        }
+        fillWithPowerUpPattern(to: memorySize)
         for i in 0..<Self.registerCount {
             mapperLow[i] = UInt8(i)
         }
     }
 
     func scramble() { arc4random_buf(ram.baseAddress!, memorySize) }
+
+    private var filledSize = 0
+
+    /// The same >FF00 pattern as the 32K expansion in MainMemoryPool, in RAM not used until now.
+    private func fillWithPowerUpPattern(to size: Int) {
+        guard size > filledSize else { return }
+        for i in filledSize..<size {
+            ram[i] = (i & 1 == 0) ? UInt8(0xff) : UInt8(0x00)
+        }
+        filledSize = size
+    }
 
     private static func pageMask(forMB megabytes: Int) -> Int {
         let size = sizesInMB.contains(megabytes) ? megabytes : 1
@@ -237,6 +250,7 @@ extension SAMSMemory {
             mapperHigh = state.mapperHigh
         }
         let count = min(state.ram.count, Self.maxMemorySize)
+        filledSize = max(filledSize, count)
         state.ram.copyBytes(to: UnsafeMutableBufferPointer(rebasing: ram[0..<count]), count: count)
     }
 }
