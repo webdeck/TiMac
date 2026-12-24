@@ -82,6 +82,7 @@ final class TMS9900CPU: @unchecked Sendable {
     private var mdosTask: UInt8?
     /// Set while a BASIC Step Line or Step Over runs; cleared by the run loop's exit block
     private var basicStep: BasicStep?
+    private var abasicStep: ABasicStep?
     private var hasBasicStepStopped = false
     // Work queued by other threads for the next instruction boundary; guarded by lock
     private var pendingActions: [() -> Void] = []
@@ -398,6 +399,86 @@ final class TMS9900CPU: @unchecked Sendable {
         return true
     }
 
+    // MARK: ABASIC (the Geneve's own BASIC, an MDOS program)
+
+    /// The task the BASIC Explorer last read, and where each task's page had the line loop
+    private var abasicTask: Int?
+    private var abasicLoops: [Int: ABasicLoop] = [:]
+
+    /// The next instruction is one of ABASIC's line loop's hooks, in the task on the map. Under the lock.
+    var abasicHook: (hook: ABasicLoop.Hook, task: Int)? {
+        guard wp == 0xf000, pc >= 0x0400, pc < 0x2000, let board = memory.geneve, board.isNativeMode, !board.isUnmapped else { return nil }
+        let task = Int(board.map[0])
+        return ABasicLoop.hook(at: pc) { ABasicLoop.word($0, headerPage: task, board.physicalByte) }.map { ($0, task) }
+    }
+
+    /// Reads the ABASIC in `task`, nil if that's another program. Under the lock.
+    func abasicReader(task: Int) -> ABasicReader? {
+        guard let board = memory.geneve else { return nil }
+        let isMapped = board.isNativeMode && !board.isUnmapped && Int(board.map[0]) == task
+        // The running task's registers are in the on-chip RAM; MDOS keeps the others' in their header page
+        let saved = task * GeneveBoard.pageSize + 0x0180
+        func register(_ n: Int) -> UInt16 {
+            isMapped || mdosTask.map(Int.init) == task ? peekWord(0xf000 + UInt16(n * 2))
+                : UInt16(board.physicalByte(saved + n * 2)) << 8 | UInt16(board.physicalByte(saved + n * 2 + 1))
+        }
+        func reader(_ loop: ABasicLoop) -> ABasicReader? {
+            ABasicReader(task: task, top: Int(board.physicalByte(task * GeneveBoard.pageSize + 0x011b)), loop: loop, stackTop: register(9),
+                         programPointer: register(12), pc: isMapped && wp == 0xf000 ? pc : nil, byte: { board.physicalByte($0) })
+        }
+        if let loop = abasicLoops[task],
+           ABasicLoop.hook(at: loop.lineDone, { ABasicLoop.word($0, headerPage: task, board.physicalByte) }) == .lineDone, let found = reader(loop) {
+            return found
+        }
+        abasicLoops[task] = ABasicLoop(headerPage: task, board.physicalByte)
+        return abasicLoops[task].flatMap(reader)
+    }
+
+    /// The ABASIC to show: the running task's, else the one shown last, else any. While the CPU runs, one
+    /// running a program stays, so that two of them don't take turns. Nil in the Geneve's TI mode. Under the lock.
+    func currentABasicReader() -> ABasicReader? {
+        guard memory.geneve?.isNativeMode == true, let mdos = mdosReader else { return nil }
+        let last = abasicTask.flatMap { task in mdos.tasks.contains { $0.page == task } ? abasicReader(task: task) : nil }
+        if (isRunning && last?.isProgramRunning == true) {
+            return last
+        }
+        let found = mdosTask.flatMap { abasicReader(task: Int($0)) } ?? last ?? mdos.tasks.lazy.compactMap { self.abasicReader(task: $0.page) }.first
+        abasicTask = found?.task
+        return found
+    }
+
+    enum ABasicStepKind { case line, over, statement }
+
+    func stepABasic(_ kind: ABasicStepKind) {
+        guard !isRunning else { return }
+        let started: Bool = lock.withLock {
+            guard let reader = currentABasicReader() else { return false }
+            abasicStep = ABasicStep(kind: kind, task: reader.task, callDepth: reader.callDepth,
+                                    line: reader.hook == .lineStart ? reader.currentLine : nil, hasLeft: reader.hook == nil)
+            return true
+        }
+        if (started) {
+            resume()
+        }
+    }
+
+    /// Before the instruction at `pc` runs, under the lock. True when the ABASIC step is done.
+    private func isABasicStepDone() -> Bool {
+        guard let step = abasicStep else { return false }
+        guard step.hasLeft else {
+            abasicStep?.hasLeft = true
+            return false
+        }
+        guard let (hook, task) = abasicHook, task == step.task, hook == (step.kind == .statement ? .statement : .lineStart),
+              let reader = abasicReader(task: task), reader.isProgramRunning else { return false }
+        // From a line's start, its first statement is the one already shown
+        if (step.kind == .statement && step.line != nil) {
+            abasicStep?.line = nil
+            return reader.currentLine != step.line
+        }
+        return step.kind != .over || reader.callDepth <= step.callDepth
+    }
+
     // MARK: BASIC
 
     /// Paused where the console ROM (or XB's) starts a BASIC program line.
@@ -493,6 +574,10 @@ final class TMS9900CPU: @unchecked Sendable {
                             self.hasBasicStepStopped = true
                             break
                         }
+                        if (self.abasicStep != nil && self.lock.withLock({ self.isABasicStepDone() })) {
+                            self.hasBasicStepStopped = true
+                            break
+                        }
                         if (Breakpoints.shared.isArmed && !self.skipPCBreakpoint) {
                             if (self.lock.withLock({ Breakpoints.shared.checkPC(self.pc) })) {
                                 break
@@ -538,6 +623,7 @@ final class TMS9900CPU: @unchecked Sendable {
                         self.hasMDOSStepStopped = false
                         MBX.shared.board?.cancelStep()
                         self.basicStep = nil
+                        self.abasicStep = nil
                         self.hasBasicStepStopped = false
                         self.runPendingActions()
                     }
@@ -1248,6 +1334,17 @@ private struct BasicStep {
     /// Step Over: the value stack top to get back to
     let valueStackTop: UInt16?
     var hasLeftLineStart: Bool
+}
+
+private struct ABasicStep {
+    let kind: TMS9900CPU.ABasicStepKind
+    let task: Int
+    /// Step Over: the GOSUBs and CALLs open to get back to
+    let callDepth: Int
+    /// The line whose start it began at, until its first statement has gone by
+    var line: Int?
+    /// The CPU has left the hook it was at
+    var hasLeft: Bool
 }
 
 private struct PCodeStep {

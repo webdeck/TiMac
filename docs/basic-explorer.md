@@ -1,4 +1,4 @@
-# BASIC Explorer (TI BASIC and Extended BASIC)
+# BASIC Explorer (TI BASIC, Extended BASIC and the Geneve's ABASIC)
 
 The TI BASIC Explorer (`⌥⇧⌘B`, `BasicView`, `BasicViewModel`) shows a running TI BASIC program: its listing beside its variables, value stack, scratchpad pointers and open files. TI BASIC's memory layout is described in `manuals/tiintern.pdf` p.132–135; the facts below were also checked on the running machine.
 
@@ -72,8 +72,24 @@ XB 1.1 (`extended_basic.rpk`) only; other XB versions have their line loop elsew
 - **Links:** after CALL INIT (>AA55 at >2006), the DEF table from the word at >2004 up to >4000: 6-character name, address.
 - Tested in the app (4A): line breakpoints in a SUB, Step Over a CALL, variables per SUB, by-reference parameters, a CPU-memory variable breakpoint across a CALL, Break on Write… on a SUB's variable, number and sprite edits, Links, row frames paused and running, TI BASIC with and without the XB cartridge, and XB without 32K. On the 4QI and 99/4: line breakpoints, Step Over a CALL and a variable breakpoint. The window's minimum width (940) fits the Sprites tab's seven columns (the tabs pane needs 520); extra width goes to the listing. A program typed at the XB prompt shows, with and without 32K.
 
+## ABASIC (Geneve)
+
+ABASIC is an MDOS program. `ABasicReader` (`Emulator/ABasic.swift`) reads it from physical memory, through a byte closure like `MDOSReader`'s. Names below are the labels of its source (github.com/BeeryMiller/ABasic, a copy of 4.09 in `manuals/Geneve/Source`). Everything in this section works by physical address, apart from the TI's BASICs, and only while the Geneve is in native mode; in TI mode the rest of this file applies.
+
+- **Finding it:** no version numbers. `ABasicLoop` looks for the line loop's code in a task's header page, and takes `MEMTBL` from `GETPGM`'s operand (>FB00 in 4.09). It's ABASIC only if `MEMTBL` starts with the task's own pages, so a fork that holds a copy of the code isn't. 4.06, 4.08 and 4.09 have been run; some older copies (those with 3316PLUS and 3350PLUS) end the loop with other jumps and aren't recognized, and the window says there's no ABASIC.
+- **Hooks,** by the bytes at the PC with WP >F000: line start (`EXEC10`), statement (`EXEC16`, `MOV R12,@SMTSRT`), line done (`EXRTN4`). `GOTO` goes to line start; `RETURN` and a `CALL` of a SUB enter in the middle of a line. Every hook also needs `PFLAG` >C000, a running program.
+- **Task shown** (`currentABasicReader`): the running task if it's ABASIC, else the last one shown, else any. While the CPU runs, one that is running a program stays, so two don't take turns. Another task's R9 and R12 are at >0180 in its header page.
+- **Program space** is 64K through `MEMTBL`+8, **data space** more than that through `MEMTBL`+16, by (page, offset). A value can go over a page's end, so `BasicVariable.cells` has the physical address of each byte.
+- **Variables:** a header word (type >0700: 1 integer, 4 real, 5 string; >8000 DEF; >0080 array; >1000 a caller's array; >0070 dimensions; low 4 bits the value's word offset), the next entry, the name. With OPTION BASE 1, index 0 isn't allocated. In a SUB, `SYMTAB` is the SUB's; the main program's is in the outermost >1C stack mark.
+- **Stack:** 16-byte entries from >E000 up to R9: >17 GOSUB, >18 FOR (four entries), >19 WHILE, >1B/>1C CALL, >1D/>1E DEF, >1F error.
+- **Stepping** (`stepABasic`): Step Statement stops at the statement hook, except the first after a line start it began at, which is the one already shown. Step Over counts the GOSUB and CALL marks on the stack, so a FOR on the line doesn't matter.
+- **Variable breakpoints** (`checkABasic`): watches by task and physical address, resolved again when `symbolStamp` changes. Writes count from any workspace, since `NEXT` adds with MDOS's math library, but not from >F020, garbage collection's. They are tested at all three hooks. In a SUB a pending write waits until the name is that variable again. `RUN` clears the variables before the first line, so what's pending at the line in `BLINE` is dropped.
+- **Sprites:** ABASIC's number is the V9938's sprite. Rows, columns, characters and colors come from the VDP's tables; MDOS writes >D4 as the row of a deleted one and halves columns in the 512 pixel modes. Velocities are in MDOS's `SPRMTB`, found by its code (`MDOSReader.spriteMotion`); without it, the two columns aren't there. The word before it is how many sprites MDOS moves, which an edited velocity raises.
+- **Status:** the last error is the BASIC number at `EENTRY`+8, its text from ABASIC's own table. `INPUT` clears key 1's `ON KEY` flag (`CLR @FKKEY` in `READLN`): ABASIC's doing.
+- **Checks:** `tools/abasic-check/run.sh` tests the reader and the keywords on a made-up machine. Give it a dump of the 2 MB of physical memory (and R9 and R12 in hex) and it prints what it finds. The listings of BARRICADE and of a program with every ABASIC keyword were the same as ABASIC's own `LIST` to disk, apart from spaces.
+
 ## Elsewhere
 
 - **MCP:** `state` has a `BASIC line … running … at line start …` line and, after a hit, `Breakpoint hit: …`; `open_window` takes `basicExplorer`; `breakpoints` takes kinds 16 and 17.
 - **Refresh:** like every explorer, the window refreshes only while visible (`AppModel` occlusion tracking).
-- **Test:** `tests/basic-explorer/`.
+- **Test:** `tests/basic-explorer/`, `tests/xb-explorer/`, `tests/abasic-explorer/`.

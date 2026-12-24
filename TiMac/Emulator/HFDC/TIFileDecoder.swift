@@ -182,7 +182,7 @@ enum TIFileDecoder {
         if (isInternal && isVariable && fdr[0x11] == 254) {
             let records = self.records(file, data: read(1))
             if let header = records.first, header.count >= 2, u16(header, 0) == 0xabcd {
-                return "Extended BASIC"
+                return header.count >= 10 && u16(header, 8) == 0xffff ? "ABASIC" : "Extended BASIC"
             }
         }
         if (!isInternal && !isVariable) {
@@ -443,6 +443,8 @@ enum TIFileDecoder {
             }
             entries.append((line, offset))
         }
+        // Only ABASIC's memory goes up to >FFFF: Extended BASIC's 32K ends at >FFE7
+        let isABASIC = top == 0xffff
         var isExtended = knownExtended
         var lines: [String] = []
         for entry in entries.sorted(by: { $0.line < $1.line }) {
@@ -452,7 +454,7 @@ enum TIFileDecoder {
             if (tokens.last == 0) {
                 tokens.removeLast()
             }
-            let (text, usesExtended) = detokenize(tokens)
+            let (text, usesExtended) = detokenize(tokens, isABASIC: isABASIC)
             isExtended = isExtended || usesExtended
             if let sector = damagedSector((entry.offset - 1)..<max(entry.offset, end)) {
                 lines.append("\(entry.line) \(text)    ‹damaged: sector \(sector)›")
@@ -463,10 +465,10 @@ enum TIFileDecoder {
         for sector in skippedEntries.sorted() {
             lines.append("‹line table entries lost in damaged sector \(sector)›")
         }
-        let language = isExtended ? "Extended BASIC" : "TI BASIC (or Extended BASIC using no XB-only keywords)"
+        let language = isABASIC ? "Geneve ABASIC" : isExtended ? "Extended BASIC" : "TI BASIC (or Extended BASIC using no XB-only keywords)"
         return TIFileContents(description: String(format: "%@ program: %d lines%@, line table >%04X->%04X, top of memory >%04X",
                                                   language, lines.count, note, tableStart, tableEnd, top),
-                              lines: lines, kind: isExtended ? "Extended BASIC" : "TI BASIC")
+                              lines: lines, kind: isABASIC ? "ABASIC" : isExtended ? "Extended BASIC" : "TI BASIC")
     }
 
     /// Keyword tokens of TI BASIC and Extended BASIC. Statement words take a space after them;
@@ -489,6 +491,18 @@ enum TIFileDecoder {
         0xf8: "UPDATE", 0xf9: "APPEND", 0xfa: "FIXED", 0xfb: "PERMANENT", 0xfc: "TAB", 0xfe: "VALIDATE",
     ]
 
+    /// The Geneve's ABASIC: its tokens that Extended BASIC lacks or uses for something else.
+    static let abasicKeywords: [UInt8: String] = [
+        0x91: "LTRACE", 0x99: "KILL", 0xab: "WHILE", 0xac: "WEND", 0xae: "DEFINT", 0xaf: "DEFREAL",
+        0xe2: "VALHEX", 0xe4: "TERMCHAR", 0xe6: "ALPHA", 0xe7: "LALPHA", 0xf2: "CONTINUE",
+    ]
+    /// The second byte of its two-byte tokens: statements after >AD, functions and words after >E3
+    static let abasicStatements: [UInt8: String] = [0x87: "SWAP", 0x8c: "DEFSTR", 0x8d: "KEY", 0x8e: "MOUSE", 0x8f: "CLS"]
+    static let abasicFunctions: [UInt8: String] = [
+        0x81: "RIGHT$", 0x82: "LEFT$", 0x83: "HEX$", 0x84: "TIME$", 0x85: "DATE$", 0x86: "MOD", 0x88: "CINT", 0x8b: "CREAL",
+        0x90: "FREESPACE", 0x91: "OFF", 0x93: "LIST", 0x94: "BLINK", 0x95: "CLIP", 0x96: "INVERT",
+    ]
+
     static let symbols: [UInt8: String] = [
         0xb3: ",", 0xb4: ";", 0xb5: ":", 0xb6: ")", 0xb7: "(", 0xb8: "&", 0xbe: "=", 0xbf: "<",
         0xc0: ">", 0xc1: "+", 0xc2: "-", 0xc3: "*", 0xc4: "/", 0xc5: "^", 0xfd: "#",
@@ -500,7 +514,7 @@ enum TIFileDecoder {
                                                    0xec, 0xed, 0xee, 0xef, 0xf0, 0xfe]
 
     /// One line's tokens as LIST shows them, and whether it uses Extended BASIC-only tokens.
-    static func detokenize(_ tokens: [UInt8]) -> (String, Bool) {
+    static func detokenize(_ tokens: [UInt8], isABASIC: Bool = false) -> (String, Bool) {
         var out = ""
         var spaceAfterWord = false
         var usesExtended = false
@@ -548,11 +562,17 @@ enum TIFileDecoder {
                 guard i + 1 < tokens.count else { i = tokens.count; break }
                 append(String(u16(tokens, i)))
                 i += 2
+            case 0xad where isABASIC && i < tokens.count, 0xe3 where isABASIC && i < tokens.count:
+                let isStatement = token == 0xad
+                append((isStatement ? abasicStatements : abasicFunctions)[tokens[i]] ?? String(format: "<%02X%02X>", token, tokens[i]), isWord: true)
+                // MOD, OFF, LIST, BLINK, CLIP and INVERT are words, not functions
+                spaceAfterWord = isStatement || tokens[i] == 0x86 || tokens[i] > 0x90
+                i += 1
             default:
-                if let word = keywords[token] {
+                if let word = isABASIC ? abasicKeywords[token] ?? keywords[token] : keywords[token] {
                     append(word, isWord: true)
                     // Function names run into their parentheses; statement words are followed by a space
-                    spaceAfterWord = !(0xca...0xe1).contains(token) && token != 0xfc
+                    spaceAfterWord = !(0xca...0xe2).contains(token) && token != 0xfc
                 } else if let symbol = symbols[token] {
                     // Two print separators, as Extended BASIC lists them: "::" would end the statement
                     append(token == 0xb5 && out.hasSuffix(":") ? " :" : symbol)

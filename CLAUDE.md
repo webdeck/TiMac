@@ -81,7 +81,7 @@ Details per area live in `docs/`. Read the file before working in that area, and
 | RS232/PIO cards, TMS9902, port connections, FX-80 printer, Serial Explorer | `docs/rs232.md` |
 | Thermal Printer (latches, heat monoflop, paper stepper, jobs, window, End key) | `docs/thermal-printer.md` |
 | Milton Bradley MBX (link protocol, keypad rate, SP1000, microphone, MBX cartridges, MBX Explorer) | `docs/mbx.md` |
-| TI BASIC Explorer (memory layout, the line-start hook at >1990/>19BA, Step Line/Over, BASIC line and variable write breakpoints) | `docs/basic-explorer.md` |
+| BASIC Explorer: TI BASIC, Extended BASIC, the Geneve's ABASIC (memory layouts, line-start hooks, Step Line/Over/Statement, BASIC line and variable write breakpoints) | `docs/basic-explorer.md` |
 | Saved states (`.tistate`, what's exact, media, PICO9918 limits) | `docs/save-state.md` |
 | Automation launch flag (background-clickable pickers, Automation menu) | `docs/automation.md` |
 | MCP server launch flag (`type`, `read_screen`, `state`, `peek`/`poke`, `open`, `load_object`, `open_window`/`close_window`, `ui`, `menu`, `alert`, `pasteboard`, `remove_cartridge`, `save_state`/`load_state`, `pause`/`step`, `load_interrupt`, `screenshot`, `quit`, `wait_for_text`, `breakpoints`, `joystick`, `mouse`, `cru`, `sound` (with the SID and FORTi), `heatmap`, `speech`, `grommy2`, `gramkracker`, `pcode`, `mdos`, `serial`, `thermal`, `mbx`, `strangecart`, `ramdisk`, `ide`, `scsi`, `cf7` tools) | `docs/mcp.md` |

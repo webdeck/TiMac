@@ -235,13 +235,24 @@ struct AutomationStateView: View {
                 lines.append("GPL source \(source.text)")
             }
             // TI BASIC or Extended BASIC: the program line being run, and whether paused where the ROM starts it
-            let basic = BasicMemory.live
-            let dialect = BasicDialect.active(pc: cpu.pc)
-            let basicRunning = BasicReader.isProgramRunning(dialect, basic, pc: cpu.pc)
-            let basicLine = (basicRunning ? BasicReader.currentLineNumber(dialect, basic) : nil).map(String.init) ?? "none"
-            lines.append("BASIC (\(dialect.name)) line \(basicLine)  running \(basicRunning)  "
-                         + "at line start \(dialect.lineStart != nil && cpu.pc == dialect.lineStart)  "
-                         + "at line done \(dialect.lineDone != nil && cpu.pc == dialect.lineDone)")
+            if (MemoryBus.shared.geneve?.isNativeMode == true) {
+                // The Geneve's ABASIC, with its task and where in the line it's paused
+                if let reader = cpu.currentABasicReader() {
+                    lines.append("BASIC (ABASIC, task >\(UInt8(reader.task).hex())) line \(reader.currentLine.map(String.init) ?? "none")  running \(reader.isProgramRunning)  "
+                                 + "at line start \(reader.hook == .lineStart)  at statement \(reader.hook == .statement)  at line done \(reader.hook == .lineDone)")
+                    if let line = reader.lines().first(where: { $0.number == reader.currentLine }), let range = reader.statementRange(in: line.text) {
+                        lines.append("Statement: \(String(Array(line.text)[range]))")
+                    }
+                }
+            } else {
+                let basic = BasicMemory.live
+                let dialect = BasicDialect.active(pc: cpu.pc)
+                let basicRunning = BasicReader.isProgramRunning(dialect, basic, pc: cpu.pc)
+                let basicLine = (basicRunning ? BasicReader.currentLineNumber(dialect, basic) : nil).map(String.init) ?? "none"
+                lines.append("BASIC (\(dialect.name)) line \(basicLine)  running \(basicRunning)  "
+                             + "at line start \(dialect.lineStart != nil && cpu.pc == dialect.lineStart)  "
+                             + "at line done \(dialect.lineDone != nil && cpu.pc == dialect.lineDone)")
+            }
             if let hit = Breakpoints.shared.lastHit {
                 lines.append("Breakpoint hit: \(hit.description)")
             }

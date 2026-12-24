@@ -14,6 +14,8 @@ struct BasicView: View {
     // Here, not in the TabView: it is rebuilt whenever a program appears, and went back to Variables
     @State private var tab = 0
 
+    private var tabCount: Int { model.isABasic ? 7 : model.isExtended ? 6 : 4 }
+
     var body: some View {
         ZStack {
             HostingWindowFinder { window in
@@ -30,29 +32,31 @@ struct BasicView: View {
                         BasicListing(model: model)
                             .frame(minWidth: 300, maxWidth: .infinity)
                             .layoutPriority(1)
-                        ExplorerTabs(selection: $tab, tabs: Array(0..<(model.isExtended ? 6 : 4)),
-                                     title: { ["Variables", "Stack", "Pointers", "Files", "Sprites", "Links"][$0] }) { tab in
+                        ExplorerTabs(selection: $tab, tabs: Array(0..<tabCount),
+                                     title: { ["Variables", "Stack", "Pointers", "Files", "Sprites", "Links", "Status"][$0] }) { tab in
                             switch tab {
                             case 0: BasicVariables(model: model)
                             case 1: BasicStack(model: model)
                             case 2: BasicPointers(model: model)
                             case 3: BasicFiles(model: model)
                             case 4: BasicSprites(model: model)
-                            default: BasicLinks(model: model)
+                            case 5: BasicLinks(model: model)
+                            default: BasicStatus(model: model)
                             }
                         }
-                        .onChange(of: model.isExtended) { _, isExtended in
-                            if (!isExtended && tab > 3) {
+                        .onChange(of: tabCount) { _, count in
+                            if (tab >= count) {
                                 tab = 0
                             }
                         }
-                        // Wide enough for the Sprites tab's seven columns
-                        .frame(minWidth: 520, idealWidth: 520)
+                        // Wide enough for ABASIC's seven tabs (557) and the Sprites tab's seven columns
+                        .frame(minWidth: 560, idealWidth: 560)
                         .padding(.leading, 8)
                     }
                 } else {
                     Spacer()
-                    Text("No BASIC program here: its scratchpad pointers aren't valid (another program, or paused in a DSR that borrows them)")
+                    Text(model.isNativeMode ? "No ABASIC here: no MDOS task is running it"
+                         : "No BASIC program here: its scratchpad pointers aren't valid (another program, or paused in a DSR that borrows them)")
                         .multilineTextAlignment(.center)
                         .foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity)
@@ -87,7 +91,13 @@ private struct BasicToolbar: View {
             Button("Step Over", systemImage: "forward.end.alt.fill") { model.stepOver() }
                 .labelStyle(.iconOnly)
                 .disabled(!model.canStepOver)
-                .help("Step Over: paused at the start of a GOSUB line (or an Extended BASIC CALL of one of the program's SUBs), run the subroutine and stop at the line after it")
+                .help("Step Over: paused at the start of a GOSUB line (or an Extended BASIC or ABASIC CALL of one of the program's SUBs), run the subroutine and stop at the line after it")
+            if (model.isABasic) {
+                Button("Step Statement", systemImage: "forward.frame.fill") { model.stepStatement() }
+                    .labelStyle(.iconOnly)
+                    .disabled(model.isRunning || !model.isProgramRunning)
+                    .help("Step Statement: run to the next statement, also inside a line with ::")
+            }
             Spacer().frame(width: 16)
             if let line = model.snapshot.currentLine {
                 Text("Line \(line)").bold().monospacedDigit()
@@ -159,6 +169,16 @@ private struct BasicListing: View {
         }
     }
 
+    /// The line, with the statement being run marked (ABASIC)
+    private func text(_ line: BasicLine) -> AttributedString {
+        var text = AttributedString(line.text)
+        if (line.number == model.snapshot.currentLine), let range = model.snapshot.statement, range.upperBound <= text.characters.count {
+            let start = text.index(text.startIndex, offsetByCharacters: range.lowerBound)
+            text[start..<text.index(start, offsetByCharacters: range.count)].backgroundColor = .accentColor.opacity(0.45)
+        }
+        return text
+    }
+
     private func row(_ line: BasicLine) -> some View {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     let hasBreakpoint = model.hasLineBreakpoint(line.number)
@@ -172,7 +192,7 @@ private struct BasicListing: View {
                     .help("Break when this line is about to run")
                     Text(verbatim: String(line.number)).bold()
                         .frame(width: 48, alignment: .trailing)
-                    Text(verbatim: line.text)
+                    Text(text(line))
                         .textSelection(.enabled)
                     Spacer(minLength: 0)
                 }
@@ -199,7 +219,8 @@ private struct BasicVariables: View {
                 .foregroundStyle(.secondary)
                 .help("OPTION BASE: the lowest index of every array. 0 (the default): DIM A(3) gives A(0) to A(3). "
                       + "1, after the program runs OPTION BASE 1: A(1) to A(3), and A(0) is an error. "
-                      + "Index 0 is allocated either way, so the memory layout is the same (the byte at >8343).")
+                      + (model.isABasic ? "ABASIC doesn't allocate index 0 then (the word at >F25A)."
+                         : "Index 0 is allocated either way, so the memory layout is the same (the byte at >8343)."))
                 .padding([.horizontal, .bottom], 6)
         }
     }
@@ -364,8 +385,8 @@ private struct BasicPointers: View {
             }
             TableColumn("At") { Text(verbatim: ">" + $0.address.hex()).monospaced() }
                 .width(50)
-            TableColumn("Value") { Text(verbatim: ">" + $0.value.hex()).monospaced() }
-                .width(50)
+            TableColumn("Value") { Text(verbatim: $0.valueText ?? ">" + $0.value.hex()).monospaced() }
+                .width(model.isABasic ? 90 : 50)
         }
         // Every pointer without a scroll bar: the header and each row are 24 pt, plus the table's insets.
         // This also sets the window's minimum height.
@@ -402,6 +423,8 @@ private struct BasicFiles: View {
 /// Values editable while paused: an empty table stays.
 private struct BasicSprites: View {
     let model: BasicViewModel
+    /// False when MDOS's table of them wasn't found
+    private var hasVelocities: Bool { model.snapshot.sprites.allSatisfy { $0.geneve == nil || $0.geneve?.motion != nil } }
 
     var body: some View {
         Table(model.snapshot.sprites) {
@@ -415,12 +438,16 @@ private struct BasicSprites: View {
                 .width(min: 36, ideal: 48, max: 56)
             TableColumn("Column") { cell($0, $0.column, \.column) }
                 .width(min: 36, ideal: 48, max: 56)
-            TableColumn("Row vel") { cell($0, $0.rowVelocity, \.rowVelocity) }
-                .width(min: 36, ideal: 48, max: 56)
-            TableColumn("Col vel") { cell($0, $0.columnVelocity, \.columnVelocity) }
-                .width(min: 36, ideal: 48, max: 56)
+            if (hasVelocities) {
+                TableColumn("Row vel") { cell($0, $0.rowVelocity, \.rowVelocity) }
+                    .width(min: 36, ideal: 48, max: 56)
+                TableColumn("Col vel") { cell($0, $0.columnVelocity, \.columnVelocity) }
+                    .width(min: 36, ideal: 48, max: 56)
+            }
         }
-        .help("Char 32-143, color 1-16, row 1-256 (not 193 or 209), column 1-256, velocities -128 to 127, as CALL SPRITE takes them")
+        .help(model.isABasic ? "Char 0-255, color 1-16 (every row of the sprite; the first row's is shown), row 1-256 (not 214, a deleted sprite), "
+                + "column 1-256, or 1-512 in the wide modes, velocities -128 to 127. Sprite 0 is the mouse pointer when the mouse is on"
+              : "Char 32-143, color 1-16, row 1-256 (not 193 or 209), column 1-256, velocities -128 to 127, as CALL SPRITE takes them")
     }
 
     private func cell(_ sprite: BasicSprite, _ value: Int, _ field: WritableKeyPath<BasicSprite.Fields, Int>) -> some View {
@@ -453,6 +480,27 @@ private struct BasicLinks: View {
             TableColumn("Entry") { Text(verbatim: ">" + $0.entry.hex()).monospaced() }
                 .width(70)
         }
-        .help("CALL LINK names, from the DEF table (>2004 up to >3FFF) after CALL INIT and CALL LOAD")
+        .help(model.isABasic ? "CALL LINK names, from the DEF table (>2004 up to >DFFF in the assembly program's memory) after CALL INIT and CALL LOAD"
+              : "CALL LINK names, from the DEF table (>2004 up to >3FFF) after CALL INIT and CALL LOAD")
+    }
+}
+
+
+/// What only ABASIC has: event lines, memory, the last error and the function keys' text.
+private struct BasicStatus: View {
+    let model: BasicViewModel
+
+    var body: some View {
+        List(model.snapshot.status) { group in
+            Section(group.name) {
+                ForEach(group.rows) { row in
+                    HStack(alignment: .firstTextBaseline) {
+                        Text(verbatim: row.name).frame(width: 190, alignment: .leading)
+                        Text(verbatim: row.value).monospaced().textSelection(.enabled)
+                        Spacer(minLength: 0)
+                    }
+                }
+            }
+        }
     }
 }

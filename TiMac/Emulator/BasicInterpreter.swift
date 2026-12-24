@@ -234,6 +234,10 @@ struct BasicVariable: Equatable, Identifiable {
     let value: BasicValue?
     /// An array's elements
     var elements: [BasicVariable]?
+    /// ABASIC: where each byte of the value and of a string's characters is in physical memory, as they can go
+    /// over a page's end. An integer has two bytes, the other numbers eight
+    var cells: [Int] = []
+    var stringCells: [Int] = []
     var id: String { name }
 }
 
@@ -251,6 +255,8 @@ struct BasicPointer: Equatable, Identifiable {
     let address: UInt16
     let value: UInt16
     let help: String
+    /// Shown instead of `value`: ABASIC's data space addresses have a page and an offset
+    var valueText: String?
     var id: UInt16 { address }
 }
 
@@ -282,7 +288,23 @@ struct BasicSprite: Equatable, Identifiable {
     /// Its sprite attribute table entry and motion table entry, in VRAM
     let attributes: UInt16
     let motion: UInt16
+    /// ABASIC: where its bytes are instead
+    var geneve: GeneveSprite?
     var id: Int { number }
+}
+
+
+/// Where the Geneve keeps a sprite of ABASIC's: the V9938's tables, and MDOS's table of velocities.
+struct GeneveSprite: Equatable {
+    /// V9938 addresses: row, column and pattern, and the color bytes, one or a row's each
+    let attributes: [Int]
+    let colors: [Int]
+    /// The row's velocity in the Geneve's physical memory, nil if this MDOS's table wasn't found
+    let motion: Int?
+    /// The word with how many sprites MDOS moves
+    let moving: Int?
+    /// Pixels to a sprite's step: 2 in the 512 pixel modes
+    let columnScale: Int
 }
 
 
@@ -326,6 +348,25 @@ struct BasicScope: Equatable, Identifiable {
 }
 
 
+/// Rows of the Status tab (ABASIC only).
+struct BasicStatusGroup: Equatable, Identifiable {
+    struct Row: Equatable, Identifiable {
+        let name: String
+        let value: String
+        var id: String { name }
+    }
+
+    let name: String
+    let rows: [Row]
+    var id: String { name }
+
+    init(name: String, rows: [(String, String)]) {
+        self.name = name
+        self.rows = rows.map { Row(name: $0, value: $1) }
+    }
+}
+
+
 struct BasicSnapshot: Equatable {
     var dialect = BasicDialect.tiBasic.name
     /// Extended BASIC keeps the program in the 32K expansion
@@ -344,6 +385,9 @@ struct BasicSnapshot: Equatable {
     var pabs: [BasicPAB] = []
     var sprites: [BasicSprite] = []
     var links: [BasicLink] = []
+    /// ABASIC: the characters of the current line's text that are the statement being run
+    var statement: Range<Int>?
+    var status: [BasicStatusGroup] = []
 }
 
 

@@ -13,6 +13,7 @@ In-app tests, run by hand or with the computer-use tools against a built TiMac (
 | `mcp-server/` | The `-MCPServer` flag: protocol replies, `type`, `read_screen`, `state` (`docs/mcp.md`) |
 | `paste-994/` | Pasted keys from power-up: the TI-99/4's title screen, menu and TI BASIC, and a 4A/4QI regression (`docs/input.md`) |
 | `updates/` | Sparkle update from 1.0 to a beta through a local feed: betas hidden by default, install and relaunch (`docs/updates.md`) |
+| `abasic-explorer/` | BASIC Explorer on a Geneve with ABASIC 4.06, 4.08 and 4.09: steps, breakpoints, edits, sprites, Status, saved files, a second task (`docs/basic-explorer.md`) |
 | `gpl-explorer/` | GPL Explorer: GPL PC tracking, Step, Step Over a CALL, the GPL PC breakpoint, MCP `state` (`docs/gpl-explorer.md`) |
 | `tipi-mouse/` | TIPI mouse: motion and buttons through TIPI message `>20`, with joysticks and the Mechatronics mouse (`docs/tipi.md`) |
 | `mechatronics-mouse/` | Mechatronics mouse on a Geneve in GPL mode and on a TI: both axes, both buttons, joysticks after switching back (`docs/geneve.md`, `docs/input.md`) |

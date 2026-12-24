@@ -364,6 +364,15 @@ final class Breakpoints: @unchecked Sendable {
     private var basicPending: [UUID: (line: Int?, address: UInt16, inCPU: Bool)] = [:]
     /// The BASIC whose line start last set the watches
     private var basicDialect = BasicDialect.tiBasic
+    /// The same for the Geneve's ABASIC, by task, with physical addresses
+    private var abasicWatches: [Int: ABasicWatch] = [:]
+
+    private struct ABasicWatch {
+        /// `ABasicReader.symbolStamp` when `cells` were found
+        var stamp: [UInt8] = []
+        var cells: [UUID: Set<Int>] = [:]
+        var pending: [UUID: (line: Int?, cell: Int)] = [:]
+    }
 
     // Written since the last reset, for the uninitialized-read checks; nil while those are off.
     // CPU RAM is keyed by CPU address, or by SAMS physical offset in SAMS RAM.
@@ -395,6 +404,7 @@ final class Breakpoints: @unchecked Sendable {
         byKind = [[Breakpoint]](repeating: [], count: BreakpointKind.allCases.count)
         basicWatches = [:]
         basicPending = [:]
+        abasicWatches = [:]
         for bp in breakpoints where bp.isEnabled {
             byKind[bp.kind.rawValue].append(bp)
         }
@@ -511,7 +521,12 @@ final class Breakpoints: @unchecked Sendable {
                 hit(.breakpoint(bp.id), "MDOS call \(call.name) from \(taskName) (task >\(UInt8(task).hex())) >\(callPC.hex())", byInstruction: false)
             }
         }
-        if let dialect = BasicDialect.atHook(pc, { MemoryBus.shared.readByte($0, ignoreSideEffects: true) }) {
+        if (MemoryBus.shared.geneve?.isNativeMode == true) {
+            if (!byKind[BreakpointKind.basicLine.rawValue].isEmpty || !byKind[BreakpointKind.basicVariable.rawValue].isEmpty),
+               let (hook, task) = TMS9900CPU.shared.abasicHook, let reader = TMS9900CPU.shared.abasicReader(task: task), reader.isProgramRunning {
+                checkABasic(hook, reader)
+            }
+        } else if let dialect = BasicDialect.atHook(pc, { MemoryBus.shared.readByte($0, ignoreSideEffects: true) }) {
             if (pc == dialect.lineStart) {
                 checkBasicLineStart(dialect)
             } else if (!basicPending.isEmpty) {
@@ -559,6 +574,40 @@ final class Breakpoints: @unchecked Sendable {
                 basicWatches[bp.id] = resolved?.ranges ?? (dialect.isExtended ? basicWatches[bp.id] : nil) ?? []
             }
         }
+    }
+
+    /// ABASIC is about to run a line or a statement, or is done with a line. Its variables are tested after every statement.
+    private func checkABasic(_ hook: ABasicLoop.Hook, _ reader: ABasicReader) {
+        if (hook == .lineStart), let line = reader.currentLine {
+            for bp in byKind[BreakpointKind.basicLine.rawValue] where Int(bp.address) == line {
+                hit(.breakpoint(bp.id), "BASIC line \(line) reached", byInstruction: false)
+            }
+        }
+        let variables = byKind[BreakpointKind.basicVariable.rawValue]
+        guard !variables.isEmpty else { return }
+        var watch = abasicWatches[reader.task] ?? ABasicWatch()
+        if (hook == .lineStart && reader.isAtFirstLine) {
+            // RUN has cleared the variables; a statement that ends normally was tested before its line's end
+            watch.pending = [:]
+        }
+        let stamp = reader.symbolStamp, isStale = watch.stamp != stamp
+        for bp in variables where isStale || watch.pending[bp.id] != nil {
+            guard let target = bp.variable, !target.isEmpty else { continue }
+            let resolved = reader.resolve(target)
+            // In a SUB the name is another variable, or none: keep the write until it's this one again
+            if let write = watch.pending[bp.id], let written = (resolved?.elements ?? [resolved].compactMap { $0 }).first(where: { $0.cells.contains(write.cell) }) {
+                watch.pending[bp.id] = nil
+                if let value = written.value, bp.basicConditionMatches(value) {
+                    hit(.breakpoint(bp.id), "BASIC variable \(written.name) written by line \(write.line.map(String.init) ?? "?"), now \(written.valueText)"
+                        + ((bp.condition ?? .any) == .any ? "" : " (\(bp.basicConditionText))"), byInstruction: false)
+                }
+            }
+            if let resolved = resolved, isStale {
+                watch.cells[bp.id] = Set((resolved.elements ?? [resolved]).flatMap(\.cells))
+            }
+        }
+        watch.stamp = stamp
+        abasicWatches[reader.task] = watch
     }
 
     /// The status register's interrupt mask changed. `cause` is nil for an instruction (named in
@@ -637,6 +686,9 @@ final class Breakpoints: @unchecked Sendable {
         let addr = address & 0xfffe
         let wrote = "Wrote \(Self.hex(value, isByte)) to"
         matchAccess(.memoryWrite, .memoryWriteWord, address, isByte: isByte, word: word, "\(wrote) >\(address.hex())\(Self.location(address))")
+        if (!abasicWatches.isEmpty) {
+            noteABasicWrite(isByte ? address : addr, count: isByte ? 1 : 2)
+        }
         noteBasicWrite(isByte ? address : addr, inCPU: true)
         if (!isByte) {
             noteBasicWrite(addr | 1, inCPU: true)
@@ -809,6 +861,21 @@ final class Breakpoints: @unchecked Sendable {
         guard !basicWatches.isEmpty else { return }
         for (id, ranges) in basicWatches where basicPending[id] == nil && ranges.contains(where: { $0.contains(address, cpu: inCPU) }) {
             basicPending[id] = (BasicReader.currentLineNumber(basicDialect, .live), address, inCPU)
+        }
+    }
+
+    /// A write to an ABASIC variable a breakpoint watches, tested when its statement is done. MDOS's math library
+    /// writes some (NEXT), with its own workspace and map. Garbage collection (`GARB`) moves strings, with >F020.
+    private func noteABasicWrite(_ address: UInt16, count: Int) {
+        let cpu = TMS9900CPU.shared
+        guard cpu.wp != 0xf020, let board = MemoryBus.shared.geneve, board.isNativeMode, !board.isUnmapped else { return }
+        let first = Int(board.map[Int(address >> 13)]) * GeneveBoard.pageSize + Int(address & 0x1fff)
+        for (task, watch) in abasicWatches {
+            for (id, cells) in watch.cells where watch.pending[id] == nil {
+                guard let cell = (first..<(first + count)).first(where: cells.contains) else { continue }
+                guard let reader = cpu.abasicReader(task: task), reader.isProgramRunning else { break }
+                abasicWatches[task]?.pending[id] = (reader.currentLine, cell)
+            }
         }
     }
 

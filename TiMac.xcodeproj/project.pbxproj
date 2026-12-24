@@ -186,6 +186,7 @@
 		0B1EC70001A54C1D8A2F6E01 /* ObjectLoader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0B1EC70002A54C1D8A2F6E01 /* ObjectLoader.swift */; };
 		0B1EC70005A54C1D8A2F6E01 /* AssemblySymbols.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0B1EC70006A54C1D8A2F6E01 /* AssemblySymbols.swift */; };
 		C6982DD2BF80B94F063E33CB /* BasicInterpreter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9DDAE70E881A7E0AFDACDAC6 /* BasicInterpreter.swift */; };
+		A9BA51C0000000000000B001 /* ABasic.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9BA51C0000000000000F001 /* ABasic.swift */; };
 		CE94C0D00E1688592957330E /* Grommy2.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2AAAF66BE717B7635C1266B6 /* Grommy2.swift */; };
 		D4D002EED7D6360F99F4456A /* M6809Disassembler.swift in Sources */ = {isa = PBXBuildFile; fileRef = 94E891A2B96C6FE23520F165 /* M6809Disassembler.swift */; };
 		D96367100A64676B84B78BEA /* RS232Card.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B4F30F21BAA00240A454FDC /* RS232Card.swift */; };
@@ -283,6 +284,7 @@
 		995095AFE9BA412FC7C69F23 /* TMS9902.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TMS9902.swift; sourceTree = "<group>"; };
 		9B4F30F21BAA00240A454FDC /* RS232Card.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RS232Card.swift; sourceTree = "<group>"; };
 		9DDAE70E881A7E0AFDACDAC6 /* BasicInterpreter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BasicInterpreter.swift; sourceTree = "<group>"; };
+		A9BA51C0000000000000F001 /* ABasic.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ABasic.swift; sourceTree = "<group>"; };
 		A4B0987234D37EE645168704 /* KeyMap.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyMap.swift; sourceTree = "<group>"; };
 		A7938BDC12B85B2B876BAC60 /* SoundLog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SoundLog.swift; sourceTree = "<group>"; };
 		B2A2DEE3D95A47D5858D12AC /* M6809CPU.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = M6809CPU.swift; sourceTree = "<group>"; };
@@ -564,6 +566,7 @@
 				BCA3482A30B8E2E400C23F6F /* TIPILocalServer.swift */,
 				BC51FDC230BA189700E613EA /* Breakpoints.swift */,
 				9DDAE70E881A7E0AFDACDAC6 /* BasicInterpreter.swift */,
+				A9BA51C0000000000000F001 /* ABasic.swift */,
 				BC93DB1530BB72CC005CC9EF /* TMS9900Disassembler.swift */,
 				BC93DB1730BB72CC005CC9EF /* GPLDisassembler.swift */,
 				BC893F6D30BCD59200793192 /* UberGROMBoard.swift */,
@@ -1021,6 +1024,7 @@
 				BC59F70030AD5A3B00622E48 /* DiskExplorerViewModel.swift in Sources */,
 				BC51FDC330BA189700E613EA /* Breakpoints.swift in Sources */,
 				C6982DD2BF80B94F063E33CB /* BasicInterpreter.swift in Sources */,
+				A9BA51C0000000000000B001 /* ABasic.swift in Sources */,
 				BCEABDAC2B72DD220008214F /* TimingStatsViewModel.swift in Sources */,
 				BC6A088D30AD19F900D20DA3 /* DiskDrivesModel.swift in Sources */,
 				BCCA55E80000000200C0FFEE /* TapeDecksModel.swift in Sources */,

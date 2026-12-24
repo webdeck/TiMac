@@ -83,6 +83,27 @@ struct MDOSReader {
     }
 
 
+    /// Where the video library's interrupt code keeps sprite velocities (`SPRMTB`): four bytes a sprite, the row's
+    /// velocity, the column's and what's left of each move. Found by the code of X$SMOTION, as each version has it elsewhere.
+    /// `active` is the word before it, how many sprites the interrupt moves.
+    var spriteMotion: (sprites: [Int], active: Int)? {
+        func offset(_ address: Int) -> Int { libraryPage(5, address >> 13) * MDOS.pageSize + address % MDOS.pageSize }
+        for block in 0..<4 {
+            let page = libraryPage(5, block) * MDOS.pageSize
+            guard page < 0xf0 * MDOS.pageSize else { continue }
+            // SLA R2,2; MOV *R1+,R3; SLA R3,8; MOVB R3,@SPRMTB(R2); the same with SPRMTB+1; CLR @SPRMTB+2(R2)
+            for at in stride(from: page, to: page + MDOS.pageSize - 22, by: 2) where byte(at) == 0x0a && byte(at + 1) == 0x22 {
+                let table = word(at + 8)
+                guard word(at + 2) == 0xc0f1, word(at + 4) == 0x0a83, word(at + 6) == 0xd883, word(at + 10) == 0xc0f1, word(at + 12) == 0x0a83,
+                      word(at + 14) == 0xd883, word(at + 16) == table &+ 1, word(at + 18) == 0x04e2, word(at + 20) == table &+ 2,
+                      (2..<0x7f80).contains(table) else { continue }
+                return ((0..<32).map { offset(Int(table) + $0 * 4) }, offset(Int(table) - 2))
+            }
+        }
+        return nil
+    }
+
+
     // MARK: Tasks
 
     struct Task: Equatable, Identifiable {

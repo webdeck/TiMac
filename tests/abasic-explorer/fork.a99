@@ -1,0 +1,14 @@
+* CALL LINK("BGTASK") from ABASIC: forks, and the copy keeps asking MDOS for the time
+       DEF  BGTASK
+UTIL   DATA 9
+BUFFER BSS  16
+BGTASK LI   R0,10             fork
+       XOP  @UTIL,0
+       JMP  PARENT
+       LIMI 2
+TIME   LI   R0,1
+       LI   R1,BUFFER
+       XOP  @UTIL,0
+       JMP  TIME
+PARENT B    *R11
+       END
