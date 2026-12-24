@@ -66,6 +66,8 @@ class SAMSMemory: PagedCardRAM {
         }
     }
 
+    func scramble() { arc4random_buf(ram.baseAddress!, memorySize) }
+
     private static func pageMask(forMB megabytes: Int) -> Int {
         let size = sizesInMB.contains(megabytes) ? megabytes : 1
         return size * 256 - 1

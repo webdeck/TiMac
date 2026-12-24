@@ -28,6 +28,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         _ = UpdaterModel.shared     // starts Sparkle's scheduled checks
     }
 
+    // Emulator > Pause When Inactive. Only a pause made here is undone.
+    private var pausedWhileInactive = false
+
+    func applicationDidResignActive(_ notification: Notification) {
+        let cpu = AppModel.shared.cpuViewModel
+        guard UserDefaults.standard.bool(forKey: SettingsModel.pauseWhenInactive), TMS9900CPU.shared.isRunning else { return }
+        pausedWhileInactive = true
+        cpu.pause()
+    }
+
+    func applicationDidBecomeActive(_ notification: Notification) {
+        guard pausedWhileInactive else { return }
+        pausedWhileInactive = false
+        AppModel.shared.cpuViewModel.resume()
+    }
+
     func applicationWillTerminate(_ notification: Notification) {
         MovieRecorder.shared.finishBeforeQuitting()
         TIPILocalServer.shared.stop()

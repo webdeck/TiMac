@@ -272,7 +272,7 @@ enum BugReport {
             - Console: \(Console.current.title)
             - VDP: \(VDP.currentType.title)
             - Cartridge: \(CartridgeModel.shared.loadedModuleName ?? "none")
-            - PC >\(String(format: "%04X", cpu.pc)), turbo \(cpu.turboMode)
+            - PC >\(String(format: "%04X", cpu.pc)), turbo \(cpu.turboMode), speed \(SettingsModel.getCPUSpeed().title)
             - ROM sets: \(roms)
 
             """

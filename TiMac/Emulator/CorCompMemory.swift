@@ -151,6 +151,8 @@ final class CorCompMemory: DSRMemoryPool, ExpansionRAM, PagedCardRAM {
                       blocks: [">2000, >A000"], pages: [currentPage])
     }
 
+    func scramble() { arc4random_buf(ram.baseAddress!, Self.ramSize) }
+
     func physicalByte(_ offset: Int) -> UInt8 { ram[offset & (Self.ramSize - 1)] }
     func ramHeatOffset(_ address: UInt16) -> Int? { ramOffset(address) }
     func setPhysicalByte(_ offset: Int, _ value: UInt8) {

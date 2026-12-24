@@ -119,7 +119,7 @@ To change any of this, open the **Keyboard** tab of the **Settings** window:
 
 Keys that work the joysticks are set in the **Joysticks** tab, and can be TI keys too.  Pasting always uses the original keys, whatever you choose here.  `ALPHA LOCK` makes pasted lower case into upper case, as it does typed text.
 
-The **Edit** menu has a **Paste to TI Keyboard** menu item (`⌥⇧⌘V`, or `⌘V` when the emulator window has focus) that allows you to paste text into the emulator as if you typed the keys.  While pasting, it becomes **Stop Pasting** (`⌘.`).  The emulator will run in **Turbo Mode** while pasting, where it runs as fast as your computer will let it.  (You can turn Turbo Mode on or off at any time with **Emulator > Turbo Mode**, but typically you should leave it turned off and let TiMac run at the same speed as the hardware it is emulating.)
+The **Edit** menu has a **Paste to TI Keyboard** menu item (`⌥⇧⌘V`, or `⌘V` when the emulator window has focus) that allows you to paste text into the emulator as if you typed the keys.  While pasting, it becomes **Stop Pasting** (`⌘.`).  The emulator will run at maximum speed while pasting, as fast as your computer will let it.  (You can turn Speed on or off at any time with **Emulator > Speed**, but typically you should leave it turned off and let TiMac run at the same speed as the hardware it is emulating.)
 
 ## Joysticks and Mouse
 
@@ -227,7 +227,7 @@ The P-Code card starts the UCSD p-System in place of the TI title screen, with i
 - the 32K memory expansion and any of the disk controllers
 - the TIPI off, or at CRU address `>1200` or above.  Below the disk controller, it keeps the p-System from finding any disk.
 
-Insert your p-System disks before turning the card on, because the p-System looks for them as it starts.  That takes about half a minute, unless **Turbo Mode** is on.  **H(alt** returns to the TI title screen.
+Insert your p-System disks before turning the card on, because the p-System looks for them as it starts.  That takes about half a minute, unless **Emulator > Speed** is set to Maximum.  **H(alt** returns to the TI title screen.
 
 The Disk Explorer and Quick Look list the files on p-System disks.  The Disk Explorer can also import, rename and delete them (see **Disk Explorer**).
 
@@ -474,8 +474,10 @@ A list of every menu item.  Items that need a paused emulator, a cartridge, a di
 - **Pause** / **Resume** (`⌘P`): stops or restarts the emulated CPU.  Sound is muted while paused.
 - **Step** (`⌘S`): when paused, runs one instruction.
 - **Step Over** (`⇧⌘S`): when paused at a `BL`, `BLWP` or `XOP` instruction, runs the subroutine and pauses when it returns.
-- **Turbo Mode**: a checkmark item.  When on, the emulator runs as fast as your Mac allows instead of at the real TI-99/4A's speed.  Pasting turns it on until the pasted text has been typed.  Leave it off for games and anything that depends on timing.  It's saved between launches.
+- **Speed**: how fast the CPU runs: Normal (the real TI's speed), 2×, 4×, 8×, or Maximum, as fast as your Mac allows.  The screen's 60 or 50 frames a second, sound and speech keep their speed.  Pasting uses the maximum until the pasted text has been typed.  Leave it at Normal for games and anything that depends on timing.  It's saved between launches.
+- **Pause When Inactive**: pauses the emulator while you use another app, and resumes it when you come back.  If you paused it yourself, it stays paused.
 - **Reset Console** (`⌘R`): resets the console, as if you'd switched it off and on.  TiMac asks first.
+- **Reset with Scrambled RAM**: resets the console and fills its memory (scratchpad, memory expansion and video RAM) with random bytes, as a real console's may be at power-up.  Use it to find programs that only work when memory starts out clean.  RAM that a card keeps in a file isn't touched.  TiMac asks first.
 - **Load Interrupt**: sends the console's LOAD interrupt, which some programs use to break into a debugger or monitor.  TiMac asks first.
 - **Load E/A Program…**, **Load Recent E/A Program**, **Load Symbols…** and **Remove Symbols**: see **Editor/Assembler Programs**.
 - **Save State…** (`⌥⌘S`) and **Restore State…** (`⌥⌘O`): see **Saved States**.

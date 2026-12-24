@@ -380,8 +380,8 @@ class TMS5220Speech {
             now = Timing.spinUntil(now + 20_000)
         }
 
-        // 333ns per CPU clock cycle
-        return (Int((now - start) / 333), result)
+        // The stall is real time, so more cycles when the CPU runs faster
+        return (Int((now - start) / TMS9900CPU.shared.nanosecondsPerCycle), result)
     }
 
     private var talkStatus: Bool {

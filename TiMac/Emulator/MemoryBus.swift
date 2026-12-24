@@ -824,6 +824,21 @@ class MemoryBus {
         }
     }
     
+    /// Fills the RAM that loses its contents with the power with random bytes, for finding programs
+    /// that count on what's there. Cards that keep their RAM in a file are left alone.
+    func scrambleRAM() {
+        let ram = mainMemory.bytes.baseAddress!
+        arc4random_buf(ram + 0x2000, 0x2000)
+        arc4random_buf(ram + 0x8300, 0x0100)
+        arc4random_buf(ram + 0xa000, 0x6000)
+        sams.scramble()
+        if (!myarcMemory.keepsRAM) { myarcMemory.scramble() }
+        if (!corcompMemory.keepsRAM) { corcompMemory.scramble() }
+        for address in 0..<0x4000 {
+            VDP.current.pokeVRAM(address, UInt8.random(in: 0...255))
+        }
+    }
+
     /// System reset: every card is reset and deselected, as the cleared CRU bits deselect them.
     func resetDSRs() {
         for dsr in dsrMemory.values {

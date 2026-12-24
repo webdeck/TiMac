@@ -15,7 +15,8 @@ struct EmulatorCommands: Commands {
     private let windowScale = EmulatorWindowScale.shared
     private let paster = TextPaster.shared
     private let recorder = MovieRecorder.shared
-    @AppStorage(SettingsModel.cpuTurboMode) private var cpuTurboMode = false
+    @AppStorage(SettingsModel.cpuSpeed) private var cpuSpeed = SettingsModel.getCPUSpeed()
+    @AppStorage(SettingsModel.pauseWhenInactive) private var pauseWhenInactive = false
     @AppStorage(DisplayFilterSettings.filterKey) private var displayFilter = DisplayFilter.sharp
     @AppStorage(DisplayFilterSettings.scanlinesKey) private var scanlines = false
     @AppStorage(GRAMKracker.enabledKey) private var gramKrackerEnabled = false
@@ -94,10 +95,14 @@ struct EmulatorCommands: Commands {
             .keyboardShortcut("s", modifiers: [.command, .shift])
             .disabled(model.isRunning || !model.canStepOver)
 
-            Toggle("Turbo Mode", isOn: Binding(
-                get: { cpuTurboMode },
-                set: { cpuTurboMode = $0; SettingsModel.setCPUTurboMode($0) }
-            ))
+            Picker("Speed", selection: Binding(
+                get: { cpuSpeed },
+                set: { cpuSpeed = $0; SettingsModel.setCPUSpeed($0) }
+            )) {
+                ForEach(CPUSpeed.allCases) { Text($0.title).tag($0) }
+            }
+
+            Toggle("Pause When Inactive", isOn: $pauseWhenInactive)
 
             Divider()
 
@@ -107,6 +112,12 @@ struct EmulatorCommands: Commands {
                 }
             }
             .keyboardShortcut("r")
+
+            Button("Reset with Scrambled RAM") {
+                if (cartridge.confirmReset("Reset the console and scramble its RAM?", detail: "Memory is filled with random bytes, except RAM kept in a file")) {
+                    TMS9900CPU.shared.resetSystem(scramblingRAM: true)
+                }
+            }
 
             Button("Load Interrupt") {
                 if (cartridge.confirmReset("Issue a LOAD interrupt?", detail: "The CPU jumps through the vector at >FFFC", button: "Load")) {

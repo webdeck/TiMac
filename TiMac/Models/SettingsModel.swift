@@ -20,7 +20,8 @@ class SettingsModel {
     static let corcompMemCRUBase = "CorCompMemCRUBase"
     static let corcompMemVersion = "CorCompMemVersion"
     static let corcompMemKeepRAM = "CorCompMemKeepRAM"
-    static let cpuTurboMode = "CPUTurboMode"
+    static let cpuSpeed = "CPUSpeed"
+    static let pauseWhenInactive = "PauseWhenInactive"
     static let speechEnabled = "SpeechEnabled"
     static let cassetteAudioEnabled = "CassetteAudioEnabled"
     static let masterVolume = "MasterVolume"
@@ -114,11 +115,16 @@ class SettingsModel {
         MemoryBus.shared.sams.sizeInMB = newValue
     }
     
-    static func getCPUTurboMode() -> Bool {
-        return UserDefaults.standard.bool(forKey: Self.cpuTurboMode)
+    static func getCPUSpeed() -> CPUSpeed {
+        if let saved = UserDefaults.standard.object(forKey: Self.cpuSpeed) as? Int {
+            return CPUSpeed(rawValue: saved) ?? .normal
+        }
+        // Saved before there were speeds, when it was Turbo Mode on or off
+        return UserDefaults.standard.bool(forKey: "CPUTurboMode") ? .maximum : .normal
     }
-    static func setCPUTurboMode(_ newValue: Bool) {
-        TMS9900CPU.shared.turboMode = newValue
+    static func setCPUSpeed(_ newValue: CPUSpeed) {
+        TMS9900CPU.shared.nanosecondsPerCycle = newValue.nanosecondsPerCycle
+        TMS9900CPU.shared.turboMode = newValue == .maximum || TextPaster.isTurboNeeded
     }
     
     /// 0.0 (muted) to 1.0 (full); defaults to full volume when never changed.
@@ -685,7 +691,7 @@ class SettingsModel {
         if GRAMKracker.shared.isEnabled != gramKrackerEnabled {
             GRAMKracker.shared.setEnabled(gramKrackerEnabled)
         }
-        TMS9900CPU.shared.turboMode = getCPUTurboMode()
+        setCPUSpeed(getCPUSpeed())
         TMS9919Sound.shared.setMasterVolume(volume: Float(getMasterVolume()))
         TMS5220Speech.shared.isEnabled = getSpeechEnabled()
         CassettePort.shared.isAudioEnabled = getCassetteAudioEnabled()

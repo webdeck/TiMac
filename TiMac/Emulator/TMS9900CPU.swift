@@ -10,12 +10,35 @@ import Logging
 
 
 // Add @unchecked Sendable to explicitly declare this class as thread-safe by manual management.
+/// Emulator > Speed. The raw value is what's saved.
+enum CPUSpeed: Int, CaseIterable, Identifiable {
+    case normal = 1, x2 = 2, x4 = 4, x8 = 8, maximum = 0
+
+    var id: Int { rawValue }
+
+    var title: String {
+        switch self {
+        case .normal: "Normal"
+        case .maximum: "Maximum"
+        default: "\(rawValue)×"
+        }
+    }
+
+    /// How long a clock cycle takes: 333 ns at the TI's 3 MHz. Unused at maximum, which doesn't wait.
+    var nanosecondsPerCycle: UInt64 { self == .maximum ? 333 : 333 / UInt64(rawValue) }
+}
+
 final class TMS9900CPU: @unchecked Sendable {
     static let shared = TMS9900CPU(memory: MemoryBus.shared, cru: TMS9901CRU.shared)
     
     var isRunning: Bool = false
     var isIdling: Bool = false
-    var turboMode: Bool = SettingsModel.getCPUTurboMode()
+    private var scrambleRAMAtReset = false
+    /// No waiting between instructions: the maximum speed, and while text is typed.
+    var turboMode: Bool = SettingsModel.getCPUSpeed() == .maximum
+    /// Real time per clock cycle. The CPU and what counts its cycles speed up; the VDP, sound and
+    /// speech keep real time.
+    var nanosecondsPerCycle: UInt64 = SettingsModel.getCPUSpeed().nanosecondsPerCycle
 
     var pc: UInt16 = 0
     var wp: UInt16 = 0
@@ -481,8 +504,9 @@ final class TMS9900CPU: @unchecked Sendable {
     /// `prepare` (for example, swapping the module) runs just before the reset, under the CPU
     /// lock. While running, both happen on the CPU thread at the next instruction boundary, so
     /// the CPU never executes the new cartridge from the old program's state.
-    func resetSystem(prepare: (() -> Void)? = nil) {
+    func resetSystem(scramblingRAM: Bool = false, prepare: (() -> Void)? = nil) {
         lock.withLock {
+            if (scramblingRAM) { scrambleRAMAtReset = true }
             // Keep any preparation still pending (a module swap followed by a quick Reset)
             if let prepare = prepare {
                 let earlier = systemResetPreparation
@@ -554,6 +578,10 @@ final class TMS9900CPU: @unchecked Sendable {
             MBX.shared.consoleReset()
             CassettePort.shared.reset()
             GRAMKracker.shared.reset()
+            if (scrambleRAMAtReset) {
+                scrambleRAMAtReset = false
+                memory.scrambleRAM()
+            }
         }
         TMS5220Speech.shared.reset()
         memory.sams.reset()
@@ -699,11 +727,10 @@ final class TMS9900CPU: @unchecked Sendable {
                 // absolute schedule doesn't race to catch up
                 let start = DispatchTime.now().uptimeNanoseconds
                 runPendingActions()
-                instruction.cycles += Int((DispatchTime.now().uptimeNanoseconds - start) / 333)
+                instruction.cycles += Int((DispatchTime.now().uptimeNanoseconds - start) / nanosecondsPerCycle)
             }
 
-            // 333ns per clock cycle
-            let instructionCycleNS: dispatch_time_t = dispatch_time_t(instruction.cycles) * 333
+            let instructionCycleNS: dispatch_time_t = dispatch_time_t(instruction.cycles) * nanosecondsPerCycle
             let nextInstructionTime: dispatch_time_t = instructionDispatchTime + instructionCycleNS
 
             TimingStats.shared.addInstructionTimingStats(instruction: instruction,
@@ -765,7 +792,7 @@ final class TMS9900CPU: @unchecked Sendable {
             if (hasPendingActions) {
                 runPendingActions()
             }
-            instructionDispatchTime += dispatch_time_t(cycles) * 333
+            instructionDispatchTime += dispatch_time_t(cycles) * nanosecondsPerCycle
         }
     }
     
