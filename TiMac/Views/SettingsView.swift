@@ -156,6 +156,7 @@ struct EmulatorSettingsView: View {
     @AppStorage(SettingsModel.speechEnabled) var speechEnabled = true
     @AppStorage(SettingsModel.cassetteAudioEnabled) var cassetteAudioEnabled = true
     @AppStorage(TMS9900CPU.singleStepBoardKey) var singleStepBoard = false
+    @AppStorage(DebugOpcodes.enabledKey) var debugOpcodes = false
     @AppStorage(SettingsModel.masterVolume) var masterVolume = 1.0
     @AppStorage(SettingsModel.appearance) var appearance = SettingsModel.Appearance.auto
     @AppStorage(ConsoleModel.defaultsKey) var consoleModel = ConsoleModel.defaultModel
@@ -325,6 +326,12 @@ struct EmulatorSettingsView: View {
                         TMS9900CPU.shared.singleStepBoard = newValue
                     }
                     .help("Single-step hardware for the Editor/Assembler's DEBUG program: its S command then runs one instruction and returns to DEBUG, even in the console ROM, while E still runs freely. DEBUG turns the board on for each step through CRU >13C0, and the board sends LOAD after one instruction.")
+
+                Toggle("Classic99 debug opcodes", isOn: $debugOpcodes)
+                    .onChange(of: debugOpcodes) { _, newValue in
+                        DebugOpcodes.shared.isOn = newValue
+                    }
+                    .help("Opcodes >0110 to >0114 and >0120 to >012F change the speed, stop as a breakpoint does, quit TiMac, or print a register to the CPU Explorer's Debug Log. A real TMS9900 ignores them.")
 
                 Divider()
                     .padding(.vertical, 6)
@@ -1595,6 +1602,7 @@ struct VideoSettingsView: View {
     // Read so the view follows the Emulator tab's console choice
     @AppStorage(ConsoleModel.defaultsKey) var consoleModel = ConsoleModel.defaultModel
     @AppStorage(VDPRenderClock.refreshRateKey) var refreshRate = 60
+    @AppStorage(VDP.noSpriteLimitKey) var noSpriteLimit = false
     @AppStorage(DisplayFilterSettings.filterKey) var displayFilter = DisplayFilter.sharp
     @AppStorage(DisplayFilterSettings.scanlinesKey) var scanlines = false
     @AppStorage(DisplayFilterSettings.darknessKey) var darkness = DisplayFilterSettings.defaultDarkness
@@ -1644,6 +1652,12 @@ struct VideoSettingsView: View {
                 .onChange(of: refreshRate) { _, newValue in
                     VDPRenderClock.refreshRate = newValue
                 }
+
+                Toggle("Show more than 4 sprites on a line", isOn: $noSpriteLimit)
+                    .onChange(of: noSpriteLimit) { _, newValue in
+                        VDP.hasNoSpriteLimit = newValue
+                    }
+                    .help("For the TMS9918, TMS9918A and built-in VDPs. The fifth sprite is still reported. F18A and PICO9918 chips have their own limit.")
 
                 Spacer().frame(height: 10)
 

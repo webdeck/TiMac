@@ -373,6 +373,11 @@ final class PICO9918VDP: VideoDisplayProcessor {
         let height = lines
         var sprites = 0
         lock.withLockUnchecked {
+            if (!hasGPU) {
+                // R30 is the core's sprites per line. These chips can't write it, and a reset or a
+                // restored state sets it again. 31 is no limit.
+                pico9918_debug_reg_write(core, 30, VDP.hasNoSpriteLimit ? 31 : 4)
+            }
             if (!triggered) {
                 // 30 rows: the trigger is past the last line
                 pico9918_frame_end_of_scanline(core)

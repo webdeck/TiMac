@@ -77,6 +77,8 @@ struct TMS9900View: View {
                     Spacer().frame(height: 20)
 
                     TMS9900CycleCounter(model: model)
+
+                    TMS9900DebugLog(model: model)
                 }
 
                 Spacer()
@@ -120,6 +122,39 @@ private struct TMS9900CycleCounter: View {
         }
         Text(verbatim: "Last \(results.last)  Min \(results.minimum)  Max \(results.maximum)  Average \(results.average)  Count \(results.count)")
             .foregroundColor(model.isCountingCycles ? .primary : .secondary)
+    }
+}
+
+
+/// What the program printed with Classic99's c99_dbg, while Settings > Emulator has the opcodes on.
+private struct TMS9900DebugLog: View {
+    let model: TMS9900ViewModel
+    @AppStorage(DebugOpcodes.enabledKey) private var isOn = false
+    @State private var isShowingLog = false
+
+    var body: some View {
+        if (isOn) {
+            HStack {
+                Text("Debug Log:").bold()
+                Text(verbatim: model.debugLog.last ?? "").lineLimit(1)
+                Spacer()
+                Button("Show") { isShowingLog = true }
+                    .disabled(model.debugLog.isEmpty)
+                    .popover(isPresented: $isShowingLog) {
+                        ScrollView {
+                            Text(verbatim: model.debugLog.joined(separator: "\n"))
+                                .font(.body.monospaced())
+                                .textSelection(.enabled)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding()
+                        }
+                        .defaultScrollAnchor(.bottom)
+                        .frame(width: 480, height: 300)
+                    }
+                Button("Clear") { model.clearDebugLog() }
+                    .disabled(model.debugLog.isEmpty)
+            }
+        }
     }
 }
 

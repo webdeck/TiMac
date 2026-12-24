@@ -692,6 +692,8 @@ class SettingsModel {
             GRAMKracker.shared.setEnabled(gramKrackerEnabled)
         }
         setCPUSpeed(getCPUSpeed())
+        DebugOpcodes.shared.isOn = UserDefaults.standard.bool(forKey: DebugOpcodes.enabledKey)
+        VDP.hasNoSpriteLimit = UserDefaults.standard.bool(forKey: VDP.noSpriteLimitKey)
         TMS9919Sound.shared.setMasterVolume(volume: Float(getMasterVolume()))
         TMS5220Speech.shared.isEnabled = getSpeechEnabled()
         CassettePort.shared.isAudioEnabled = getCassetteAudioEnabled()

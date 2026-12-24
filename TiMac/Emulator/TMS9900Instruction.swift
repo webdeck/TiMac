@@ -1250,6 +1250,11 @@ class TMS9900Instruction: CustomStringConvertible, NSCopying {
     
     private func invalidInstruction() {
         cycles += 6
+        if DebugOpcodes.shared.isOn, let name = DebugOpcodes.name(opcode) {
+            opcodeName = name
+            executor = { instr in DebugOpcodes.shared.execute(instr.opcode, at: instr.address, cpu: instr.cpu) }
+            return
+        }
         executor = { instr in
             if (Breakpoints.shared.isArmed) {
                 Breakpoints.shared.invalidInstruction()

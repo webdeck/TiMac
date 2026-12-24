@@ -190,7 +190,7 @@ struct MCPTools {
     /// Replies with a content block (`text(_:)`, or an image) and whether it's an error
     let run: (_ arguments: [String: Any], _ reply: @escaping ([String: Any], Bool) -> Void) -> Void
 
-    static let all: [MCPTools] = [typeText, readScreen, state, peek, poke, open, loadObject, saveState, loadState, openWindow, closeWindow, cru, sound, heatMap, speech, grommy2, gramKracker, pcode, serial, thermal, ide, scsi, cf7, ramDisk, strangeCart, removeCartridge, reset, pause, resume, step, loadInterrupt, cycles, screenshot, quit, waitForText, breakpoints, joystick, mbx, menu, pasteboard, alert, ui]
+    static let all: [MCPTools] = [typeText, readScreen, state, peek, poke, open, loadObject, saveState, loadState, openWindow, closeWindow, cru, sound, heatMap, speech, grommy2, gramKracker, pcode, serial, thermal, ide, scsi, cf7, ramDisk, strangeCart, removeCartridge, reset, pause, resume, step, loadInterrupt, cycles, debugLog, screenshot, quit, waitForText, breakpoints, joystick, mbx, menu, pasteboard, alert, ui]
 
     static func text(_ text: String) -> [String: Any] { ["type": "text", "text": text] }
 
@@ -1742,6 +1742,28 @@ struct MCPTools {
             }
             TMS9900CPU.shared.step(count: count)
             reply(text(pcText()), false)
+        })
+
+    static let debugLog = MCPTools(
+        name: "debug_log",
+        description: """
+            Classic99's debug opcodes (Settings > Emulator): >0110 normal speed, >0111 and >0112 maximum, \
+            >0113 breakpoint, >0114 quit TiMac, >012r printf of register r (then JMP $+4 and the address of a \
+            zero-terminated format with %d, %u, %x, %X or %c). Returns what programs printed, after \
+            turning the opcodes on or off with enabled; clear empties it.
+            """,
+        inputSchema: [
+            "type": "object",
+            "properties": ["enabled": ["type": "boolean"], "clear": ["type": "boolean"]],
+        ],
+        run: { arguments, reply in
+            let opcodes = DebugOpcodes.shared
+            if let on = arguments["enabled"] as? Bool {
+                UserDefaults.standard.set(on, forKey: DebugOpcodes.enabledKey)
+                opcodes.isOn = on
+            }
+            if (arguments["clear"] as? Bool == true) { opcodes.clear() }
+            reply(text((["Debug opcodes \(opcodes.isOn ? "on" : "off")"] + opcodes.log).joined(separator: "\n")), false)
         })
 
     static let cycles = MCPTools(

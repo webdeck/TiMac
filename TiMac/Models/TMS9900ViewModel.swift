@@ -101,6 +101,13 @@ final class TMS9900ViewModel: RefreshableViewModel {
         refresh()
     }
 
+    private(set) var debugLog: [String] = []
+
+    func clearDebugLog() {
+        DebugOpcodes.shared.clear()
+        refresh()
+    }
+
     func clearCycleCounter() {
         cpu.lock.withLock { CycleCounter.shared.clear() }
         refresh()
@@ -203,5 +210,6 @@ final class TMS9900ViewModel: RefreshableViewModel {
         update(\.cycleStart, to: newCycles.start)
         update(\.cycleEnd, to: newCycles.end)
         update(\.cycleResults, to: newCycles.results)
+        update(\.debugLog, to: DebugOpcodes.shared.log)
     }
 }
