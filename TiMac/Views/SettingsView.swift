@@ -1075,7 +1075,7 @@ struct BIOSSettingsView: View {
                         chooseFolder()
                     }
                 }
-                Text("MAME's ROM set zips. ti99_4a.zip is required; ti99_speech.zip, ti99_fdc.zip, ti99_ccdcc.zip, ti99_ccfdc.zip, ti99_ddcc1.zip, ti99_hfdc.zip, ti99_tipi.zip, ti99_gkracker.zip, ti99_myarcmem.zip, ti99_pcode.zip, ti99_rs232.zip and ti99_thermal.zip add the speech synthesizer, the TI Disk Controller, the two CorComp cards, the Myarc Disk Controller, the HFDC, the TIPI, the GRAM Kracker loader, the Myarc memory card, the P-Code card, the RS232/PIO card and the Thermal Printer. They can also come from ti99_complete.zip, which holds them all. The CorComp Memory Plus DSR isn't in MAME: put its 16K .bin (v3.1 or v2.42) in the folder, under any name. Each ROM is checked by its SHA1. Choosing a folder resets the console.")
+                Text("MAME's ROM set zips. ti99_4a.zip is required; ti99_speech.zip, ti99_fdc.zip, ti99_ccdcc.zip, ti99_ccfdc.zip, ti99_ddcc1.zip, ti99_hfdc.zip, ti99_tipi.zip, ti99_gkracker.zip, ti99_myarcmem.zip, ti99_pcode.zip, ti99_rs232.zip, ti99_thermal.zip and ti99_whtscsi.zip add the speech synthesizer, the TI Disk Controller, the two CorComp cards, the Myarc Disk Controller, the HFDC, the TIPI, the GRAM Kracker loader, the Myarc memory card, the P-Code card, the RS232/PIO card, the Thermal Printer and the Western Horizon SCSI card. They can also come from ti99_complete.zip, which holds them all. The CorComp Memory Plus DSR isn't in MAME: put its 16K .bin (v3.1 or v2.42) in the folder, under any name. The SCSI card's 64K DSR 1.6b goes there the same way. Each ROM is checked by its SHA1. Choosing a folder resets the console.")
                     .foregroundColor(.gray)
                     .fixedSize(horizontal: false, vertical: true)
 
@@ -1781,6 +1781,9 @@ struct DiskSettingsView: View {
                 IDESettingsGroup()
                 Divider()
                     .padding(.vertical, 6)
+                SCSISettingsGroup()
+                Divider()
+                    .padding(.vertical, 6)
                 CF7SettingsGroup()
                 Spacer().frame(height: 10)
 
@@ -1945,6 +1948,77 @@ struct IDESettingsGroup: View {
         TMS9900CPU.shared.resetSystem {
             MemoryBus.shared.ide.clear()
             MemoryBus.shared.fitMemoryCards()
+        }
+    }
+}
+
+
+/// The WHT SCSI host adapter: on/off, CRU base and DSR version (each resets the console). Its devices are in the Disks menu.
+struct SCSISettingsGroup: View {
+    @AppStorage(WHTSCSI.enabledKey) var enabled = false
+    @AppStorage(WHTSCSI.cruBaseKey) var cruBase = Int(WHTSCSI.defaultCRUBase)
+    @AppStorage(WHTSCSI.versionKey) var version = WHTSCSI.versions[0].name
+    @AppStorage(WHTSCSI.blockModeKey) var blockMode = false
+
+    private func apply(_ question: String, _ change: @escaping (inout WHTSCSI.Configuration) -> Void) {
+        DispatchQueue.main.async {
+            var config = WHTSCSI.Configuration.saved
+            change(&config)
+            guard config != .saved else { return }
+            if config.isEnabled && SettingsModel.reportCRUConflict(scsiCRU: config.cruBase) { return }
+            guard SettingsModel.confirmResettingChange(question) else { return }
+            config.save()
+            TMS9900CPU.shared.resetSystem { MemoryBus.shared.fitMemoryCards() }
+        }
+    }
+
+    var body: some View {
+        let hasROM = WHTSCSI.hasROM
+        Picker("SCSI card:", selection: Binding(get: { enabled && hasROM }, set: { on in
+            // Turning the card on moves it to a free base first
+            let base = on ? SettingsModel.freeSCSICRU(preferred: UInt16(cruBase)) : UInt16(cruBase)
+            apply(on ? String(format: "Fit the SCSI card at CRU >%04X?", Int(base)) : "Remove the SCSI card?") {
+                $0.isEnabled = on
+                $0.cruBase = base
+            }
+        })) {
+            Text("Off").tag(false)
+            Text("Western Horizon SCSI").tag(true)
+        }
+        .automationPickerStyle()
+        .fixedSize()
+        .disabled(!hasROM)
+        .help("The Western Horizon Technologies SCSI host adapter: hard disks and CD-ROMs at SCSI IDs 0–6, which its DSR calls SCS1–SCS7.")
+        if !hasROM {
+            Text("Needs its DSR in the ROMs folder: ti99_whtscsi.zip (1.5) or the 64K 1.6b .bin.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        } else if enabled {
+            Picker("CRU Address:", selection: Binding(get: { cruBase }, set: { base in
+                apply(String(format: "Move the SCSI card to CRU >%04X?", base)) { $0.cruBase = UInt16(base) }
+            })) {
+                ForEach(SettingsModel.tipiCRUChoices, id: \.self) { Text(String(format: ">%04X", Int($0))).tag(Int($0)) }
+            }
+            .automationPickerStyle()
+            .fixedSize()
+            Picker("DSR:", selection: Binding(get: { version }, set: { name in
+                apply("Change the SCSI card's DSR to \(name)?") { $0.version = name }
+            })) {
+                ForEach(WHTSCSI.versions.filter { BIOSStore.shared.data($0.rom) != nil || $0.name == version }, id: \.name) { Text($0.name).tag($0.name) }
+            }
+            .automationPickerStyle()
+            .fixedSize()
+            if version == "1.6b" {
+                Toggle("Block mode transfers (SW2-1)", isOn: Binding(get: { blockMode }, set: { on in
+                    apply("Turn the SCSI card's block mode switch \(on ? "on" : "off")?") { $0.blockMode = on }
+                }))
+                .help("DSR 1.6b moves sectors with the controller's block mode DMA when this switch is on, and by programmed I/O when it is off.")
+            }
+            Button("New SCSI Image…") { DiskDrivesModel.shared.newSCSIImage() }
+            Text("Insert devices from the Disks menu: raw images (.img, .hda) or MAME CHDs with 512-byte sectors, and CDs as .iso or .cue. The DSR also answers to WDS1–WDS8; the HFDC's WDS1–WDS3 come first when its CRU address is lower.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 }

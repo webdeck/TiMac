@@ -563,6 +563,8 @@ class MemoryBus {
     let horizon = HorizonRAMDisk()
     /// The Nouspikel IDE card, at its CRU base
     let ide = NouspikelIDE()
+    /// The WHT SCSI host adapter, at its CRU base
+    let scsi = WHTSCSI()
     /// The CF7+ or nanoPEB, at its CRU base (the nanoPEB's serial half is `rs232Cards[0]`)
     let cf7 = CF7Card()
     /// The P-Code card, at >1F00 when on
@@ -663,7 +665,7 @@ class MemoryBus {
     /// the disk controller (whose slots they never take: Settings refuses conflicts). Run it inside
     /// a system reset's `prepare`: the console finds the DSRs at power-up, and software sizes memory.
     func fitMemoryCards() {
-        for card in [myarcMemory, corcompMemory, horizon, ide, cf7, pcodeCard] + rs232Cards + [thermalPrinter] as [DSRMemoryPool] where dsrMemory[card.cruAddress] === card {
+        for card in [myarcMemory, corcompMemory, horizon, ide, scsi, cf7, pcodeCard] + rs232Cards + [thermalPrinter] as [DSRMemoryPool] where dsrMemory[card.cruAddress] === card {
             dsrMemory[card.cruAddress] = nil
         }
         let myarcSize = SettingsModel.getMyarcMemSize()
@@ -696,6 +698,13 @@ class MemoryBus {
         ide.configure(clockChip: ideConfig.clockChip)
         ide.resetCard()
         fit(ide, ideConfig.isEnabled)
+
+        let scsiConfig = WHTSCSI.Configuration.saved
+        scsi.cruAddress = scsiConfig.cruBase / 2
+        scsi.loadDSR(preferred: scsiConfig.version)
+        scsi.blockModeSwitch = scsiConfig.blockMode
+        scsi.resetCard()
+        fit(scsi, scsiConfig.isEnabled)
 
         let cf7Config = CF7Card.Configuration.saved
         cf7.cruAddress = cf7Config.cruBase / 2
@@ -800,6 +809,7 @@ class MemoryBus {
         if (rs232Cards[1].isEnabled) { rs232Cards[1].advance(cycles: cycles) }
         if (thermalPrinter.isEnabled) { thermalPrinter.advance(cycles: cycles) }
         if (ide.isEnabled) { ide.advance(cycles: cycles) }
+        if (scsi.isEnabled) { scsi.advance(cycles: cycles) }
         if (cf7.isEnabled) { cf7.advance(cycles: cycles) }
         if (hfdc.isEnabled) {
             hfdc.advance(cycles: cycles)
@@ -1156,6 +1166,7 @@ class MemoryBus {
         case let card as CorCompMemory: return "CorComp \(card.sizeInKB)K memory"
         case is HorizonRAMDisk: return "Horizon RAMdisk"
         case is NouspikelIDE: return "IDE card"
+        case is WHTSCSI: return "SCSI card"
         case let card as CF7Card: return card.adapter.name
         case let card as RS232Card where card.isNanoPEB: return "nanoPEB RS232"
         case is PCodeCard: return "P-Code card"
@@ -1554,6 +1565,8 @@ extension MemoryBus {
         var thermalPrinter: ThermalPrinter.SavedState? = nil
         /// The IDE card's latches, SRAM, clocks and drive registers; nil when it was off (the drives' images aren't saved)
         var ide: NouspikelIDE.SavedState? = nil
+        /// The SCSI card's latches, SRAM, controller and transfer; nil when it was off (the devices' images aren't saved)
+        var scsi: WHTSCSI.SavedState? = nil
         /// The CF7+ or nanoPEB's CF registers; nil when it was off (the card's image isn't saved)
         var cf7: CF7Card.SavedState? = nil
     }
@@ -1588,6 +1601,7 @@ extension MemoryBus {
                    rs232Cards: rs232Cards.map { $0.isEnabled ? $0.savedState : nil },
                    thermalPrinter: thermalPrinter.isEnabled ? thermalPrinter.savedState : nil,
                    ide: ide.isEnabled ? ide.savedState : nil,
+                   scsi: scsi.isEnabled ? scsi.savedState : nil,
                    cf7: cf7.isEnabled ? cf7.savedState : nil)
     }
 
@@ -1624,6 +1638,9 @@ extension MemoryBus {
         if let ideState = state.ide, ide.isEnabled {
             ide.restore(ideState)
         }
+        if let scsiState = state.scsi, scsi.isEnabled {
+            scsi.restore(scsiState)
+        }
         if let cf7State = state.cf7, cf7.isEnabled {
             cf7.restore(cf7State)
         }
@@ -1645,6 +1662,7 @@ extension MemoryBus {
         if (rs232Cards[0].isInterruptAsserted) { sources |= 1 << TMS9901CRU.PeripheralInterruptSource.rs232Card1.rawValue }
         if (rs232Cards[1].isInterruptAsserted) { sources |= 1 << TMS9901CRU.PeripheralInterruptSource.rs232Card2.rawValue }
         if (thermalPrinter.isInterruptAsserted) { sources |= 1 << TMS9901CRU.PeripheralInterruptSource.thermalPrinter.rawValue }
+        if (scsi.isEnabled && scsi.isInterruptAsserted) { sources |= 1 << TMS9901CRU.PeripheralInterruptSource.scsi.rawValue }
         if (ide.isEnabled && ide.isInterruptAsserted) { sources |= 1 << TMS9901CRU.PeripheralInterruptSource.ide.rawValue }
         return sources
     }

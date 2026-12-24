@@ -28,7 +28,7 @@ enum ATAImageError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .sectorSize(let n): return "The CHD has \(n)-byte sectors; an IDE drive needs 512."
+        case .sectorSize(let n): return "The CHD has \(n)-byte sectors; an IDE or SCSI drive needs 512."
         case .tooSmall: return "The image is smaller than one 512-byte sector."
         }
     }

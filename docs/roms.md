@@ -19,5 +19,6 @@
   - `ti99_pcode.zip`: `pcode_rom0.u1`, `pcode_rom1.u18` and `pcode_grom0.u11` to `pcode_grom7.u22`, the P-Code card (`docs/pcode-card.md`). Without all ten its switch is disabled.
   - `ti99_rs232.zip`: `rs232pio_dsr.u1`, the RS232/PIO card's 4K DSR, used by both cards (`docs/rs232.md`). Without it their switches are disabled.
   - `ti99_thermal.zip`: `thermal.u12`, the Thermal Printer's 4K DSR (`docs/thermal-printer.md`). Without it its switch is disabled.
+  - `ti99_whtscsi.zip`: `scsidsr150.u6`, the WHT SCSI card's 64K DSR 1.5. DSR 1.6b isn't in MAME: it's a loose 64K `.bin` under any name (`ROMSet.scsi16`, found by size and SHA-1). Either is enough; with neither, the card's switch is disabled (`docs/scsi.md`).
   - Loose, not in a zip: `mbx_MM52664MBX-N_ROM.bin`, the Milton Bradley MBX's 8K firmware (not in MAME; `docs/mbx.md`). Without it the Joystick Port picker doesn't list the MBX.
   - Also loose: `CF7A+ DSR.bin` (8K) and `NanoPEB EEPROM Dump.bin` (128K), the CompactFlash adapters' ROMs (`docs/cf7.md`), found by size and SHA-1 under any name.

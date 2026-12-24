@@ -2,7 +2,6 @@
 
 - Add support for PGRAM(+) memory card
 - Add support for SNUG High-speed GPL card
-- Add support for Western Horizon Technologies SCSI host adapter
 - Add support for Nouspikel USB/Smaertmedia card
 - Add support for Hexbus system - Hexbus peripheral interface and HX5012 Hexbus floppy drive
 - Review Module Library support via alternative GROM bases (MAME -gromport multi)

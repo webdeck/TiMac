@@ -305,7 +305,7 @@ enum BugReport {
         if (key == DiskDrivesModel.cfBookmarkKey) {
             return "CF card"
         }
-        for (prefix, name) in [("HFDCFloppyBookmark", "Floppy "), ("HFDCHardDiskBookmark", "Hard disk "), ("CassetteBookmark", "Cassette CS")]
+        for (prefix, name) in [("HFDCFloppyBookmark", "Floppy "), ("HFDCHardDiskBookmark", "Hard disk "), ("CassetteBookmark", "Cassette CS"), ("SCSIBookmark", "SCSI ID ")]
             where key.hasPrefix(prefix) {
             return name + key.dropFirst(prefix.count)
         }

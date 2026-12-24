@@ -38,6 +38,7 @@
 		6FA33B72F44C8BD17D13C136 /* PCodeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0EB9A29C53D31410424DC5F /* PCodeView.swift */; };
 		706ACFEA122313E500CBFC57 /* MCPThermalTool.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A2625802753BECA27A1383C /* MCPThermalTool.swift */; };
 		75E81AA53048DE755547942B /* MCPIDETool.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6A812114ACE138527BEFEBEB /* MCPIDETool.swift */; };
+		422BFE8A5A4D4220B81BCB55 /* MCPSCSITool.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2BBC4E6F8E0C4881BE87A380 /* MCPSCSITool.swift */; };
 		CF7A0003B5E94C1D8A2F6E01 /* MCPCF7Tool.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF7A0004B5E94C1D8A2F6E01 /* MCPCF7Tool.swift */; };
 		7CD06ED092D6351A9353C4F6 /* HeatMapView.swift in Sources */ = {isa = PBXBuildFile; fileRef = FF5891ADA9CD00C4D7F3383A /* HeatMapView.swift */; };
 		8014E43814518AA6CF9951CC /* SpeechLog.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4FB7E6B70E2F856037B01EA6 /* SpeechLog.swift */; };
@@ -166,6 +167,10 @@
 		0B1EC70003A54C1D8A2F6E01 /* ObjectFileModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0B1EC70004A54C1D8A2F6E01 /* ObjectFileModel.swift */; };
 		C07C7AE4111FD7113953CEA2 /* ATADrive.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A2C30BD320936022646C451 /* ATADrive.swift */; };
 		C0825CD0F64B5B2B95FCA896 /* NouspikelIDE.swift in Sources */ = {isa = PBXBuildFile; fileRef = 37545803E4BF6940C2EF7A84 /* NouspikelIDE.swift */; };
+		5C418C372EE447AFAC644575 /* CDImage.swift in Sources */ = {isa = PBXBuildFile; fileRef = C93689F858104245A2B9AA7B /* CDImage.swift */; };
+		12D3D1B254A2444A8678A413 /* SCSIDevices.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3F144123DCBD4F5880EB95CE /* SCSIDevices.swift */; };
+		39B3F729F00F44CFA0EFAB60 /* NCR5380.swift in Sources */ = {isa = PBXBuildFile; fileRef = 952AA3616425473BBE5D1E95 /* NCR5380.swift */; };
+		3B67D0A90C9F442596C3BD49 /* WHTSCSI.swift in Sources */ = {isa = PBXBuildFile; fileRef = 37C87BF6656D4E259BF1E263 /* WHTSCSI.swift */; };
 		CF7A0001B5E94C1D8A2F6E01 /* CF7Card.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF7A0002B5E94C1D8A2F6E01 /* CF7Card.swift */; };
 		0B1EC70001A54C1D8A2F6E01 /* ObjectLoader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0B1EC70002A54C1D8A2F6E01 /* ObjectLoader.swift */; };
 		0B1EC70005A54C1D8A2F6E01 /* AssemblySymbols.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0B1EC70006A54C1D8A2F6E01 /* AssemblySymbols.swift */; };
@@ -221,6 +226,10 @@
 		33E0A62037C5F70DBC5FA07B /* ThermalPrinterViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ThermalPrinterViewModel.swift; sourceTree = "<group>"; };
 		35688519A84D522CDA6DE9D8 /* Serial/SerialEndpoints.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Serial/SerialEndpoints.swift; sourceTree = "<group>"; };
 		37545803E4BF6940C2EF7A84 /* NouspikelIDE.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NouspikelIDE.swift; sourceTree = "<group>"; };
+		C93689F858104245A2B9AA7B /* CDImage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CDImage.swift; sourceTree = "<group>"; };
+		3F144123DCBD4F5880EB95CE /* SCSIDevices.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SCSIDevices.swift; sourceTree = "<group>"; };
+		952AA3616425473BBE5D1E95 /* NCR5380.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NCR5380.swift; sourceTree = "<group>"; };
+		37C87BF6656D4E259BF1E263 /* WHTSCSI.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WHTSCSI.swift; sourceTree = "<group>"; };
 		CF7A0002B5E94C1D8A2F6E01 /* CF7Card.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CF7Card.swift; sourceTree = "<group>"; };
 		0B1EC70002A54C1D8A2F6E01 /* ObjectLoader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ObjectLoader.swift; sourceTree = "<group>"; };
 		0B1EC70006A54C1D8A2F6E01 /* AssemblySymbols.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AssemblySymbols.swift; sourceTree = "<group>"; };
@@ -239,6 +248,7 @@
 		61E3A687C7E7485BB92D7F72 /* SP1000.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SP1000.swift; sourceTree = "<group>"; };
 		6A1C0E2F9D4B4A7E8F3C2D11 /* GRAMKracker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GRAMKracker.swift; sourceTree = "<group>"; };
 		6A812114ACE138527BEFEBEB /* MCPIDETool.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MCPIDETool.swift; sourceTree = "<group>"; };
+		2BBC4E6F8E0C4881BE87A380 /* MCPSCSITool.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MCPSCSITool.swift; sourceTree = "<group>"; };
 		CF7A0004B5E94C1D8A2F6E01 /* MCPCF7Tool.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MCPCF7Tool.swift; sourceTree = "<group>"; };
 		73772640658126849D0F6403 /* CRULog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CRULog.swift; sourceTree = "<group>"; };
 		73C75B286CC0CBB1DCD1008A /* MBXViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MBXViewModel.swift; sourceTree = "<group>"; };
@@ -474,6 +484,10 @@
 				83F2B1238E0ABFD08834E13C /* RTCChips.swift */,
 				7A2C30BD320936022646C451 /* ATADrive.swift */,
 				37545803E4BF6940C2EF7A84 /* NouspikelIDE.swift */,
+				C93689F858104245A2B9AA7B /* CDImage.swift */,
+				3F144123DCBD4F5880EB95CE /* SCSIDevices.swift */,
+				952AA3616425473BBE5D1E95 /* NCR5380.swift */,
+				37C87BF6656D4E259BF1E263 /* WHTSCSI.swift */,
 				CF7A0002B5E94C1D8A2F6E01 /* CF7Card.swift */,
 				0B1EC70002A54C1D8A2F6E01 /* ObjectLoader.swift */,
 				0B1EC70006A54C1D8A2F6E01 /* AssemblySymbols.swift */,
@@ -567,6 +581,7 @@
 				493F24392DC1EF4916B8481D /* MCPSerialTool.swift */,
 				7A2625802753BECA27A1383C /* MCPThermalTool.swift */,
 				6A812114ACE138527BEFEBEB /* MCPIDETool.swift */,
+				2BBC4E6F8E0C4881BE87A380 /* MCPSCSITool.swift */,
 				CF7A0004B5E94C1D8A2F6E01 /* MCPCF7Tool.swift */,
 				BC9ADA052B5E31A80087E044 /* Views */,
 				BC9ADA062B5E31B20087E044 /* Models */,
@@ -873,6 +888,7 @@
 				FAEC24BF07C58336F4E4A0BA /* MCPSerialTool.swift in Sources */,
 				706ACFEA122313E500CBFC57 /* MCPThermalTool.swift in Sources */,
 				75E81AA53048DE755547942B /* MCPIDETool.swift in Sources */,
+				422BFE8A5A4D4220B81BCB55 /* MCPSCSITool.swift in Sources */,
 				CF7A0003B5E94C1D8A2F6E01 /* MCPCF7Tool.swift in Sources */,
 				BC6A087430ACD65400D20DA3 /* FinalGROM99Board.swift in Sources */,
 				BC5592842B6F5D7C00EDC0F8 /* RefreshableViewModel.swift in Sources */,
@@ -928,6 +944,10 @@
 				2B3AEEFFD27A3766DA47CF82 /* RTCChips.swift in Sources */,
 				C07C7AE4111FD7113953CEA2 /* ATADrive.swift in Sources */,
 				C0825CD0F64B5B2B95FCA896 /* NouspikelIDE.swift in Sources */,
+				5C418C372EE447AFAC644575 /* CDImage.swift in Sources */,
+				12D3D1B254A2444A8678A413 /* SCSIDevices.swift in Sources */,
+				39B3F729F00F44CFA0EFAB60 /* NCR5380.swift in Sources */,
+				3B67D0A90C9F442596C3BD49 /* WHTSCSI.swift in Sources */,
 				CF7A0001B5E94C1D8A2F6E01 /* CF7Card.swift in Sources */,
 				0B1EC70001A54C1D8A2F6E01 /* ObjectLoader.swift in Sources */,
 				0B1EC70005A54C1D8A2F6E01 /* AssemblySymbols.swift in Sources */,
