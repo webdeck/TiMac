@@ -11,4 +11,4 @@ Things that need Mike, collected while the stages for `docs/follow-ups.md` and t
 - **PGRAM and HSGPL software:** the cards match MAME, but their own software isn't on this Mac. Wanted: the PGRAM's loader disk (`PGSYSTEM`), and the HSGPL's DSR and GROM images (or MAME's nvram files of a card that's set up).
 - **Hexbus interface for the TI-99/4A:** its DSR ROM isn't in the MAME files here. With it, the HX5102 could work on a 4A.
 - **Settings pictures:** look at Settings > Disks with the HX5102 chosen on a TI-99/8. Its text was read, but the window wasn't seen.
-- **Known bug, older than the HX5102:** after restoring a saved state made by a `main` build, a Geneve stays on the swan at its next boot until TiMac is relaunched. Decide whether it's worth fixing before `geneve` is merged.
+- **Known bug, older than the HX5102:** after restoring a saved state made by a `main` build, a Geneve stays on the swan at its next boot until TiMac is relaunched. `carts/tistate-baseline.tistate` shows it. Decide whether it's worth fixing before `geneve` is merged.
