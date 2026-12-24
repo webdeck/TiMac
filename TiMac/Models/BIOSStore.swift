@@ -23,7 +23,7 @@ final class BIOSStore {
 
     /// A MAME ROM set: one zip.
     enum ROMSet: CaseIterable {
-        case console, console4QI, console4, geneve, genmod, speech, tiFDC, corcomp, corcompRevA, myarcDDCC, hfdc, tipi, gkracker, myarcMem, corcompMem, pcode, mbx, rs232, thermal, cf7, nanoPEB
+        case console, console4QI, console4, geneve, genmod, speech, tiFDC, corcomp, corcompRevA, myarcDDCC, hfdc, tipi, gkracker, myarcMem, corcompMem, pcode, mbx, rs232, thermal, cf7, nanoPEB, scsi, scsi16
 
         var zipName: String {
             switch self {
@@ -48,6 +48,8 @@ final class BIOSStore {
             case .thermal: return "ti99_thermal.zip"
             case .cf7:     return "CF7+ DSR .bin"
             case .nanoPEB: return "nanoPEB EEPROM .bin"
+            case .scsi:    return "ti99_whtscsi.zip"
+            case .scsi16:  return "SCSI DSR v1.6b .bin"
             }
         }
 
@@ -74,13 +76,15 @@ final class BIOSStore {
             case .thermal: return "Thermal Printer"
             case .cf7:     return "CF7+"
             case .nanoPEB: return "nanoPEB"
+            case .scsi:    return "WHT SCSI card"
+            case .scsi16:  return "WHT SCSI card, DSR 1.6b"
             }
         }
 
         var isRequired: Bool { self == .console }
 
         /// Not a MAME set: loose files in the folder, any name, matched by SHA1; found when any of its ROMs is.
-        var isLoose: Bool { [.corcompMem, .mbx, .cf7, .nanoPEB].contains(self) }
+        var isLoose: Bool { [.corcompMem, .mbx, .cf7, .nanoPEB, .scsi16].contains(self) }
 
         var roms: [ROM] { ROM.allCases.filter { $0.set == self } }
     }
@@ -109,6 +113,8 @@ final class BIOSStore {
         case thermalDSR
         case cf7DSR
         case nanoPEBROM
+        case scsiDSR15
+        case scsiDSR16b
 
         var set: ROMSet {
             switch self {
@@ -134,6 +140,8 @@ final class BIOSStore {
             case .thermalDSR: return .thermal
             case .cf7DSR: return .cf7
             case .nanoPEBROM: return .nanoPEB
+            case .scsiDSR15: return .scsi
+            case .scsiDSR16b: return .scsi16
             }
         }
 
@@ -186,6 +194,8 @@ final class BIOSStore {
             case .thermalDSR: return "thermal.u12"
             case .cf7DSR: return "CF7A+ DSR.bin"
             case .nanoPEBROM: return "NanoPEB EEPROM Dump.bin"
+            case .scsiDSR15: return "scsidsr150.u6"
+            case .scsiDSR16b: return "SCSI DSR v1.6b.bin"
             }
         }
 
@@ -236,6 +246,8 @@ final class BIOSStore {
             case .thermalDSR: return ["2f923e59a3a52b3645e8d26e11a697f320c6d4cb"]
             case .cf7DSR: return ["4d26e5ef0997ed2f3a56eb8104778bfe719b38f2"]       // ti99sim's cf7a+.bin, not in MAME
             case .nanoPEBROM: return ["e908807af8bf10edcaad70ade6eab0e90ce58b25"]   // version 1 (TMS9902), not in MAME
+            case .scsiDSR15: return ["f8d8861863e6a17042428e94967fd4ffc4b9d1de"]
+            case .scsiDSR16b: return ["37a180a699c54100e5750b0252f70c4d695fd635"]   // not in MAME
             case .tipiDSR:
                 return ["4863d07e112fc8f70582bf3167496c74239743be",     // 2024 build (not in MAME)
                         "70950e647d5a5102695580064b0bf8d2703586d3",     // MAME tipidsr_2023.u2
@@ -427,7 +439,7 @@ final class BIOSStore {
         var found: [ROM: Data] = [:]
         for name in names where name.lowercased().hasSuffix(".bin") {
             let fileURL = url.appendingPathComponent(name)
-            guard let size = (try? fileURL.resourceValues(forKeys: [.fileSizeKey]))?.fileSize, [0x2000, 0x4000, 0x20000, MBXConsole.romSize].contains(size),
+            guard let size = (try? fileURL.resourceValues(forKeys: [.fileSizeKey]))?.fileSize, [0x2000, 0x4000, 0x10000, 0x20000, MBXConsole.romSize].contains(size),
                   let data = try? Data(contentsOf: fileURL), case let sha = sha1(data), wanted.contains(sha),
                   let rom = set.roms.first(where: { $0.sha1s.contains(sha) }) else { continue }
             found[rom] = data
@@ -553,7 +565,7 @@ final class BIOSStore {
     static func runFolderPanel() -> URL? {
         let panel = NSOpenPanel()
         panel.title = "Choose the TI-99/4A ROM Folder"
-        panel.message = "Choose the folder with MAME's TI-99/4A ROM sets: ti99_4a.zip, and optionally ti99_4qi.zip, ti99_4.zip, geneve.zip, genmod.zip, ti99_speech.zip, ti99_fdc.zip, ti99_hfdc.zip, ti99_tipi.zip, ti99_gkracker.zip, ti99_pcode.zip, ti99_rs232.zip and ti99_thermal.zip, or ti99_complete.zip."
+        panel.message = "Choose the folder with MAME's TI-99/4A ROM sets: ti99_4a.zip, and optionally ti99_4qi.zip, ti99_4.zip, geneve.zip, genmod.zip, ti99_speech.zip, ti99_fdc.zip, ti99_hfdc.zip, ti99_tipi.zip, ti99_gkracker.zip, ti99_pcode.zip, ti99_rs232.zip, ti99_thermal.zip and ti99_whtscsi.zip, or ti99_complete.zip."
         panel.prompt = "Choose"
         panel.canChooseDirectories = true
         panel.canChooseFiles = false

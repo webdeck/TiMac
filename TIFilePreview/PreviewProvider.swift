@@ -48,7 +48,7 @@ class PreviewProvider: QLPreviewProvider, QLPreviewingController {
 
     static func catalogHTML(url: URL) -> String {
         let body: String
-        // An IDE card drive: a 512-byte-sector CHD or a raw .hda, one catalog per partition
+        // An IDE or SCSI card drive: a 512-byte-sector CHD or a raw .hda, one catalog per partition
         let ext = url.pathExtension.lowercased()
         if (ext == "chd" || ext == "hda"), let volumes = TIDiskCatalog.readIDE(url: url) {
             body = volumes.map { volume in

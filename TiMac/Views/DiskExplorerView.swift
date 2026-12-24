@@ -56,7 +56,7 @@ private struct DriveListView: View {
                     .accessibilityAddTraits(.isButton)
                     .accessibilityAction { model.selectedDrive = drive }
             }
-            ForEach([RAMDiskDrive.Card.cf, .ide, .horizon, .myarc, .corcomp], id: \.self) { card in
+            ForEach([RAMDiskDrive.Card.cf, .ide, .scsi, .horizon, .myarc, .corcomp], id: \.self) { card in
                 let drives = model.ramDrives.filter { $0.card == card }
                 if (!drives.isEmpty) {
                     Text(card.rawValue).bold().padding(.top, 4)
@@ -144,10 +144,11 @@ private struct ActivityLight: View {
 private struct DiskTabsView: View {
     @Bindable var model: DiskExplorerViewModel
     @AppStorage(NouspikelIDE.enabledKey) private var ideEnabled = false
+    @AppStorage(WHTSCSI.enabledKey) private var scsiEnabled = false
 
-    /// The tab on screen: Catalog while IDE or Clock is chosen with the card off.
+    /// The tab on screen: Catalog while a card's tab is chosen with the card off.
     private var tab: DiskExplorerTab {
-        return DiskExplorerTab.shown(ideEnabled: ideEnabled).contains(model.tab) ? model.tab : .catalog
+        return DiskExplorerTab.shown(ideEnabled: ideEnabled, scsiEnabled: scsiEnabled).contains(model.tab) ? model.tab : .catalog
     }
 
     var body: some View {
@@ -168,13 +169,13 @@ private struct DiskTabsView: View {
             }
             HStack {
                 Picker("", selection: $model.tab) {
-                    ForEach(DiskExplorerTab.shown(ideEnabled: ideEnabled)) { tab in
+                    ForEach(DiskExplorerTab.shown(ideEnabled: ideEnabled, scsiEnabled: scsiEnabled)) { tab in
                         Text(tab.rawValue).tag(tab)
                     }
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
-                .frame(width: ideEnabled ? 460 : 340)
+                .frame(width: 340 + (ideEnabled ? 120 : 0) + (scsiEnabled ? 60 : 0))
                 Spacer()
                 Button("Show in Finder") {
                     model.revealDisk()
@@ -201,6 +202,8 @@ private struct DiskTabsView: View {
                 IDECardTabView()
             case .clock:
                 IDEClockTabView()
+            case .scsi:
+                SCSITabView()
             }
         }
     }
@@ -258,6 +261,35 @@ private struct StateRows: View {
                 }
             }
         }
+    }
+}
+
+
+/// The SCSI card: its CRU bits and banks, the 5380, and each device. Read only and refreshed as `IDECardTabView`.
+private struct SCSITabView: View {
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 0.25)) { _ in
+            let card = MemoryBus.shared.scsi
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    let (rows, devices) = Self.snapshot(card)
+                    GroupBox("Card") {
+                        StateRows(rows: rows).frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    ForEach(devices, id: \.title) { device in
+                        GroupBox(device.title) {
+                            StateRows(rows: device.rows).frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                    }
+                }
+                .padding(.vertical, 4)
+            }
+        }
+    }
+
+    private static func snapshot(_ card: WHTSCSI) -> (card: [(String, String)], devices: [(title: String, rows: [(String, String)])]) {
+        guard card.isEnabled else { return ([("State", "Not fitted: reset the console after turning it on")], []) }
+        return card.explorerRows()
     }
 }
 

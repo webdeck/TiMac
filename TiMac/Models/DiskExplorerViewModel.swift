@@ -48,10 +48,12 @@ enum DiskExplorerDrive: Hashable, Identifiable {
 /// A RAM disk on a memory card: a Horizon drive's sectors are its RAM from `offset`, 256 bytes
 /// each; the Myarc card places each one itself (`offset` unused).
 struct RAMDiskDrive: Equatable {
-    enum Card: String { case horizon = "Horizon RAMdisk", myarc = "Myarc RAM disk", corcomp = "CorComp Memory Plus", ide = "IDE card", cf = "CompactFlash card" }
+    enum Card: String { case horizon = "Horizon RAMdisk", myarc = "Myarc RAM disk", corcomp = "CorComp Memory Plus", ide = "IDE card", scsi = "SCSI card", cf = "CompactFlash card" }
     var card: Card
     var name: String
-    /// Where it starts; a CF card's volume number
+    /// Its sectors are a drive image's: no tracks, subdirectories, and no export of the whole disk
+    var isHardDisk: Bool { return card == .ide || card == .scsi }
+    /// Where it starts; a CF card's volume number, a SCSI disk's ID
     var offset: Int
     var sectorCount: Int
     var volumeName: String
@@ -68,6 +70,7 @@ struct RAMDiskDrive: Equatable {
         case .myarc: return MemoryBus.shared.myarcMemory.readRDSector(sector)
         case .corcomp: return MemoryBus.shared.corcompMemory.readRDSector(sector)
         case .ide: return ideVolume.flatMap { MemoryBus.shared.ide.readSector($0, sector) }
+        case .scsi: return MemoryBus.shared.scsi.readSector(offset, sector)
         case .cf: return MemoryBus.shared.cf7.readSector(volume: offset, sector)
         }
     }
@@ -80,6 +83,7 @@ struct RAMDiskDrive: Equatable {
         case .myarc: return MemoryBus.shared.myarcMemory.writeRDSector(sector, data)
         case .corcomp: return MemoryBus.shared.corcompMemory.writeRDSector(sector, data)
         case .ide: return ideVolume.map { MemoryBus.shared.ide.writeSector($0, sector, data) } ?? false
+        case .scsi: return MemoryBus.shared.scsi.writeSector(offset, sector, data)
         case .cf: return MemoryBus.shared.cf7.writeSector(volume: offset, sector, data)
         }
     }
@@ -109,6 +113,19 @@ struct RAMDiskDrive: Equatable {
                                            isWriting: ide.now - activity.lastWrite < DiskExplorerViewModel.activityHold))
             }
         }
+        let scsi = bus.scsi
+        if (scsi.isEnabled) {
+            for case let disk as SCSIDisk in scsi.devices {
+                let vib = scsi.readSector(disk.id, 0) ?? []
+                let name = IDEVolumeFormat.isVolume(vib: vib)
+                    ? String(decoding: vib[0..<10], as: UTF8.self).trimmingCharacters(in: .whitespaces) : "not a TI volume"
+                let activity = scsi.driveActivity[disk.id]
+                drives.append(RAMDiskDrive(card: .scsi, name: "SCS\(disk.id + 1)", offset: disk.id,
+                                           sectorCount: disk.image.sectorCount * 2, volumeName: name,
+                                           isReading: scsi.now - activity.lastRead < DiskExplorerViewModel.activityHold,
+                                           isWriting: scsi.now - activity.lastWrite < DiskExplorerViewModel.activityHold))
+            }
+        }
         let cf = bus.cf7
         if (cf.isEnabled) {
             let activity = cf.driveActivity.pointee
@@ -124,7 +141,7 @@ struct RAMDiskDrive: Equatable {
     /// Changes when any card's RAM disk may have changed (CPU lock held)
     static var changeCount: Int {
         MemoryBus.shared.horizon.changeCount &+ MemoryBus.shared.myarcMemory.changeCount &+ MemoryBus.shared.corcompMemory.changeCount
-            &+ MemoryBus.shared.ide.diskWriteCount &+ MemoryBus.shared.cf7.diskWriteCount
+            &+ MemoryBus.shared.ide.diskWriteCount &+ MemoryBus.shared.scsi.diskWriteCount &+ MemoryBus.shared.cf7.diskWriteCount
     }
 }
 
@@ -151,12 +168,14 @@ enum DiskExplorerTab: String, CaseIterable, Identifiable {
     case ide = "IDE"
     /// The IDE card's clock chip; shown while the card is on
     case clock = "Clock"
+    /// The SCSI card's CRU bits, controller and devices; shown while the card is on
+    case scsi = "SCSI"
 
     var id: String { return rawValue }
 
-    /// The tabs the picker shows: IDE and Clock only while the IDE card is on.
-    static func shown(ideEnabled: Bool) -> [DiskExplorerTab] {
-        return ideEnabled ? allCases : [.catalog, .sectors, .track, .log]
+    /// The tabs the picker shows: a card's own only while it is on.
+    static func shown(ideEnabled: Bool, scsiEnabled: Bool) -> [DiskExplorerTab] {
+        return [.catalog, .sectors, .track, .log] + (ideEnabled ? [.ide, .clock] : []) + (scsiEnabled ? [.scsi] : [])
     }
 }
 
@@ -695,7 +714,7 @@ final class DiskExplorerViewModel: RefreshableViewModel, HexEditable {
             trackCylinderCount = 0
             trackHeadCount = 0
             trackDump = nil
-            trackMessage = isCFSelected ? "A CF card's sectors have no tracks to show." : (ramDrive(selectedDrive.name)?.card == .ide) ? "An IDE drive's sectors have no tracks to show." : "A RAM disk has no tracks."
+            trackMessage = isCFSelected ? "A CF card's sectors have no tracks to show." : (ramDrive(selectedDrive.name)?.isHardDisk == true) ? "A hard drive's sectors have no tracks to show." : "A RAM disk has no tracks."
             selectedFieldID = nil
             updateFieldRows()
             updateRawRows()
@@ -1074,7 +1093,7 @@ final class DiskExplorerViewModel: RefreshableViewModel, HexEditable {
         let directories = rows.filter { $0.isDirectory }.count
         // Floppy directories are the Myarc HFDC's; the RAM disks' DSRs don't read them
         var isRAMDisk = false
-        if case .ramDisk(let letter) = selectedDrive, ramDrive(letter)?.card != .ide { isRAMDisk = true }
+        if case .ramDisk(let letter) = selectedDrive, ramDrive(letter)?.isHardDisk != true { isRAMDisk = true }
         update(\.canCreateDirectory, to: canImportFiles && !catalogIsPSystem && !isRAMDisk && (catalogIsHardDisk ? directories < 114 : (path.isEmpty && directories < 3)))
     }
 
@@ -1723,8 +1742,8 @@ final class DiskExplorerViewModel: RefreshableViewModel, HexEditable {
     /// Whether the selected disk can be saved as a sector dump
     var canExportDisk: Bool {
         if case .hardDisk = selectedDrive { return false }
-        // An IDE volume is its image file (or part of it), up to 260 MB
-        if case .ramDisk(let letter) = selectedDrive, ramDrive(letter)?.card == .ide { return false }
+        // An IDE or SCSI volume is its image file (or part of it), up to 260 MB
+        if case .ramDisk(let letter) = selectedDrive, ramDrive(letter)?.isHardDisk == true { return false }
         return sectorCount > 0
     }
 
@@ -1734,7 +1753,10 @@ final class DiskExplorerViewModel: RefreshableViewModel, HexEditable {
         case .floppy(let index): return DiskDrivesModel.shared.floppyURL(index)
         case .hardDisk(let index): return DiskDrivesModel.shared.hardDiskURL(index)
         case .ramDisk where isCFSelected: return DiskDrivesModel.shared.cfURL
-        case .ramDisk(let letter): return ramDrive(letter)?.ideVolume.flatMap { DiskDrivesModel.shared.ideURL($0.drive) }
+        case .ramDisk(let letter):
+            guard let drive = ramDrive(letter) else { return nil }
+            if drive.card == .scsi { return DiskDrivesModel.shared.scsiURL(drive.offset) }
+            return drive.ideVolume.flatMap { DiskDrivesModel.shared.ideURL($0.drive) }
         }
     }
 
@@ -1836,10 +1858,10 @@ private final class LiveFloppyReader: TISectorReader {
 
 
 /// Reads a RAM disk's sectors through the CPU lock, one at a time.
-/// The catalog, but none for an IDE volume the DSR wouldn't accept (a FAT drive, say), whose
+/// The catalog, but none for an IDE or SCSI volume the DSR wouldn't accept (a FAT drive, say), whose
 /// sector 0 would otherwise be read as a floppy's VIB
 private func catalogIfVolume(_ reader: TISectorReader) -> TIDiskCatalog? {
-    if let ram = reader as? RAMDiskReader, ram.drive.card == .ide, !IDEVolumeFormat.isVolume(vib: ram.readSector(0) ?? []) {
+    if let ram = reader as? RAMDiskReader, ram.drive.isHardDisk, !IDEVolumeFormat.isVolume(vib: ram.readSector(0) ?? []) {
         return nil
     }
     if let ram = reader as? RAMDiskReader, ram.drive.card == .cf, !CF7VolumeFormat.isVolume(vib: ram.readSector(0) ?? []) {

@@ -1,0 +1,121 @@
+* CD audio test for the WHT SCSI card: sends CD commands through the DSR's
+* subprogram >1B (SCSI direct). 0-6 picks the SCSI ID (default 4),
+* P plays track 2, A pauses, R resumes, S stops, Q reads the position.
+* xas99.py -R cdaudio.a99 -o cdaudio.obj; load it with option 3 or load_object.
+       DEF  START
+       REF  VMBW,KSCAN
+WS     BSS  32
+ID     DATA >0400
+RESULT DATA 0                 >8350 (DSR error), >834A (SCSI status)
+SUB    BSS  16                READ SUB-CHANNEL's answer
+CPLAY  BYTE >48,0,0,0,2,1,0,2,99,0
+CPAUSE BYTE >4B,0,0,0,0,0,0,0,0,0
+CRESUM BYTE >4B,0,0,0,0,0,0,0,1,0
+CSTOP  BYTE >1B,0,0,0,0,0
+CSUB   BYTE >42,2,>40,1,0,0,0,0,16,0
+KEYS   TEXT 'PARSQ'
+       EVEN
+CMDS   DATA CPLAY,CPAUSE,CRESUM,CSTOP,CSUB
+MENU   TEXT 'P PLAY A PAUSE R RESUME S STOP  '
+       TEXT 'Q POSITION  0-6 SCSI ID         '
+HEX    TEXT '0123456789ABCDEF'
+LINE   BSS  40
+       EVEN
+START  LWPI WS
+       LI   R0,64
+       LI   R1,MENU
+       LI   R2,64
+       BLWP @VMBW
+LOOP   CLR  @>8374
+       BLWP @KSCAN
+       MOVB @>837C,R0
+       ANDI R0,>2000
+       JEQ  LOOP
+       MOVB @>8375,R3
+       CI   R3,>3000
+       JL   LOOP
+       CI   R3,>36FF
+       JH   CMD
+       AI   R3,->3000
+       MOVB R3,@ID
+       JMP  LOOP
+CMD    CLR  R4
+CMD1   CB   R3,@KEYS(R4)
+       JEQ  FOUND
+       INC  R4
+       CI   R4,5
+       JNE  CMD1
+       JMP  LOOP
+FOUND  SLA  R4,1
+       MOV  @CMDS(R4),R5
+       MOVB @ID,R0
+       ANDI R0,>FF00
+       ORI  R0,>C001          CDB and data in CPU RAM, a read
+       MOV  R0,@>834C
+       MOV  R5,@>834E
+       LI   R6,10
+       CI   R5,CSTOP
+       JNE  LEN
+       LI   R6,6
+LEN    MOV  R6,@>8350
+       LI   R0,SUB
+       MOV  R0,@>8352
+       CLR  @>8354
+       CI   R5,CSUB
+       JNE  GO
+       LI   R0,16
+       MOV  R0,@>8354
+GO     LWPI >83E0
+       BL   @LINK
+       LWPI WS
+       MOVB @>8350,@RESULT
+       MOVB @>834A,@RESULT+1
+* Shows RESULT and the 16 sub-channel bytes in hex
+       LI   R5,RESULT
+       LI   R6,LINE
+       LI   R7,18
+SHOW   MOVB *R5+,R8
+       SRL  R8,8
+       MOV  R8,R9
+       SRL  R9,4
+       MOVB @HEX(R9),*R6+
+       ANDI R8,15
+       MOVB @HEX(R8),*R6+
+       DEC  R7
+       JNE  SHOW
+       LI   R0,160
+       LI   R1,LINE
+       LI   R2,36
+       BLWP @VMBW
+       B    @LOOP
+* Calls subprogram >1B on the first card that has it (GPLWS). The E/A's DSRLNK
+* can't: it keeps the name's length at >8354, where >1B wants the data length.
+LINK   MOV  R11,@SAVE
+       LI   R12,>0F00
+CARD   SBZ  0
+       AI   R12,>0100
+       CI   R12,>2000
+       JEQ  DONE
+       SBO  0
+       MOVB @>4000,R0
+       CI   R0,>AAFF
+       JH   CARD
+       CI   R0,>AA00
+       JL   CARD
+       MOV  @>400A,R2         the subprogram list
+NEXT   MOV  R2,R2
+       JEQ  CARD
+       C    @4(R2),@NAME      length 1, name >1B
+       JEQ  CALL
+       MOV  *R2,R2
+       JMP  NEXT
+CALL   MOV  @2(R2),R9
+       MOV  R12,@>83D0
+       BL   *R9
+       NOP                    returns here to say "not mine"
+       SBZ  0
+DONE   MOV  @SAVE,R11
+       B    *R11
+NAME   DATA >011B
+SAVE   DATA 0
+       END

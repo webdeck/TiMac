@@ -304,6 +304,17 @@ class SettingsModel {
         return free(preferred) ? preferred : (tipiCRUChoices.first(where: free) ?? preferred)
     }
 
+    /// The SCSI card's base, or nil when it isn't fitted.
+    static func savedSCSICRU() -> UInt16? {
+        let config = WHTSCSI.Configuration.saved
+        return config.isEnabled ? config.cruBase : nil
+    }
+    /// The SCSI base to fit at, as `freeIDECRU` does.
+    static func freeSCSICRU(preferred: UInt16) -> UInt16 {
+        let free = { (base: UInt16) in cruConflict(scsiCRU: base) == nil }
+        return free(preferred) ? preferred : (tipiCRUChoices.first(where: free) ?? preferred)
+    }
+
     /// The CF7+ or nanoPEB's base to fit at: `preferred`, or the first free one (the disk controller
     /// is usually at >1100).
     static func freeCF7CRU(_ config: CF7Card.Configuration) -> UInt16 {
@@ -323,7 +334,7 @@ class SettingsModel {
                             pcodeCard: Bool = getPCodeCardEnabled(),
                             rs232Cards: [Bool] = [getRS232CardEnabled(0), getRS232CardEnabled(1)],
                             thermalPrinter: Bool = getThermalPrinterEnabled(),
-                            ideCRU: UInt16? = savedIDECRU(),
+                            ideCRU: UInt16? = savedIDECRU(), scsiCRU: UInt16? = savedSCSICRU(),
                             cf7: CF7Card.Configuration = .saved) -> String? {
         var cards: [(name: String, base: UInt16, place: String)] = [("TIPI", tipiCRU, "Settings > TIPI")]
         if (diskController != .none) { cards.append((diskController.title, 0x1100, "Settings > Disks")) }
@@ -340,6 +351,7 @@ class SettingsModel {
         }
         if (thermalPrinter) { cards.append(("Thermal Printer", ThermalPrinter.cruBase, "Settings > Emulator")) }
         if let base = ideCRU { cards.append(("IDE card", base, "Settings > Disks")) }
+        if let base = scsiCRU { cards.append(("SCSI card", base, "Settings > Disks")) }
         if let adapter = cf7.adapter {
             cards.append((adapter.name, cf7.cruBase, "Settings > Disks"))
             if (adapter == .nanoPEB) { cards.append(("nanoPEB's serial port", RS232Card.cruBases[0], "Settings > Disks")) }
@@ -373,12 +385,12 @@ class SettingsModel {
                             pcodeCard: Bool = getPCodeCardEnabled(),
                             rs232Cards: [Bool] = [getRS232CardEnabled(0), getRS232CardEnabled(1)],
                             thermalPrinter: Bool = getThermalPrinterEnabled(),
-                            ideCRU: UInt16? = savedIDECRU(),
+                            ideCRU: UInt16? = savedIDECRU(), scsiCRU: UInt16? = savedSCSICRU(),
                             cf7: CF7Card.Configuration = .saved) -> Bool {
         guard let conflict = cruConflict(tipiCRU: tipiCRU, diskController: diskController, samsEnabled: samsEnabled,
                                          myarcCRU: myarcCRU, corcompCRU: corcompCRU, horizon: horizon,
                                          pcodeCard: pcodeCard, rs232Cards: rs232Cards, thermalPrinter: thermalPrinter,
-                                         ideCRU: ideCRU, cf7: cf7) else { return false }
+                                         ideCRU: ideCRU, scsiCRU: scsiCRU, cf7: cf7) else { return false }
         let alert = NSAlert()
         alert.alertStyle = .critical
         alert.messageText = "CRU address conflict"

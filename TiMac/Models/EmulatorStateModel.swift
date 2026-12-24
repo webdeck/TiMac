@@ -110,6 +110,7 @@ final class EmulatorStateModel {
             + (1...MyarcHFDC.floppyCount).map { "HFDCFloppyBookmark\($0)" }
             + (1...MyarcHFDC.hardDiskCount).map { "HFDCHardDiskBookmark\($0)" }
             + (1...CassettePort.driveCount).map { "CassetteBookmark\($0)" }
+            + (0..<WHTSCSI.deviceCount).map(DiskDrivesModel.scsiBookmarkKey)
             + [DiskDrivesModel.cfBookmarkKey]
     }
 

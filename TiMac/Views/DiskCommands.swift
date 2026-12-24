@@ -12,6 +12,7 @@ struct DiskCommands: Commands {
     private let disks = DiskDrivesModel.shared
     @AppStorage(DiskController.defaultsKey) private var diskController = DiskController.saved
     @AppStorage(NouspikelIDE.enabledKey) private var ideEnabled = false
+    @AppStorage(WHTSCSI.enabledKey) private var scsiEnabled = false
     @AppStorage(CF7Card.adapterKey) private var cfAdapter = ""
     private var cfAdapterFitted: Bool { CF7Card.Adapter(rawValue: cfAdapter)?.hasROM ?? false }
 
@@ -108,6 +109,32 @@ struct DiskCommands: Commands {
                 }
                 Button("New IDE Image…") {
                     disks.newIDEImage()
+                }
+            }
+            if (scsiEnabled) {
+                Divider()
+                ForEach(0..<WHTSCSI.deviceCount, id: \.self) { id in
+                    Menu(DiskDrivesModel.scsiTitle(id)) {
+                        Text(disks.scsiNames[id] ?? "No device")
+                        Divider()
+                        Button("Insert Hard Disk or CD…") {
+                            disks.chooseSCSI(id)
+                        }
+                        RecentFilesMenu(title: "Insert Recent", kind: .scsi) { url in
+                            disks.insertSCSI(id, url: url, showErrors: true)
+                        }
+                        Button("Eject") {
+                            disks.ejectSCSI(id)
+                        }
+                        .disabled(disks.scsiNames[id] == nil)
+                        Button("Show in Finder") {
+                            DiskDrivesModel.revealInFinder(disks.scsiURL(id))
+                        }
+                        .disabled(disks.scsiNames[id] == nil)
+                    }
+                }
+                Button("New SCSI Image…") {
+                    disks.newSCSIImage()
                 }
             }
             if (cfAdapterFitted) {
@@ -262,6 +289,16 @@ final class DiskMenuLights: NSObject, NSMenuDelegate {
                                              isWriting: ide.now - activity.lastWrite < hold))
             }
         }
+        let scsi = MemoryBus.shared.scsi
+        if (scsi.isEnabled) {
+            // Only the IDs in use: seven would crowd the title bar
+            for id in 0..<WHTSCSI.deviceCount where disks.scsiNames[id] != nil {
+                let activity = scsi.driveActivity[id]
+                newLights.append(DriveLights(isFloppy: false, isInserted: true,
+                                             isReading: scsi.now - activity.lastRead < hold,
+                                             isWriting: scsi.now - activity.lastWrite < hold))
+            }
+        }
         let cf = MemoryBus.shared.cf7
         if (cf.isEnabled) {
             let activity = cf.driveActivity.pointee
@@ -369,6 +406,18 @@ final class DiskMenuLights: NSObject, NSMenuDelegate {
                                        },
                                        eject: { disks.ejectIDE(index) },
                                        reveal: { DiskDrivesModel.revealInFinder(disks.ideURL(index)) }))
+            }
+        }
+        if (MemoryBus.shared.scsi.isEnabled) {
+            menu.addItem(.separator())
+            for id in 0..<WHTSCSI.deviceCount {
+                menu.addItem(driveItem(DiskDrivesModel.scsiTitle(id), media: disks.scsiNames[id], enabled: true,
+                                       insertTitle: "Insert Hard Disk or CD…", insert: { disks.chooseSCSI(id) },
+                                       recent: RecentFiles.shared.menuItem("Insert Recent", kind: .scsi) {
+                                           disks.insertSCSI(id, url: $0, showErrors: true)
+                                       },
+                                       eject: { disks.ejectSCSI(id) },
+                                       reveal: { DiskDrivesModel.revealInFinder(disks.scsiURL(id)) }))
             }
         }
         if (MemoryBus.shared.cf7.isEnabled) {

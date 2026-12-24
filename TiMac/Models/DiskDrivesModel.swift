@@ -57,6 +57,7 @@ final class RecentFiles {
         case floppy = "RecentFloppies"
         case hardDisk = "RecentHardDisks"
         case ide = "RecentIDEDrives"
+        case scsi = "RecentSCSIDevices"
         case cf = "RecentCFCards"
         case tape = "RecentTapes"
         case cartridge = "RecentCartridges"
@@ -143,6 +144,11 @@ final class DiskDrivesModel {
     /// The IDE card's master and slave
     private(set) var ideNames: [String?] = [nil, nil]
     @ObservationIgnored private var ideURLs: [URL?] = [nil, nil]
+    /// The SCSI card's devices, by ID
+    private(set) var scsiNames = [String?](repeating: nil, count: WHTSCSI.deviceCount)
+    @ObservationIgnored private var scsiURLs = [URL?](repeating: nil, count: WHTSCSI.deviceCount)
+    /// The folder of each CUE sheet, which holds its BIN files
+    @ObservationIgnored private var scsiFolders = [URL?](repeating: nil, count: WHTSCSI.deviceCount)
     /// The CF7+ or nanoPEB's CompactFlash card
     private(set) var cfName: String? = nil
     @ObservationIgnored private(set) var cfURL: URL? = nil
@@ -155,6 +161,9 @@ final class DiskDrivesModel {
     private static func floppyBookmarkKey(_ index: Int) -> String { return "HFDCFloppyBookmark\(index + 1)" }
     private static func hardDiskBookmarkKey(_ index: Int) -> String { return "HFDCHardDiskBookmark\(index + 1)" }
     private static func ideBookmarkKey(_ index: Int) -> String { return "IDEBookmark\(index + 1)" }
+
+    nonisolated static func scsiBookmarkKey(_ id: Int) -> String { return "SCSIBookmark\(id)" }
+    private static func scsiFolderBookmarkKey(_ id: Int) -> String { return "SCSIFolderBookmark\(id)" }
 
     static let cfBookmarkKey = "CF7Bookmark"
 
@@ -204,6 +213,13 @@ final class DiskDrivesModel {
                 }
             }
         }
+        for id in 0..<WHTSCSI.deviceCount {
+            if let url = Self.resolveBookmark(key: Self.scsiBookmarkKey(id)),
+               !insertSCSI(id, url: url, folder: Self.resolveBookmark(key: Self.scsiFolderBookmarkKey(id)), showErrors: false) {
+                UserDefaults.standard.removeObject(forKey: Self.scsiBookmarkKey(id))
+                UserDefaults.standard.removeObject(forKey: Self.scsiFolderBookmarkKey(id))
+            }
+        }
         if let url = Self.resolveBookmark(key: Self.cfBookmarkKey), !insertCF(url: url, showErrors: false) {
             UserDefaults.standard.removeObject(forKey: Self.cfBookmarkKey)
         }
@@ -228,6 +244,12 @@ final class DiskDrivesModel {
         for index in 0..<2 {
             ejectIDE(index)
             defaults.set(ideBookmarks[index], forKey: Self.ideBookmarkKey(index))
+        }
+        for id in 0..<WHTSCSI.deviceCount {
+            let keys = [Self.scsiBookmarkKey(id), Self.scsiFolderBookmarkKey(id)]
+            let bookmarks = keys.map { defaults.data(forKey: $0) }
+            ejectSCSI(id)
+            for (key, bookmark) in zip(keys, bookmarks) { defaults.set(bookmark, forKey: key) }
         }
         let cfBookmark = defaults.data(forKey: Self.cfBookmarkKey)
         ejectCF()
@@ -682,9 +704,20 @@ final class DiskDrivesModel {
 
     /// Creates a raw IDE image, formatted as an empty IDE DSR volume, and offers to insert it.
     func newIDEImage() {
+        newVolumeImage(kind: "IDE", volumeName: "IDEDISK", drives: Self.ideDriveNames.map { "the IDE \($0)" }) { self.insertIDE($0, url: $1, showErrors: true) }
+    }
+
+    /// The same for the SCSI card, whose DSR uses the same volume layout; offered to its free IDs.
+    func newSCSIImage() {
+        let free = (0..<WHTSCSI.deviceCount).filter { scsiNames[$0] == nil }.prefix(3)
+        let ids = free.isEmpty ? [0] : Array(free)
+        newVolumeImage(kind: "SCSI", volumeName: "SCSIDISK", drives: ids.map(Self.scsiTitle)) { self.insertSCSI(ids[$0], url: $1, showErrors: true) }
+    }
+
+    private func newVolumeImage(kind: String, volumeName: String, drives: [String], insert: (Int, URL) -> Void) {
         guard !NSApp.isShowingModal else { return }
         let panel = NSSavePanel()
-        panel.title = "New IDE Image"
+        panel.title = "New \(kind) Image"
         panel.nameFieldStringValue = "Untitled.img"
         if let type = UTType(filenameExtension: "img") {
             panel.allowedContentTypes = [type]
@@ -694,7 +727,7 @@ final class DiskDrivesModel {
             popup.addItem(withTitle: size.name)
         }
         popup.selectItem(at: 1)
-        let name = NSTextField(string: "IDEDISK")
+        let name = NSTextField(string: volumeName)
         name.widthAnchor.constraint(equalToConstant: 110).isActive = true
         let stack = NSStackView(views: [NSTextField(labelWithString: "Size:"), popup,
                                         NSTextField(labelWithString: "Volume name:"), name])
@@ -704,14 +737,14 @@ final class DiskDrivesModel {
         guard let url = Automation.run(panel).first else { return }
         let sectors = Self.ideImageSizes[max(0, popup.indexOfSelectedItem)].sectors
         if let problem = Self.createIDEImage(url: url, sectors: sectors, volumeName: name.stringValue) {
-            Self.showError("Unable to create IDE image", "\(url.lastPathComponent): \(problem)")
+            Self.showError("Unable to create \(kind) image", "\(url.lastPathComponent): \(problem)")
             return
         }
         let choice = Self.askDrive(message: "Insert \(url.lastPathComponent)?",
-                                   detail: "The new drive holds an empty volume, ready for the IDE DSR.",
-                                   drives: Self.ideDriveNames.map { "the IDE \($0)" })
+                                   detail: "The new drive holds an empty volume, ready for the \(kind) DSR.",
+                                   drives: drives)
         if let index = choice {
-            insertIDE(index, url: url, showErrors: true)
+            insert(index, url)
         }
     }
 
@@ -730,6 +763,106 @@ final class DiskDrivesModel {
         } catch {
             return error.localizedDescription
         }
+    }
+
+
+    // MARK: SCSI devices (docs/scsi.md)
+
+    static let scsiExtensions = ["img", "hda", "chd", "raw", "hd", "iso", "cue"]
+    static func scsiTitle(_ id: Int) -> String { return "SCSI ID \(id) (SCS\(id + 1))" }
+
+    func scsiURL(_ id: Int) -> URL? { return scsiURLs[id] }
+
+    func chooseSCSI(_ id: Int) {
+        guard !NSApp.isShowingModal else { return }
+        let panel = NSOpenPanel()
+        panel.title = "Insert \(Self.scsiTitle(id))"
+        panel.message = "Choose a hard disk image, or a CD image (.iso, .cue)."
+        panel.prompt = "Insert"
+        panel.allowedContentTypes = Self.scsiExtensions.compactMap { UTType(filenameExtension: $0) }
+        panel.allowsMultipleSelection = false
+        panel.canChooseDirectories = false
+        guard let url = Automation.run(panel).first else { return }
+        insertSCSI(id, url: url, showErrors: true)
+    }
+
+    /// Asks for a CUE sheet's folder: opening the sheet alone doesn't let the sandbox read its BIN files.
+    private func chooseCUEFolder(_ url: URL) -> URL? {
+        guard !NSApp.isShowingModal else { return nil }
+        let panel = NSOpenPanel()
+        panel.title = "Allow the CUE Sheet's Folder"
+        panel.message = "\(url.lastPathComponent) names its data files, which TiMac isn't allowed to read yet. Choose the folder that holds them."
+        panel.prompt = "Allow"
+        panel.directoryURL = url.deletingLastPathComponent()
+        panel.canChooseFiles = false
+        panel.canChooseDirectories = true
+        return Automation.run(panel).first
+    }
+
+    /// Attaches a hard disk (raw or CHD, 512-byte sectors) or a CD-ROM (.iso, .cue) at a SCSI ID.
+    @discardableResult
+    func insertSCSI(_ id: Int, url: URL, folder savedFolder: URL? = nil, showErrors: Bool) -> Bool {
+        let accessing = url.startAccessingSecurityScopedResource()
+        var folder = savedFolder.flatMap { $0.startAccessingSecurityScopedResource() ? $0 : nil }
+        let device: SCSIDevice
+        do {
+            do {
+                device = try openSCSIDevice(id: id, url: url)
+            } catch CDImageError.missingFile(let name) where showErrors && folder == nil {
+                guard let chosen = chooseCUEFolder(url) else { throw CDImageError.missingFile(name) }
+                folder = chosen.startAccessingSecurityScopedResource() ? chosen : nil
+                device = try openSCSIDevice(id: id, url: url)
+            }
+        } catch {
+            if (accessing) { url.stopAccessingSecurityScopedResource() }
+            folder?.stopAccessingSecurityScopedResource()
+            if (showErrors) {
+                Self.showError("Unable to insert SCSI device", "\(url.lastPathComponent): \(error.localizedDescription)")
+            } else {
+                print("DiskDrivesModel: Unable to open \(url.lastPathComponent): \(error.localizedDescription)")
+            }
+            return false
+        }
+        if (folder == nil && url.pathExtension.lowercased() == "cue") {
+            // Readable already in this session, so keep a grant for the next launch
+            let granted = Self.ownGrant(url.deletingLastPathComponent())
+            folder = granted.startAccessingSecurityScopedResource() ? granted : nil
+        }
+        let oldURL = scsiURLs[id]
+        let oldFolder = scsiFolders[id]
+        TMS9900CPU.shared.performAtInstructionBoundary {
+            MemoryBus.shared.scsi.attach(device, id: id)
+            if let oldURL = oldURL, oldURL != url { oldURL.stopAccessingSecurityScopedResource() }
+            if let oldFolder = oldFolder, oldFolder != folder { oldFolder.stopAccessingSecurityScopedResource() }
+        }
+        scsiURLs[id] = url
+        scsiFolders[id] = folder
+        scsiNames[id] = url.lastPathComponent + ((device as? SCSIDisk)?.image.isWritable == false ? " (read-only)" : "")
+        Self.saveBookmark(url, key: Self.scsiBookmarkKey(id))
+        if let folder {
+            Self.saveBookmark(folder, key: Self.scsiFolderBookmarkKey(id))
+        } else {
+            UserDefaults.standard.removeObject(forKey: Self.scsiFolderBookmarkKey(id))
+        }
+        if (showErrors) {
+            RecentFiles.shared.note(url, kind: .scsi)
+        }
+        return true
+    }
+
+    func ejectSCSI(_ id: Int) {
+        guard let url = scsiURLs[id] else { return }
+        let folder = scsiFolders[id]
+        TMS9900CPU.shared.performAtInstructionBoundary {
+            MemoryBus.shared.scsi.attach(nil, id: id)
+            url.stopAccessingSecurityScopedResource()
+            folder?.stopAccessingSecurityScopedResource()
+        }
+        scsiURLs[id] = nil
+        scsiFolders[id] = nil
+        scsiNames[id] = nil
+        UserDefaults.standard.removeObject(forKey: Self.scsiBookmarkKey(id))
+        UserDefaults.standard.removeObject(forKey: Self.scsiFolderBookmarkKey(id))
     }
 
 

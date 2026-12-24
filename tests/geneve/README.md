@@ -48,6 +48,9 @@ Use copies of the images. Boot ROM 2.00 unless it says otherwise.
 7. GPL mode, Extended BASIC: `OPEN` and `PRINT` to `RS232.BA=9600`, `RS232/2.BA=1200`, `RS232/3.BA=300`, `RS232/4.BA=9600`, `PIO` and `PIO/2`: `serial` `log` shows each text on its own port.
 8. IDE at >1900 with `LOAD-IDE` (its header corrected: **IDE** in `docs/geneve.md`) and `SYSTEM-SYS` on IDE1, no controller or TIPI, boot ROM 2.00: `A:\>` in about 15 seconds. Then `SCSMAP 1A`, `ASSIGN G=SCS1:` and `DIR G:`.
 9. The same with the SID Master 99 on: the boot is silent, and `sound` `log` holds only the four mute commands at PC >0290. (The IDE DSR's buffer is at >5800, where the SID listens until a card is selected.)
+10. SCSI at >1200, DSR 1.5, boot ROM 2.00, MDOS 7.46 from floppy: `ASSIGN G=SCS1:`, `COPY A:SYSTEM-SYS G:SYSOFF` (about 40 seconds, most of it the floppy), `PDMA ON`, `COPY G:SYSOFF G:SYSON`. Expected: `PDMA` says OFF at first; both files match the original; with PDMA on, the CRU log has >1206, >1208 and >120C.
+11. Copy `LOAD-SCS` (its header corrected: **SCSI** in `docs/geneve.md`) and `SYSTEM-SYS` to SCS1, eject the floppies, `reset`. Expected: "LOAD-SCS v2.7", then `A:\>`. The same with DSR 1.6b (`PDMA` says ON) and on the GenMod.
+12. SCSI at >1400: MDOS from floppy still reads `G:`. At >1000: `LOAD-MFM` fails, as the SCSI card comes before the HFDC.
 
 ## Mouse
 

@@ -519,6 +519,7 @@ class TMS9919Sound {
         CassettePort.shared.mixAudio(into: &mixBuffer, count: numSamples, outputRate: Int(sampleFrequency))
         MBX.shared.mixAudio(into: &mixBuffer, count: numSamples, outputRate: sampleFrequency)
         SIDMaster99.shared.mixAudio(into: &mixBuffer, count: numSamples, outputRate: sampleFrequency)
+        MemoryBus.shared.scsi.mixAudio(into: &mixBuffer, count: numSamples, outputRate: sampleFrequency)
         streamPtr.withMemoryRebound(to: Int16.self, capacity: numSamples * 2) { out in
             if (fortiMixed) {
                 for sample in 0..<numSamples {

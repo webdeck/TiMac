@@ -18,7 +18,7 @@ On first launch, you will need to select a folder that contains all the ROM imag
 
 TiMac can emulate the original TI-99/4, the popular TI-99/4A, and the updated TI-99/4QI (Quality Improved, which removed support for ROM-only cartridges).  You can select the console to emulate in the **Emulator** tab of the **Settings** window.
 
-It also emulates the Geneve 9640, Myarc's computer on a card for the Peripheral Expansion Box, with a TMS9995 CPU, 512K of RAM and a V9938, and the GenMod, which gives it a MEMEX card's 2 MB.  It starts MDOS from a floppy disk in **DSK1** (it takes about 40 seconds) or a hard disk in **WDS1**; MDOS 6.70 and earlier need boot ROM 0.98 or 1.00, MDOS 7.30 and later need 2.00.  It works with all the disk controllers, and with the RS232/PIO cards, the TIPI (at CRU >1800), the Horizon RAMdisk (>1400), the IDE card (>1900), the Speech Synthesizer, the SID Master 99 and the FORTi.  With a PFM 512 in place of the boot ROM, MDOS starts from flash memory in a few seconds, without a disk.  It runs MDOS's commands, and runs TI-99/4A cartridges from disk with MDOS's `GPL` program.  It needs `geneve.zip` in the ROMs folder (`genmod.zip` for the GenMod), and has no use for cartridges, tapes, TI memory expansion cards, CompactFlash adapters and the other devices that need a TI-99 console, so their menus and settings are disabled.
+It also emulates the Geneve 9640, Myarc's computer on a card for the Peripheral Expansion Box, with a TMS9995 CPU, 512K of RAM and a V9938, and the GenMod, which gives it a MEMEX card's 2 MB.  It starts MDOS from a floppy disk in **DSK1** (it takes about 40 seconds) or a hard disk in **WDS1**; MDOS 6.70 and earlier need boot ROM 0.98 or 1.00, MDOS 7.30 and later need 2.00.  It works with all the disk controllers, and with the RS232/PIO cards, the TIPI (at CRU >1800), the Horizon RAMdisk (>1400), the IDE card (>1900), the SCSI card (>1200), the Speech Synthesizer, the SID Master 99 and the FORTi.  With a PFM 512 in place of the boot ROM, MDOS starts from flash memory in a few seconds, without a disk.  It runs MDOS's commands, and runs TI-99/4A cartridges from disk with MDOS's `GPL` program.  It needs `geneve.zip` in the ROMs folder (`genmod.zip` for the GenMod), and has no use for cartridges, tapes, TI memory expansion cards, CompactFlash adapters and the other devices that need a TI-99 console, so their menus and settings are disabled.
 
 ## Video Display Processors (VDP)
 
@@ -193,6 +193,7 @@ TiMac supports the following peripherals, configured in the **Settings** window 
   - CorComp Memory Plus (256K or 512K, with its RAM disk DSR, v3.1 or v2.42)
   - Horizon RAMdisk 4000B, with RAMBO and its RAM kept between launches
 - Thierry Nouspikel's IDE card, with two hard disks and a clock, for Fred Kaal's IDE DSR (see **IDE Card**)
+- Western Horizon Technologies' SCSI host adapter, with hard disks and CD-ROMs (see **SCSI Card**)
 - Jaime Malilong's CF7+ and nanoPEB CompactFlash adapters (see **CF7+ and nanoPEB**)
 - [Grommy2](https://github.com/Speccery/StrangeCart-Doc/blob/main/grommy2/README.md) system GROM replacement, for [TePhOS 9t9](https://tephos.com) (see **Grommy2 and TePhOS 9t9**)
 - Miller's Graphics GRAM Kracker, with a cartridge in its slot (see **GRAM Kracker**)
@@ -318,6 +319,24 @@ Each drive is a raw image (`.img` or `.hda`, 512-byte sectors) or a MAME CHD wit
 The Disk Explorer lists each IDE device under **IDE card**, with its catalog and sectors and the ATA commands in its log, and adds **IDE** and **Clock** tabs while the card is on (see **Disk Explorer**).  Saved states keep the card, its SRAM and its drives' registers.
 
 The Quick Look extension previews IDE drives saved as `.hda` or `.chd`: select one in the Finder and press the space bar to see each partition's catalog.  It doesn't preview `.img` files, because macOS treats them as Mac disk images.
+
+### SCSI Card
+
+Western Horizon Technologies' SCSI host adapter takes up to seven SCSI devices, hard disks and CD-ROMs, at SCSI IDs 0–6.  The TI calls the disks `SCS1` (ID 0) to `SCS7` (ID 6), with subdirectories, as `SCS1.DIR.FILE`.
+
+1. Put the card's ROM in your ROMs folder: `ti99_whtscsi.zip` (DSR 1.5; `ti99_complete.zip` has it too), or the 64K DSR 1.6b `.bin` under any name.  **They are not included with TiMac.**
+2. Turn the card on in the **SCSI card** group of **Settings > Disks**, where you also choose its CRU address (`>1200` by default) and its DSR.  Changing the card resets the console; TiMac asks first.
+3. Choose **Disks > New SCSI Image…** for a hard disk of 16, 32, 64, 128 or 260 MB that already holds an empty volume, or insert an image with **Disks > SCSI ID 0 (SCS1) > Insert Hard Disk or CD…**.
+
+Hard disks are raw images (`.img` or `.hda`) or uncompressed MAME CHDs, with 512-byte sectors.  CDs are `.iso` files, or `.cue` sheets with their `.bin` files in the same folder; TiMac asks for that folder once, because macOS only lets it read files you chose.  Reset the console after changing a disk the TI has already used: the DSR remembers its directories.
+
+The DSR also answers to `WDS1`–`WDS8`.  With the Myarc HFDC fitted too, the card at the lower CRU address gets `WDS1`–`WDS3`.  Programs that use the DSR's sector routines, such as Wolfgang Bertsch's CD Commander and CD Manager, also reach the first card that has them, so set the SCSI card to `>1000` to use those with the HFDC.  Both need a VDP with 80 columns (see **VDP**).
+
+The TI has no file access to CDs: programs like those two read them.  CD audio tracks play through TiMac's sound when a program asks the drive to play them.  With DSR 1.6b, the **Block mode transfers** switch makes it move sectors with the card's fast DMA.
+
+The card also works on the Geneve 9640 and GenMod, where MDOS calls the disks `SCS1:` and up (`ASSIGN G=SCS1:`).  Keep its CRU address above the disk controller's.  With boot ROM 2.00 and the card at `>1200`, MDOS starts from `SCS1` with no floppy; [docs/geneve.md](docs/geneve.md) has the steps.
+
+The Disk Explorer lists each hard disk under **SCSI card**, puts the SCSI commands in its log, and adds a **SCSI** tab while the card is on (see **Disk Explorer**).
 
 ### CF7+ and nanoPEB
 
@@ -804,9 +823,12 @@ TiMac builds on the work of many people and would not be possible without their 
 | `myarcmem.cpp` | `MyarcMemory.swift` | LGPL-2.1+ | Michael Zapf |
 | `horizon.cpp` | `HorizonRAMDisk.swift` | LGPL-2.1+ | Michael Zapf |
 | `tn_ide.cpp` | `NouspikelIDE.swift` | LGPL-2.1+ | Michael Zapf |
+| `scsicard.cpp` | `WHTSCSI.swift` | LGPL-2.1+ | Michael Zapf |
 | `bq4847.cpp`, `bq48x2.cpp` | `RTCChips.swift` | BSD-3-Clause | Michael Zapf |
 | `rtc65271.cpp` | `RTCChips.swift` | BSD-3-Clause | Raphael Nabet, R. Belmont |
 | `atahle.cpp`, `atastorage.cpp` | `ATADrive.swift` | BSD-3-Clause | smf |
+| `ncr5380.cpp` | `NCR5380.swift` | BSD-3-Clause | Patrick Mackinlay |
+| `hd.cpp`, `cd.cpp` (nscsi) | `SCSIDevices.swift` | BSD-3-Clause | Olivier Galibert |
 | `pcode.cpp` | `PCodeCard.swift` | LGPL-2.1+ | Michael Zapf |
 | `geneve.cpp`, `genboard.cpp` | `GeneveBoard.swift`, `GeneveKeyboard.swift` | LGPL-2.1+ | Michael Zapf |
 | `genkbd.cpp` | `GeneveKeyboard.swift` | BSD-3-Clause | Michael Zapf |
