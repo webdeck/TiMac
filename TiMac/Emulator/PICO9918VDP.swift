@@ -41,7 +41,7 @@ final class PICO9918VDP: VideoDisplayProcessor {
     private var triggerScanline: UInt32 = 192
 
     // INT* to the TMS9901, guarded by `lock`
-    private var isInterruptLineAsserted = false
+    private(set) var isInterruptLineAsserted = false
 
     // The F18A-class GPU is stepped here by elapsed time, after every port access and every
     // scanline, not by the core's own pacing (clock 0), which ran it once per scanline and not

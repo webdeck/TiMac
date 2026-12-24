@@ -855,8 +855,12 @@ extension TMS9901CRU {
         decrementer = state.decrementer
         clockReadRegister = state.clockReadRegister
         decrementerCycles = state.decrementerCycles
+        // From the VDP, which was restored first: it starts from reset if it isn't the type saved, and
+        // would never let go of the line the saved one held
+        let vdpLine = UInt16(1) << ConsoleCRUBit.vdpInterrupt.rawValue
+        let isVDPLineAsserted = VDP.current.isInterruptLineAsserted
         interruptLock.withLock {
-            interruptLines = state.interruptLines
+            interruptLines = (state.interruptLines & ~vdpLine) | (isVDPLineAsserted ? vdpLine : 0)
             interruptMask = state.interruptMask
             isTimerInterruptPending = state.isTimerInterruptPending
             // The cards were restored first: rebuild which of them hold INTA*

@@ -273,6 +273,8 @@ struct VDPLayerMask: OptionSet, Hashable {
 protocol VideoDisplayProcessor: AnyObject {
     /// The chip's name, for the VDP Explorer.
     var chipName: String { get }
+    /// Whether it holds INT* to the TMS9901; it tells the 9901 only of changes
+    var isInterruptLineAsserted: Bool { get }
     /// An F18A-class chip has been unlocked by the program.
     var isUnlocked: Bool { get }
     /// The F18A registers, status, palette and GPU, or nil unless an F18A-class chip is unlocked.

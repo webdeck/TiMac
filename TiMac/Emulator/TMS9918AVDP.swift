@@ -91,7 +91,7 @@ final class TMS9918AVDP: VideoDisplayProcessor {
     private(set) var numActiveSprites = 0
 
     private let statusRegisterLock = NSRecursiveLock()
-    private var isInterruptLineAsserted = false  // INT* to the TMS9901; guarded by statusRegisterLock
+    private(set) var isInterruptLineAsserted = false  // INT* to the TMS9901; guarded by statusRegisterLock
     internal var frameStartTime: dispatch_time_t = 0
     internal var frameUpdateCounter: Int = 0
     private var isRendering: Bool = false
