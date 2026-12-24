@@ -474,6 +474,8 @@ A list of every menu item.  Items that need a paused emulator, a cartridge, a di
 - **Copy Screen Text** (`⌃⌘C`): copies the characters on the TI screen to the clipboard, one line per row, in the 32, 40 and 80 column modes.  Graphics characters are copied as `·`.  Bitmap and multicolor screens have no text to copy.
 - **Paste to TI Keyboard** (`⌥⇧⌘V`, or `⌘V` when the emulator window has focus): types the clipboard's text on the TI keyboard (see **Keyboard**).
 - **Stop Pasting** (`⌘.`): shown while pasting; stops typing the rest.
+- **Speak Screen** (`⌃⌘S`): reads the TI screen aloud in the Mac's voice.  **Stop Speaking** (`⇧⌃⌘S`) silences it.
+- **Speak Screen Changes** (off by default): speaks new text as it appears, such as a program's output and the line you typed.  A program that prints faster than the voice speaks gets ahead of it; **Stop Speaking** skips what is waiting.  Both need a text screen, and a game that draws with redefined letters is read as those letters.  This isn't the TI's Speech Synthesizer.
 
 **View**
 - **Screen Size 1×**, **2×**, **4×** (`⌥⌘1`, `⌥⌘2`, `⌥⌘4`): the emulator window's size.  Sizes that don't fit on your screen are greyed out.

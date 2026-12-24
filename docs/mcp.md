@@ -52,6 +52,7 @@ Streamable HTTP, JSON responses only: `POST` a JSON-RPC message, get one JSON re
 | `resume` | none | Resumes |
 | `cycles` | `action`: `state`, `start` (`from`, `to`), `clear`, `stop` | Cycles between two addresses (`CycleCounter`), as the CPU Explorer's Count Cycles: last, min, max, average, count. |
 | `debug_log` | `enabled`, `clear` | Classic99's debug opcodes (`DebugOpcodes`): turns them on or off, and returns what programs printed. |
+| `speak_screen` | `action` (`state` default, `speak`, `stop`, `clear`), `changes` | Edit > Speak Screen and Speak Screen Changes (heard on the Mac); returns what was said. |
 | `load_interrupt` | `single_step_board` (optional) | Without arguments pulls LOAD (`TMS9900CPU.loadInterrupt()`, no confirmation). With `single_step_board` it only turns the Settings > Emulator single-step debugger board on or off, saving the setting; while on, E/A DEBUG's `S` steps (`docs/interrupts.md`). Replies with the board and the PC. `state` shows the board on its first line |
 | `step` | `count` (1–1000, default 1) | Paused only. `TMS9900CPU.step(count:)`: each instruction renders a frame (`stepFrame`), as a Step does; the models refresh once at the end. Replies with the next PC |
 | `quit` | none | Replies, then `NSApp.terminate` 0.3 s later (the app ignores `kill`'s SIGTERM) |

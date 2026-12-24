@@ -23,6 +23,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         TIPILocalServer.shared.update()
         MBX.shared.setAttached(JoystickPortDevice.current == .mbx)
         MCPServer.shared.start()
+        ScreenSpeaker.shared.update()
         SerialConnections.restoreAll()
         ObjectFileModel.shared.restoreROMListings()
         _ = UpdaterModel.shared     // starts Sparkle's scheduled checks

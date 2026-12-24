@@ -97,7 +97,7 @@ final class EmulatorStateModel {
 
     /// Settings that aren't saved or restored: the Mac's folders, the windows' places and the joystick controls
     private static let localKeys: Set<String> = [
-        BIOSStore.folderBookmarkKey, "DiskPreviewFolderBookmarks", SettingsView.tabKey, "EmulatorWindowScale",
+        BIOSStore.folderBookmarkKey, "DiskPreviewFolderBookmarks", SettingsView.tabKey, "EmulatorWindowScale", ScreenSpeaker.speaksChangesKey,
         SettingsModel.breakpoints, KeyboardMatrix.joystickKeysKey, KeyboardMatrix.keyMapKeys[0], KeyboardMatrix.keyMapKeys[1], KeyboardMatrix.alphaLockOppositeKey, GameControllerJoysticks.buttonActionsKey, GameControllerJoysticks.mbxButtonActionsKey, "Debug", "MCPServer", "MCPPort", "AutomationMenu",
     ]
     private static let localPrefixes = ["NS", "Apple", "com.apple.", "com_apple_", SerialConnections.defaultsPrefix]

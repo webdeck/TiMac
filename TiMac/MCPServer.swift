@@ -190,7 +190,7 @@ struct MCPTools {
     /// Replies with a content block (`text(_:)`, or an image) and whether it's an error
     let run: (_ arguments: [String: Any], _ reply: @escaping ([String: Any], Bool) -> Void) -> Void
 
-    static let all: [MCPTools] = [typeText, readScreen, state, peek, poke, open, loadObject, saveState, loadState, openWindow, closeWindow, cru, sound, heatMap, speech, grommy2, gramKracker, pcode, serial, thermal, ide, scsi, cf7, ramDisk, strangeCart, removeCartridge, reset, pause, resume, step, loadInterrupt, cycles, debugLog, screenshot, quit, waitForText, breakpoints, joystick, mbx, menu, pasteboard, alert, ui]
+    static let all: [MCPTools] = [typeText, readScreen, state, peek, poke, open, loadObject, saveState, loadState, openWindow, closeWindow, cru, sound, heatMap, speech, grommy2, gramKracker, pcode, serial, thermal, ide, scsi, cf7, ramDisk, strangeCart, removeCartridge, reset, pause, resume, step, loadInterrupt, cycles, debugLog, screenshot, quit, waitForText, breakpoints, joystick, mbx, menu, pasteboard, alert, ui, speakScreen]
 
     static func text(_ text: String) -> [String: Any] { ["type": "text", "text": text] }
 
@@ -2377,6 +2377,39 @@ extension MCPTools {
                     return line
                 }
                 reply(text(lines.joined(separator: "\n")), false)
+            }
+        })
+
+    static let speakScreen = MCPTools(
+        name: "speak_screen",
+        description: """
+            Edit > Speak Screen: the TI screen in the Mac's voice (heard on the Mac's speaker). changes turns \
+            Speak Screen Changes on or off; speak says the whole screen; stop silences it. Always \
+            returns what was said, oldest first; clear empties that afterwards. state only reads it.
+            """,
+        inputSchema: [
+            "type": "object",
+            "properties": [
+                "action": ["type": "string", "enum": ["state", "speak", "stop", "clear"]],
+                "changes": ["type": "boolean"],
+            ],
+        ],
+        run: { arguments, reply in
+            DispatchQueue.main.async {
+                let speaker = ScreenSpeaker.shared
+                if let on = arguments["changes"] as? Bool {
+                    UserDefaults.standard.set(on, forKey: ScreenSpeaker.speaksChangesKey)
+                    speaker.update()
+                }
+                switch arguments["action"] as? String ?? "state" {
+                case "speak": speaker.speakScreen()
+                case "stop": speaker.stop()
+                default: break
+                }
+                let changes = UserDefaults.standard.bool(forKey: ScreenSpeaker.speaksChangesKey)
+                let lines = ["Speak Screen Changes \(changes ? "on" : "off"), \(speaker.isSpeaking ? "speaking" : "silent")"]
+                reply(text((lines + speaker.log.map { "- " + $0.replacingOccurrences(of: "\n", with: " / ") }).joined(separator: "\n")), false)
+                if (arguments["action"] as? String == "clear") { speaker.clearLog() }
             }
         })
 

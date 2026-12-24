@@ -17,6 +17,7 @@ struct EmulatorCommands: Commands {
     private let recorder = MovieRecorder.shared
     @AppStorage(SettingsModel.cpuSpeed) private var cpuSpeed = SettingsModel.getCPUSpeed()
     @AppStorage(SettingsModel.pauseWhenInactive) private var pauseWhenInactive = false
+    @AppStorage(ScreenSpeaker.speaksChangesKey) private var speaksScreenChanges = false
     @AppStorage(DisplayFilterSettings.filterKey) private var displayFilter = DisplayFilter.sharp
     @AppStorage(DisplayFilterSettings.scanlinesKey) private var scanlines = false
     @AppStorage(GRAMKracker.enabledKey) private var gramKrackerEnabled = false
@@ -41,6 +42,17 @@ struct EmulatorCommands: Commands {
                 .keyboardShortcut("v", modifiers: [.command, .option, .shift])
                 .disabled(!model.isRunning)
             }
+            Divider()
+            Button("Speak Screen") {
+                ScreenSpeaker.shared.speakScreen()
+            }
+            .keyboardShortcut("s", modifiers: [.command, .control])
+            Button("Stop Speaking") {
+                ScreenSpeaker.shared.stop()
+            }
+            .keyboardShortcut("s", modifiers: [.command, .control, .shift])
+            Toggle("Speak Screen Changes", isOn: $speaksScreenChanges)
+                .onChange(of: speaksScreenChanges) { ScreenSpeaker.shared.update() }
         }
         CommandGroup(before: .toolbar) {
             ForEach(EmulatorWindowScale.scales, id: \.self) { scale in

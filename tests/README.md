@@ -33,5 +33,6 @@ In-app tests, run by hand or with the computer-use tools against a built TiMac (
 | `debug-opcodes/` | Classic99 debug opcodes, and more than 4 sprites on a line (`docs/settings.md`, `docs/console-vdp.md`) |
 | `superams-32mb/` | SuperAMS at 16 and 32 MB (`docs/settings.md`) |
 | `clip-clock/` | `CLIP` and `CLOCK` devices (`docs/settings.md`) |
+| `speak-screen/` | Speak Screen and Speak Screen Changes (`docs/ui.md`) |
 
 The built-in TIPI's scripts stay in `tools/` (`test-tipi-web.sh`, `test-tipi-xb.sh`; see `docs/tipi.md`).

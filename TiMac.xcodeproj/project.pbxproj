@@ -81,6 +81,7 @@
 		BC5541042B6D5F9D001CF9C9 /* AppModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC5541032B6D5F9D001CF9C9 /* AppModel.swift */; };
 		BC5592802B6F4EDD00EDC0F8 /* TMS9900ViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC55927F2B6F4EDD00EDC0F8 /* TMS9900ViewModel.swift */; };
 		BC5592822B6F5C7F00EDC0F8 /* TiMacViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC5592812B6F5C7F00EDC0F8 /* TiMacViewModel.swift */; };
+		2EF357FCC8DDD0CE61C7F0B0 /* ScreenSpeaker.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6D2A6DA478B3CB16A6468490 /* ScreenSpeaker.swift */; };
 		BC5592842B6F5D7C00EDC0F8 /* RefreshableViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC5592832B6F5D7C00EDC0F8 /* RefreshableViewModel.swift */; };
 		BC59F6C230AD252C00622E48 /* Quartz.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = BC59F6C130AD252B00622E48 /* Quartz.framework */; };
 		BC59F6CE30AD252C00622E48 /* TIFilePreview.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = BC59F6BF30AD252B00622E48 /* TIFilePreview.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
@@ -298,6 +299,7 @@
 		BC5541032B6D5F9D001CF9C9 /* AppModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppModel.swift; sourceTree = "<group>"; };
 		BC55927F2B6F4EDD00EDC0F8 /* TMS9900ViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TMS9900ViewModel.swift; sourceTree = "<group>"; };
 		BC5592812B6F5C7F00EDC0F8 /* TiMacViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TiMacViewModel.swift; sourceTree = "<group>"; };
+		6D2A6DA478B3CB16A6468490 /* ScreenSpeaker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScreenSpeaker.swift; sourceTree = "<group>"; };
 		BC5592832B6F5D7C00EDC0F8 /* RefreshableViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RefreshableViewModel.swift; sourceTree = "<group>"; };
 		BC59F6BF30AD252B00622E48 /* TIFilePreview.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = TIFilePreview.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		BC59F6C130AD252B00622E48 /* Quartz.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Quartz.framework; path = System/Library/Frameworks/Quartz.framework; sourceTree = SDKROOT; };
@@ -662,6 +664,7 @@
 				BC5541032B6D5F9D001CF9C9 /* AppModel.swift */,
 				BC5592832B6F5D7C00EDC0F8 /* RefreshableViewModel.swift */,
 				BC5592812B6F5C7F00EDC0F8 /* TiMacViewModel.swift */,
+				6D2A6DA478B3CB16A6468490 /* ScreenSpeaker.swift */,
 				BC55927F2B6F4EDD00EDC0F8 /* TMS9900ViewModel.swift */,
 				0D07B74A2B53AB6105B198D4 /* CRUViewModel.swift */,
 				3F3B8A9C4032CC57EB5C799E /* SoundViewModel.swift */,
@@ -890,6 +893,7 @@
 				BCFCFBA63334E10FCC034710 /* EmulatorStateModel.swift in Sources */,
 				0B1EC70003A54C1D8A2F6E01 /* ObjectFileModel.swift in Sources */,
 				BC5592822B6F5C7F00EDC0F8 /* TiMacViewModel.swift in Sources */,
+				2EF357FCC8DDD0CE61C7F0B0 /* ScreenSpeaker.swift in Sources */,
 				BCC2644D2C51F56B0045A334 /* SettingsView.swift in Sources */,
 				0433FC111E80EAA707D3C0A8 /* KeyboardSettingsView.swift in Sources */,
 				BC9AD9F72B5E31930087E044 /* TiMacApp.swift in Sources */,
