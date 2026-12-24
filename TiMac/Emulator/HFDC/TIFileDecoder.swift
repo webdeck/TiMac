@@ -263,11 +263,12 @@ enum TIFileDecoder {
         }
         let flag = u16(image, 0), length = u16(image, 2), load = u16(image, 4)
         let size = size ?? image.count
-        guard (flag == 0 || flag == 0xffff) && length > 6 && length <= size && length + 256 > size
+        guard (flag == 0 || flag >> 8 == 0xff)     // SNUG's HSGPL program has >FF00
+                && length > 6 && length <= size && length + 256 > size
                 && load >= 0x2000 else {
             return nil
         }
-        return (flag == 0xffff, length, load)
+        return (flag != 0, length, load)
     }
 
     /// The name of the file before or after `name` in an option 5 chain: its last character

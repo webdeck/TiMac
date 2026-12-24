@@ -36,6 +36,7 @@ A TI-99/4A home computer emulator for macOS, written in Swift and SwiftUI.
 | CorComp Disk Controller, Rev A | `HFDC/CorCompDiskController.swift` | Ported from MAME `cc_fdc.cpp` (WD2793, Rev A WD1773, on-card 9901); shares the HFDC's drives |
 | Myarc Disk Controller (DDCC-1) | `HFDC/MyarcDiskController.swift` | Ported from MAME `myarcfdc.cpp` (WD1770/WD1772); shares the HFDC's drives |
 | SNUG BwG Disk Controller | `BwGDiskController.swift` | Ported from MAME `bwg.cpp` (WD1773, MM58274C clock); shares the HFDC's drives |
+| SNUG EVPC | `EVPCCard.swift` | MAME `evpc.cpp` (LGPL-2.1+); part of the "TI-99/4A with EVPC" console, on the V9938. See `docs/console-vdp.md` |
 | Myarc HFDC | `HFDC/MyarcHFDC.swift`, `HDC9234.swift`, `MM58274C.swift` | Ported from MAME `hfdc.cpp`, `hdc92x4.cpp`, `fdc_pll.cpp`, `mm58274c.cpp`; drives and formats below |
 | Grommy2 | `Grommy2.swift` | Replaces the system GROMs (Erik Piehl); a Swift model of its documented behavior, not its firmware. Runs TePhOS 9t9. See `docs/grommy2.md` |
 | StrangeCart | `StrangeCartBoard.swift` | Erik Piehl's ARM cartridge; a Swift model of its images (SC21 from the user's `firmware-*.bin` and flash image), mailbox at >7FF0, SCD1 folder, GRAM. No StrangeBASIC. See `docs/strangecart.md` |
@@ -64,7 +65,7 @@ Details per area live in `docs/`. Read the file before working in that area, and
 | E/A option 3 and 5 programs straight into memory (linking, E/A utilities, start state), assembly and GPL symbols in the debugger | `docs/object-files.md` |
 | Cassette tapes (CS1/CS2, `.wav`, Tapes menu, title bar cassettes) | `docs/cassette.md` |
 | TIPI connection, `tools/tipi-to-chd.py` | `docs/tipi.md` |
-| Console models (4A/4QI/99/4), VDPs, pico9918-core, F18A | `docs/console-vdp.md` |
+| Console models (4A/4QI/EVPC/99/4), VDPs, pico9918-core, F18A | `docs/console-vdp.md` |
 | Geneve 9640 (mapper, TMS9995 timing, PFM 512, GenMod, keyboard, mouse) | `docs/geneve.md` |
 | Pasting text, keyboard input, key map, ALPHA LOCK, key pacing, joysticks, mechatronics mouse | `docs/input.md` |
 | UI refresh, view models, window size, full screen, memory edits, CRU Explorer | `docs/ui.md` |

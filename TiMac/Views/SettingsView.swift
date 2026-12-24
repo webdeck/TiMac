@@ -221,6 +221,10 @@ struct EmulatorSettingsView: View {
         Binding(get: { consoleModel }, set: { newValue in
             guard newValue != consoleModel else { return }
             DispatchQueue.main.async {
+                if let conflict = SettingsModel.cruConflict(console: newValue.isAvailable ? newValue : .ti99_4a), newValue.hasEVPC {
+                    CartridgeModel.showError("CRU address conflict", conflict)
+                    return
+                }
                 guard SettingsModel.confirmResettingChange("Change the console to the \(newValue.title)?") else { return }
                 consoleModel = newValue
                 SettingsModel.setConsoleModel(newValue)
@@ -353,6 +357,8 @@ struct EmulatorSettingsView: View {
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
+
+                if (consoleModel.hasEVPC && consoleModel.isAvailable) { EVPCSettingsView() }
 
                 if (consoleModel.isGeneve) {
                     Picker("Boot ROM:", selection: geneveBootROMSelection) {
@@ -705,6 +711,34 @@ struct MultiCartridgeSettingsView: View {
 
 
 /// The expansion box cards that hold cartridges: the PGRAM and the HSGPL
+/// The EVPC's DIP switches, read by its DSR at power-up
+private struct EVPCSettingsView: View {
+    @AppStorage(EVPCCard.usesNOVRAMKey) private var usesNOVRAM = false
+    @AppStorage(EVPCCard.isNTSCKey) private var isNTSC = false
+    @AppStorage(EVPCCard.germanKey) private var isGerman = false
+    @AppStorage(EVPCCard.unshiftedKey) private var isUnshifted = false
+
+    var body: some View {
+        Picker("EVPC setup:", selection: $usesNOVRAM) {
+            Text("DIP switches").tag(false)
+            Text("CALL EVPC (NOVRAM)").tag(true)
+        }
+        .automationPickerStyle()
+        .fixedSize()
+        Group {
+            Toggle("60 Hz", isOn: $isNTSC)
+            Toggle("German character set", isOn: $isGerman)
+            Toggle("VDP RAM not shifted", isOn: $isUnshifted)
+        }
+        .disabled(usesNOVRAM)
+        Text("The EVPC reads these when the console is reset. CALL EVPC, in TI BASIC, needs memory expansion.")
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+
 struct GROMCardsSettingsView: View {
     @AppStorage(PGRAMCard.sizeKey) private var pgramSize = 0
     @AppStorage(PGRAMCard.cruBaseKey) private var pgramCRU = 0x1700

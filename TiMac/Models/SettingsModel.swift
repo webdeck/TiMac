@@ -343,9 +343,11 @@ class SettingsModel {
                             ideCRU: UInt16? = savedIDECRU(), scsiCRU: UInt16? = savedSCSICRU(),
                             cf7: CF7Card.Configuration = .saved,
                             pgramCRU: UInt16? = PGRAMCard.savedSize != nil ? PGRAMCard.savedCRUBase : nil,
-                            hsgpl: Bool = UserDefaults.standard.bool(forKey: HSGPLCard.enabledKey)) -> String? {
+                            hsgpl: Bool = UserDefaults.standard.bool(forKey: HSGPLCard.enabledKey),
+                            console: ConsoleModel = Console.effectiveSaved) -> String? {
         var cards: [(name: String, base: UInt16, place: String)] = [("TIPI", tipiCRU, "Settings > TIPI")]
         if (diskController != .none) { cards.append((diskController.title, 0x1100, "Settings > Disks")) }
+        if (console.hasEVPC) { cards.append(("EVPC", EVPCCard.cruBase, "Settings > Emulator")) }
         if (samsEnabled) { cards.append(("SuperAMS", 0x1e00, "Settings > Memory")) }
         if let base = myarcCRU { cards.append(("Myarc memory card", base, "Settings > Memory")) }
         if let base = corcompCRU { cards.append(("CorComp memory card", base, "Settings > Memory")) }
@@ -367,7 +369,7 @@ class SettingsModel {
             if (adapter == .nanoPEB) { cards.append(("nanoPEB's serial port", RS232Card.cruBases[0], "Settings > Disks")) }
         }
         // The others stay off the Geneve's bus (`MemoryBus.fit`)
-        let isGeneve = Console.current.isGeneve
+        let isGeneve = console.isGeneve
         if (isGeneve) {
             let unfitted = ["SuperAMS", "Myarc memory card", "CorComp memory card", "P-Code card", "Thermal Printer",
                             cf7.adapter?.name, "nanoPEB's serial port"]

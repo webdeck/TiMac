@@ -13,6 +13,8 @@ import Foundation
 /// - TI-99/4A: `ti99_4a.zip`.
 /// - TI-99/4QI: the 4A's CPU ROM and GROMs 1-2 with its own GROM 0 (`ti99_4qi.zip`), which
 ///   drops the search for ROM-only cartridges. CRU accesses don't reach the cartridge slot.
+/// - TI-99/4A with EVPC: a 4A whose VDP and sound chip moved to SNUG's EVPC (`EVPCCard`, a V9938), with a
+///   GROM 1 patched for it (`ti99_4ev.zip`) and the card's DSR (`ti99_evpc.zip`).
 /// - TI-99/4: its own ROM and GROMs (`ti99_4.zip`), a TMS9918 (no bitmap mode), and the 40-key
 ///   keyboard: columns 0-4, no Alpha Lock, joysticks on columns 5 and 6.
 /// - Geneve 9640: another computer, on a card in the Peripheral Expansion Box (`GeneveBoard`), with
@@ -21,12 +23,16 @@ import Foundation
 enum ConsoleModel: String, CaseIterable, Identifiable {
     case ti99_4a
     case ti99_4qi
+    case ti99_4ev
     case ti99_4
     case geneve
     case genmod
 
     /// Either Geneve
     var isGeneve: Bool { self == .geneve || self == .genmod }
+
+    /// The EVPC card is part of the console
+    var hasEVPC: Bool { self == .ti99_4ev }
 
     /// Why a cartridge, E/A program or saved state is refused on a Geneve
     static let notOnGeneveMessage = "The Geneve 9640 is running. Choose a TI-99 in Settings > Emulator first."
@@ -37,7 +43,7 @@ enum ConsoleModel: String, CaseIterable, Identifiable {
     /// with the bits the TMS9918A ignores set in R2, R4, R5 and R6.
     var bootVDPRegisterTable: ClosedRange<UInt16> {
         switch self {
-        case .ti99_4a, .geneve, .genmod: return 0x0451...0x0458  // unused on the Geneve
+        case .ti99_4a, .ti99_4ev, .geneve, .genmod: return 0x0451...0x0458  // unused on the Geneve
         case .ti99_4qi: return 0x042a...0x0431
         case .ti99_4:   return 0x0403...0x040a
         }
@@ -47,6 +53,7 @@ enum ConsoleModel: String, CaseIterable, Identifiable {
         switch self {
         case .ti99_4a:  return "TI-99/4A"
         case .ti99_4qi: return "TI-99/4QI"
+        case .ti99_4ev: return "TI-99/4A with EVPC"
         case .ti99_4:   return "TI-99/4"
         case .geneve:   return "Geneve 9640"
         case .genmod:   return "Geneve 9640 GenMod"
@@ -66,6 +73,7 @@ enum ConsoleModel: String, CaseIterable, Identifiable {
         switch self {
         case .ti99_4a:  return [.console]
         case .ti99_4qi: return [.console, .console4QI]
+        case .ti99_4ev: return [.console, .console4EV, .evpc]
         case .ti99_4:   return [.console4]
         case .geneve:   return [.geneve]
         case .genmod:   return [.genmod]
@@ -85,7 +93,7 @@ enum ConsoleModel: String, CaseIterable, Identifiable {
     /// The console ROM's even (high) and odd (low) byte files. The Geneve has none; the 4A's stay loaded, unseen.
     var consoleROMs: (high: BIOSStore.ROM, low: BIOSStore.ROM) {
         switch self {
-        case .ti99_4a, .ti99_4qi, .geneve, .genmod: return (.consoleHigh, .consoleLow)
+        case .ti99_4a, .ti99_4qi, .ti99_4ev, .geneve, .genmod: return (.consoleHigh, .consoleLow)
         case .ti99_4:             return (.console4High, .console4Low)
         }
     }
@@ -95,6 +103,7 @@ enum ConsoleModel: String, CaseIterable, Identifiable {
         switch self {
         case .ti99_4a, .geneve, .genmod: return [.grom0, .grom1, .grom2]
         case .ti99_4qi: return [.grom0QI, .grom1, .grom2]
+        case .ti99_4ev: return [.grom0, .grom1EV, .grom2]
         case .ti99_4:   return [.grom0_4, .grom1_4, .grom2_4]
         }
     }
@@ -104,7 +113,7 @@ enum ConsoleModel: String, CaseIterable, Identifiable {
         switch self {
         case .ti99_4a, .ti99_4qi: return nil
         case .ti99_4: return .tms9918
-        case .geneve, .genmod: return .v9938
+        case .ti99_4ev, .geneve, .genmod: return .v9938
         }
     }
 
@@ -120,7 +129,7 @@ enum ConsoleModel: String, CaseIterable, Identifiable {
 
     var keyboard: KeyboardKind {
         switch self {
-        case .ti99_4a, .ti99_4qi: return .ti99_4a
+        case .ti99_4a, .ti99_4qi, .ti99_4ev: return .ti99_4a
         case .ti99_4: return .ti99_4
         case .geneve, .genmod: return .geneve
         }
@@ -185,6 +194,8 @@ enum Console {
             UndoLog.shared.set(isOn: false)
             bus.refitDiskController()
             bus.fitMemoryCards()    // some fit only a TI
+        } else if (bus.evpc.isEnabled != current.hasEVPC) {
+            bus.fitMemoryCards()
         }
     }
 

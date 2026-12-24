@@ -20,6 +20,7 @@ In-app tests, run by hand or with the computer-use tools against a built TiMac (
 | `corcomp-fdc/` | CorComp Disk Controller and Rev A: SSSD to 80-track DSDD saves, HD warning and failure, head step switches, saved state (`docs/disks.md`) |
 | `myarc-ddcc1/` | Myarc Disk Controller: WD1770 and WD1772 saves on SSSD to 80-track DSDD, HD warning and failure, head step switches, saved state (`docs/disks.md`) |
 | `bwg-fdc/` | BwG Disk Controller: files, formatting, clock, DIP switches, saved state, against MAME (`docs/disks.md`) |
+| `evpc/` | TI-99/4A with EVPC: title screen and `CALL EVPC` against MAME, NOVRAM, saved state, conflicts, HSGPL's program (`docs/console-vdp.md`) |
 | `ea-debug-single-step/` | E/A DEBUG: XOP 1 breakpoints, LOAD break-in, the single-step debugger board (`docs/interrupts.md`) |
 | `heatmap/` | Heat Map window and MCP `heatmap`: recording only while open, layers, spaces, range, reset, click to explorer (`docs/heatmap.md`) |
 | `ide/` | Nouspikel IDE card: DSR v18 load and clock probe, files, clock, SRAM kept, settings, menus, explorer tabs, bq4852, Du2k partitions, CHD, saved state (`docs/ide.md`) |

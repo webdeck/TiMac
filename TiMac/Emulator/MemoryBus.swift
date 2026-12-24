@@ -574,6 +574,7 @@ class MemoryBus {
     let myarcMemory = MyarcMemory()
     let pgram = PGRAMCard()
     let hsgpl = HSGPLCard()
+    let evpc = EVPCCard()
     /// The two cards that answer the GROM ports, when fitted
     private var gromCards: [GROMPortCard] = []
     let corcompMemory = CorCompMemory()
@@ -706,9 +707,14 @@ class MemoryBus {
     /// a system reset's `prepare`: the console finds the DSRs at power-up, and software sizes memory.
     func fitMemoryCards() {
         if let base = horizon.phoenixCRUAddress, dsrMemory[base] === horizon { dsrMemory[base] = nil }
-        for card in [myarcMemory, corcompMemory, horizon, pgram, hsgpl, ide, scsi, cf7, pcodeCard] + rs232Cards + [thermalPrinter, hostDevices] as [DSRMemoryPool] where dsrMemory[card.cruAddress] === card {
+        for card in [evpc, myarcMemory, corcompMemory, horizon, pgram, hsgpl, ide, scsi, cf7, pcodeCard] + rs232Cards + [thermalPrinter, hostDevices] as [DSRMemoryPool] where dsrMemory[card.cruAddress] === card {
             dsrMemory[card.cruAddress] = nil
         }
+        // Before the others, as the console doesn't work without it
+        if (Console.current.hasEVPC) { evpc.configure() }
+        evpc.resetCard()
+        fit(evpc, Console.current.hasEVPC)
+
         let myarcSize = SettingsModel.getMyarcMemSize()
         myarcMemory.cruAddress = SettingsModel.getMyarcMemCRUBase() / 2
         myarcMemory.sizeInKB = myarcSize ?? 512
@@ -1369,6 +1375,7 @@ class MemoryBus {
         case let card as CorCompDiskController: return card.name
         case let card as MyarcDiskController: return card.name
         case is BwGDiskController: return "BwG Disk Controller"
+        case is EVPCCard: return "EVPC"
         case let card as MyarcMemory: return "Myarc \(card.sizeInKB)K memory"
         case let card as CorCompMemory: return "CorComp \(card.sizeInKB)K memory"
         case is HorizonRAMDisk: return "Horizon RAMdisk"
@@ -2003,6 +2010,8 @@ extension MemoryBus {
         /// The PGRAM's RAM, latches and clock, the HSGPL's RAM and latches (its flash stays in its files); nil when not fitted
         var pgram: PGRAMCard.SavedState? = nil
         var hsgpl: HSGPLCard.SavedState? = nil
+        /// The EVPC's NOVRAM, latches and palette; nil when the console has none
+        var evpc: EVPCCard.SavedState? = nil
         /// The P-Code card's ROM bank and GROM address; nil when it was off
         var pcodeCard: PCodeCard.SavedState? = nil
         /// The RS232/PIO cards' chips and latches; nil for a card that was off (host connections aren't saved)
@@ -2047,6 +2056,7 @@ extension MemoryBus {
                    horizon: horizon.isEnabled ? horizon.savedState : nil,
                    pgram: pgram.isEnabled ? pgram.savedState : nil,
                    hsgpl: hsgpl.isEnabled ? hsgpl.savedState : nil,
+                   evpc: evpc.isEnabled ? evpc.savedState : nil,
                    pcodeCard: pcodeCard.isEnabled ? pcodeCard.savedState : nil,
                    rs232Cards: rs232Cards.map { $0.isEnabled ? $0.savedState : nil },
                    thermalPrinter: thermalPrinter.isEnabled ? thermalPrinter.savedState : nil,
@@ -2079,6 +2089,7 @@ extension MemoryBus {
         }
         if let saved = state.pgram, pgram.isEnabled { pgram.restore(saved) }
         if let saved = state.hsgpl, hsgpl.isEnabled { hsgpl.restore(saved) }
+        if let saved = state.evpc, evpc.isEnabled { evpc.restore(saved) }
         if let myarc = state.myarcMemory, myarcMemory.isEnabled {
             myarcMemory.restore(myarc)
         }
