@@ -30,7 +30,7 @@ func fails(_ text: String, _ what: String, _ body: () throws -> ObjectLoader.Pro
     catch { check(error.localizedDescription.contains(text), "\(what): \(error.localizedDescription)") }
 }
 
-if CommandLine.arguments.count > 1, CommandLine.arguments[1] != "-gpl" {
+if CommandLine.arguments.count > 1, !CommandLine.arguments[1].hasPrefix("-") {
     let url = URL(fileURLWithPath: CommandLine.arguments[1])
     do {
         let p = try load([(url.lastPathComponent, Array(try Data(contentsOf: url)))])
@@ -688,6 +688,124 @@ if let index = CommandLine.arguments.firstIndex(of: "-gpl"), let data = FileMana
         if CommandLine.arguments.contains("-v") { print(String(format: "%04X", statement.address), text, "|", statement.names.map(\.text)) }
     }
     print(String(format: "%.0f ms, %d symbols, %d of %d lines with names show one", time * 1000, found.count, named, lines))
+}
+
+// Asm994a's and A99's listings, in the columns of real ones
+let asm994a = symbolFile("GAME", """
+Asm994a TMS99000 Assembler - v3.010
+
+                * Asm994a Generated Register Equates
+      0000 0001 R1      EQU     1
+   1            * A comment
+   2  0000 8310 COUNT   EQU   >8310
+   3                    AORG  >A000
+   4  A000 0201 START   LI    R1,>1234        ; Load
+   4  A002 1234
+  68b A004 C0   MASK    BYTE  >C0
+  69b A005 0000         EVEN     *>>> Assembler Auto-Generated <<<
+  70b A006 0000 A_LONG_NAME BSS 32
+  71b A026 10FF LOOP    JMP   LOOP
+  72                    END
+
+ Assembly Complete - Errors: 0,  Warnings: 0
+
+ ------ Symbol Listing ------
+
+ A_LONG ABS:A006 A_LONG_NAME
+ COUNT  ABS:8310 COUNT
+ LOOP   ABS:A026 LOOP
+ MASK   ABS:A004 MASK
+ R1     ABS:0001 R1
+ START  ABS:A000 START
+""".replacingOccurrences(of: "\n", with: "\r\n"))
+func values(_ file: SymbolFile) -> [String] { file.symbols.map { "\($0.name)=\(String($0.value, radix: 16))\($0.isEquate ? "e" : "")\($0.isRelocatable ? "r" : "")\($0.bank.map { "b\($0)" } ?? "")" }.sorted() }
+check(values(asm994a) == ["A_LONG_NAME=a006", "COUNT=8310e", "LOOP=a026", "MASK=a004", "START=a000"], "Asm994a symbols \(values(asm994a))")
+check(asm994a.absoluteBytes == [0xa000: 2, 0xa001: 1, 0xa002: 0x12, 0xa003: 0x34, 0xa004: 0xc0, 0xa026: 0x10, 0xa027: 0xff], "Asm994a bytes \(asm994a.absoluteBytes)")
+check(asm994a.source.map { [$0.address, $0.length] } == [[0xa000, 4], [0xa004, 1], [0xa005, 1], [0xa006, 32], [0xa026, 2]], "Asm994a source \(asm994a.source)")
+check(asm994a.source.first?.above == ["* A comment", "COUNT   EQU   >8310", "        AORG  >A000"], "Asm994a comments")
+let oddWords = symbolFile("GAME", """
+Asm994a TMS99000 Assembler - v3.010
+   1                    AORG  >A000
+   2  A000 01   ONE     BYTE  1
+   3  A001 0203 TWO     BYTE  2,3,4
+   3  A003 04
+   4  A004 10FF         JMP   $
+""")
+check(oddWords.absoluteBytes == [0xa000: 1, 0xa001: 2, 0xa002: 3, 0xa003: 4, 0xa004: 0x10, 0xa005: 0xff], "Asm994a words at odd addresses \(oddWords.absoluteBytes)")
+let movable = symbolFile("GAME", """
+Asm994a TMS99000 Assembler - v3.010
+   1  0000 0420 START   BLWP  @LOOP
+   1  0002 0006'
+   2  0004 0006'HERE    EQU   $
+   3  0006 10FF LOOP    JMP   LOOP
+ ------ Symbol Listing ------
+
+ START  REL:0000 START
+ LOOP   REL:0006 LOOP
+""")
+check(values(movable) == ["HERE=6r", "LOOP=6r", "START=0r"], "Asm994a relocatable symbols \(values(movable))")
+check(movable.relocatableBytes == [0: 4, 1: 0x20, 6: 0x10, 7: 0xff], "Asm994a words the linker changes \(movable.relocatableBytes)")
+let a99 = symbolFile("GAME", """
+\u{0c}9640 and 99/4A Assembler
+                                                    Page    1
+   1                         TITL    'Example'
+   4 0000   A000         DEF START,CEND
+   4 0000   A0AC
+   7 0000   2110     VMBW    EQU >2110
+  12                     AORG >A000
+  14                 START
+  15 A000   C80B         MOV  R11,@SAVRTN
+  15 A002   A004
+  62 A004   0000     SAVRTN  DATA >0000
+  67 A006   0000     PNTANS  BSS  2
+  72                     END
+""")
+check(values(a99) == ["PNTANS=a006", "SAVRTN=a004", "START=a000", "VMBW=2110e"], "A99 symbols \(values(a99))")
+check(a99.absoluteBytes == [0xa000: 0xc8, 0xa001: 0x0b, 0xa002: 0xa0, 0xa003: 4, 0xa004: 0, 0xa005: 0] && a99.relocatableBytes.isEmpty, "A99 bytes \(a99.absoluteBytes)")
+
+// GCC: a map, and an ELF of two banks at >6000 with data in RAM
+let gccMap = symbolFile("GAME", """
+Memory Configuration
+Linker script and memory map
+                0x0000000000006000                . = 0x6000
+ .text          0x0000000000006000     0x1a12
+                0x0000000000006040                _start
+                0x0000000000006050                L4
+                0x000000000000a000                PROVIDE (__x, .)
+                0x000000000000a192                _end = .
+""")
+check(values(gccMap) == ["_end=a192", "_start=6040"], "GCC map \(values(gccMap))")
+func elf(_ type: Int = 2) -> [UInt8] {
+    func be(_ value: Int, _ size: Int) -> [UInt8] { (0..<size).reversed().map { UInt8(value >> ($0 * 8) & 255) } }
+    let strings = Array("\0start\0two\0data\0L4\0NUM\0".utf8)
+    var body: [UInt8] = [0xaa, 1, 2, 3] + [0xaa, 9, 8, 7] + [5, 5]
+    let symbols: [(Int, Int, Int, Int)] = [(0, 0, 0, 0), (1, 0x6000, 0x12, 1), (7, 0x6002, 0x12, 2), (11, 0xa000, 0x11, 3), (16, 0x6001, 0, 1), (19, 0x20, 0, 0xfff1)]
+    let symbolsAt = 52 + body.count
+    symbols.forEach { body += be($0.0, 4) + be($0.1, 4) + be(0, 4) + be($0.2, 1) + [0] + be($0.3, 2) }
+    let stringsAt = 52 + body.count
+    body += strings
+    let table = 52 + body.count
+    for s in [[0, 0, 0, 0, 0, 0], [1, 6, 0x6000, 52, 4, 0], [1, 6, 0x6000, 56, 4, 0], [1, 3, 0xa000, 60, 2, 0], [2, 0, 0, symbolsAt, symbols.count * 16, 5], [3, 0, 0, stringsAt, strings.count, 0]] {
+        body += be(0, 4) + s.flatMap { be($0, 4) } + be(0, 12)
+    }
+    return [0x7f, 0x45, 0x4c, 0x46, 1, 2, 1] + be(0, 9) + be(type, 2) + be(0xabba, 2) + be(1, 4) + be(0x6000, 4) + be(0, 4) + be(table, 4) + be(0, 4) + be(52, 2) + be(0, 4) + be(40, 2) + be(6, 2) + be(5, 2) + body
+}
+let gcc = SymbolFile(name: "GAME", bytes: elf())!
+check(values(gcc) == ["NUM=20e", "data=a000", "start=6000b0", "two=6002b1"], "GCC ELF symbols \(values(gcc))")
+check(gcc.isCartridge && gcc.bankBytes[1]?[0x6001] == 9 && gcc.absoluteBytes.isEmpty, "GCC ELF banks")
+check(SymbolFile(name: "GAME", bytes: elf(1)) == nil, "an object file of GCC's isn't linked")
+for length in stride(from: 4, to: elf().count, by: 7) { _ = SymbolFile(name: "GAME", bytes: Array(elf().prefix(length))) }
+
+// `-real <listing or ELF> <image> <address>`: how much of the image it describes
+if let index = CommandLine.arguments.firstIndex(of: "-real") {
+    let a = Array(CommandLine.arguments[(index + 1)...])
+    let file = SymbolFile(name: "X", bytes: Array(try! Data(contentsOf: URL(fileURLWithPath: a[0]))))!
+    let image = Array(try! Data(contentsOf: URL(fileURLWithPath: a[1]))), base = Int(a[2], radix: 16)!
+    let bytes = file.absoluteBytes.merging(file.relocatableBytes) { $1 }
+    let same = bytes.filter { image.indices.contains($0.key - base) && image[$0.key - base] == $0.value }.count
+    let wrong = bytes.keys.filter { !(image.indices.contains($0 - base) && image[$0 - base] == bytes[$0]) }.sorted().prefix(8)
+    print("differing:", wrong.map { String($0, radix: 16) }.joined(separator: " "))
+    print("\(file.symbols.count) symbols, \(file.source.count) statements, \(same) of \(bytes.count) bytes match; cartridge \(file.isCartridge), console \(file.isConsole)")
 }
 
 print(failures == 0 ? "All passed" : "\(failures) failed")

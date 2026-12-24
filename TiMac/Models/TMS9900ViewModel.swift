@@ -93,6 +93,49 @@ final class TMS9900ViewModel: RefreshableViewModel {
         }
     }
 
+    // The cycle counter works running or paused
+    var isCountingCycles = false { didSet { setCycleCounter() } }
+    var cycleStart: UInt16 = 0 { didSet { setCycleCounter() } }
+    var cycleEnd: UInt16 = 0 { didSet { setCycleCounter() } }
+    private(set) var cycleResults = CycleCounter.Results()
+
+    private func setCycleCounter() {
+        guard !isRefreshing else { return }
+        cpu.lock.withLock { CycleCounter.shared.set(isOn: isCountingCycles, start: cycleStart, end: cycleEnd) }
+        refresh()
+    }
+
+    /// Records what each instruction changes, for Step Back
+    var isRecordingUndo = false {
+        didSet {
+            guard !isRefreshing else { return }
+            cpu.lock.withLock { UndoLog.shared.set(isOn: isRecordingUndo) }
+            stepBackNote = nil
+            refresh()
+        }
+    }
+    private(set) var canStepBack = false
+    /// Why the last Step Back stopped, or what it left; until the CPU moves on
+    private(set) var stepBackNote: String?
+
+    func stepBack() {
+        let result = cpu.stepBack()
+        stepBackNote = result.note
+        refresh()
+    }
+
+    private(set) var debugLog: [String] = []
+
+    func clearDebugLog() {
+        DebugOpcodes.shared.clear()
+        refresh()
+    }
+
+    func clearCycleCounter() {
+        cpu.lock.withLock { CycleCounter.shared.clear() }
+        refresh()
+    }
+
     var debugInstructions: Bool = SettingsModel.getDebugInstructions() {
         didSet {
             guard !isRefreshing else { return }
@@ -107,15 +150,18 @@ final class TMS9900ViewModel: RefreshableViewModel {
     }
 
     func resume() {
+        stepBackNote = nil
         cpu.resume()
         update(\.isRunning, to: true)
     }
 
     func step() {
+        stepBackNote = nil
         cpu.step()
     }
 
     func stepOver() {
+        stepBackNote = nil
         cpu.stepOver()
         update(\.isRunning, to: cpu.isRunning)
     }
@@ -146,6 +192,8 @@ final class TMS9900ViewModel: RefreshableViewModel {
         var newVdpAddress: UInt16 = 0
         var newGromAddress: UInt16 = 0
         var newTMS9995: TMS9995Display?
+        var newUndo = (isOn: false, canStepBack: false)
+        var newCycles = (isOn: false, start: UInt16(0), end: UInt16(0), results: CycleCounter.Results())
 
         cpu.lock.withLock {
             newIsRunning = cpu.isRunning
@@ -166,6 +214,9 @@ final class TMS9900ViewModel: RefreshableViewModel {
             newVdpAddress = VDP.current.address
             newGromAddress = cpu.memory.gromCounter
             newTMS9995 = cpu.tms9995.map(TMS9995Display.init)
+            newUndo = (UndoLog.shared.isOn, !cpu.isRunning && UndoLog.shared.count > 0)
+            let counter = CycleCounter.shared
+            newCycles = (counter.isOn, counter.start, counter.end, counter.results)
         }
 
         isRefreshing = true
@@ -187,5 +238,12 @@ final class TMS9900ViewModel: RefreshableViewModel {
         update(\.gromAddress, to: newGromAddress)
         update(\.tms9995, to: newTMS9995)
         update(\.hasTMS9995, to: newTMS9995 != nil)
+        update(\.isRecordingUndo, to: newUndo.isOn)
+        update(\.canStepBack, to: newUndo.canStepBack)
+        update(\.isCountingCycles, to: newCycles.isOn)
+        update(\.cycleStart, to: newCycles.start)
+        update(\.cycleEnd, to: newCycles.end)
+        update(\.cycleResults, to: newCycles.results)
+        update(\.debugLog, to: DebugOpcodes.shared.log)
     }
 }

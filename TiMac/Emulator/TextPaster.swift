@@ -24,8 +24,12 @@ import Observation
     // Off for software that never scans the keyboard after the last key, which would stay in turbo
     private var usesTurbo = true
 
+    /// Typing has the CPU at maximum speed, whatever Emulator > Speed says.
+    nonisolated(unsafe) private(set) static var isTurboNeeded = false
+
     private func setTurbo(_ isOn: Bool) {
-        TMS9900CPU.shared.turboMode = (isOn && usesTurbo) || SettingsModel.getCPUTurboMode()
+        Self.isTurboNeeded = isOn && usesTurbo
+        TMS9900CPU.shared.turboMode = Self.isTurboNeeded || SettingsModel.getCPUSpeed() == .maximum
     }
 
     // Real-time pacing, in milliseconds: the last key's hold once turbo is off (in case nothing

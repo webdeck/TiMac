@@ -19,6 +19,7 @@ In-app tests, run by hand or with the computer-use tools against a built TiMac (
 | `mechatronics-mouse/` | Mechatronics mouse on a Geneve in GPL mode and on a TI: both axes, both buttons, joysticks after switching back (`docs/geneve.md`, `docs/input.md`) |
 | `corcomp-fdc/` | CorComp Disk Controller and Rev A: SSSD to 80-track DSDD saves, HD warning and failure, head step switches, saved state (`docs/disks.md`) |
 | `myarc-ddcc1/` | Myarc Disk Controller: WD1770 and WD1772 saves on SSSD to 80-track DSDD, HD warning and failure, head step switches, saved state (`docs/disks.md`) |
+| `bwg-fdc/` | BwG Disk Controller: files, formatting, clock, DIP switches, saved state, against MAME (`docs/disks.md`) |
 | `ea-debug-single-step/` | E/A DEBUG: XOP 1 breakpoints, LOAD break-in, the single-step debugger board (`docs/interrupts.md`) |
 | `heatmap/` | Heat Map window and MCP `heatmap`: recording only while open, layers, spaces, range, reset, click to explorer (`docs/heatmap.md`) |
 | `ide/` | Nouspikel IDE card: DSR v18 load and clock probe, files, clock, SRAM kept, settings, menus, explorer tabs, bq4852, Du2k partitions, CHD, saved state (`docs/ide.md`) |
@@ -33,5 +34,16 @@ In-app tests, run by hand or with the computer-use tools against a built TiMac (
 | `geneve/` | Geneve 9640: boot ROM screens against MAME, instruction timing against MAME, debugging tools, what's disabled, relaunch (`docs/geneve.md`) |
 | `mdos-explorer/` | MDOS Explorer on MDOS 6.50, 6.70 and 7.46: tasks, pages, call log, open files, Step Call and Step Over across tasks, breakpoints, edits, reset, saved state (`docs/mdos-explorer.md`) |
 | `sid-master-99/` | SID Master 99: SID writes, CRU deselect around disk access, Sound Explorer SID tab, MCP, breakpoint, saved state, Settings (`docs/sid-master-99.md`) |
+| `cpu-speed/` | Emulator > Speed, Pause When Inactive, Reset with Scrambled RAM (`docs/settings.md`) |
+| `cycle-counter/` | CPU Explorer's Count Cycles and the `cycles` tool (`docs/ui.md`) |
+| `step-back/` | Step Back, the undo log and the `step_back` tool (`docs/ui.md`) |
+| `multi-cartridge/` | The multi-cartridge expander (`docs/cartridges.md`) |
+| `pgram-hsgpl/` | The PGRAM and HSGPL cards, against MAME (`docs/memory-cards.md`) |
+| `ir-handsets/` | The TI-99/4's IR handsets (`docs/input.md`) |
+| `debug-opcodes/` | Classic99 debug opcodes, and more than 4 sprites on a line (`docs/settings.md`, `docs/console-vdp.md`) |
+| `superams-32mb/` | SuperAMS at 16 and 32 MB (`docs/settings.md`) |
+| `clip-clock/` | `CLIP` and `CLOCK` devices (`docs/settings.md`) |
+| `speak-screen/` | Speak Screen and Speak Screen Changes (`docs/ui.md`) |
+| `favorites/` | Favorites menu, window and `.tifavorite` files (`docs/favorites.md`) |
 
 The built-in TIPI's scripts stay in `tools/` (`test-tipi-web.sh`, `test-tipi-xb.sh`; see `docs/tipi.md`).

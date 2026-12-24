@@ -148,6 +148,12 @@ struct CartridgesSettingsView: View {
             Divider()
             Text("GRAM Kracker").font(.headline)
             GRAMKrackerSettingsView()
+            Divider()
+            Text("Multi-Cartridge Expander").font(.headline)
+            MultiCartridgeSettingsView()
+            Divider()
+            Text("PGRAM and HSGPL Cards").font(.headline)
+            GROMCardsSettingsView()
         }
         .notOnGeneve()
     }
@@ -185,6 +191,7 @@ struct EmulatorSettingsView: View {
     @AppStorage(SettingsModel.speechEnabled) var speechEnabled = true
     @AppStorage(SettingsModel.cassetteAudioEnabled) var cassetteAudioEnabled = true
     @AppStorage(TMS9900CPU.singleStepBoardKey) var singleStepBoard = false
+    @AppStorage(DebugOpcodes.enabledKey) var debugOpcodes = false
     @AppStorage(SettingsModel.masterVolume) var masterVolume = 1.0
     @AppStorage(SettingsModel.appearance) var appearance = SettingsModel.Appearance.auto
     @AppStorage(ConsoleModel.defaultsKey) var consoleModel = ConsoleModel.defaultModel
@@ -196,6 +203,7 @@ struct EmulatorSettingsView: View {
     @AppStorage(RS232Card.enabledKeys[0]) private var rs232Card1Enabled = false
     @AppStorage(RS232Card.enabledKeys[1]) private var rs232Card2Enabled = false
     @AppStorage(ThermalPrinter.enabledKey) private var thermalPrinterEnabled = false
+    @AppStorage(HostDevicesCard.enabledKey) private var hostDevicesEnabled = false
     @AppStorage(SIDMaster99.enabledKey) private var sidMasterEnabled = false
     @AppStorage(FORTi.enabledKey) private var fortiEnabled = false
     @AppStorage(SIDMaster99.chipKey) private var sidMasterChip = SIDMaster99.Chip.mos6581.rawValue
@@ -405,6 +413,14 @@ struct EmulatorSettingsView: View {
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
 
+                Toggle("Clipboard and clock devices (CLIP, CLOCK)", isOn: Binding(get: { hostDevicesEnabled },
+                                                                                  set: { SettingsModel.switchHostDevices($0) }))
+                    .help("OPEN #1:\"CLIP\" reads and writes the Mac clipboard, LIST \"CLIP\" copies a program to it, and OPEN #1:\"CLOCK\" reads the date and time")
+                Text("While this is on, any TI program can read and replace the Mac clipboard.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+
                 Group {
                 Toggle("P-Code card", isOn: Binding(get: { pcodeCardEnabled && PCodeCard.hasROMs },
                                                     set: { SettingsModel.switchPCodeCard($0) }))
@@ -423,6 +439,12 @@ struct EmulatorSettingsView: View {
                     .help("Single-step hardware for the Editor/Assembler's DEBUG program: its S command then runs one instruction and returns to DEBUG, even in the console ROM, while E still runs freely. DEBUG turns the board on for each step through CRU >13C0, and the board sends LOAD after one instruction.")
                 }
                 .notOnGeneve()
+
+                Toggle("Classic99 debug opcodes", isOn: $debugOpcodes)
+                    .onChange(of: debugOpcodes) { _, newValue in
+                        DebugOpcodes.shared.isOn = newValue
+                    }
+                    .help("Opcodes >0110 to >0114 and >0120 to >012F change the speed, stop as a breakpoint does, quit TiMac, or print a register to the CPU Explorer's Debug Log. A real TMS9900 ignores them.")
 
                 Divider()
                     .padding(.vertical, 6)
@@ -624,6 +646,158 @@ private struct AppearanceThumbnail: View {
 }
 
 
+/// The multi-cartridge expander: fitted or not, its switch, and the cartridges in slots 2 to 4.
+struct MultiCartridgeSettingsView: View {
+    @AppStorage(MultiCartridge.enabledKey) private var isEnabled = false
+    @AppStorage(MultiCartridge.switchKey) private var switchPosition = 0
+    @State private var names: [String?] = []
+
+    private var enabledSelection: Binding<Bool> {
+        Binding(get: { isEnabled }, set: { enable in
+            guard enable != isEnabled else { return }
+            DispatchQueue.main.async { CartridgeModel.shared.setExpanderEnabled(enable) }
+        })
+    }
+
+    private func refresh() {
+        names = TMS9900CPU.shared.synchronized { MultiCartridge.shared.modules.map { $0?.displayName } }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading) {
+            Picker("Expander:", selection: enabledSelection) {
+                Text("Off").tag(false)
+                Text("On").tag(true)
+            }
+            .automationPickerStyle()
+            .fixedSize()
+            .help("Four cartridges at once. The TI-99/4A's menu offers them one after another with REVIEW MODULE LIBRARY.")
+            if isEnabled {
+                Picker("Switch:", selection: Binding(get: { switchPosition }, set: { CartridgeModel.shared.setExpanderSwitch($0) })) {
+                    Text("Auto").tag(0)
+                    ForEach(1...MultiCartridge.slotCount, id: \.self) { Text("Slot \($0)").tag($0) }
+                }
+                .automationPickerStyle()
+                .fixedSize()
+                .help("Auto selects the slot by the GROM base the console reads; a slot number shows the console only that cartridge")
+                ForEach(Array(names.enumerated()), id: \.offset) { index, name in
+                    HStack {
+                        Text("Slot \(index + 1):")
+                        Text(name ?? "Empty").foregroundStyle(name == nil ? .secondary : .primary)
+                        if (index == 0) {
+                            Text("(Cartridges > Open Cartridge…)").font(.caption).foregroundStyle(.secondary)
+                        } else {
+                            Button("Choose…") { CartridgeModel.shared.chooseExpanderCartridge(slot: index + 1) }
+                                .accessibilityLabel("Choose slot \(index + 1)")
+                            Button("Remove") { try? CartridgeModel.shared.setExpanderCartridge(nil, slot: index + 1) }
+                                .disabled(name == nil)
+                                .accessibilityLabel("Remove slot \(index + 1)")
+                        }
+                    }
+                }
+            }
+        }
+        .onAppear { refresh() }
+        .onChange(of: CartridgeModel.shared.settingsChanges) { refresh() }
+        .onChange(of: CartridgeModel.shared.loadedModuleName) { refresh() }
+    }
+}
+
+
+/// The expansion box cards that hold cartridges: the PGRAM and the HSGPL
+struct GROMCardsSettingsView: View {
+    @AppStorage(PGRAMCard.sizeKey) private var pgramSize = 0
+    @AppStorage(PGRAMCard.cruBaseKey) private var pgramCRU = 0x1700
+    @AppStorage(PGRAMCard.activeKey) private var isPGRAMActive = true
+    @AppStorage(HSGPLCard.enabledKey) private var isHSGPLEnabled = false
+    @AppStorage(HSGPLCard.flashModeKey) private var isFlashMode = true
+
+    /// Each of these resets the console, so it's asked first
+    private func setting<T: Equatable>(_ value: T, _ question: String, _ set: @escaping @MainActor (T) -> String?) -> Binding<T> {
+        Binding(get: { value }, set: { newValue in
+            guard newValue != value else { return }
+            DispatchQueue.main.async {
+                guard SettingsModel.confirmResettingChange(question) else { return }
+                if let error = set(newValue) { CartridgeModel.showError("CRU address conflict", error) }
+            }
+        })
+    }
+
+    private func loadChip(_ name: String) {
+        guard !NSApp.isShowingModal else { return }
+        let panel = NSOpenPanel()
+        panel.title = "Image for \(name)"
+        panel.prompt = "Load"
+        guard let url = Automation.run(panel).first else { return }
+        guard let data = try? Data(contentsOf: url) else {
+            CartridgeModel.showError("Unable to load the flash chip", "\(url.lastPathComponent) couldn't be read.")
+            return
+        }
+        guard SettingsModel.confirmResettingChange("Replace what's in the HSGPL's \(name) chip?") else { return }
+        var isLoaded = false
+        TMS9900CPU.shared.synchronized { isLoaded = MemoryBus.shared.hsgpl.load(chip: name, data) }
+        if (isLoaded) {
+            TMS9900CPU.shared.resetSystem {}
+        } else {
+            CartridgeModel.showError("Unable to load the flash chip", "\(url.lastPathComponent) isn't 512K, or a MAME nvram file of a chip.")
+        }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading) {
+            Picker("PGRAM:", selection: setting(pgramSize, "Change the PGRAM card?") { SettingsModel.setGROMCards(pgramSize: $0) }) {
+                Text("None").tag(0)
+                Text("PGRAM (72K)").tag(72)
+                Text("PGRAM+ (192K)").tag(192)
+            }
+            .automationPickerStyle()
+            .fixedSize()
+            .help("Battery-backed RAM for one cartridge, or four, with a clock. It needs its own loader disk.")
+            if (pgramSize != 0) {
+                HStack {
+                    Picker("CRU Address:", selection: setting(pgramCRU, "Change the PGRAM's CRU address?") { SettingsModel.setGROMCards(pgramCRU: UInt16($0)) }) {
+                        ForEach(PGRAMCard.cruChoices, id: \.self) { Text(String(format: ">%04X", Int($0))).tag(Int($0)) }
+                    }
+                    .automationPickerStyle()
+                    .fixedSize()
+                    Toggle("Switched on", isOn: setting(isPGRAMActive, "Flip the PGRAM's switch?") { SettingsModel.setGROMCards(pgramActive: $0) })
+                        .help("The card's own switch: off, the console starts without what is in its RAM")
+                    Button("Clear RAM…") {
+                        guard SettingsModel.confirmResettingChange("Erase the PGRAM's memory?") else { return }
+                        TMS9900CPU.shared.resetSystem { MemoryBus.shared.pgram.clear() }
+                    }
+                }
+            }
+            Picker("HSGPL:", selection: setting(isHSGPLEnabled, isHSGPLEnabled ? "Remove the HSGPL card?" : "Fit the HSGPL card at CRU >1B00?") { SettingsModel.setGROMCards(hsgpl: $0) }) {
+                Text("Off").tag(false)
+                Text("On").tag(true)
+            }
+            .automationPickerStyle()
+            .fixedSize()
+            .help("SNUG's High-Speed GPL card: flash for 16 cartridges, and GRAM. Its flash starts empty.")
+            if (isHSGPLEnabled) {
+                HStack {
+                    Picker("Switch:", selection: setting(isFlashMode, "Flip the HSGPL's switch?") { SettingsModel.setGROMCards(flashMode: $0) }) {
+                        Text("Flash").tag(true)
+                        Text("Normal").tag(false)
+                    }
+                    .automationPickerStyle()
+                    .fixedSize()
+                    .help("Flash keeps the console's own GROMs, to fill the card. In Normal the card replaces them, so the console starts only with its GROMs in the flash.")
+                }
+                HStack {
+                    Text("Load flash chip:")
+                    ForEach([("u1_grom", "GROM 0–7…"), ("u4_grom", "GROM 8–15…"), ("u6_rom6", "ROM…"), ("u9_dsr", "DSR…")], id: \.0) { name, title in
+                        Button(title) { loadChip(name) }.accessibilityLabel("Load \(name)")
+                    }
+                }
+                .help("A 512K image of a chip, or MAME's nvram file of it")
+            }
+        }
+    }
+}
+
+
 /// The GRAM Kracker: fitted or not, its switches, and its GRAM (clear, save, restore).
 struct GRAMKrackerSettingsView: View {
     @AppStorage(GRAMKracker.enabledKey) var gramKrackerEnabled = false
@@ -709,6 +883,7 @@ struct GRAMKrackerSettingsView: View {
 struct JoystickSettingsView: View {
     @State private var joystickPort = JoystickPortDevice.current
     @AppStorage(GeneveMouse.defaultsKey) private var geneveMouse = false
+    @AppStorage(IRHandsets.keyboardKey) private var handsetsUseKeyboard = true
     @AppStorage(TMS9901CRU.alphaLockBlocksJoystickUpKey) private var alphaLockBlocksJoystickUp = false
     @AppStorage(ConsoleModel.defaultsKey) private var consoleModel = ConsoleModel.defaultModel
     @State private var keyCodes = KeyboardMatrix.shared.joystickKeyCodes
@@ -731,7 +906,9 @@ struct JoystickSettingsView: View {
         HStack(alignment: .top) {
             VStack(alignment: .leading, spacing: 8) {
                 Picker("Joystick Port:", selection: $joystickPort) {
-                    ForEach(JoystickPortDevice.allCases.filter { $0 != .mbx || MBX.hasROM }, id: \.self) {
+                    ForEach(JoystickPortDevice.allCases.filter {
+                        ($0 != .mbx || MBX.hasROM) && ($0 != .irHandsets || consoleModel == .ti99_4 || joystickPort == .irHandsets)
+                    }, id: \.self) {
                         Text($0.title).tag($0)
                             .selectionDisabled($0 == .mbx && consoleModel.isGeneve && consoleModel.isAvailable)
                     }
@@ -746,6 +923,12 @@ struct JoystickSettingsView: View {
                 }
                 .onAppear { joystickPort = .current }
 
+                if (joystickPort == .irHandsets) {
+                    Toggle("Letter and Number Keys Type on the Handsets", isOn: $handsetsUseKeyboard)
+                        .help("Handset 1 has the left half of the keyboard and handset 2 the right, with NEXT on Shift and B. Off, the keys go to the console.")
+                    Text("The TI-99/4's canceled infrared handsets. Joysticks 1 and 2 below steer theirs.")
+                        .foregroundColor(.gray)
+                }
                 let isGeneve = consoleModel.isGeneve && consoleModel.isAvailable
                 Toggle("Geneve Mouse", isOn: isGeneve ? $geneveMouse : .constant(false))
                     .disabled(!isGeneve)
@@ -1703,6 +1886,7 @@ struct VideoSettingsView: View {
     // Read so the view follows the Emulator tab's console choice
     @AppStorage(ConsoleModel.defaultsKey) var consoleModel = ConsoleModel.defaultModel
     @AppStorage(VDPRenderClock.refreshRateKey) var refreshRate = 60
+    @AppStorage(VDP.noSpriteLimitKey) var noSpriteLimit = false
     @AppStorage(DisplayFilterSettings.filterKey) var displayFilter = DisplayFilter.sharp
     @AppStorage(DisplayFilterSettings.scanlinesKey) var scanlines = false
     @AppStorage(DisplayFilterSettings.darknessKey) var darkness = DisplayFilterSettings.defaultDarkness
@@ -1753,6 +1937,12 @@ struct VideoSettingsView: View {
                     VDPRenderClock.refreshRate = newValue
                 }
 
+                Toggle("Show more than 4 sprites on a line", isOn: $noSpriteLimit)
+                    .onChange(of: noSpriteLimit) { _, newValue in
+                        VDP.hasNoSpriteLimit = newValue
+                    }
+                    .help("For the TMS9918, TMS9918A and built-in VDPs. The fifth sprite is still reported. F18A and PICO9918 chips have their own limit.")
+
                 Spacer().frame(height: 10)
 
                 Picker("Display filter:", selection: $displayFilter) {
@@ -1799,6 +1989,10 @@ struct DiskSettingsView: View {
     @AppStorage(MyarcDiskController.chipKey) var myarcWD1772 = false
     @AppStorage(MyarcDiskController.turboKey) var myarcTurbo = false
     @AppStorage(MyarcDiskController.headStepKey) var myarcHeadStep = 0
+    @AppStorage(ConsoleModel.defaultsKey) private var consoleModel = ConsoleModel.defaultModel
+    @AppStorage(BwGDiskController.slowStepKey) var bwgSlowStep = false
+    @AppStorage(BwGDiskController.showClockKey) var bwgShowClock = false
+    @AppStorage(BwGDiskController.drivesKey) var bwgDrives = BwGDiskController.driveCount
 
     /// One drive's two head step switches; the DSR reads them as it runs
     private func corcompHeadStep(_ drive: Int) -> Binding<Int> {
@@ -1879,7 +2073,30 @@ struct DiskSettingsView: View {
                         .fixedSize()
                     }
                 }
-                Text("All the cards sit at CRU >1100, so only one is fitted. The TI Disk Controller (FD1771) has single-density drives DSK1–DSK3 and runs software that programs its chip directly, such as copy-protected disks. The CorComp cards (WD2793, Rev A WD1773) and the Myarc Disk Controller (WD1770 or WD1772) have double-density drives DSK1–DSK4. The Myarc HFDC has floppy drives DSK1–DSK4 and hard disks WDS1–WDS3. Changing this resets the console.")
+                if (diskController == .bwg) {
+                    if (consoleModel.isGeneve && consoleModel.isAvailable) {
+                        Text("The BwG's wait states don't work in a Geneve, so it isn't fitted there.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    Picker("Head step:", selection: $bwgSlowStep) {
+                        Text("6 ms").tag(false)
+                        Text("20 ms").tag(true)
+                    }
+                    .automationPickerStyle()
+                    .fixedSize()
+                    Picker("Drives:", selection: $bwgDrives) {
+                        Text("DSK1").tag(1)
+                        ForEach(2...BwGDiskController.driveCount, id: \.self) { Text("DSK1–DSK\($0)").tag($0) }
+                    }
+                    .automationPickerStyle()
+                    .fixedSize()
+                    Toggle("Show date and time", isOn: $bwgShowClock)
+                    Text("The card's DIP switches; it reads them when the console is reset.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Text("All the cards sit at CRU >1100, so only one is fitted. The TI Disk Controller (FD1771) has single-density drives DSK1–DSK3 and runs software that programs its chip directly, such as copy-protected disks. The CorComp cards (WD2793, Rev A WD1773) the Myarc Disk Controller (WD1770 or WD1772) and SNUG's BwG (WD1773) have double-density drives DSK1–DSK4. The Myarc HFDC has floppy drives DSK1–DSK4 and hard disks WDS1–WDS3. Changing this resets the console.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)

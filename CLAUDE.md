@@ -17,11 +17,13 @@ A TI-99/4A home computer emulator for macOS, written in Swift and SwiftUI.
 | Keyboard | `KeyboardMatrix.swift`, `KeyMap.swift` | Mac keys are remappable (Settings > Keyboard); see `docs/input.md` |
 | Joysticks | `GameControllerJoysticks.swift` | Game controllers via the GameController framework |
 | Mechatronics mouse | `MechatronicsMouse.swift` | From MAME `mecmouse.cpp`, with the adapter's flip-flop instead of MAME's axis swap; see **Joysticks** |
+| TI-99/4 IR handsets | `IRHandsets.swift` | MAME `handset.cpp` (LGPL-2.1+), corrected from the console ROM's handshake; see `docs/input.md` |
 | Cassette decks CS1/CS2 | `Cassette.swift`, `CassettePort.swift` | From MAME `cassette.cpp`, `cassimg.cpp`, `wavfile.cpp` (BSD-3-Clause); wired as `ti99_4x.cpp`. See `docs/cassette.md` |
 | TIPI DSR | `TIPIDSR.swift`, `TIPIWebSocketConnection.swift`, `TIPILocalServer.swift` | Talks to a TIPI over WebSocket, or runs the built-in one (see `docs/tipi.md`). The client is NWWebSocket's, adapted (MIT): the package drops empty messages, and TIPI sends an empty DIS/VAR record as a zero-length binary message, so the TI hung waiting for it. The package still supplies the `WebSocketConnection` protocols |
-| SuperAMS (1, 2, 4 or 8 MB) | `SAMSMemory.swift` | Follows MAME `samsmem.cpp`; CRU >1E00, bit 0 = mapper registers at >4000, bit 1 = mapping mode. Over 1 MB, as Classic99 and js99er: see **Settings** |
+| SuperAMS (1, 2, 4, 8, 16 or 32 MB) | `SAMSMemory.swift` | Follows MAME `samsmem.cpp`; CRU >1E00, bit 0 = mapper registers at >4000, bit 1 = mapping mode. Over 1 MB, as Classic99 and js99er: see **Settings** |
 | Myarc MEXP-1 128K/512K, Horizon RAMdisk 4000B | `MyarcMemory.swift`, `HorizonRAMDisk.swift` | MAME `myarcmem.cpp`, `horizon.cpp` (LGPL-2.1+); see `docs/memory-cards.md` |
 | CorComp Memory Plus 256K/512K | `CorCompMemory.swift` | Not in MAME; inferred from its DSR (v3.1, v2.42) and board; see `docs/memory-cards.md` |
+| PGRAM(+), HSGPL | `PGRAMCard.swift`, `HSGPLCard.swift`, `MM58167A.swift`, `AT29C040A.swift` | MAME `pgram.cpp`, `hsgpl.cpp` (LGPL-2.1+), `mm58167.cpp`, `at29x.cpp` (BSD-3-Clause); see `docs/memory-cards.md` |
 | Nouspikel IDE card | `NouspikelIDE.swift`, `ATADrive.swift`, `RTCChips.swift`, `HFDC/IDEVolume.swift` | MAME `tn_ide.cpp` (LGPL-2.1+), `atahle.cpp`, `bq4847.cpp`, `bq48x2.cpp`, `rtc65271.cpp` (BSD-3-Clause); master/slave raw or CHD drives, 512K SRAM file, four clock chips. See `docs/ide.md` |
 | WHT SCSI host adapter | `WHTSCSI.swift`, `NCR5380.swift`, `SCSIDevices.swift`, `CDImage.swift` | MAME `scsicard.cpp` (LGPL-2.1+), `ncr5380.cpp`, `nscsi/hd.cpp`, `cd.cpp` (BSD-3-Clause), plus block mode and EOP from MDOS's driver; hard disks and CD-ROMs (ISO, CUE, audio) at IDs 0–6, DSR 1.5 or 1.6b. See `docs/scsi.md` |
 | CF7+ and nanoPEB | `CF7Card.swift`, `HFDC/CF7Volume.swift`, `RS232Card.swift` | CompactFlash volumes as DSK1–DSK3. Not in MAME; from the nanoPEB's VHDL and DSR source, and CFMGR's; the nanoPEB's serial port is `RS232Card.isNanoPEB`. See `docs/cf7.md` |
@@ -33,10 +35,12 @@ A TI-99/4A home computer emulator for macOS, written in Swift and SwiftUI.
 | TI Disk Controller | `HFDC/TIDiskController.swift`, `WDFDC.swift` | Ported from MAME `ti_fdc.cpp` and `wd_fdc.cpp` (FD1771, WD2793, WD1773, WD1770/1772); shares the HFDC's drives, see below |
 | CorComp Disk Controller, Rev A | `HFDC/CorCompDiskController.swift` | Ported from MAME `cc_fdc.cpp` (WD2793, Rev A WD1773, on-card 9901); shares the HFDC's drives |
 | Myarc Disk Controller (DDCC-1) | `HFDC/MyarcDiskController.swift` | Ported from MAME `myarcfdc.cpp` (WD1770/WD1772); shares the HFDC's drives |
+| SNUG BwG Disk Controller | `BwGDiskController.swift` | Ported from MAME `bwg.cpp` (WD1773, MM58274C clock); shares the HFDC's drives |
 | Myarc HFDC | `HFDC/MyarcHFDC.swift`, `HDC9234.swift`, `MM58274C.swift` | Ported from MAME `hfdc.cpp`, `hdc92x4.cpp`, `fdc_pll.cpp`, `mm58274c.cpp`; drives and formats below |
 | Grommy2 | `Grommy2.swift` | Replaces the system GROMs (Erik Piehl); a Swift model of its documented behavior, not its firmware. Runs TePhOS 9t9. See `docs/grommy2.md` |
 | StrangeCart | `StrangeCartBoard.swift` | Erik Piehl's ARM cartridge; a Swift model of its images (SC21 from the user's `firmware-*.bin` and flash image), mailbox at >7FF0, SCD1 folder, GRAM. No StrangeBASIC. See `docs/strangecart.md` |
 | GRAM Kracker | `GRAMKracker.swift` | Ported from MAME `gromport/gkracker.cpp` (LGPL-2.1+). Sits in front of the cartridge slot (the inserted module is passed through); see `docs/gramkracker.md` |
+| Multi-cartridge expander | `MultiCartridge.swift` | MAME `gromport/multiconn.cpp` (LGPL-2.1+); `MemoryBus.module` is the slot selected. See `docs/cartridges.md` |
 | FinalGROM 99 cartridge | `FinalGROM99Board.swift` | Ports the cartridge's CPLD (`vhdl/src/basic.vhdl`) and microcontroller (`avr/loader.c`) from github.com/endlos99/finalgrom99, plus the 2.0 beta's prepared `.GCR`/`.GCS` images (github.com/hexbus/finalgrom99 `beta1`) |
 
 - **Reference:** MAME is the behavior reference. Before treating odd game behavior as an emulator bug, compare against MAME. For example, in Parsec FCTN-= does nothing until the ship crashes; MAME does the same.
@@ -54,7 +58,7 @@ Details per area live in `docs/`. Read the file before working in that area, and
 | Grommy2 board, TePhOS 9t9 install, flash file | `docs/grommy2.md` |
 | StrangeCart board, SC21 images, mailbox, SCD1 | `docs/strangecart.md` |
 | GRAM Kracker (switches, pass-through, loader ROM, GRAM file) | `docs/gramkracker.md` |
-| Disk controllers (FD1771, CorComp, Myarc DDCC-1, HFDC), disk formats, CHD, title bar lights, Quick Look | `docs/disks.md` |
+| Disk controllers (FD1771, CorComp, Myarc DDCC-1, BwG, HFDC), disk formats, CHD, title bar lights, Quick Look | `docs/disks.md` |
 | Folder disks (FIAD): a Mac folder in DSK/WDS drives, two-way copying, open-file detection, BASIC source, format refusal | `docs/folder-disks.md` |
 | Disk Explorer (catalog, file decoders, import/rename/delete, sectors, track, log) | `docs/disk-explorer.md` |
 | E/A option 3 and 5 programs straight into memory (linking, E/A utilities, start state), assembly and GPL symbols in the debugger | `docs/object-files.md` |
@@ -69,7 +73,7 @@ Details per area live in `docs/`. Read the file before working in that area, and
 | SID Master 99 (selection, byte writes, reSIDfp package, voice mute) | `docs/sid-master-99.md` |
 | FORTi sound card (decoding, shared sound timeline, stereo) | `docs/forti.md` |
 | Settings tabs, SuperAMS sizes, `-Debug YES` flag, the test build | `docs/settings.md` |
-| Myarc, CorComp and Horizon memory cards (CRU maps, DSR patch, RAMBO, NVRAM file) | `docs/memory-cards.md` |
+| Myarc, CorComp and Horizon memory cards, PGRAM and HSGPL (CRU maps, DSR patch, RAMBO, NVRAM file) | `docs/memory-cards.md` |
 | Breakpoints window, hooks, checks | `docs/breakpoints.md` |
 | Heat Map (recording hooks, spaces, time range, minimap/detail) | `docs/heatmap.md` |
 | GPL Explorer (the interpreter's fetch at >0078, GPL Step/Step Over, GPL PC breakpoints) | `docs/gpl-explorer.md` |
@@ -83,8 +87,9 @@ Details per area live in `docs/`. Read the file before working in that area, and
 | Milton Bradley MBX (link protocol, keypad rate, SP1000, microphone, MBX cartridges, MBX Explorer) | `docs/mbx.md` |
 | BASIC Explorer: TI BASIC, Extended BASIC, the Geneve's ABASIC (memory layouts, line-start hooks, Step Line/Over/Statement, BASIC line and variable write breakpoints) | `docs/basic-explorer.md` |
 | Saved states (`.tistate`, what's exact, media, PICO9918 limits) | `docs/save-state.md` |
+| Favorites (contents, switching, `.tifavorite` files) | `docs/favorites.md` |
 | Automation launch flag (background-clickable pickers, Automation menu) | `docs/automation.md` |
-| MCP server launch flag (`type`, `read_screen`, `state`, `peek`/`poke`, `open`, `load_object`, `open_window`/`close_window`, `ui`, `menu`, `alert`, `pasteboard`, `remove_cartridge`, `save_state`/`load_state`, `pause`/`step`, `load_interrupt`, `screenshot`, `quit`, `wait_for_text`, `breakpoints`, `joystick`, `mouse`, `cru`, `sound` (with the SID and FORTi), `heatmap`, `speech`, `grommy2`, `gramkracker`, `pcode`, `mdos`, `serial`, `thermal`, `mbx`, `strangecart`, `ramdisk`, `ide`, `scsi`, `cf7` tools) | `docs/mcp.md` |
+| MCP server launch flag (`type`, `read_screen`, `state`, `peek`/`poke`, `open`, `load_object`, `open_window`/`close_window`, `ui`, `menu`, `alert`, `pasteboard`, `remove_cartridge`, `save_state`/`load_state`, `pause`/`step`/`step_back`, `load_interrupt`, `cycles`, `debug_log`, `speak_screen`, `favorites`, `screenshot`, `quit`, `wait_for_text`, `breakpoints`, `joystick`, `mouse`, `cru`, `sound` (with the SID and FORTi), `heatmap`, `speech`, `grommy2`, `gramkracker`, `expander`, `gromcards`, `handsets`, `pcode`, `mdos`, `serial`, `thermal`, `mbx`, `strangecart`, `ramdisk`, `ide`, `scsi`, `cf7` tools) | `docs/mcp.md` |
 | Licenses of ported code, packages and bundled tools; what a release needs | `docs/licensing.md` |
 | Check for Updates (Sparkle), the appcast, making a release | `docs/updates.md` |
 | Help > Report a Bug (the zip, `LogRing` stdout/stderr capture, prefilled GitHub issue) | `docs/bug-reports.md` |
@@ -136,7 +141,11 @@ Details per area live in `docs/`. Read the file before working in that area, and
 | Remove the cartridge | `remove_cartridge` | Cartridges > Remove Cartridge |
 | Open, close an explorer or Settings, or pick its tab | `open_window` (with `tab`), `close_window` | the Window menu, tab clicks |
 | Save or restore the whole machine | `save_state`, `load_state` (paused) | — |
+| Switch the whole setup (settings and media) | `favorites` (`add`, `apply`, `list`, …) | the Favorites menu |
 | Stop, single-step, reset | `pause`, `step` (with `count`), `resume`, `reset` | the CPU Explorer buttons |
+| Undo instructions | `step_back` (`enabled` first, then `count`) | the CPU Explorer |
+| Count cycles between two addresses | `cycles` (`start` with `from`, `to`) | the CPU Explorer |
+| Turn on Classic99's debug opcodes, read what programs print | `debug_log` (`enabled`, `clear`) | Settings > Emulator, the CPU Explorer |
 | Send LOAD, turn the single-step debugger board on or off | `load_interrupt` (`single_step_board`) | Emulator > Load Interrupt, Settings > Emulator |
 | Stop on an access | `breakpoints` with `set` (Export's JSON), then `state`/`peek` | the Breakpoints window |
 | Read CRU bits, log CRU instructions | `cru` (`state`, `record`/`log`) | the CRU Explorer |
@@ -145,6 +154,8 @@ Details per area live in `docs/`. Read the file before working in that area, and
 | Read speech status and frames, log speech commands, say a ROM word | `speech` (`state`, `record`/`log`, `words`, `speak`) | the Speech Explorer |
 | Read Grommy2 mode and banks, log its commands, power cycle it | `grommy2` (`state`, `record`/`log`, `power_cycle`) | Settings > Emulator |
 | Fit the GRAM Kracker, flip its switches, save or restore its GRAM | `gramkracker` (`state`, `fit`, `set`, `clear`, `save`, `restore`) | Settings > Cartridges |
+| Fit the multi-cartridge expander, fill its slots, turn its switch | `expander` (`state`, `set`, `insert`, `remove`) | Settings > Cartridges |
+| Fit the PGRAM or HSGPL, clear the PGRAM, load or read a flash chip | `gromcards` (`state`, `set`, `clear`, `load`, `peek`) | Settings > Cartridges |
 | Switch the P-Code card, read its state, step p-code | `pcode` (`state`, `step`, `step_over`, `set`) | Settings > Emulator, the p-Code Explorer |
 | See MDOS's tasks, page owners and open files, log its system calls, step by call | `mdos` (`state`, `tasks`, `pages`, `files`, `record`/`log`, `step`, `step_over`) | the MDOS Explorer |
 | Fit the RS232/PIO cards, connect a port, send bytes to the TI, read its traffic, end a printer job | `serial` (`state`, `set`, `connect`, `send`, `log`, `printer`) | the Serial Explorer |
@@ -155,6 +166,7 @@ Details per area live in `docs/`. Read the file before working in that area, and
 | Fit the SCSI card, pick its DSR and block mode, insert disks and CDs by ID, make an image | `scsi` (`state`, `set`, `insert`, `eject`, `new_image`) | Settings > Disks, the Disks menu |
 | Fit the CF7+ or nanoPEB, insert its card, make one, load or save a volume | `cf7` (`state`, `set`, `insert`, `new_image`, `import`, `export`) | Settings > Disks, the Disk Explorer |
 | Insert the StrangeCart, list or select its images | `strangecart` (`state`, `insert`, `select`) | Cartridges > Insert StrangeCart, Settings > Cartridges |
+| Connect the TI-99/4's IR handsets, hold their keys and joysticks | `handsets` (`state`, `set`, `hold`) | Settings > Joysticks |
 | Hold joystick directions | `joystick` | the Automation menu's Hold/Release |
 | Move a captured mouse, hold its buttons | `mouse` | dragging in the emulator window |
 | Quit the app | `quit` (the app ignores `kill`'s SIGTERM) | `kill -9` |

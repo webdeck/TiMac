@@ -424,6 +424,11 @@ final class PICO9918VDP: VideoDisplayProcessor {
         let height = lines
         var sprites = 0
         lock.withLockUnchecked {
+            if (!hasGPU) {
+                // R30 is the core's sprites per line. These chips can't write it, and a reset or a
+                // restored state sets it again. 31 is no limit.
+                pico9918_debug_reg_write(core, 30, VDP.hasNoSpriteLimit ? 31 : 4)
+            }
             if (!triggered) {
                 // 30 rows: the trigger is past the last line
                 pico9918_frame_end_of_scanline(core)
@@ -546,6 +551,12 @@ final class PICO9918VDP: VideoDisplayProcessor {
         lock.withLockUnchecked {
             _ = pico9918_debug_write(core, UInt32(address), vram.bytes.baseAddress! + address, 1)
         }
+    }
+
+    func liveVRAMByte(_ address: Int) -> UInt8 {
+        var byte: UInt8 = 0
+        lock.withLockUnchecked { _ = pico9918_debug_read(core, UInt32(address), &byte, 1) }
+        return byte
     }
 
     func liveVRAM() -> [UInt8] {

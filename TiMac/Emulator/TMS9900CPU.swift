@@ -10,12 +10,35 @@ import Logging
 
 
 // Add @unchecked Sendable to explicitly declare this class as thread-safe by manual management.
+/// Emulator > Speed. The raw value is what's saved.
+enum CPUSpeed: Int, CaseIterable, Identifiable {
+    case normal = 1, x2 = 2, x4 = 4, x8 = 8, maximum = 0
+
+    var id: Int { rawValue }
+
+    var title: String {
+        switch self {
+        case .normal: "Normal"
+        case .maximum: "Maximum"
+        default: "\(rawValue)×"
+        }
+    }
+
+    /// How long a clock cycle takes: 333 ns at the TI's 3 MHz. Unused at maximum, which doesn't wait.
+    var nanosecondsPerCycle: UInt64 { self == .maximum ? 333 : 333 / UInt64(rawValue) }
+}
+
 final class TMS9900CPU: @unchecked Sendable {
     static let shared = TMS9900CPU(memory: MemoryBus.shared, cru: TMS9901CRU.shared)
     
     var isRunning: Bool = false
     var isIdling: Bool = false
-    var turboMode: Bool = SettingsModel.getCPUTurboMode()
+    private var scrambleRAMAtReset = false
+    /// No waiting between instructions: the maximum speed, and while text is typed.
+    var turboMode: Bool = SettingsModel.getCPUSpeed() == .maximum
+    /// Real time per clock cycle. The CPU and what counts its cycles speed up; the VDP, sound and
+    /// speech keep real time.
+    var nanosecondsPerCycle: UInt64 = SettingsModel.getCPUSpeed().nanosecondsPerCycle
 
     var pc: UInt16 = 0
     var wp: UInt16 = 0
@@ -683,8 +706,9 @@ final class TMS9900CPU: @unchecked Sendable {
     /// `prepare` (for example, swapping the module) runs just before the reset, under the CPU
     /// lock. While running, both happen on the CPU thread at the next instruction boundary, so
     /// the CPU never executes the new cartridge from the old program's state.
-    func resetSystem(prepare: (() -> Void)? = nil) {
+    func resetSystem(scramblingRAM: Bool = false, prepare: (() -> Void)? = nil) {
         lock.withLock {
+            if (scramblingRAM) { scrambleRAMAtReset = true }
             // Keep any preparation still pending (a module swap followed by a quick Reset)
             if let prepare = prepare {
                 let earlier = systemResetPreparation
@@ -734,6 +758,7 @@ final class TMS9900CPU: @unchecked Sendable {
     }
     
     private func resetInternal() {
+        UndoLog.shared.clear()
         resetPending = false
         singleStepRequested = false
         singleStepArmed = false
@@ -758,8 +783,13 @@ final class TMS9900CPU: @unchecked Sendable {
             MechatronicsMouse.shared.reset()
             GeneveMouse.shared.reset()
             MBX.shared.consoleReset()
+            IRHandsets.shared.reset()
             CassettePort.shared.reset()
             GRAMKracker.shared.reset()
+            if (scrambleRAMAtReset) {
+                scrambleRAMAtReset = false
+                memory.scrambleRAM()
+            }
         }
         TMS5220Speech.shared.reset()
         memory.sams.reset()
@@ -849,12 +879,18 @@ final class TMS9900CPU: @unchecked Sendable {
 
         lock.withLock {
             tms9995?.beginInstruction(takesInterrupts: !isStepping)
+            let undoLog = UndoLog.shared
+            if (undoLog.isOn) { undoLog.begin(pc: pc, wp: wp, st: st.getRawBits(), skipsInterruptCheck: skipInterruptCheck) }
             let instruction = decodeInstruction(isStepping: isStepping)
+            let counter = CycleCounter.shared
+            if (counter.isOn) { counter.willRun(instruction.address) }
             if (instruction.address == GPL.fetchPC && memory.runsGPL) {
+                if (undoLog.isOn) { undoLog.add(.gpl, 0, Self.packed(gplPC) | Self.packed(previousGPLPC) << 32) }
                 previousGPLPC = gplPC
                 gplPC = memory.gromReadAddress
             }
             if (instruction.address == PME.fetchPC && isPCodeInterpreter) {
+                if (undoLog.isOn) { undoLog.add(.pcode, 0, Self.packed(pcode) | Self.packed(previousPCode) << 32) }
                 previousPCode = pcode
                 pcode = fetchedPCode
             }
@@ -927,11 +963,11 @@ final class TMS9900CPU: @unchecked Sendable {
                 // absolute schedule doesn't race to catch up
                 let start = DispatchTime.now().uptimeNanoseconds
                 runPendingActions()
-                instruction.cycles += Int((DispatchTime.now().uptimeNanoseconds - start) / 333)
+                instruction.cycles += Int((DispatchTime.now().uptimeNanoseconds - start) / nanosecondsPerCycle)
             }
 
-            // 333ns per clock cycle
-            let instructionCycleNS: dispatch_time_t = dispatch_time_t(instruction.cycles) * 333
+            if (counter.isOn) { counter.didRun(cycles: instruction.cycles) }
+            let instructionCycleNS: dispatch_time_t = dispatch_time_t(instruction.cycles) * nanosecondsPerCycle
             let nextInstructionTime: dispatch_time_t = instructionDispatchTime + instructionCycleNS
 
             TimingStats.shared.addInstructionTimingStats(instruction: instruction,
@@ -1012,7 +1048,8 @@ final class TMS9900CPU: @unchecked Sendable {
             if (hasPendingActions) {
                 runPendingActions()
             }
-            instructionDispatchTime += dispatch_time_t(cycles) * 333
+            if (CycleCounter.shared.isOn) { CycleCounter.shared.didRun(cycles: cycles) }
+            instructionDispatchTime += dispatch_time_t(cycles) * nanosecondsPerCycle
         }
     }
     
@@ -1285,6 +1322,7 @@ extension TMS9900CPU {
     /// Paused only. Decodes the instruction at the restored PC, as a reset does.
     func restore(_ state: SavedState) {
         lock.withLock {
+            UndoLog.shared.clear()
             pc = state.pc
             wp = state.wp
             st.setRawBits(state.st)
@@ -1312,6 +1350,52 @@ extension TMS9900CPU {
             previousInstruction = nil
         }
     }
+}
+
+
+// MARK: - Step Back
+
+extension TMS9900CPU {
+    /// An optional address as a word of the undo log: bit 16 says there is one
+    private static func packed(_ address: UInt16?) -> UInt64 {
+        address.map { UInt64($0) | 1 << 16 } ?? 0
+    }
+
+    private static func packed(_ pcode: PCodeLocation?) -> UInt64 {
+        pcode.map { UInt64($0.address) | UInt64($0.memory.rawValue + 1) << 16 } ?? 0
+    }
+
+    private static func pcode(_ packed: UInt64) -> PCodeLocation? {
+        PCodeLocation.Memory(rawValue: Int((packed >> 16) & 0xff) - 1).map { PCodeLocation(memory: $0, address: UInt16(truncatingIfNeeded: packed)) }
+    }
+
+    /// Puts the registers back as they were before `step`. Caller holds `lock`.
+    func undo(to step: UndoLog.Step) {
+        pc = step.pc
+        wp = step.wp
+        st.setRawBits(step.st)
+        skipInterruptCheck = step.skipsInterruptCheck
+        isIdling = false
+    }
+
+    /// The explorers' GPL and p-code instructions
+    func undoExplorers(_ change: UndoLog.Change) {
+        let word = { (value: UInt64) in (value & 0x10000) == 0 ? nil : UInt16(truncatingIfNeeded: value) }
+        if (change.kind == .gpl) {
+            (gplPC, previousGPLPC) = (word(change.value), word(change.value >> 32))
+        } else {
+            (pcode, previousPCode) = (Self.pcode(change.value & 0xffffffff), Self.pcode(change.value >> 32))
+        }
+    }
+
+    /// Decodes the instruction at PC, as a restored state does. Caller holds `lock`.
+    func decodeAfterUndo() {
+        currentInstruction = nil
+        _ = decodeInstruction()
+        previousInstruction = nil
+    }
+
+    func refreshAfterStepBack() { refreshUI() }
 }
 
 

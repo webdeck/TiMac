@@ -190,7 +190,7 @@ struct MCPTools {
     /// Replies with a content block (`text(_:)`, or an image) and whether it's an error
     let run: (_ arguments: [String: Any], _ reply: @escaping ([String: Any], Bool) -> Void) -> Void
 
-    static let all: [MCPTools] = [typeText, readScreen, state, peek, poke, open, loadObject, saveState, loadState, openWindow, closeWindow, cru, sound, heatMap, speech, grommy2, gramKracker, pcode, mdos, serial, thermal, ide, scsi, cf7, ramDisk, strangeCart, removeCartridge, reset, pause, resume, step, loadInterrupt, screenshot, quit, waitForText, breakpoints, joystick, mouse, mbx, menu, pasteboard, alert, ui]
+    static let all: [MCPTools] = [typeText, readScreen, state, peek, poke, open, loadObject, saveState, loadState, openWindow, closeWindow, cru, sound, heatMap, speech, grommy2, gramKracker, expander, gromCards, handsets, pcode, mdos, serial, thermal, ide, scsi, cf7, ramDisk, strangeCart, removeCartridge, reset, pause, resume, step, stepBack, loadInterrupt, cycles, debugLog, screenshot, quit, waitForText, breakpoints, joystick, mouse, mbx, menu, pasteboard, alert, ui, speakScreen, favorites]
 
     static func text(_ text: String) -> [String: Any] { ["type": "text", "text": text] }
 
@@ -502,7 +502,7 @@ struct MCPTools {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
                 let hasMessage = Automation.lastMessage != message
                 reply(text(hasMessage ? Automation.lastMessage : "Opened \(url.lastPathComponent)"),
-                      hasMessage && !["Loaded", "Restored"].contains { Automation.lastMessage.hasPrefix($0) })
+                      hasMessage && !["Loaded", "Restored", "Switched"].contains { Automation.lastMessage.hasPrefix($0) })
             }
         })
 
@@ -1223,6 +1223,175 @@ struct MCPTools {
             }
         })
 
+    static let handsets = MCPTools(
+        name: "handsets",
+        description: """
+            The TI-99/4's infrared handsets (Settings > Joysticks). action state (default): what each last sent. set connects \
+            them to the joystick port or not (connected). hold presses keys (CLR, GO, SET, NEXT, 0-9, STOP, E=, /, *, NO, YES) on a \
+            handset until changed, releasing its others, and moves its joystick to x, y (-7 to 7, right and up positive).
+            """,
+        inputSchema: [
+            "type": "object",
+            "properties": [
+                "action": ["type": "string", "enum": ["state", "set", "hold"]],
+                "connected": ["type": "boolean"],
+                "handset": ["type": "integer", "description": "1 (default) to 4"],
+                "keys": ["type": "array", "items": ["type": "string", "enum": IRHandsets.keyNames]],
+                "x": ["type": "integer"], "y": ["type": "integer"],
+            ],
+        ],
+        run: { arguments, reply in
+            switch arguments["action"] as? String ?? "state" {
+            case "state": break
+            case "set":
+                JoystickPortDevice.select(arguments["connected"] as? Bool ?? true ? .irHandsets : .joysticks)
+            case "hold":
+                let handset = (arguments["handset"] as? Int ?? 1) - 1
+                let names = arguments["keys"] as? [String] ?? [], keys = names.compactMap(IRHandsets.keyNames.firstIndex)
+                let x = arguments["x"] as? Int, y = arguments["y"] as? Int, range = -IRHandsets.center...IRHandsets.center
+                guard (0..<IRHandsets.handsetCount).contains(handset), keys.count == names.count, range.contains(x ?? 0), range.contains(y ?? 0) else {
+                    reply(text("handset must be 1 to 4, x and y -7 to 7, and keys from \(IRHandsets.keyNames.joined(separator: " "))"), true)
+                    return
+                }
+                for key in IRHandsets.keyNames.indices { IRHandsets.shared.setKey(handset: handset, key: key, keys.contains(key)) }
+                IRHandsets.shared.setStick(handset: handset, x == nil && y == nil ? nil : (IRHandsets.center + (x ?? 0), IRHandsets.center + (y ?? 0)))
+            default:
+                reply(text("action must be state, set or hold"), true)
+                return
+            }
+            // Two frames, so what was held has been sent
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+                reply(text(TMS9900CPU.shared.synchronized { IRHandsets.shared.statusText }), false)
+            }
+        })
+
+    static let expander = MCPTools(
+        name: "expander",
+        description: """
+            The multi-cartridge expander (Settings > Cartridges): slot 1 is the cartridge port's, slots 2 to 4 its own. \
+            action state (default): on or off, its switch, the cartridges and the slot selected. set changes enabled (resets the \
+            console) and switch (0 for Auto, or a slot). insert puts path (.rpk or .bin, as in open) in slot; remove empties it.
+            """,
+        inputSchema: [
+            "type": "object",
+            "properties": [
+                "action": ["type": "string", "enum": ["state", "set", "insert", "remove"]],
+                "enabled": ["type": "boolean"],
+                "switch": ["type": "integer", "description": "0 (Auto) to 4"],
+                "slot": ["type": "integer", "description": "2 to 4"],
+                "path": ["type": "string"],
+            ],
+        ],
+        run: { arguments, reply in
+            let slot = arguments["slot"] as? Int ?? 0
+            let error: String? = MainActor.assumeIsolated {
+                let model = CartridgeModel.shared
+                switch arguments["action"] as? String ?? "state" {
+                case "state":
+                    return nil
+                case "set":
+                    if let position = arguments["switch"] as? Int {
+                        guard (0...MultiCartridge.slotCount).contains(position) else { return "switch must be 0 to 4" }
+                        model.setExpanderSwitch(position)
+                    }
+                    if let enable = arguments["enabled"] as? Bool { model.setExpanderEnabled(enable) }
+                    return nil
+                case "insert", "remove":
+                    guard (2...MultiCartridge.slotCount).contains(slot) else { return "slot must be 2 to 4" }
+                    let path = arguments["path"] as? String ?? ""
+                    guard arguments["action"] as? String == "remove" || !path.isEmpty else { return "insert needs path" }
+                    let url = path.isEmpty ? nil : path.hasPrefix("/") ? URL(fileURLWithPath: path)
+                        : Automation.folder.map { $0.appendingPathComponent(path) } ?? URL(fileURLWithPath: path)
+                    do { try model.setExpanderCartridge(url, slot: slot) } catch { return error.localizedDescription }
+                    return nil
+                default:
+                    return "action must be state, set, insert or remove"
+                }
+            }
+            if let error = error {
+                reply(text(error), true)
+                return
+            }
+            // A cartridge goes in at the next instruction boundary
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
+                reply(text(TMS9900CPU.shared.synchronized { MultiCartridge.shared.statusText }), false)
+            }
+        })
+
+    static let gromCards = MCPTools(
+        name: "gromcards",
+        description: """
+            The PGRAM and HSGPL cards (Settings > Cartridges). action state (default) reads both. set changes the given \
+            settings and resets the console: pgram (0, 72 or 192 KB), pgram_cru, pgram_active, hsgpl, flash_mode (the HSGPL's \
+            switch: true Flash, false Normal, where it replaces the console's GROMs). clear erases the PGRAM's RAM (resets). \
+            load puts the file path in the HSGPL's flash chip (512K, or MAME's nvram file; resets). peek reads count bytes of \
+            chip at address.
+            """,
+        inputSchema: [
+            "type": "object",
+            "properties": [
+                "action": ["type": "string", "enum": ["state", "set", "clear", "load", "peek"]],
+                "pgram": ["type": "integer", "enum": [0, 72, 192]],
+                "pgram_cru": ["type": "string", "description": "hex, >1000 or >1200 to >1700"],
+                "pgram_active": ["type": "boolean"],
+                "hsgpl": ["type": "boolean"],
+                "flash_mode": ["type": "boolean"],
+                "chip": ["type": "string", "enum": HSGPLCard.chipNames],
+                "path": ["type": "string"],
+                "address": ["type": "string", "description": "hex"],
+                "count": ["type": "integer", "description": "up to 256"],
+            ],
+        ],
+        run: { arguments, reply in
+            let bus = MemoryBus.shared, chip = arguments["chip"] as? String ?? ""
+            let hex = { (key: String) in (arguments[key] as? String).flatMap { Int($0.replacingOccurrences(of: ">", with: ""), radix: 16) } }
+            switch arguments["action"] as? String ?? "state" {
+            case "state":
+                let status = TMS9900CPU.shared.synchronized {
+                    (bus.pgram.isEnabled ? bus.pgram.statusText : "No PGRAM") + "\n" + (bus.hsgpl.isEnabled ? bus.hsgpl.statusText : "No HSGPL")
+                }
+                reply(text(status), false)
+            case "set":
+                if let size = arguments["pgram"] as? Int, size != 0, !PGRAMCard.sizesInKB.contains(size) {
+                    reply(text("pgram must be 0, 72 or 192"), true)
+                    return
+                }
+                let cru = hex("pgram_cru").map { UInt16(truncatingIfNeeded: $0) }
+                if arguments["pgram_cru"] != nil, !PGRAMCard.cruChoices.contains(cru ?? 0) {
+                    reply(text("pgram_cru must be >1000 or >1200 to >1700"), true)
+                    return
+                }
+                let error = MainActor.assumeIsolated {
+                    SettingsModel.setGROMCards(pgramSize: arguments["pgram"] as? Int, pgramCRU: cru, pgramActive: arguments["pgram_active"] as? Bool,
+                                               hsgpl: arguments["hsgpl"] as? Bool, flashMode: arguments["flash_mode"] as? Bool)
+                }
+                reply(text(error ?? "Set; the console was reset"), error != nil)
+            case "clear":
+                TMS9900CPU.shared.resetSystem { bus.pgram.clear() }
+                reply(text("Cleared; the console was reset"), false)
+            case "load":
+                let path = arguments["path"] as? String ?? ""
+                let url = path.hasPrefix("/") ? URL(fileURLWithPath: path)
+                    : Automation.folder.map { $0.appendingPathComponent(path) } ?? URL(fileURLWithPath: path)
+                guard let data = try? Data(contentsOf: url),
+                      TMS9900CPU.shared.synchronized({ bus.hsgpl.load(chip: chip, data) }) else {
+                    reply(text("load needs chip and the path of a readable 512K image"), true)
+                    return
+                }
+                TMS9900CPU.shared.resetSystem {}
+                reply(text("Loaded; the console was reset"), false)
+            case "peek":
+                let address = hex("address") ?? 0, count = min(max(arguments["count"] as? Int ?? 16, 1), 256)
+                guard let bytes = TMS9900CPU.shared.synchronized({ bus.hsgpl.peek(chip: chip, address, count) }) else {
+                    reply(text("peek needs chip"), true)
+                    return
+                }
+                reply(text(bytes.map { String(format: "%02X", $0) }.joined(separator: " ")), false)
+            default:
+                reply(text("action must be state, set, clear, load or peek"), true)
+            }
+        })
+
     static let gramKracker = MCPTools(
         name: "gramkracker",
         description: """
@@ -1517,7 +1686,7 @@ struct MCPTools {
             The memory expansion and the RAM disk cards (Settings > Memory). action state (default): the memory \
             expansion (none, 32k, a SuperAMS, the Myarc or CorComp card with its CRU base and page) and the Horizon 4000B \
             (fitted or not, CRU base, size, bank and page, ROS on, RAMBO). set changes any of: memory (none, 32k, \
-            sams1, sams2, sams4, sams8, myarc128, myarc512, corcomp256, corcomp512), myarc_cru (>1000 or >1900), myarc_keep (keep its RAM in a file), \
+            sams1, sams2, sams4, sams8, sams16, sams32, myarc128, myarc512, corcomp256, corcomp512), myarc_cru (>1000 or >1900), myarc_keep (keep its RAM in a file), \
             corcomp_cru (>1000 or >1400), corcomp_version (3.1 or 2.42), corcomp_keep, horizon (true/false), horizon_cru, \
             chip_size (128 or 512, K per chip), chip_count (0-32 in fours), ros_32k, card_32k, rambo, split (single, dual, phoenix), phoenix_cru (>1400 or >1600), \
             hide (its hide switch: on its own it works at once, without a reset); CRU bases as \
@@ -1530,7 +1699,7 @@ struct MCPTools {
             "type": "object",
             "properties": [
                 "action": ["type": "string", "enum": ["state", "set", "clear", "save", "restore"]],
-                "memory": ["type": "string", "enum": ["none", "32k", "sams1", "sams2", "sams4", "sams8", "myarc128", "myarc512", "corcomp256", "corcomp512"]],
+                "memory": ["type": "string", "enum": ["none", "32k", "sams1", "sams2", "sams4", "sams8", "sams16", "sams32", "myarc128", "myarc512", "corcomp256", "corcomp512"]],
                 "myarc_cru": ["type": "string", "description": "set: the Myarc card's CRU base, >1000 or >1900"],
                 "myarc_keep": ["type": "boolean", "description": "set: keep the Myarc card's RAM in a file (the later card powered by its own external supply)"],
                 "corcomp_cru": ["type": "string", "description": "set: the CorComp card's CRU base, >1000 or >1400 (the second card, DSK6)"],
@@ -1577,7 +1746,7 @@ struct MCPTools {
                     } else if memory.hasPrefix("corcomp"), let size = Int(memory.dropFirst(7)), CorCompMemory.sizesInKB.contains(size) {
                         corcompSize = size
                     } else if (memory != "none" && memory != "32k") {
-                        reply(text("memory must be none, 32k, sams1, sams2, sams4, sams8, myarc128, myarc512, corcomp256 or corcomp512"), true)
+                        reply(text("memory must be none, 32k, sams1, sams2, sams4, sams8, sams16, sams32, myarc128, myarc512, corcomp256 or corcomp512"), true)
                         return
                     }
                 }
@@ -1927,6 +2096,99 @@ struct MCPTools {
             }
             TMS9900CPU.shared.step(count: count)
             reply(text(pcText()), false)
+        })
+
+    static let stepBack = MCPTools(
+        name: "step_back",
+        description: """
+            Undoes instructions while paused. First turn recording on with enabled (it takes 48 MB, and starts empty), \
+            then run; the last million instructions or so are kept until a reset, a state or a program is loaded. count (default 1) \
+            undoes that many, stopping early after an instruction that used the sound chip, speech or the cassette port \
+            (the CPU's side is undone, the chip keeps what it was sent), and before one that used an expansion card, \
+            a cartridge with more than banks and RAM, GRAM or the F18A registers. Memory, VRAM, the VDP and GROM \
+            addresses, the 9901, SuperAMS and cartridge banks are put back; the timer's count and the screen's timing aren't. \
+            Replies with how many were undone, the next PC and why it stopped. With neither argument: whether it's on, and how many are kept.
+            """,
+        inputSchema: [
+            "type": "object",
+            "properties": [
+                "enabled": ["type": "boolean"],
+                "count": ["type": "integer", "description": "Instructions to undo, 1-1000000"],
+            ],
+        ],
+        run: { arguments, reply in
+            let cpu = TMS9900CPU.shared
+            if let isOn = arguments["enabled"] as? Bool {
+                cpu.lock.withLock { UndoLog.shared.set(isOn: isOn) }
+                MainActor.assumeIsolated { AppModel.shared.refreshAllModels(force: true) }
+            }
+            guard let count = arguments["count"] as? Int else {
+                let (isOn, kept) = cpu.lock.withLock { (UndoLog.shared.isOn, UndoLog.shared.count) }
+                reply(text(isOn ? "On, \(kept) instructions kept" : "Off"), false)
+                return
+            }
+            guard (1...1_000_000).contains(count), !cpu.isRunning else {
+                reply(text(cpu.isRunning ? "Pause first" : "count must be 1-1000000"), true)
+                return
+            }
+            let result = cpu.stepBack(count: count)
+            reply(text("Undid \(result.undone)\n\(pcText())" + (result.note.map { "\n\($0)" } ?? "")), result.undone == 0)
+        })
+
+    static let debugLog = MCPTools(
+        name: "debug_log",
+        description: """
+            Classic99's debug opcodes (Settings > Emulator): >0110 normal speed, >0111 and >0112 maximum, \
+            >0113 breakpoint, >0114 quit TiMac, >012r printf of register r (then JMP $+4 and the address of a \
+            zero-terminated format with %d, %u, %x, %X or %c). Returns what programs printed, after \
+            turning the opcodes on or off with enabled; clear empties it.
+            """,
+        inputSchema: [
+            "type": "object",
+            "properties": ["enabled": ["type": "boolean"], "clear": ["type": "boolean"]],
+        ],
+        run: { arguments, reply in
+            let opcodes = DebugOpcodes.shared
+            if let on = arguments["enabled"] as? Bool {
+                UserDefaults.standard.set(on, forKey: DebugOpcodes.enabledKey)
+                opcodes.isOn = on
+            }
+            if (arguments["clear"] as? Bool == true) { opcodes.clear() }
+            reply(text((["Debug opcodes \(opcodes.isOn ? "on" : "off")"] + opcodes.log).joined(separator: "\n")), false)
+        })
+
+    static let cycles = MCPTools(
+        name: "cycles",
+        description: """
+            Counts CPU cycles from one address until another is reached, as the CPU Explorer's Count \
+            Cycles does: the start instruction counts, the end one doesn't, and the same address for \
+            both times a loop. Interrupts on the way count, so the minimum is the time without one. \
+            action state (default): last, minimum, maximum, average and count. start (from, to) clears \
+            the results and counts from then on, clear, stop.
+            """,
+        inputSchema: [
+            "type": "object",
+            "properties": [
+                "action": ["type": "string", "enum": ["state", "start", "clear", "stop"]],
+                "from": ["type": "string", "description": "start: hex address, or a label of the program loaded"],
+                "to": ["type": "string", "description": "start: hex address, or a label of the program loaded"],
+            ],
+        ],
+        run: { arguments, reply in
+            let cpu = TMS9900CPU.shared, counter = CycleCounter.shared
+            switch arguments["action"] as? String ?? "state" {
+            case "start":
+                guard let from = labelArgument(arguments["from"], .pc), let to = labelArgument(arguments["to"], .pc),
+                      from <= 0xffff, to <= 0xffff else {
+                    reply(text("from and to must be hex addresses or labels"), true)
+                    return
+                }
+                cpu.lock.withLock { counter.set(isOn: true, start: UInt16(from), end: UInt16(to)) }
+            case "clear": cpu.lock.withLock { counter.clear() }
+            case "stop": cpu.lock.withLock { counter.set(isOn: false, start: counter.start, end: counter.end) }
+            default: break
+            }
+            reply(text(cpu.lock.withLock { counter.statusText }), false)
         })
 
     static let loadInterrupt = MCPTools(
@@ -2533,6 +2795,39 @@ extension MCPTools {
                     return line
                 }
                 reply(text(lines.joined(separator: "\n")), false)
+            }
+        })
+
+    static let speakScreen = MCPTools(
+        name: "speak_screen",
+        description: """
+            Edit > Speak Screen: the TI screen in the Mac's voice (heard on the Mac's speaker). changes turns \
+            Speak Screen Changes on or off; speak says the whole screen; stop silences it. Always \
+            returns what was said, oldest first; clear empties that afterwards. state only reads it.
+            """,
+        inputSchema: [
+            "type": "object",
+            "properties": [
+                "action": ["type": "string", "enum": ["state", "speak", "stop", "clear"]],
+                "changes": ["type": "boolean"],
+            ],
+        ],
+        run: { arguments, reply in
+            DispatchQueue.main.async {
+                let speaker = ScreenSpeaker.shared
+                if let on = arguments["changes"] as? Bool {
+                    UserDefaults.standard.set(on, forKey: ScreenSpeaker.speaksChangesKey)
+                    speaker.update()
+                }
+                switch arguments["action"] as? String ?? "state" {
+                case "speak": speaker.speakScreen()
+                case "stop": speaker.stop()
+                default: break
+                }
+                let changes = UserDefaults.standard.bool(forKey: ScreenSpeaker.speaksChangesKey)
+                let lines = ["Speak Screen Changes \(changes ? "on" : "off"), \(speaker.isSpeaking ? "speaking" : "silent")"]
+                reply(text((lines + speaker.log.map { "- " + $0.replacingOccurrences(of: "\n", with: " / ") }).joined(separator: "\n")), false)
+                if (arguments["action"] as? String == "clear") { speaker.clearLog() }
             }
         })
 

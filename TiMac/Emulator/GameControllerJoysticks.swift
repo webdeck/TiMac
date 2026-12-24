@@ -174,6 +174,11 @@ final class GameControllerJoysticks {
                         Self.moveMBXStick(joystick, gamepad, buttons: self.press(Self.buttons(of: gamepad), joystick, self.mbxButtonActions))
                     }
                     else {
+                        if (IRHandsets.shared.isAttached) {
+                            // Their joysticks have 15 positions an axis; at rest the d-pad and keys steer
+                            let x = Int((gamepad.leftThumbstick.xAxis.value * 7).rounded()), y = Int((gamepad.leftThumbstick.yAxis.value * 7).rounded())
+                            IRHandsets.shared.setStick(handset: joystick, x == 0 && y == 0 ? nil : (IRHandsets.center + x, IRHandsets.center + y))
+                        }
                         self.joystickRows[joystick] = Self.rows(dpad: gamepad.dpad) | Self.rows(dpad: gamepad.leftThumbstick) |
                             self.press(Self.buttons(of: gamepad), joystick, self.buttonActions)
                     }

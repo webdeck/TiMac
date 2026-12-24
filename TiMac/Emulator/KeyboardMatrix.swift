@@ -312,6 +312,7 @@ class KeyboardMatrix {
     /// A Mac key going down or up. The entry found when it went down is the one released, whatever
     /// the modifiers are by then. Returns false if it's no TI key.
     private func setMacKeyPressed(keyCode: CGKeyCode, isPressed: Bool, modifierFlags: NSEvent.ModifierFlags) -> Bool {
+        if (IRHandsets.shared.applyKeyEvent(keyCode, isPressed: isPressed)) { return true }
         let isGeneve = geneveKeyboard != nil
         let joystickKey = joystickKeys.firstIndex { $0.code == keyCode }
         if let joystickKey {
@@ -488,7 +489,7 @@ class KeyboardMatrix {
         if (geneveKeyboard != nil && isPressed) { setCapsLock(modifierFlags.contains(.capsLock)) }
         // A release goes with its press, which may have been found with modifiers that are up now
         let isMapped = (!isPressed && (keyPressStart[keyCode] != nil)) || joystickKeys.contains { $0.code == keyCode }
-            || (macKeyMap(Console.current.keyboard).lookup(keyCode, modifiers: Self.modifierBits(modifierFlags)) != nil)
+            || IRHandsets.shared.hasKey(keyCode) || (macKeyMap(Console.current.keyboard).lookup(keyCode, modifiers: Self.modifierBits(modifierFlags)) != nil)
         guard isMapped else {
             return setMacKeyPressed(keyCode: keyCode, isPressed: isPressed, modifierFlags: modifierFlags)
         }
@@ -561,6 +562,7 @@ class KeyboardMatrix {
     // element in place, so the CPU thread reading the matrix never sees it reallocated.
     func releaseAllKeys() {
         geneveKeyboard?.releaseAll()
+        IRHandsets.shared.releaseKeys()
         lastShiftedKey = nil
         pacingEpoch += 1
         if heldKeys.values.contains(where: { $0.ti == .paperFeed }) { MemoryBus.shared.thermalPrinter.pressFeed(false) }

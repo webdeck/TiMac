@@ -273,6 +273,8 @@ enum BreakpointCheck: Int, Codable, CaseIterable, Identifiable {
 enum BreakpointTarget: Hashable {
     case breakpoint(UUID)
     case check(BreakpointCheck)
+    /// c99_brk in the program (`DebugOpcodes`)
+    case debugOpcode
 }
 
 
@@ -624,6 +626,10 @@ final class Breakpoints: @unchecked Sendable {
     }
 
     /// RSET, CKON, CKOF or LREX: valid TMS9900 instructions the console doesn't wire up.
+    func debugOpcode() {
+        hit(.debugOpcode, "Breakpoint opcode")
+    }
+
     func unsupportedInstruction() {
         check(.unsupportedInstruction, "Unsupported instruction")
     }

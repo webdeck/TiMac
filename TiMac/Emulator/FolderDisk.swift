@@ -359,7 +359,7 @@ extension DiskController {
         switch (self) {
         case .none:
             return false
-        case .tiFDC, .corcomp, .corcompRevA:
+        case .tiFDC, .corcomp, .corcompRevA, .bwg:
             // The disk buffers in VDP RAM, after the address in >8370: >AA, their end, the CRU base and
             // how many files; then for each file 6 bytes, its descriptor record and a sector. The
             // name is cleared when the file is closed.

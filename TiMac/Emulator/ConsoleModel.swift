@@ -182,6 +182,8 @@ enum Console {
         TMS9900CPU.shared.tms9995 = bus.geneve?.chip
         TMS9900Disassembler.hasTMS9995 = current.isGeneve
         if (wasGeneve != current.isGeneve) {
+            UndoLog.shared.set(isOn: false)
+            bus.refitDiskController()
             bus.fitMemoryCards()    // some fit only a TI
         }
     }

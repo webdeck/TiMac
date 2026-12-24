@@ -122,7 +122,7 @@ To change any of this, open the **Keyboard** tab of the **Settings** window:
 
 Keys that work the joysticks are set in the **Joysticks** tab, and can be TI keys too.  Pasting always uses the original keys, whatever you choose here.  `ALPHA LOCK` makes pasted lower case into upper case, as it does typed text.
 
-The **Edit** menu has a **Paste to TI Keyboard** menu item (`⌥⇧⌘V`, or `⌘V` when the emulator window has focus) that allows you to paste text into the emulator as if you typed the keys.  While pasting, it becomes **Stop Pasting** (`⌘.`).  The emulator will run in **Turbo Mode** while pasting, where it runs as fast as your computer will let it.  (You can turn Turbo Mode on or off at any time with **Emulator > Turbo Mode**, but typically you should leave it turned off and let TiMac run at the same speed as the hardware it is emulating.)
+The **Edit** menu has a **Paste to TI Keyboard** menu item (`⌥⇧⌘V`, or `⌘V` when the emulator window has focus) that allows you to paste text into the emulator as if you typed the keys.  While pasting, it becomes **Stop Pasting** (`⌘.`).  The emulator will run at maximum speed while pasting, as fast as your computer will let it.  (You can turn Speed on or off at any time with **Emulator > Speed**, but typically you should leave it turned off and let TiMac run at the same speed as the hardware it is emulating.)
 
 ## Joysticks and Mouse
 
@@ -143,6 +143,8 @@ To change the keys and buttons, open the **Joysticks** tab of the **Settings** w
 - **Restore Defaults** puts back the original keys, and the buttons shown.
 
 On a real TI-99/4A, `ALPHA LOCK` down blocks joystick up.  Turn on **Alpha Lock Blocks Joystick Up** in the **Joysticks** tab of the **Settings** window to emulate this.
+
+On the TI-99/4, **Joystick Port** also offers **IR Handsets**, the infrared keypads and joysticks TI canceled before the console shipped, which its ROM still supports.  The Mac's letter and number keys then type on handsets 1 and 2, and joysticks 1 and 2 steer theirs with 15 positions an axis; `CALL JOYST` returns -7 to 7.
 
 To use the [Mechatronics Mouse](https://www.ninermame.org/using/mouse/mecmouse) instead of the joysticks, set **Joystick Port** to **Mechatronics Mouse** in the **Joysticks** tab of the **Settings** window.  Click the emulator screen to capture the Mac's pointer for the mouse.  Press `Escape`, or switch to another window or app, to release it.  On a Geneve 9640 it works with TI software in GPL mode.
 
@@ -188,7 +190,7 @@ TiMac supports the following peripherals, configured in the **Settings** window 
 - [Speech Synthesizer](https://www.ninerpedia.org/wiki/Speech)
 - [Memory Expansion](https://www.arcadeshopper.com/wp/ti-99-4a-faq-memory-expansion/):
   - TI 32k Expansion RAM
-  - SuperAMS Memory Expansion (1MB, 2MB, 4MB, or 8MB)
+  - SuperAMS Memory Expansion (1MB, 2MB, 4MB, 8MB, 16MB, or 32MB)
   - Myarc Memory Expansion MEXP-1 (128K or 512K, with its RAM disk DSR)
   - CorComp Memory Plus (256K or 512K, with its RAM disk DSR, v3.1 or v2.42)
   - Horizon RAMdisk 4000B, with RAMBO and its RAM kept between launches
@@ -202,10 +204,12 @@ TiMac supports the following peripherals, configured in the **Settings** window 
 - FORTi sound card, four more TMS9919 sound chips in stereo (see **FORTi**)
 - Up to two TI RS232/PIO cards, with their serial and parallel ports connected to files, pipes, serial devices, TCP or an emulated Epson FX-80 printer (see **RS232/PIO Cards**)
 - The TI Thermal Printer, printing to a Mac printer or PDFs (see **Thermal Printer**)
+- `CLIP` and `CLOCK` devices, as in Classic99: the Mac clipboard and the date and time from BASIC (see **Clipboard and Clock Devices**)
 - Disk Controllers:
   - [TI Single Density Floppy Disk Controller](https://www.ninerpedia.org/wiki/Floppy_Disk_and_Hard_Disk_Controller_Cards#Single-Density_Floppy_Disk_Controller_Card)
   - CorComp Disk Controller (WD2793) and CorComp Disk Controller Rev A (WD1773), double density, DSK1–DSK4
   - Myarc Disk Controller (DDCC-1, WD1770 or WD1772), double density, DSK1–DSK4
+  - SNUG BwG Disk Controller (WD1773), double density, DSK1–DSK4, with a clock that dates files
   - [Myarc Hard and Floppy Disk Controller (HFDC)](https://www.ninerpedia.org/wiki/Floppy_Disk_and_Hard_Disk_Controller_Cards#Myarc_Hard_and_Floppy_Disk_Controller)
 - [TIPI](https://github.com/jedimatt42/tipi/wiki):
   - Running [locally on the Mac](https://github.com/jedimatt42/tipi/blob/main/emulation/local/README.md), or
@@ -232,7 +236,7 @@ The P-Code card starts the UCSD p-System in place of the TI title screen, with i
 - the 32K memory expansion and any of the disk controllers
 - the TIPI off, or at CRU address `>1200` or above.  Below the disk controller, it keeps the p-System from finding any disk.
 
-Insert your p-System disks before turning the card on, because the p-System looks for them as it starts.  That takes about half a minute, unless **Turbo Mode** is on.  **H(alt** returns to the TI title screen.
+Insert your p-System disks before turning the card on, because the p-System looks for them as it starts.  That takes about half a minute, unless **Emulator > Speed** is set to Maximum.  **H(alt** returns to the TI title screen.
 
 The Disk Explorer and Quick Look list the files on p-System disks.  The Disk Explorer can also import, rename and delete them (see **Disk Explorer**).
 
@@ -250,6 +254,26 @@ Each port is connected to something on the Mac in **Window** > **Serial Explorer
 - **Printer (Epson FX-80)**: an emulated dot-matrix printer, with its text styles and bit-image graphics.  A job ends when the TI sends nothing for some seconds (5 by default), or with **Print Now**.  Pages go to a Mac printer you choose, with no dialog, or to PDF files in a folder.  Each 11-inch page of the emulated paper is printed at 91% so it fits between ½ inch margins at the top and bottom, which most printers can't print on.
 
 Serial ports run at the rate the TI programs, so 9600 bps is about 1 KB a second.  The TI never misses a byte: one waits until the TI has read the one before.
+
+### Favorites
+
+A favorite keeps a whole setup: every setting, and the cartridge, disks, drives and tapes inserted.  It doesn't keep the running program; use **Save State…** for that.
+
+- **Favorites** > **Add Current Setup…** adds what you have now under a name.  Choosing a favorite from the menu (`⌃⌘1` to `⌃⌘9` for the first nine) asks first, then switches to it and resets the console.
+- **Update** in the menu replaces the favorite you last switched to or added with the current setup.
+- **Manage Favorites…** opens a window to reorder them (drag, or the arrows), rename, duplicate, update and remove them, and shows what each sets up.
+- **Export…** there writes a `.tifavorite` file.  Opening it in Finder starts TiMac if needed, shows the setup, and asks whether to switch to it or add it to your favorites.  Quick Look shows the setup too.
+
+A favorite points to your cartridge, disk and tape files; it doesn't copy them.  If one is gone, TiMac says so and sets up the rest.  On another Mac the settings apply, but macOS won't let TiMac find the files, so insert them yourself and update the favorite.  Your ROMs folder, keyboard and joystick controls, breakpoints, window size and recent files aren't part of a favorite.
+
+### Clipboard and Clock Devices
+
+Turn on **Clipboard and clock devices** in the **Emulator** tab of **Settings** (TiMac asks first, then resets the console).  They work as Classic99's do:
+
+- `CLIP` is the Mac clipboard as a text file.  `LIST "CLIP"` copies a program to it, and `OPEN #1:"CLIP",INPUT` reads its lines.  `OUTPUT`, `APPEND` and `UPDATE` work too; the clipboard changes when the file is closed.  Each record ends a line, unless you open `CLIP.NOCR` or `CLIP.NOLF`.  Lines longer than the record length (80 unless you give another) are split.  `OLD`, `SAVE` and `INTERNAL` files aren't supported.
+- `CLOCK` gives the weekday (0 is Sunday), the date and the time: `OPEN #1:"CLOCK"`, then `INPUT #1:A,B$,C$`.  It can't be set.
+
+While they're on, any TI program can read and replace the Mac clipboard.  macOS may ask you to allow it.
 
 ### Thermal Printer
 
@@ -292,6 +316,22 @@ The FORTi card adds four more of the console's TMS9919 sound chips: 12 more tone
 The card has no DSR.  Programs write chip 1 at `>8402`, chip 2 at `>8404`, chip 3 at `>8408` and chip 4 at `>8410`, and several chips at once at the sums (`>8406` writes chips 1 and 2).  The console's chip answers all of `>8400`–`>87FF`, so it hears every write too, as on the hardware.  Chips 1 and 3 play on the left and 2 and 4 on the right, each as loud as the console's chip.  The **Sound Explorer**'s **FORTi** tab shows the four chips, and saved states keep them.
 
 FORTi music written in TI Forth reads its disk with sector calls.  A TIPI at CRU `>1000` answers those calls before the disk controller does (its DSR does this on the hardware too), so turn the TIPI off or move it above `>1100` for those disks.
+
+### Multi-cartridge expander
+
+The expander holds four cartridges at once.  Turn it on in **Settings** > **Cartridges**; the cartridge you open is in slot 1, and **Choose…** fills slots 2 to 4 with other `.rpk` or `.bin` cartridges.  A FinalGROM99 works only in slot 1.
+
+- With the switch at **Auto**, the TI's menu adds **REVIEW MODULE LIBRARY**: each press moves on to the next cartridge.  Cartridges with only ROM (no GROM) don't always show there; select their slot with the switch.
+- With the switch at a slot, the console sees only that cartridge.  Reset the console after turning it.
+
+### PGRAM and HSGPL cards
+
+Two expansion box cards that hold cartridges.  Both are off by default; turn them on in **Settings** > **Cartridges**.
+
+- **PGRAM** (72K) and **PGRAM+** (192K): battery-backed RAM that acts as a cartridge's GROMs and ROM (the PGRAM+ has four sets of GROMs), with a clock.  The card needs its loader disk (`PGSYSTEM`), which isn't included.  TiMac keeps the RAM when you quit; **Clear RAM…** erases it.
+- **HSGPL**, SNUG's High-Speed GPL card: flash for 16 cartridges and its DSR, and 128K each of GRAM and cartridge RAM.  Its flash starts empty.  **Load flash chip** fills a chip from a 512K image, or from MAME's nvram file of it.
+  - Switch at **Flash**: the console uses its own GROMs, for filling the card.
+  - Switch at **Normal**: the card replaces the console's GROMs, so the console starts only when they are in its flash (in all 16 banks).
 
 ### GRAM Kracker
 
@@ -361,8 +401,10 @@ The **Settings** window (`⌘,`) has these tabs:
   - **Boot ROM** (Geneve only): version 0.98 (the usual one; the GenMod has none), 1.00 or 2.00, or **PFM 512** or **PFM 512A**, the 512K flash memory that replaces the ROM.  A new PFM holds a copy of boot ROM 2.00, so it starts MDOS 7.30 or later from disk.  To put MDOS in it, run the tools in the `PFM` folder of the MDOS distribution: `PFMCOREUP COREV802`, then `PFMSYS SYSTEM-SYS`, and reset.  Hold the space bar during a reset for its boot menu.  `PFM512F DSK2.` copies a 360K disk to its flash disk; `REMAP 6T` and `ASSIGN F=DSK6:` make that drive F.  **Erase PFM…** makes it as new, for when the Geneve no longer starts from it.
   - **Grommy2**: fits the Grommy2 board, with its firmware version, wires and switches (see **Grommy2 and TePhOS 9t9**).
   - **Single-step debugger board** (off by default): acts like the single-step hardware people added to their consoles.  While it's on, the Editor/Assembler's DEBUG program's `S` command steps one instruction, even in the console ROM; `E` still runs freely.  DEBUG turns the board on for one step through CRU >13C0, and the board sends LOAD after that instruction.  It does nothing for programs that don't use that CRU bit.  See **Editor/Assembler DEBUG**.
+  - **Classic99 debug opcodes** (off by default): lets a program control TiMac with the same extra opcodes as Classic99: `>0110` sets normal speed, `>0111` and `>0112` maximum speed, `>0113` pauses as a breakpoint does, and `>0114` quits TiMac.  `>012r` prints register *r* to the CPU Explorer's **Debug Log**: follow it with `>1001` (a `JMP` over the next word) and the address of a zero-terminated `printf` format, using `%d`, `%u`, `%x`, `%X` or `%c`.  A real TMS9900 does nothing for all of these.
   - **RS232/PIO card 1 (>1300)** and **RS232/PIO card 2 (>1500)**: fit the RS232/PIO cards (see **RS232/PIO Cards**).
   - **Thermal Printer (>1800)**: attaches the TI Thermal Printer (see **Thermal Printer**).
+  - **Clipboard and clock devices (CLIP, CLOCK)** (off by default): see **Clipboard and Clock Devices**.
   - **P-Code card**: fits the P-Code card (see **P-Code Card**).
   - **Volume**, with a test beep.
   - **Enable Speech Synthesizer** and **Play Cassette Audio** (both on by default).
@@ -370,9 +412,9 @@ The **Settings** window (`⌘,`) has these tabs:
   - **Explorer Windows Update**: how often the **Explorer** windows refresh while the emulator runs (see **Explorers**).
 - **Keyboard**: how `ALPHA LOCK` follows `Caps Lock`, and which Mac keys press each TI key (see **Keyboard**).
 - **Joysticks**: **Joystick Port** and **Alpha Lock Blocks Joystick Up**, and the Mac keys and game controller buttons that work the joysticks (see **Joysticks and Mouse** and **Milton Bradley MBX**).
-- **Video**: the video display processor and the refresh rate (see **Video Display Processors**), the display filter, scanlines and how dark they are, and whether screenshots and movies include them.
+- **Video**: the video display processor and the refresh rate (see **Video Display Processors**), whether to show more than 4 sprites on a line (for the TMS9918, TMS9918A and built-in VDPs; games may use the limit to hide sprites), the display filter, scanlines and how dark they are, and whether screenshots and movies include them.
 - **Memory**:
-  - **Memory Expansion**: None, 32k (the default), a 1, 2, 4 or 8 MB SuperAMS, or a Myarc 128K or 512K card at CRU >1000 or >1900 (if the TIPI is at >1000, the card goes at >1900; needs `ti99_myarcmem.zip` in the ROMs folder; its DSR is adjusted for the address you pick).  **Keep RAM when off** saves the card's RAM, and so its RAM disk, to a file between launches, like the later card that had its own external power supply; Clear RAM… erases it.  From Extended BASIC, partition the card before using the `RD` device: `CALL PART(32,400,80)` on the 512K card (32K for BASIC, a 400K RAM disk, 80K print spooler; the three must add up to 480), or for example `CALL PART(32,64,32)` on the 128K card (adding up to 96).  Myarc Extended BASIC II (its 128K O.S. from a SuperSpace cartridge and the `128KOS` disk) needs the card at >1000.  Or a CorComp 256K or 512K card at CRU >1000 or >1400 (the second card, DSK6), with its DSR v3.1 or v2.42: needs the DSR's `.bin` file in the ROMs folder (note that these roms are separate, and are not part of the MAME `ti99_complete.zip` ROM collection.)  Its RAM disk is DSKR (and DSK5, or another number with `DELETE "SD.n"`): 224K on the 256K card, 480K on the 512K.  `CALL RAMGR` (v3.1) or `CALL RMGR` (v2.42) in TI BASIC runs its manager.  It also has **Keep RAM when off** and **Clear RAM…**.  Changing it resets the console; TiMac asks first.
+  - **Memory Expansion**: None, 32k (the default), a 1, 2, 4, 8, 16 or 32 MB SuperAMS, or a Myarc 128K or 512K card at CRU >1000 or >1900 (if the TIPI is at >1000, the card goes at >1900; needs `ti99_myarcmem.zip` in the ROMs folder; its DSR is adjusted for the address you pick).  **Keep RAM when off** saves the card's RAM, and so its RAM disk, to a file between launches, like the later card that had its own external power supply; Clear RAM… erases it.  From Extended BASIC, partition the card before using the `RD` device: `CALL PART(32,400,80)` on the 512K card (32K for BASIC, a 400K RAM disk, 80K print spooler; the three must add up to 480), or for example `CALL PART(32,64,32)` on the 128K card (adding up to 96).  Myarc Extended BASIC II (its 128K O.S. from a SuperSpace cartridge and the `128KOS` disk) needs the card at >1000.  Or a CorComp 256K or 512K card at CRU >1000 or >1400 (the second card, DSK6), with its DSR v3.1 or v2.42: needs the DSR's `.bin` file in the ROMs folder (note that these roms are separate, and are not part of the MAME `ti99_complete.zip` ROM collection.)  Its RAM disk is DSKR (and DSK5, or another number with `DELETE "SD.n"`): 224K on the 256K card, 480K on the 512K.  `CALL RAMGR` (v3.1) or `CALL RMGR` (v2.42) in TI BASIC runs its manager.  It also has **Keep RAM when off** and **Clear RAM…**.  Changing it resets the console; TiMac asks first.
   - **Horizon RAMdisk 4000B**: CRU address, RAM chips (128K or 512K, 0–32 of them), ROS size (8K or 32K), an optional 32K expansion on the card (with Memory Expansion None), and RAMBO (maps Horizon pages at >6000–7FFF).  **Split** makes it two RAMdisks at two CRU addresses, each with its own ROS and drives, or puts it in the Phoenix mode for old Geneve software; each half has its own chip sockets, so use more than 8 chips.  With current MDOS on the Geneve, leave Split at None.  **Hide switch** takes the RAMdisk off the bus at once, keeping its RAM, for example to start the TI when its ROS is damaged.  Its RAM is saved to a file and kept between launches; Clear, Save and Restore RAM buttons.  Its ROS 8 needs a 32K expansion that is already on when the Horizon powers up, or the console hangs at the title screen.  The 32k choice and the Myarc card are on from the start; the CorComp card turns its RAM on only during its own power-up, which goes in CRU order.  So with both the CorComp card and the Horizon, give the Horizon a higher CRU address than the CorComp: with the CorComp at >1000, the Horizon's default >1200 works; with the CorComp at >1400 (when the TIPI has >1000), set the Horizon to >1600 or higher.
 - **Disks**: the disk controller: None, TI Disk Controller, CorComp Disk Controller, CorComp Disk Controller Rev A, Myarc Disk Controller or Myarc HFDC (see **Disks**). With a CorComp card, each drive's head step (15, 10, 6 or 3 ms; the card's DIP switches). With the Myarc Disk Controller, its chip (WD1770 or WD1772; resets the console), the Turbo switch and each drive's head step (6 ms, or 20 ms on the WD1770 and 2 ms on the WD1772).  The **IDE card** group fits the Nouspikel IDE card (see **IDE Card**).  The **CompactFlash adapter** group fits a CF7+ or nanoPEB (see **CF7+ and nanoPEB**).
 - **TIPI** (see **TIPI**).
@@ -399,6 +441,11 @@ TiMac can show your program's labels in place of addresses: in the CPU Explorer,
 
 - `xas99.py -R game.a99 -o game.obj -L game.lst -S`: a listing, the better choice.  It has the local labels (`!loop`), and tells labels from `EQU` numbers.
 - `xas99.py -R game.a99 -o game.obj -E game.sym`: a symbol file.
+
+Other tools' files work too:
+
+- **Asm994a** and **A99** listings, with source lines.
+- **GCC for the TMS9900**: the linked `.elf` file, which TiMac checks against the program or cartridge, or the linker's map file (`-Map`), which has no code to check.  GCC's own labels (`L12`) are left out, and there are no source lines.
 
 There are three ways to load them:
 
@@ -471,6 +518,8 @@ A list of every menu item.  Items that need a paused emulator, a cartridge, a di
 - **Copy Screen Text** (`⌃⌘C`): copies the characters on the TI screen to the clipboard, one line per row, in the 32, 40 and 80 column modes.  Graphics characters are copied as `·`.  Bitmap and multicolor screens have no text to copy.
 - **Paste to TI Keyboard** (`⌥⇧⌘V`, or `⌘V` when the emulator window has focus): types the clipboard's text on the TI keyboard (see **Keyboard**).
 - **Stop Pasting** (`⌘.`): shown while pasting; stops typing the rest.
+- **Speak Screen** (`⌃⌘S`): reads the TI screen aloud in the Mac's voice.  **Stop Speaking** (`⇧⌃⌘S`) silences it.
+- **Speak Screen Changes** (off by default): speaks new text as it appears, such as a program's output and the line you typed.  A program that prints faster than the voice speaks gets ahead of it; **Stop Speaking** skips what is waiting.  Both need a text screen, and a game that draws with redefined letters is read as those letters.  This isn't the TI's Speech Synthesizer.
 
 **View**
 - **Screen Size 1×**, **2×**, **4×** (`⌥⌘1`, `⌥⌘2`, `⌥⌘4`): the emulator window's size.  Sizes that don't fit on your screen are greyed out.
@@ -483,8 +532,11 @@ A list of every menu item.  Items that need a paused emulator, a cartridge, a di
 - **Pause** / **Resume** (`⌘P`): stops or restarts the emulated CPU.  Sound is muted while paused.
 - **Step** (`⌘S`): when paused, runs one instruction.
 - **Step Over** (`⇧⌘S`): when paused at a `BL`, `BLWP` or `XOP` instruction, runs the subroutine and pauses when it returns.
-- **Turbo Mode**: a checkmark item.  When on, the emulator runs as fast as your Mac allows instead of at the real TI-99/4A's speed.  Pasting turns it on until the pasted text has been typed.  Leave it off for games and anything that depends on timing.  It's saved between launches.
+- **Step Back** (`⌥⌘S`): undoes the last instruction, while the CPU Explorer's **Record for Step Back** is on.
+- **Speed**: how fast the CPU runs: Normal (the real TI's speed), 2×, 4×, 8×, or Maximum, as fast as your Mac allows.  The screen's 60 or 50 frames a second, sound and speech keep their speed.  Pasting uses the maximum until the pasted text has been typed.  Leave it at Normal for games and anything that depends on timing.  It's saved between launches.
+- **Pause When Inactive**: pauses the emulator while you use another app, and resumes it when you come back.  If you paused it yourself, it stays paused.
 - **Reset Console** (`⌘R`): resets the console, as if you'd switched it off and on.  TiMac asks first.
+- **Reset with Scrambled RAM**: resets the console and fills its memory (scratchpad, memory expansion and video RAM) with random bytes, as a real console's may be at power-up.  Use it to find programs that only work when memory starts out clean.  RAM that a card keeps in a file isn't touched.  TiMac asks first.
 - **Load Interrupt**: sends the console's LOAD interrupt, which some programs use to break into a debugger or monitor.  TiMac asks first.
 - **Load E/A Program…**, **Load Recent E/A Program**, **Load Symbols…** and **Remove Symbols**: see **Editor/Assembler Programs**.
 - **Save State…** (`⌥⌘S`) and **Restore State…** (`⌥⌘O`): see **Saved States**.
@@ -608,6 +660,9 @@ There is also a button to export the breakpoints to a file to save for later, an
 - **R0-R15**: The values of the 16 workspace registers.  These are editable when paused.
 - **VDP Address**: Current address used for reading or writing to VDP memory.  This is editable when paused.
 - **GROM Address**: Current address used for reading from GROM memory.  This is editable when paused.
+- **Count Cycles**: Counts the CPU cycles from the **From** address until the **To** address is reached, with the last, minimum, maximum and average counts.  The instruction at **From** is counted, the one at **To** isn't.  Use the same address in both to time a loop.  Interrupts that happen on the way are counted too, so **Min** is the time without one.  Changing an address starts over.
+- **Record for Step Back**: Keeps what the last million or so instructions changed (a few seconds), so that the **Step Back** button (**Emulator** > **Step Back**, `⌥⌘S`) can undo them one at a time while paused.  Registers, memory, VDP RAM, the VDP's and GROMs' addresses, keyboard and interrupt lines, SuperAMS pages and most cartridges' banks go back.  Sound, speech, cassettes, the timer and the screen's timing don't: a note names the chip that keeps what it was sent.  You can't step back past an instruction that used an expansion card (such as a disk controller), GRAM or the F18A's own registers.  A reset, a saved state or a loaded program empties the record.  It uses 48 MB while it's on.
+- **Debug Log**: What the program printed with `>012r`, shown while **Classic99 debug opcodes** is on in the **Emulator** tab of **Settings**.  **Show** opens the whole log.
 - On a Geneve 9640 also the TMS9995's decrementer and the interrupts waiting on it.
 - **Pause/Resume** button (**Emulator** > **Pause**/**Resume**, `⌘P`): Pauses or resumes CPU execution.  Audio is muted while paused.
 - **Single-Step** button (**Emulator** > **Step**, `⌘S`): Enabled when paused.  Executes the next instruction only.
@@ -830,13 +885,18 @@ TiMac builds on the work of many people and would not be possible without their 
 | `hdc92x4.cpp` | `HDC9234.swift` | BSD-3-Clause | Michael Zapf |
 | `fdc_pll.cpp` | `HDC9234.swift` | BSD-3-Clause | Olivier Galibert |
 | `mm58274c.cpp` | `MM58274C.swift` | BSD-3-Clause | Raphael Nabet |
+| `mm58167.cpp` | `MM58167A.swift` | BSD-3-Clause | R. Belmont |
+| `at29x.cpp` | `AT29C040A.swift` | BSD-3-Clause | Raphael Nabet, Michael Zapf |
 | `hxchfe_dsk.cpp` | `HFEFormat.swift` | BSD-3-Clause | Michael Zapf |
 | `chd.h`, `chd.cpp` | `CHDFile.swift` | BSD-3-Clause | Aaron Giles |
 | `ti_fdc.cpp` | `TIDiskController.swift` | LGPL-2.1+ | Michael Zapf |
 | `cc_fdc.cpp` | `CorCompDiskController.swift` | LGPL-2.1+ | Michael Zapf |
 | `myarcfdc.cpp` | `MyarcDiskController.swift` | LGPL-2.1+ | Michael Zapf |
+| `bwg.cpp` | `BwGDiskController.swift` | LGPL-2.1+ | Michael Zapf |
 | `myarcmem.cpp` | `MyarcMemory.swift` | LGPL-2.1+ | Michael Zapf |
 | `horizon.cpp` | `HorizonRAMDisk.swift` | LGPL-2.1+ | Michael Zapf |
+| `pgram.cpp` | `PGRAMCard.swift` | LGPL-2.1+ | Michael Zapf |
+| `hsgpl.cpp` | `HSGPLCard.swift` | LGPL-2.1+ | Raphael Nabet, Michael Zapf |
 | `tn_ide.cpp` | `NouspikelIDE.swift` | LGPL-2.1+ | Michael Zapf |
 | `scsicard.cpp` | `WHTSCSI.swift` | LGPL-2.1+ | Michael Zapf |
 | `bq4847.cpp`, `bq48x2.cpp` | `RTCChips.swift` | BSD-3-Clause | Michael Zapf |

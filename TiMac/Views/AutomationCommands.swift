@@ -211,7 +211,7 @@ struct AutomationStateView: View {
         var lines: [String] = []
         cpu.lock.withLock {
             let memory = cpu.memory
-            lines.append("Running \(cpu.isRunning)  Idle \(cpu.isIdling)  Turbo \(cpu.turboMode)  Pasting \(TextPaster.shared.isPasting)  Single-step board \(cpu.singleStepBoard)")
+            lines.append("Running \(cpu.isRunning)  Idle \(cpu.isIdling)  Turbo \(cpu.turboMode)  Speed \(SettingsModel.getCPUSpeed().title)  Pasting \(TextPaster.shared.isPasting)  Single-step board \(cpu.singleStepBoard)")
             lines.append("Keyboard scans/s \(scanRate()) (steady at a prompt, 0 while busy)")
             let symbols = SymbolTable.current
             lines.append("PC \(hex(cpu.pc, 4))\(symbols.location(cpu.pc).map { " (\($0))" } ?? "")  WP \(hex(cpu.wp, 4))  ST \(hex(cpu.st.getRawBits(), 4))")

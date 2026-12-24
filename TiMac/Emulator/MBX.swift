@@ -11,13 +11,14 @@ import os
 
 /// What's plugged into the console's joystick port.
 enum JoystickPortDevice: String, CaseIterable {
-    case joysticks, mechatronicsMouse, mbx
+    case joysticks, mechatronicsMouse, mbx, irHandsets
 
     var title: String {
         switch self {
         case .joysticks: return "Joysticks"
         case .mechatronicsMouse: return "Mechatronics Mouse"
         case .mbx: return "MBX"
+        case .irHandsets: return "IR Handsets"
         }
     }
 
@@ -27,6 +28,9 @@ enum JoystickPortDevice: String, CaseIterable {
     static var current: JoystickPortDevice {
         if (UserDefaults.standard.bool(forKey: MBX.defaultsKey) && MBX.hasROM) {
             return JoystickPortDevice.mbx.fitsConsole ? .mbx : .joysticks
+        }
+        if (UserDefaults.standard.bool(forKey: IRHandsets.defaultsKey)) {
+            return .irHandsets
         }
         return UserDefaults.standard.bool(forKey: MechatronicsMouse.defaultsKey) ? .mechatronicsMouse : .joysticks
     }
@@ -41,6 +45,7 @@ enum JoystickPortDevice: String, CaseIterable {
     static func plugIn() {
         MechatronicsMouse.shared.setAttached(current == .mechatronicsMouse)
         MBX.shared.setAttached(current == .mbx)
+        IRHandsets.shared.setAttached(current == .irHandsets)
     }
 }
 

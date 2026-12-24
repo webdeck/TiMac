@@ -18,14 +18,35 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         SettingsModel.setAppearance(SettingsModel.getAppearance())
     }
 
+    /// A file that starts the app is opened before `applicationDidFinishLaunching`
+    @MainActor static var hasLaunched = false
+
     func applicationDidFinishLaunching(_ notification: Notification) {
+        Self.hasLaunched = true
         NSWindow.allowsAutomaticWindowTabbing = false
         TIPILocalServer.shared.update()
         JoystickPortDevice.plugIn()
         MCPServer.shared.start()
+        ScreenSpeaker.shared.update()
         SerialConnections.restoreAll()
         ObjectFileModel.shared.restoreROMListings()
         _ = UpdaterModel.shared     // starts Sparkle's scheduled checks
+    }
+
+    // Emulator > Pause When Inactive. Only a pause made here is undone.
+    private var pausedWhileInactive = false
+
+    func applicationDidResignActive(_ notification: Notification) {
+        let cpu = AppModel.shared.cpuViewModel
+        guard UserDefaults.standard.bool(forKey: SettingsModel.pauseWhenInactive), TMS9900CPU.shared.isRunning else { return }
+        pausedWhileInactive = true
+        cpu.pause()
+    }
+
+    func applicationDidBecomeActive(_ notification: Notification) {
+        guard pausedWhileInactive else { return }
+        pausedWhileInactive = false
+        AppModel.shared.cpuViewModel.resume()
     }
 
     func applicationWillTerminate(_ notification: Notification) {
@@ -35,6 +56,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         MemoryBus.shared.geneve?.pfm.saveNow()
         MemoryBus.shared.horizon.saveNow()
         MemoryBus.shared.ide.saveNow()
+        MemoryBus.shared.pgram.saveNow()
+        MemoryBus.shared.hsgpl.saveNow()
         MemoryBus.shared.myarcMemory.saveNow()
         MemoryBus.shared.corcompMemory.saveNow()
         // Ends printer jobs and closes files, pipes and devices
@@ -64,6 +87,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             Automation.report("Folder \(url.path)")
         } else if (EmulatorStateModel.isStateFile(url)) {
             EmulatorStateModel.shared.openStateURL(url)
+        } else if (FavoritesModel.isFavoriteFile(url)) {
+            FavoritesModel.shared.openURL(url)
         } else if (DiskDrivesModel.isDiskImage(url)) {
             DiskDrivesModel.shared.openDiskImageURL(url)
         } else if (TapeDecksModel.isTape(url)) {
@@ -78,7 +103,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// A folder, or a file whose extension says what it is
     @MainActor static func isKnownType(_ url: URL) -> Bool {
         url.hasDirectoryPath || url.pathExtension.lowercased() == "rpk" || BinModule.isBin(url) || DiskDrivesModel.isDiskImage(url)
-            || TapeDecksModel.isTape(url) || EmulatorStateModel.isStateFile(url)
+            || TapeDecksModel.isTape(url) || EmulatorStateModel.isStateFile(url) || FavoritesModel.isFavoriteFile(url)
     }
 }
 
@@ -171,6 +196,7 @@ struct TiMacApp: App {
             EmulatorCommands()
             DiskCommands()
             TapeCommands()
+            FavoritesCommands()
             AutomationCommands()
         }
 
@@ -196,7 +222,7 @@ struct TiMacApp: App {
         Window("CPU Explorer", id: AppWindowId.cpuExplorer.rawValue) {
             TMS9900View()
                 // Room for the TMS9995's decrementer and interrupts
-                .fixedWindowContentSize(width: 560, height: model.cpuViewModel.hasTMS9995 ? 560 : 420)
+                .fixedWindowContentSize(width: 560, height: model.cpuViewModel.hasTMS9995 ? 660 : 520)
                 .onAppear {
                     handleWindowOnAppear(.cpuExplorer)
                 }
@@ -223,6 +249,14 @@ struct TiMacApp: App {
         }
         .windowResizability(.contentSize)
         .keyboardShortcut("d", modifiers: [.command, .shift])
+
+        Window("Favorites", id: AppWindowId.favorites.rawValue) {
+            FavoritesView()
+                .frame(minWidth: 620, minHeight: 320)
+                .onAppear {
+                    handleWindowOnAppear(.favorites)
+                }
+        }
 
         Window("GPL Explorer", id: AppWindowId.gplExplorer.rawValue) {
             GPLView()

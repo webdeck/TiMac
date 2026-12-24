@@ -26,3 +26,15 @@
   - `readModuleFile` saves the inserted cartridge's RAM first: reopening the same cartridge reads that file. `openCartridgeFile` reads it again after the confirmation, since the console runs on behind the alert.
   - Test: `tests/bin-cartridges/`.
 - **Inverted boards' starting bank:** on real ones (74LS379 "Black" boards, Jon Guidry's 64K board) it's indeterminate at power-up, though individual chips tend to favor the first or the last bank. So a cartridge needs a header and startup code in every bank. TiMac starts on the first bank, as MAME does, or on the last if the first has no header. `Killer.rpk` (Killer Caterpillar) only runs from its last bank, so it shows a blank screen here, in 1.6 and presumably in MAME (same starting bank; not run there): that's a bug in the cartridge. Miner and fbForth 2.0 aren't affected; they show a blank screen for 5 to 10 seconds while they set up.
+
+## Multi-cartridge expander
+
+`MultiCartridge.swift`, as MAME `gromport/multiconn.cpp`. Off by default (`MultiCartridgeEnabled`), Settings > Cartridges, MCP `expander`.
+
+- `MultiCartridge.modules` holds the four; slot 1 is always the cartridge port's (`CartridgeModel.loadedModule`), also with the expander off. `MemoryBus.module` is the one *selected*, so everything on the bus and the explorers follow it. Code that means the cartridge in the port uses `loadedModule` or `modules[0]`.
+- **Auto:** each GROM port access selects slot `(address >> 2) & >FF` (`followGROMBase`), which ROM and CRU accesses then use too, as MAME. Slots past 4 are empty. In real GROMs every slot follows the address, so on a change the read-ahead byte is read again from the new slot. MAME sends GROM data writes to every slot; here only the selected one gets them.
+- The switch applies at once; a reset selects slot 1 or the switch's.
+- Slots 2 to 4 are bookmarks (`MultiCartridgeBookmark2`–`4`), in saved states and favorites as media; the snapshot's `expander` has their modules' state and the slot. A FinalGROM 99 is refused there, since its folder and selection are single settings.
+- **Not covered:** a cartridge listing's labels (`romsChanged` runs on insertion, not when the slot changes), and the thermal printer's or other sidecars' GROM bases.
+- Test: `tests/multi-cartridge/`.
+

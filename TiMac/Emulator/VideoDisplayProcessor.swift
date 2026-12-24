@@ -314,6 +314,7 @@ protocol VideoDisplayProcessor: AnyObject {
     /// (pico9918-core), so code that must see the latest write (the TI BASIC Explorer and
     /// breakpoints) reads this instead.
     func liveVRAM() -> [UInt8]
+    func liveVRAMByte(_ address: Int) -> UInt8
 
     var isRenderLoopRunning: Bool { get }
     func startRenderLoop()
@@ -465,6 +466,9 @@ enum VDPType: String, CaseIterable, Identifiable {
 /// The VDP in the console. It's changed only by `select(_:)`, inside a system reset.
 enum VDP {
     private static let lock = OSAllocatedUnfairLock()
+    static let noSpriteLimitKey = "NoSpriteLimit"
+    /// Draw every sprite on a line, on the chips that show four. Read by the render thread.
+    nonisolated(unsafe) static var hasNoSpriteLimit = UserDefaults.standard.bool(forKey: noSpriteLimitKey)
     // The TI-99/4 has a TMS9918 whatever Settings says (`Console.vdpType(for:)`)
     private static var selected: VideoDisplayProcessor = make(selectedType)
     private static var selectedType = Console.vdpType(for: Console.current)

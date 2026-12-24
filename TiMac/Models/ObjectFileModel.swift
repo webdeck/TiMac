@@ -87,7 +87,7 @@ final class ObjectFileModel {
         panel.title = "Load E/A Program"
         panel.prompt = "Load"
         panel.message = "Choose an Editor/Assembler option 3 object file, or the first file of an option 5 program. "
-            + "Object files chosen together are linked. Choose their xas99 listings (-L) or symbol files (-E) too, to see labels in the debugger."
+            + "Object files chosen together are linked. Choose their listings (xas99's -L, or Asm994a's) or symbol files (xas99's -E, or a GCC map) too, to see labels in the debugger."
         panel.allowsMultipleSelection = true
         panel.canChooseDirectories = false
         let urls = Automation.run(panel)
@@ -161,7 +161,7 @@ final class ObjectFileModel {
         }
     }
 
-    /// `HELLO.lst`, else `.sym` or `.equ`, beside each of the program's files, where the sandbox lets the app read it
+    /// `HELLO.lst`, else `.elf`, `.sym`, `.equ` or `.map`, beside each of the program's files, where the sandbox lets the app read it
     private func symbolsBeside(_ urls: [URL], except picked: [String]) -> [(url: URL, file: SymbolFile)] {
         guard let first = urls.first, let program = program else { return [] }
         DiskPreviewFolders.startAccessing()
@@ -170,7 +170,7 @@ final class ObjectFileModel {
             guard !names.contains(module.file.uppercased()) else { return nil }
             names.append(module.file.uppercased())
             let folder = (urls.first { Self.programName($0) == module.file } ?? first).deletingLastPathComponent()
-            for suffix in ["lst", "sym", "equ"] {
+            for suffix in ["lst", "elf", "sym", "equ", "map"] {
                 let url = folder.appendingPathComponent("\(module.file).\(suffix)")
                 if let file = Self.readSymbols(url) {
                     return (url, file)
@@ -277,13 +277,13 @@ final class ObjectFileModel {
         let panel = NSOpenPanel()
         panel.title = "Load Symbols"
         panel.prompt = "Load"
-        panel.message = "Choose xas99 listings (-L) or symbol files (-E) of the program in memory, or a listing (xas99's or xga99's -L, or TI's) of the ROM or GROMs of the console or the cartridge inserted."
+        panel.message = "Choose listings (xas99's -L, or Asm994a's), xas99 symbol files (-E), or GCC's .elf or map file of the program in memory, or a listing (also xga99's -L, or TI's) or .elf file of the ROM or GROMs of the console or the cartridge inserted."
         panel.allowsMultipleSelection = true
         panel.canChooseDirectories = false
         for url in Automation.run(panel) {
             do {
                 guard let file = Self.readSymbols(url) else {
-                    throw ObjectLoaderError("It isn't an assembler listing (xas99's or xga99's -L, or TI's) or an xas99 symbol file (-E).")
+                    throw ObjectLoaderError("It isn't an assembler listing (xas99's or xga99's -L, Asm994a's, or TI's), an xas99 symbol file (-E), or a linked .elf or map file from GCC.")
                 }
                 Automation.report(try addSymbols(url, file))
             } catch {
@@ -429,6 +429,7 @@ final class ObjectFileModel {
         let cpu = TMS9900CPU.shared
         cpu.performAtInstructionBoundary {
             let bus = MemoryBus.shared
+            UndoLog.shared.clear()
             if (entry != nil) {
                 Self.setUpMachine(isOptionFive: isOptionFive)
             }

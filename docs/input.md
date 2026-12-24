@@ -60,3 +60,13 @@ Testing with `open -g -a` and `app_type` is in CLAUDE.md (**Debugging the runnin
 ### Geneve mouse
 
 `GeneveMouse` counts motion for the V9938 and holds the left button for the 9901 (`docs/geneve.md`). It uses the same `MouseCapture`, and works beside the TIPI mouse. MCP's `mouse` tool moves whichever mice are attached (`MouseCapture.move`, `.setButton`).
+## IR handsets (TI-99/4)
+
+`IRHandsets.swift`: four 20-key keypads, each with a joystick of 15 positions an axis, that TI canceled in 1979 but the TI-99/4's ROM still reads. Settings > Joysticks > Joystick Port (`JoystickPortHandsets`, offered on the TI-99/4), MCP `handsets`. After MAME `joyport/handset.cpp`.
+
+- **Protocol**, from the console ROM at >0A98: a 12-bit message, three nibbles active low on /INT3–/INT6 (keyboard column 5 and up), INT12 to announce it, P1 the clock, P0 the acknowledge. The ROM reads a nibble, raises P0, waits for P1 low, lowers P0, reads the next, waits for P1 high, and reads the third.
+- **Two differences from MAME 0.289**, both from that ROM code. MAME acknowledges only a rising P0, so the ROM would wait forever at >0AC0; here either change counts. MAME's joystick values are unsigned, which loses the sign left and down of center. MAME also takes a keyboard column select as an acknowledge; here only P0 is.
+- **Messages:** a key is `code << 4 | handset << 1` (code from 1, +>20 with NEXT, the shift key); a joystick `y << 7 | x << 3 | handset << 1 | 1`, each axis a sign and a 3-bit Gray code, zero with the sign set. The ISR leaves them at >83C2–>83C9.
+- **What programs see:** `CALL KEY` and `CALL JOYST` units 1 to 4, with X and Y from -7 to 7. Handsets 1 and 2 together type as one keyboard: 1 has the left half (`1Q2WAZ…`), 2 the right. NEXT+GO on handset 1 quits.
+- **Mac side:** the letter and number keys go to handsets 1 and 2 (MAME's layout, which types each key's own character; turn off with `HandsetsUseKeyboard`), and joysticks 1 and 2 steer theirs, analog from a controller's left thumbstick. Handsets 3 and 4 are only in the MCP tool. Paste still goes through the console's keyboard.
+- Test: `tests/ir-handsets/`.

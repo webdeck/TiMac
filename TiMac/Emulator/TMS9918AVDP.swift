@@ -223,6 +223,15 @@ final class TMS9918AVDP: VideoDisplayProcessor {
         memory.setByte(address & (memorySize - 1), value)
     }
 
+    func liveVRAMByte(_ address: Int) -> UInt8 { memory.getByte(address) }
+
+    func setStatusRegister(_ register: Int, _ value: UInt8) {
+        statusRegisterLock.withLock() {
+            statusRegister = value
+            updateInterruptLine()
+        }
+    }
+
     var isRenderLoopRunning: Bool { renderThread != nil }
 
     func detach() {
@@ -675,6 +684,13 @@ final class TMS9918AVDP: VideoDisplayProcessor {
         var coinc = false
         if (numSpritesOnRenderLine > 0) {
             var coincidencePixels: [Bool] = Array(repeating: false, count: screenWidth)
+            if (VDP.hasNoSpriteLimit && numSpritesOnRenderLine > 4) {
+                // Drawn first, so under the four a real VDP shows, and left out of coincidence
+                for attr in spritesOnRenderLine[4...].reversed() {
+                    var unused = [Bool](repeating: false, count: screenWidth)
+                    _ = renderSpriteLine(attr: attr, renderLine: renderLine, size: spriteSize, mag: spriteMag, coincidencePixels: &unused)
+                }
+            }
             for spriteIndex in stride(from: min(3, (numSpritesOnRenderLine - 1)), through: 0, by: -1) {
                 let attr = spritesOnRenderLine[spriteIndex]
                 if (renderSpriteLine(attr: attr, renderLine: renderLine, size: spriteSize, mag: spriteMag, coincidencePixels: &coincidencePixels)) {

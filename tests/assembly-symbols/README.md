@@ -105,3 +105,13 @@ Needs a cartridge's own listings, which aren't committed: here Parsec's (`Parsec
 
 16. `open -a <app>` `old/sub.obj old/sub.lst`: asks which DEF, loads, then an alert says `sub.lst` doesn't match.
 17. `open -a <app>` `caller.obj sub.obj sub.lst caller.lst`: one question, no alert; `peek` `SUB` shows `05 85`.
+
+## Other assemblers and GCC
+
+The formats are checked by `tools/object-loader-check/run.sh`; `-real <listing or .elf> <image> <address>` compares a real file with its program. In the app, with files that aren't in the repository:
+
+1. Load Symbols… with an Asm994a listing of the 4A's console ROM (`ROM-4A.lst`). Expected: 888 console ROM symbols, and the CPU Explorer shows its labels.
+2. Insert a cartridge built with GCC, then load its `.elf`. Expected: its symbols, with functions' names in the CPU Explorer; another cartridge's is refused.
+3. Load an object file beside its Asm994a listing of the same name. Expected: the symbols load with it.
+
+Last run: 2026-12-24, passed on the 4A.

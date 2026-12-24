@@ -160,7 +160,7 @@ final class DiskDrivesModel {
 
     private static func floppyBookmarkKey(_ index: Int) -> String { return "HFDCFloppyBookmark\(index + 1)" }
     private static func hardDiskBookmarkKey(_ index: Int) -> String { return "HFDCHardDiskBookmark\(index + 1)" }
-    private static func ideBookmarkKey(_ index: Int) -> String { return "IDEBookmark\(index + 1)" }
+    nonisolated static func ideBookmarkKey(_ index: Int) -> String { return "IDEBookmark\(index + 1)" }
 
     nonisolated static func scsiBookmarkKey(_ id: Int) -> String { return "SCSIBookmark\(id)" }
     private static func scsiFolderBookmarkKey(_ id: Int) -> String { return "SCSIFolderBookmark\(id)" }

@@ -15,7 +15,9 @@ struct EmulatorCommands: Commands {
     private let windowScale = EmulatorWindowScale.shared
     private let paster = TextPaster.shared
     private let recorder = MovieRecorder.shared
-    @AppStorage(SettingsModel.cpuTurboMode) private var cpuTurboMode = false
+    @AppStorage(SettingsModel.cpuSpeed) private var cpuSpeed = SettingsModel.getCPUSpeed()
+    @AppStorage(SettingsModel.pauseWhenInactive) private var pauseWhenInactive = false
+    @AppStorage(ScreenSpeaker.speaksChangesKey) private var speaksScreenChanges = false
     @AppStorage(DisplayFilterSettings.filterKey) private var displayFilter = DisplayFilter.sharp
     @AppStorage(DisplayFilterSettings.scanlinesKey) private var scanlines = false
     @AppStorage(ConsoleModel.defaultsKey) private var consoleModel = ConsoleModel.defaultModel
@@ -44,6 +46,17 @@ struct EmulatorCommands: Commands {
                 .keyboardShortcut("v", modifiers: [.command, .option, .shift])
                 .disabled(!model.isRunning)
             }
+            Divider()
+            Button("Speak Screen") {
+                ScreenSpeaker.shared.speakScreen()
+            }
+            .keyboardShortcut("s", modifiers: [.command, .control])
+            Button("Stop Speaking") {
+                ScreenSpeaker.shared.stop()
+            }
+            .keyboardShortcut("s", modifiers: [.command, .control, .shift])
+            Toggle("Speak Screen Changes", isOn: $speaksScreenChanges)
+                .onChange(of: speaksScreenChanges) { ScreenSpeaker.shared.update() }
         }
         CommandGroup(before: .toolbar) {
             ForEach(EmulatorWindowScale.scales, id: \.self) { scale in
@@ -98,10 +111,20 @@ struct EmulatorCommands: Commands {
             .keyboardShortcut("s", modifiers: [.command, .shift])
             .disabled(model.isRunning || !model.canStepOver)
 
-            Toggle("Turbo Mode", isOn: Binding(
-                get: { cpuTurboMode },
-                set: { cpuTurboMode = $0; SettingsModel.setCPUTurboMode($0) }
-            ))
+            Button("Step Back") {
+                model.stepBack()
+            }
+            .keyboardShortcut("s", modifiers: [.command, .option])
+            .disabled(!model.canStepBack)
+
+            Picker("Speed", selection: Binding(
+                get: { cpuSpeed },
+                set: { cpuSpeed = $0; SettingsModel.setCPUSpeed($0) }
+            )) {
+                ForEach(CPUSpeed.allCases) { Text($0.title).tag($0) }
+            }
+
+            Toggle("Pause When Inactive", isOn: $pauseWhenInactive)
 
             Divider()
 
@@ -111,6 +134,12 @@ struct EmulatorCommands: Commands {
                 }
             }
             .keyboardShortcut("r")
+
+            Button("Reset with Scrambled RAM") {
+                if (cartridge.confirmReset("Reset the console and scramble its RAM?", detail: "Memory is filled with random bytes, except RAM kept in a file")) {
+                    TMS9900CPU.shared.resetSystem(scramblingRAM: true)
+                }
+            }
 
             Button("Load Interrupt") {
                 if (cartridge.confirmReset("Issue a LOAD interrupt?", detail: "The CPU jumps through the vector at >FFFC", button: "Load")) {

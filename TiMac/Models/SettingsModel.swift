@@ -20,7 +20,8 @@ class SettingsModel {
     static let corcompMemCRUBase = "CorCompMemCRUBase"
     static let corcompMemVersion = "CorCompMemVersion"
     static let corcompMemKeepRAM = "CorCompMemKeepRAM"
-    static let cpuTurboMode = "CPUTurboMode"
+    static let cpuSpeed = "CPUSpeed"
+    static let pauseWhenInactive = "PauseWhenInactive"
     static let speechEnabled = "SpeechEnabled"
     static let cassetteAudioEnabled = "CassetteAudioEnabled"
     static let masterVolume = "MasterVolume"
@@ -114,11 +115,16 @@ class SettingsModel {
         MemoryBus.shared.sams.sizeInMB = newValue
     }
     
-    static func getCPUTurboMode() -> Bool {
-        return UserDefaults.standard.bool(forKey: Self.cpuTurboMode)
+    static func getCPUSpeed() -> CPUSpeed {
+        if let saved = UserDefaults.standard.object(forKey: Self.cpuSpeed) as? Int {
+            return CPUSpeed(rawValue: saved) ?? .normal
+        }
+        // Saved before there were speeds, when it was Turbo Mode on or off
+        return UserDefaults.standard.bool(forKey: "CPUTurboMode") ? .maximum : .normal
     }
-    static func setCPUTurboMode(_ newValue: Bool) {
-        TMS9900CPU.shared.turboMode = newValue
+    static func setCPUSpeed(_ newValue: CPUSpeed) {
+        TMS9900CPU.shared.nanosecondsPerCycle = newValue.nanosecondsPerCycle
+        TMS9900CPU.shared.turboMode = newValue == .maximum || TextPaster.isTurboNeeded
     }
     
     /// 0.0 (muted) to 1.0 (full); defaults to full volume when never changed.
@@ -335,7 +341,9 @@ class SettingsModel {
                             rs232Cards: [Bool] = [getRS232CardEnabled(0), getRS232CardEnabled(1)],
                             thermalPrinter: Bool = getThermalPrinterEnabled(),
                             ideCRU: UInt16? = savedIDECRU(), scsiCRU: UInt16? = savedSCSICRU(),
-                            cf7: CF7Card.Configuration = .saved) -> String? {
+                            cf7: CF7Card.Configuration = .saved,
+                            pgramCRU: UInt16? = PGRAMCard.savedSize != nil ? PGRAMCard.savedCRUBase : nil,
+                            hsgpl: Bool = UserDefaults.standard.bool(forKey: HSGPLCard.enabledKey)) -> String? {
         var cards: [(name: String, base: UInt16, place: String)] = [("TIPI", tipiCRU, "Settings > TIPI")]
         if (diskController != .none) { cards.append((diskController.title, 0x1100, "Settings > Disks")) }
         if (samsEnabled) { cards.append(("SuperAMS", 0x1e00, "Settings > Memory")) }
@@ -345,6 +353,8 @@ class SettingsModel {
             cards.append(("Horizon RAMdisk", horizon.cardCRUBase, "Settings > Memory"))
             if let base = horizon.secondCRUBase { cards.append(("Horizon's Phoenix half", base, "Settings > Memory")) }
         }
+        if let base = pgramCRU { cards.append(("PGRAM card", base, "Settings > Cartridges")) }
+        if (hsgpl) { cards.append(("HSGPL card", HSGPLCard.cruBase, "Settings > Cartridges")) }
         if (pcodeCard) { cards.append(("P-Code card", PCodeCard.cruBase, "Settings > Emulator")) }
         for (i, on) in rs232Cards.enumerated() where on {
             cards.append(("RS232/PIO card \(i + 1)", RS232Card.cruBases[i], "Settings > Emulator"))
@@ -491,6 +501,35 @@ class SettingsModel {
             guard confirmResettingChange(newValue ? "Attach the Thermal Printer at CRU >1800?"
                                                   : "Remove the Thermal Printer?") else { return }
             setThermalPrinterEnabled(newValue)
+        }
+    }
+
+    /// Fits or removes the PGRAM and the HSGPL as given (nil keeps a setting), which resets the
+    /// console. Returns why not, or nil. An address that's taken moves to a free one.
+    @MainActor static func setGROMCards(pgramSize: Int? = nil, pgramCRU: UInt16? = nil, pgramActive: Bool? = nil,
+                                        hsgpl: Bool? = nil, flashMode: Bool? = nil) -> String? {
+        let defaults = UserDefaults.standard
+        let size = pgramSize ?? PGRAMCard.savedSize ?? 0
+        let wantsHSGPL = hsgpl ?? defaults.bool(forKey: HSGPLCard.enabledKey)
+        let conflict = { (base: UInt16) in cruConflict(pgramCRU: size == 0 ? nil : base, hsgpl: wantsHSGPL) }
+        var base = pgramCRU ?? PGRAMCard.savedCRUBase
+        if pgramCRU == nil, conflict(base) != nil { base = PGRAMCard.cruChoices.first { conflict($0) == nil } ?? base }
+        if let conflict = conflict(base) { return conflict }
+        defaults.set(size, forKey: PGRAMCard.sizeKey)
+        defaults.set(Int(base), forKey: PGRAMCard.cruBaseKey)
+        if let active = pgramActive { defaults.set(active, forKey: PGRAMCard.activeKey) }
+        defaults.set(wantsHSGPL, forKey: HSGPLCard.enabledKey)
+        if let flashMode = flashMode { defaults.set(flashMode, forKey: HSGPLCard.flashModeKey) }
+        TMS9900CPU.shared.resetSystem { MemoryBus.shared.fitMemoryCards() }
+        return nil
+    }
+
+    /// The switch in Settings for CLIP and CLOCK, which resets the console.
+    @MainActor static func switchHostDevices(_ newValue: Bool) {
+        DispatchQueue.main.async {
+            guard confirmResettingChange(newValue ? "Add the CLIP and CLOCK devices?" : "Remove the CLIP and CLOCK devices?") else { return }
+            UserDefaults.standard.set(newValue, forKey: HostDevicesCard.enabledKey)
+            TMS9900CPU.shared.resetSystem { MemoryBus.shared.fitMemoryCards() }
         }
     }
 
@@ -685,12 +724,16 @@ class SettingsModel {
         if Grommy2.shared.isEnabled != grommy2Enabled {
             Grommy2.shared.setEnabled(grommy2Enabled)
         }
+        MultiCartridge.shared.reloadSettings()
         GRAMKracker.shared.reloadSwitches()
         let gramKrackerEnabled = UserDefaults.standard.bool(forKey: GRAMKracker.enabledKey)
         if GRAMKracker.shared.isEnabled != gramKrackerEnabled {
             GRAMKracker.shared.setEnabled(gramKrackerEnabled)
         }
-        TMS9900CPU.shared.turboMode = getCPUTurboMode()
+        setCPUSpeed(getCPUSpeed())
+        TMS9900CPU.shared.singleStepBoard = UserDefaults.standard.bool(forKey: TMS9900CPU.singleStepBoardKey)
+        DebugOpcodes.shared.isOn = UserDefaults.standard.bool(forKey: DebugOpcodes.enabledKey)
+        VDP.hasNoSpriteLimit = UserDefaults.standard.bool(forKey: VDP.noSpriteLimitKey)
         TMS9919Sound.shared.setMasterVolume(volume: Float(getMasterVolume()))
         TMS5220Speech.shared.isEnabled = getSpeechEnabled()
         CassettePort.shared.isAudioEnabled = getCassetteAudioEnabled()
@@ -845,6 +888,7 @@ enum DiskController: String, CaseIterable, Identifiable {
     case corcomp
     case corcompRevA
     case myarcDDCC
+    case bwg
     case hfdc
 
     static let defaultsKey = "DiskController"
@@ -858,6 +902,7 @@ enum DiskController: String, CaseIterable, Identifiable {
         case .corcomp: return "CorComp Disk Controller"
         case .corcompRevA: return "CorComp Disk Controller Rev A"
         case .myarcDDCC: return "Myarc Disk Controller"
+        case .bwg: return "BwG Disk Controller"
         case .hfdc: return "Myarc HFDC"
         }
     }
@@ -869,6 +914,7 @@ enum DiskController: String, CaseIterable, Identifiable {
         case .tiFDC: return TIDiskController.driveCount
         case .corcomp, .corcompRevA: return CorCompDiskController.driveCount
         case .myarcDDCC: return MyarcDiskController.driveCount
+        case .bwg: return BwGDiskController.driveCount
         case .hfdc: return MyarcHFDC.floppyCount
         }
     }

@@ -494,6 +494,7 @@ class MainMemoryPool: OverlayedModuleMemoryPool {
                 m.writeRomByte(address, value)
                 return
             }
+            return
         }
         if (isSAMSAddress(address)) {
             sams.setByte(address, value)
@@ -535,10 +536,11 @@ class MainMemoryPool: OverlayedModuleMemoryPool {
             return
         }
         if ((address >= 0x6000) && (address < 0x8000)) {
-            // No cartridge: only RAMBO pages take it
+            // No cartridge: only a card (RAMBO, the PGRAM, the HSGPL) takes it
             let a = address & 0xfffe
             ramboWrite(a + 1, UInt8(value & 0x00ff))
             ramboWrite(a, UInt8(value >> 8))
+            return
         }
         super.setWord(address, value)
     }
@@ -565,10 +567,15 @@ class MemoryBus {
     /// The CorComp cards, fitted at >1100 likewise
     let corcomp: CorCompDiskController
     let corcompRevA: CorCompDiskController
+    let bwg: BwGDiskController
     /// The Myarc Disk Controller (DDCC-1), fitted at >1100 likewise
     let myarcDDCC: MyarcDiskController
     /// The Myarc memory card (a memory expansion choice) and the Horizon RAMdisk, each at its CRU base
     let myarcMemory = MyarcMemory()
+    let pgram = PGRAMCard()
+    let hsgpl = HSGPLCard()
+    /// The two cards that answer the GROM ports, when fitted
+    private var gromCards: [GROMPortCard] = []
     let corcompMemory = CorCompMemory()
     let horizon = HorizonRAMDisk()
     /// The Nouspikel IDE card, at its CRU base
@@ -583,6 +590,8 @@ class MemoryBus {
     let rs232Cards = [RS232Card(cardIndex: 0), RS232Card(cardIndex: 1)]
     /// The Thermal Printer sidecar, at >1800 when on
     let thermalPrinter = ThermalPrinter()
+    /// CLIP and CLOCK, when on
+    let hostDevices = HostDevicesCard()
     
     @ReadByWindows private(set) var module: Module?
 
@@ -635,8 +644,9 @@ class MemoryBus {
         self.tiFDC = TIDiskController(hfdc: hfdc)
         self.corcomp = CorCompDiskController(hfdc: hfdc, revA: false)
         self.corcompRevA = CorCompDiskController(hfdc: hfdc, revA: true)
+        self.bwg = BwGDiskController(hfdc: hfdc)
         self.myarcDDCC = MyarcDiskController(hfdc: hfdc)
-        mainMemory.ramboCards = [horizon, ide]
+        mainMemory.ramboCards = [horizon, ide, pgram, hsgpl]
 
         loadDSRs()
         fitMemoryCards()
@@ -670,11 +680,13 @@ class MemoryBus {
         tiFDC.resetCard()
         corcomp.resetCard()
         corcompRevA.resetCard()
+        bwg.resetCard()
         myarcDDCC.resetCard()
         hfdc.isEnabled = (controller == .hfdc)
         tiFDC.isEnabled = (controller == .tiFDC)
         corcomp.isEnabled = (controller == .corcomp)
         corcompRevA.isEnabled = (controller == .corcompRevA)
+        bwg.isEnabled = (controller == .bwg)
         myarcDDCC.isEnabled = (controller == .myarcDDCC)
         if (TIPIDSR.cruAddress != MyarcHFDC.cruAddress) {
             dsrMemory[MyarcHFDC.cruAddress] = diskCard(controller)
@@ -683,12 +695,18 @@ class MemoryBus {
         fitMemoryCards()
     }
 
+    /// The disk controller for the machine just chosen
+    func refitDiskController() {
+        guard TIPIDSR.cruAddress != MyarcHFDC.cruAddress else { return }
+        dsrMemory[MyarcHFDC.cruAddress] = diskCard(DiskController.saved)
+    }
+
     /// Fits the Myarc memory card and the Horizon RAMdisk as Settings have them, after the TIPI and
     /// the disk controller (whose slots they never take: Settings refuses conflicts). Run it inside
     /// a system reset's `prepare`: the console finds the DSRs at power-up, and software sizes memory.
     func fitMemoryCards() {
         if let base = horizon.phoenixCRUAddress, dsrMemory[base] === horizon { dsrMemory[base] = nil }
-        for card in [myarcMemory, corcompMemory, horizon, ide, scsi, cf7, pcodeCard] + rs232Cards + [thermalPrinter] as [DSRMemoryPool] where dsrMemory[card.cruAddress] === card {
+        for card in [myarcMemory, corcompMemory, horizon, pgram, hsgpl, ide, scsi, cf7, pcodeCard] + rs232Cards + [thermalPrinter, hostDevices] as [DSRMemoryPool] where dsrMemory[card.cruAddress] === card {
             dsrMemory[card.cruAddress] = nil
         }
         let myarcSize = SettingsModel.getMyarcMemSize()
@@ -753,6 +771,22 @@ class MemoryBus {
         thermalPrinter.resetCard()
         fit(thermalPrinter, SettingsModel.getThermalPrinterEnabled())
 
+        pgram.configure()
+        pgram.resetCard()
+        fit(pgram, PGRAMCard.savedSize != nil)
+        let wantsHSGPL = UserDefaults.standard.bool(forKey: HSGPLCard.enabledKey)
+        hsgpl.configure(isEnabled: wantsHSGPL)
+        hsgpl.resetCard()
+        fit(hsgpl, wantsHSGPL)
+        gromCards = ([pgram, hsgpl] as [GROMPortCard]).filter(\.isEnabled)
+
+        // Last, as it takes whatever base is left
+        hostDevices.resetCard()
+        if let base = HostDevicesCard.cruChoices.first(where: { dsrMemory[$0 / 2] == nil }) {
+            hostDevices.cruAddress = base / 2
+            fit(hostDevices, UserDefaults.standard.bool(forKey: HostDevicesCard.enabledKey))
+        }
+
         mainMemory.cardRAM = myarcMemory.isEnabled ? myarcMemory : corcompMemory.isEnabled ? corcompMemory : ((horizon.isEnabled && horizon.has32K) ? horizon : nil)
         activeDSRMemory = nil
     }
@@ -799,11 +833,13 @@ class MemoryBus {
     }
 
     /// The card at >1100 for a choice; the HFDC object stands in for None (it's disabled then)
+    /// and for a BwG in a Geneve, where its wait states don't work (MAME leaves it out too).
     private func diskCard(_ controller: DiskController) -> DSRMemoryPool {
         switch (controller) {
         case .tiFDC: return tiFDC
         case .corcomp: return corcomp
         case .corcompRevA: return corcompRevA
+        case .bwg: return geneve == nil ? bwg : hfdc
         case .myarcDDCC: return myarcDDCC
         case .hfdc, .none: return hfdc
         }
@@ -826,6 +862,7 @@ class MemoryBus {
             ObjectFileModel.shared.romsChanged()
         }
         corcompRevA.loadDSR()
+        bwg.loadDSR()
         myarcDDCC.loadDSR()
         myarcMemory.loadDSR()
         corcompMemory.loadDSR(preferred: SettingsModel.getCorCompMemVersion())
@@ -843,12 +880,14 @@ class MemoryBus {
         geneve?.advance(cycles: cycles)
         CassettePort.shared.advance(cycles: cycles)
         MBX.shared.advance(cycles: cycles)
+        IRHandsets.shared.advance(cycles: cycles)
         if (rs232Cards[0].isEnabled) { rs232Cards[0].advance(cycles: cycles) }
         if (rs232Cards[1].isEnabled) { rs232Cards[1].advance(cycles: cycles) }
         if (thermalPrinter.isEnabled) { thermalPrinter.advance(cycles: cycles) }
         if (ide.isEnabled) { ide.advance(cycles: cycles) }
         if (scsi.isEnabled) { scsi.advance(cycles: cycles) }
         if (cf7.isEnabled) { cf7.advance(cycles: cycles) }
+        if (hsgpl.isEnabled) { hsgpl.advance(cycles: cycles) }
         if (hfdc.isEnabled) {
             hfdc.advance(cycles: cycles)
         } else if (tiFDC.isEnabled) {
@@ -857,27 +896,87 @@ class MemoryBus {
             corcomp.advance(cycles: cycles)
         } else if (corcompRevA.isEnabled) {
             corcompRevA.advance(cycles: cycles)
+        } else if (bwg.isEnabled) {
+            bwg.advance(cycles: cycles)
         } else if (myarcDDCC.isEnabled) {
             myarcDDCC.advance(cycles: cycles)
         }
     }
     
+    /// Fills the RAM that loses its contents with the power with random bytes, for finding programs
+    /// that count on what's there. Cards that keep their RAM in a file are left alone.
+    func scrambleRAM() {
+        let ram = mainMemory.bytes.baseAddress!
+        arc4random_buf(ram + 0x2000, 0x2000)
+        arc4random_buf(ram + 0x8300, 0x0100)
+        arc4random_buf(ram + 0xa000, 0x6000)
+        sams.scramble()
+        if (!myarcMemory.keepsRAM) { myarcMemory.scramble() }
+        if (!corcompMemory.keepsRAM) { corcompMemory.scramble() }
+        for address in 0..<0x4000 {
+            VDP.current.pokeVRAM(address, UInt8.random(in: 0...255))
+        }
+    }
+
     /// System reset: every card is reset and deselected, as the cleared CRU bits deselect them.
     func resetDSRs() {
         for dsr in dsrMemory.values {
             dsr.resetCard()
         }
         activeDSRMemory = nil
+        resetExpander()
     }
-    
-    
+
+    // MARK: Multi-cartridge expander
+
+    /// Connects the slot the expander starts at, or its switch selects
+    func resetExpander() {
+        selectCartridgeSlot(MultiCartridge.shared.startSlot)
+    }
+
+    /// From a saved state
+    func restoreExpander(slot: Int) { selectCartridgeSlot(slot) }
+
+    private func selectCartridgeSlot(_ slot: Int) {
+        let expander = MultiCartridge.shared
+        expander.active = slot
+        let selected = expander.activeModule
+        guard selected !== module else { return }
+        module = selected
+        gromMemory.module = selected
+        mainMemory.module = selected
+        if (gromCurrentByteAddress >= 0x6000) {
+            // The GROMs of every slot follow the address, so each has its own byte ready
+            gromCurrentByte = gromMemory.getByte(gromCurrentByteAddress)
+        }
+    }
+
+    /// A GROM access selects the slot in its address, for the ROM and CRU accesses after it too
+    private func followGROMBase(_ address: UInt16) {
+        let slot = MultiCartridge.slot(address)
+        guard slot != MultiCartridge.shared.active else { return }
+        if (UndoLog.shared.isOn) { UndoLog.shared.add(.cartridgeSlot, 0, UInt64(MultiCartridge.shared.active)) }
+        selectCartridgeSlot(slot)
+    }
+
+    /// Changes a slot of the expander (from 0), which resets the console as any cartridge does
+    public func loadModule(module: Module?, slot: Int) {
+        TMS9900CPU.shared.resetSystem { [self] in
+            MultiCartridge.shared.modules[slot] = module
+            module?.resetCartridge()
+            resetExpander()
+            DispatchQueue.main.async {
+                ObjectFileModel.shared.romsChanged()
+            }
+        }
+    }
+
     public func loadModule(module: Module?) {
         // Inserting a cartridge resets the whole console. The swap happens inside the reset,
         // at an instruction boundary, so a running game can't execute code from the new module.
         TMS9900CPU.shared.resetSystem { [self] in
-            self.module = module
-            gromMemory.module = module
-            mainMemory.module = module
+            MultiCartridge.shared.modules[0] = module
+            resetExpander()
             module?.resetCartridge()
             DispatchQueue.main.async {
                 ObjectFileModel.shared.romsChanged()
@@ -1024,6 +1123,7 @@ class MemoryBus {
             if (isDebug) {
                 MemoryBus.logger.info("MemoryBus: SAMS mapper register \(((address >> 1) & 0x000f).hex()) = \(value.hex()) \(instructionToString(instruction))")
             }
+            if (UndoLog.shared.isOn) { UndoLog.shared.add(.samsRegister, address & 0xfffe, UInt64(sams.readMapperWord(address))) }
             sams.writeMapperByte(address, value)
             return
         }
@@ -1100,6 +1200,7 @@ class MemoryBus {
         }
         if (addr >= UInt16(0x4000) && addr < UInt16(0x6000)) {
             if (sid.isMapped(addr)) {
+                if (UndoLog.shared.isOn) { UndoLog.shared.touched(.sound) }
                 // The card sees each byte the multiplexer writes (odd, then even); a byte write's
                 // other byte is the read-before-write's, which it isn't given
                 if (!isByte) {
@@ -1113,10 +1214,12 @@ class MemoryBus {
                 if (isDebug) {
                     MemoryBus.logger.info("MemoryBus: SAMS mapper register \(((addr >> 1) & 0x000f).hex()) = \(UInt8(value >> 8).hex()) \(instructionToString(instruction))")
                 }
+                if (UndoLog.shared.isOn) { UndoLog.shared.add(.samsRegister, addr, UInt64(sams.readMapperWord(addr))) }
                 sams.writeMapperWord(addr, value)
                 return
             }
             if let dsrMemory = activeDSRMemory {
+                if (UndoLog.shared.isOn) { UndoLog.shared.touched(.card) }
                 dsrMemory.setWord(addr - DSRMemoryPool.dsrMemoryOffset, value)
                 if let instr = instruction {
                     instr.cycles += dsrMemory.takeWaitCycles()
@@ -1137,8 +1240,20 @@ class MemoryBus {
             // Fall through so write is logged to mainMemory for debugging
         }
         
+        let isUndoLogged = UndoLog.shared.isOn && !(addr >= 0x8400 && addr < 0xa000)
+        let isCartridgeWrite = addr >= 0x6000 && addr < 0x8000
+        let undoPage = isUndoLogged && isCartridgeWrite ? module?.undoPage : nil
+        // A read of a board that does more than hold banks and RAM could change it
+        let undoWord = !isUndoLogged || isCartridgeWrite && undoPage == nil && module != nil ? 0 : wordForUndo(addr)
         mainMemory.setByte(addr + 1, UInt8(value & UInt16(0x00ff)))
         mainMemory.setByte(addr, UInt8(value >> 8))
+        if (isUndoLogged) {
+            if (isCartridgeWrite) {
+                logCartridgeWrite(addr, word: undoWord, page: undoPage)
+            } else {
+                UndoLog.shared.add(.memory, addr, UInt64(undoWord))
+            }
+        }
         
         if (addr >= UInt16(0x6000) && addr < UInt16(0x8000)), let m = module {
             // A cartridge that did slow work for this write (the FinalGROM99 loading an image)
@@ -1253,16 +1368,20 @@ class MemoryBus {
         case is TIDiskController: return "TI Disk Controller"
         case let card as CorCompDiskController: return card.name
         case let card as MyarcDiskController: return card.name
+        case is BwGDiskController: return "BwG Disk Controller"
         case let card as MyarcMemory: return "Myarc \(card.sizeInKB)K memory"
         case let card as CorCompMemory: return "CorComp \(card.sizeInKB)K memory"
         case is HorizonRAMDisk: return "Horizon RAMdisk"
         case is NouspikelIDE: return "IDE card"
+        case let card as PGRAMCard: return card.isPlus ? "PGRAM+" : "PGRAM"
+        case is HSGPLCard: return "HSGPL"
         case is WHTSCSI: return "SCSI card"
         case let card as CF7Card: return card.adapter.name
         case let card as RS232Card where card.isNanoPEB: return "nanoPEB RS232"
         case is PCodeCard: return "P-Code card"
         case let card as RS232Card: return "RS232/PIO card \(card.cardIndex + 1)"
         case is ThermalPrinter: return "Thermal Printer"
+        case is HostDevicesCard: return "CLIP and CLOCK"
         default: return String(describing: type(of: dsr))
         }
     }
@@ -1329,9 +1448,24 @@ class MemoryBus {
     }
     
     func writeDeviceCRUBit(cruAddress: UInt16, cruBit: Bool) {
+        let undoLog = UndoLog.shared
+        // The console's own bits aren't a cartridge's or a card's
+        if (undoLog.isOn && cruAddress >= ConsoleCRUBit.count.rawValue) {
+            if (Console.current.routesCRUToCartridge), module?.board != nil {
+                logCartridgePage(module?.undoPage)
+            }
+            if (sams.isEnabled && (cruAddress & SAMSMemory.cruAddressMask) == SAMSMemory.cruAddress) {
+                if (undoLog.needs(.samsFlags)) {
+                    undoLog.add(.samsFlags, 0, (sams.isMapperAccessEnabled ? 1 : 0) | (sams.isMappingEnabled ? 2 : 0))
+                }
+            } else if (getDSRfor(cruAddress: cruAddress & 0x0f80) != nil) {
+                undoLog.touched(.card)
+            }
+        }
         if (Console.current.routesCRUToCartridge) {
             module?.writeCRUBit(cruAddress, cruBit)
         }
+        hsgpl.writeSuperCartBit(cruAddress, cruBit)
         if (sams.isEnabled && (cruAddress & SAMSMemory.cruAddressMask) == SAMSMemory.cruAddress) {
             if (isDebug) {
                 MemoryBus.logger.info("MemoryBus: SAMS CRU bit \((cruAddress & 0x007f).hex()) = \(cruBit)")
@@ -1349,9 +1483,11 @@ class MemoryBus {
     func mappedRead(_ address: UInt16, instruction: TMS9900Instruction? = nil) -> UInt8 {
         switch (address & UInt16(0xfc00)) {
         case 0x8400: // Sound Write
-            // Ignore
+            // Nothing answers, but a PGRAM's clock
+            if let register = pgram.clockRegister(address) { return pgram.readClock(register) }
             return UInt8(0x00)
         case 0x8800: // VDP Read
+            if (UndoLog.shared.isOn && instruction != nil) { logVDPRead(address) }
             vdpLatchedByte = nil
             if ((address & 0x0002) == 0), HeatMap.shared.isRecording, let vramAddress = watchedVRAMAddress(address, readAhead: true) {
                 recordVRAMHeat(vramAddress, .read)  // the byte prefetched behind the address register
@@ -1371,6 +1507,7 @@ class MemoryBus {
                 instr.cycles += 48
             }
             if (speech.isPresent) {
+                if (UndoLog.shared.isOn) { UndoLog.shared.touched(.speech) }
                 return speech.readByte()
             }
             if (isDebug) {
@@ -1391,6 +1528,8 @@ class MemoryBus {
     }
     
     private func readGROM(_ address: UInt16, instruction: TMS9900Instruction? = nil) -> UInt8 {
+        if (UndoLog.shared.isOn) { logGROMState() }
+        if (MultiCartridge.shared.isAutomatic) { followGROMBase(address) }
         gromAddressChanging = false // Reading resets address setting
         module?.setGromBase(Int((address >> 2) & 0x000f))
         if Grommy2.shared.isEnabled {
@@ -1405,7 +1544,7 @@ class MemoryBus {
             if let instr = instruction {
                 instr.cycles += 13
             }
-            return result
+            return gromCardRead(address) ?? result
         }
         else {
             // Read GROM data
@@ -1419,6 +1558,9 @@ class MemoryBus {
                 } else if gromCurrentByteAddress < 0x6000 {
                     result = gromMemory.getByte(gromCurrentByteAddress)  // switched back to the console's GROM
                 }
+            }
+            if let value = gromCardRead(address) {
+                result = value
             }
             if Grommy2.shared.isEnabled {
                 Grommy2.shared.noteDataRead()  // breaks off a command being written
@@ -1447,6 +1589,8 @@ class MemoryBus {
             if let instr = instruction {
                 instr.cycles += 28
             }
+            if (UndoLog.shared.isOn) { UndoLog.shared.touched(.sound) }
+            if let register = pgram.clockRegister(address) { pgram.writeClock(register, value) }
             let (register, newValue) = sound.writeByte(value)
             if Breakpoints.shared.isArmed {
                 Breakpoints.shared.soundRegisterWrite(register, newValue)
@@ -1462,6 +1606,7 @@ class MemoryBus {
             // Ignore
             break
         case 0x8c00: // VDP Write
+            if (UndoLog.shared.isOn) { logVDPWrite(address, value) }
             if (vdp.isV9938Port(address)) {
                 // The palette or an indirect register: the address latch isn't involved
                 if (Breakpoints.shared.isArmed) {
@@ -1502,6 +1647,7 @@ class MemoryBus {
                 instr.cycles += 64
             }
             if (speech.isPresent) {
+                if (UndoLog.shared.isOn) { UndoLog.shared.touched(.speech) }
                 // Writes are held off while the Speak External FIFO is full
                 let (waitCycles, result) = speech.writeByte(value)
                 if let instr = instruction {
@@ -1528,6 +1674,121 @@ class MemoryBus {
         }
     }
     
+    // MARK: Step Back
+
+    private func logVDPAddress() {
+        guard UndoLog.shared.needs(.vdpAddress) else { return }
+        UndoLog.shared.add(.vdpAddress, 0, UInt64(vdp.address) | UInt64(vdpLatchedByte ?? 0) << 16 | (vdpLatchedByte == nil ? 0 : 1 << 24))
+    }
+
+    private func logVDPRead(_ address: UInt16) {
+        logVDPAddress()
+        // Reading the status clears its flags; an F18A's other status registers clear none
+        if ((address & 0x0002) != 0), !(vdp.isUnlocked && (vdp.f18aState?.registers[15] ?? 0) & 0x0f != 0) {
+            UndoLog.shared.add(.vdpStatus, 0, UInt64(vdp.statusRegister))
+        }
+    }
+
+    private func logVDPWrite(_ address: UInt16, _ value: UInt8) {
+        logVDPAddress()
+        if (vdp.isV9938Port(address) || vdp.dataPortAddress(readAhead: false) > 0x3fff) {
+            UndoLog.shared.touched(.f18a)
+        } else if ((address & 0x0002) == 0) {
+            let vramAddress = vdp.address & 0x3fff
+            UndoLog.shared.add(.vram, vramAddress, UInt64(vdp.liveVRAMByte(Int(vramAddress))))
+        } else if (vdpLatchedByte != nil && (value & 0x80) != 0) {
+            // VR57 unlocks an F18A, and from VR8 on they start the GPU, move the palette port and the like
+            let number = Int(value & 0x3f)
+            if (number == 57 || (vdp.isUnlocked || VDP.currentType == .v9938) && number > 7) {
+                UndoLog.shared.touched(.f18a)
+            } else {
+                UndoLog.shared.add(.vdpRegister, UInt16(number & 7), UInt64(vdp.registers[number & 7]))
+            }
+        }
+    }
+
+    private func logGROMState() {
+        guard UndoLog.shared.needs(.grom) else { return }
+        UndoLog.shared.add(.grom, gromAddress, UInt64(gromCurrentByteAddress) | UInt64(gromCurrentByte) << 16 | (gromAddressChanging ? 1 << 24 : 0))
+        UndoLog.shared.add(.gromStep, 0, gromLastStep.map { UInt64($0.previous) | UInt64($0.next) << 16 | 1 << 32 } ?? 0)
+    }
+
+    private func wordForUndo(_ address: UInt16) -> UInt16 {
+        UInt16(mainMemory.getByte(address)) << 8 | UInt16(mainMemory.getByte(address + 1))
+    }
+
+    private func logCartridgePage(_ page: UInt64?) {
+        if let page = page {
+            UndoLog.shared.add(.cartridgePage, 0, page)
+        } else {
+            UndoLog.shared.touched(.cartridge)
+        }
+    }
+
+    /// After the write: one that left the banks alone and changed the word went to the cartridge's RAM
+    private func logCartridgeWrite(_ address: UInt16, word: UInt16, page: UInt64?) {
+        if (GRAMKracker.shared.isEnabled || mainMemory.cardRAM != nil || module != nil && page == nil) {
+            UndoLog.shared.touched(.cartridge)
+        } else if (page != module?.undoPage) {
+            logCartridgePage(page)
+        } else if (wordForUndo(address) != word) {
+            UndoLog.shared.add(.cartridgeRAM, address, UInt64(word))
+        }
+    }
+
+    /// Puts back what one change replaced. The VDP's address is `undoVDPAddress`'s. Paused only.
+    func undo(_ change: UndoLog.Change) {
+        let value = change.value
+        switch change.kind {
+        case .memory, .cartridgeRAM:
+            mainMemory.setByte(change.address + 1, UInt8(value & 0xff))
+            mainMemory.setByte(change.address, UInt8(value >> 8))
+        case .cartridgePage:
+            module?.undoPage = value
+        case .cartridgeSlot:
+            selectCartridgeSlot(Int(value))
+        case .vram:
+            vdp.pokeVRAM(Int(change.address), UInt8(value))
+        case .vdpRegister:
+            vdp.setRegister(Int(change.address), UInt8(value))
+        case .vdpStatus:
+            vdp.setStatusRegister(0, UInt8(value))
+        case .vdpAddress:
+            break
+        case .grom:
+            gromAddress = change.address
+            gromCurrentByteAddress = UInt16(truncatingIfNeeded: value)
+            gromCurrentByte = UInt8(truncatingIfNeeded: value >> 16)
+            gromAddressChanging = (value >> 24) != 0
+        case .gromStep:
+            gromLastStep = value == 0 ? nil : (UInt16(truncatingIfNeeded: value), UInt16(truncatingIfNeeded: value >> 16))
+        case .cruBit, .cruOutputs, .cruState:
+            TMS9900CPU.shared.cru.undo(change)
+        case .samsRegister:
+            sams.writeMapperWord(change.address, UInt16(value))
+        case .samsFlags:
+            sams.writeCRUBit(0, (value & 1) != 0)
+            sams.writeCRUBit(1, (value & 2) != 0)
+        case .gpl, .pcode:
+            TMS9900CPU.shared.undoExplorers(change)
+        }
+    }
+
+    /// Through the ports, so that the VDP's read-ahead byte is right for a read address. (After a write address,
+    /// the chip would have an older byte there, as with saved states.)
+    func undoVDPAddress(_ value: UInt64) {
+        let address = (UInt16(truncatingIfNeeded: value) &- 1) & 0x3fff
+        _ = vdp.mappedRead(0x8800, instruction: nil)    // drops half an address
+        vdp.mappedWrite(0x8c02, UInt8(address & 0xff), instruction: nil)
+        vdp.mappedWrite(0x8c02, UInt8(address >> 8), instruction: nil)
+        vdpLatchedByte = nil
+        if ((value >> 24) != 0) {
+            let first = UInt8(truncatingIfNeeded: value >> 16)
+            vdp.mappedWrite(0x8c02, first, instruction: nil)
+            vdpLatchedByte = first
+        }
+    }
+
     /// The GROM address `delta` bytes on, wrapping within its 8K GROM, unless the cartridge rolls over (UberGROM).
     private func gromStep(_ address: UInt16, by delta: Int16) -> UInt16 {
         let next = UInt16(bitPattern: Int16(bitPattern: address) &+ delta)
@@ -1543,7 +1804,23 @@ class MemoryBus {
         gromLastStep = (previous, gromAddress)
     }
 
+    /// The PGRAM's or HSGPL's answer, which wins over the console's GROMs and the cartridge
+    private func gromCardRead(_ address: UInt16) -> UInt8? {
+        var result: UInt8?
+        for card in gromCards {
+            if let value = card.gromPortRead(address) { result = value }
+        }
+        return result
+    }
+
     private func writeGROM(_ address: UInt16, _ value: UInt8, instruction: TMS9900Instruction? = nil) {
+        for card in gromCards { card.gromPortWrite(address, value) }
+        if (UndoLog.shared.isOn) {
+            logGROMState()
+            // GRAM, or a board that takes commands there
+            if ((address & 0x0002) == 0) { UndoLog.shared.touched(.grom) }
+        }
+        if (MultiCartridge.shared.isAutomatic) { followGROMBase(address) }
         module?.setGromBase(Int((address >> 2) & 0x000f))
         if Grommy2.shared.isEnabled {
             Grommy2.shared.gromBase = Int((address >> 2) & 0x000f)
@@ -1723,12 +2000,17 @@ extension MemoryBus {
         var myarcMemory: MyarcMemory.SavedState? = nil
         var corcompMemory: CorCompMemory.SavedState? = nil
         var horizon: HorizonRAMDisk.SavedState? = nil
+        /// The PGRAM's RAM, latches and clock, the HSGPL's RAM and latches (its flash stays in its files); nil when not fitted
+        var pgram: PGRAMCard.SavedState? = nil
+        var hsgpl: HSGPLCard.SavedState? = nil
         /// The P-Code card's ROM bank and GROM address; nil when it was off
         var pcodeCard: PCodeCard.SavedState? = nil
         /// The RS232/PIO cards' chips and latches; nil for a card that was off (host connections aren't saved)
         var rs232Cards: [RS232Card.SavedState?]? = nil
         /// The Thermal Printer's latches and paper stepper; nil when it was off (the paper isn't saved)
         var thermalPrinter: ThermalPrinter.SavedState? = nil
+        /// CLIP's and CLOCK's open files; nil when they were off
+        var hostDevices: HostDevicesCard.SavedState? = nil
         /// The IDE card's latches, SRAM, clocks and drive registers; nil when it was off (the drives' images aren't saved)
         var ide: NouspikelIDE.SavedState? = nil
         /// The SCSI card's latches, SRAM, controller and transfer; nil when it was off (the devices' images aren't saved)
@@ -1763,9 +2045,12 @@ extension MemoryBus {
                    myarcMemory: myarcMemory.isEnabled ? myarcMemory.savedState : nil,
                    corcompMemory: corcompMemory.isEnabled ? corcompMemory.savedState : nil,
                    horizon: horizon.isEnabled ? horizon.savedState : nil,
+                   pgram: pgram.isEnabled ? pgram.savedState : nil,
+                   hsgpl: hsgpl.isEnabled ? hsgpl.savedState : nil,
                    pcodeCard: pcodeCard.isEnabled ? pcodeCard.savedState : nil,
                    rs232Cards: rs232Cards.map { $0.isEnabled ? $0.savedState : nil },
                    thermalPrinter: thermalPrinter.isEnabled ? thermalPrinter.savedState : nil,
+                   hostDevices: hostDevices.isEnabled ? hostDevices.savedState : nil,
                    ide: ide.isEnabled ? ide.savedState : nil,
                    scsi: scsi.isEnabled ? scsi.savedState : nil,
                    cf7: cf7.isEnabled ? cf7.savedState : nil)
@@ -1792,6 +2077,8 @@ extension MemoryBus {
         if let gramKracker = state.gramKracker {
             GRAMKracker.shared.restore(gramKracker)
         }
+        if let saved = state.pgram, pgram.isEnabled { pgram.restore(saved) }
+        if let saved = state.hsgpl, hsgpl.isEnabled { hsgpl.restore(saved) }
         if let myarc = state.myarcMemory, myarcMemory.isEnabled {
             myarcMemory.restore(myarc)
         }
@@ -1818,6 +2105,9 @@ extension MemoryBus {
         }
         if let printer = state.thermalPrinter, thermalPrinter.isEnabled {
             thermalPrinter.restore(printer)
+        }
+        if let devices = state.hostDevices, hostDevices.isEnabled {
+            hostDevices.restore(devices)
         }
     }
 

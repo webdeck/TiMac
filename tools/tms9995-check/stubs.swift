@@ -106,3 +106,11 @@ final class TMS9900CPU {
         pc = chip.readWord(address &+ 2) & 0xfffe
     }
 }
+
+/// Off, as in a Geneve
+final class DebugOpcodes {
+    static let shared = DebugOpcodes()
+    let isOn = false
+    static func name(_ opcode: UInt16) -> String? { nil }
+    func execute(_ opcode: UInt16, at address: UInt16, cpu: TMS9900CPU) {}
+}

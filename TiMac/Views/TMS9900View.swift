@@ -75,6 +75,12 @@ struct TMS9900View: View {
                     }
 
                     CPUTMS9995(model: model)
+                    Spacer().frame(height: 20)
+
+                    TMS9900CycleCounter(model: model)
+                    TMS9900StepBack(model: model)
+
+                    TMS9900DebugLog(model: model)
                 }
 
                 Spacer()
@@ -126,6 +132,82 @@ struct TMS9995Rows: View {
 }
 
 
+/// Counts cycles between two addresses, running or stepped.
+private struct TMS9900CycleCounter: View {
+    @Bindable var model: TMS9900ViewModel
+
+    var body: some View {
+        let results = model.cycleResults
+        HStack {
+            Toggle("Count Cycles", isOn: $model.isCountingCycles)
+                .help("Count CPU cycles from the first address until the second is reached")
+            Text("From:").bold()
+            HexField(value: $model.cycleStart, isEditable: true)
+            Text("To:").bold()
+            HexField(value: $model.cycleEnd, isEditable: true)
+            Button("Clear") { model.clearCycleCounter() }
+                .disabled(results.count == 0)
+            Spacer()
+        }
+        Text(verbatim: "Last \(results.last)  Min \(results.minimum)  Max \(results.maximum)  Average \(results.average)  Count \(results.count)")
+            .foregroundColor(model.isCountingCycles ? .primary : .secondary)
+    }
+}
+
+
+/// Records what the CPU does, so Step Back can undo it.
+private struct TMS9900StepBack: View {
+    @Bindable var model: TMS9900ViewModel
+
+    var body: some View {
+        HStack {
+            Toggle("Record for Step Back", isOn: $model.isRecordingUndo)
+                .notOnGeneve()
+                .help("Keep what the last million instructions changed. Sound, speech, disks, the timer and the screen's timing aren't undone.")
+            Text(verbatim: model.stepBackNote ?? "")
+                .foregroundColor(.secondary)
+                .lineLimit(1)
+                .truncationMode(.middle)
+                .help(model.stepBackNote ?? "")
+            Spacer()
+        }
+    }
+}
+
+
+/// What the program printed with Classic99's c99_dbg, while Settings > Emulator has the opcodes on.
+private struct TMS9900DebugLog: View {
+    let model: TMS9900ViewModel
+    @AppStorage(DebugOpcodes.enabledKey) private var isOn = false
+    @State private var isShowingLog = false
+
+    var body: some View {
+        if (isOn) {
+            HStack {
+                Text("Debug Log:").bold()
+                Text(verbatim: model.debugLog.last ?? "").lineLimit(1)
+                Spacer()
+                Button("Show") { isShowingLog = true }
+                    .disabled(model.debugLog.isEmpty)
+                    .popover(isPresented: $isShowingLog) {
+                        ScrollView {
+                            Text(verbatim: model.debugLog.joined(separator: "\n"))
+                                .font(.body.monospaced())
+                                .textSelection(.enabled)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding()
+                        }
+                        .defaultScrollAnchor(.bottom)
+                        .frame(width: 480, height: 300)
+                    }
+                Button("Clear") { model.clearDebugLog() }
+                    .disabled(model.debugLog.isEmpty)
+            }
+        }
+    }
+}
+
+
 private struct CPUStatusBits: View {
     let model: TMS9900ViewModel
 
@@ -151,6 +233,12 @@ private struct TMS9900RunButtons: View {
             } label: { RunButtonLabel(isPause: false) }
             .labelStyle(.iconOnly)
         }
+        Button("Step Back", systemImage: "backward.end.fill") {
+            model.stepBack()
+        }
+        .disabled(!model.canStepBack)
+        .labelStyle(.iconOnly)
+        .help("Step Back: undo the last instruction (turn on Record for Step Back first)")
         Button("Step", systemImage: "forward.end.fill") {
             model.step();
         }
