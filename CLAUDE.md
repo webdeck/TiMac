@@ -34,6 +34,7 @@ A TI-99/4A home computer emulator for macOS, written in Swift and SwiftUI.
 | TI Disk Controller | `HFDC/TIDiskController.swift`, `WDFDC.swift` | Ported from MAME `ti_fdc.cpp` and `wd_fdc.cpp` (FD1771, WD2793, WD1773, WD1770/1772); shares the HFDC's drives, see below |
 | CorComp Disk Controller, Rev A | `HFDC/CorCompDiskController.swift` | Ported from MAME `cc_fdc.cpp` (WD2793, Rev A WD1773, on-card 9901); shares the HFDC's drives |
 | Myarc Disk Controller (DDCC-1) | `HFDC/MyarcDiskController.swift` | Ported from MAME `myarcfdc.cpp` (WD1770/WD1772); shares the HFDC's drives |
+| SNUG BwG Disk Controller | `BwGDiskController.swift` | Ported from MAME `bwg.cpp` (WD1773, MM58274C clock); shares the HFDC's drives |
 | Myarc HFDC | `HFDC/MyarcHFDC.swift`, `HDC9234.swift`, `MM58274C.swift` | Ported from MAME `hfdc.cpp`, `hdc92x4.cpp`, `fdc_pll.cpp`, `mm58274c.cpp`; drives and formats below |
 | Grommy2 | `Grommy2.swift` | Replaces the system GROMs (Erik Piehl); a Swift model of its documented behavior, not its firmware. Runs TePhOS 9t9. See `docs/grommy2.md` |
 | StrangeCart | `StrangeCartBoard.swift` | Erik Piehl's ARM cartridge; a Swift model of its images (SC21 from the user's `firmware-*.bin` and flash image), mailbox at >7FF0, SCD1 folder, GRAM. No StrangeBASIC. See `docs/strangecart.md` |
@@ -56,7 +57,7 @@ Details per area live in `docs/`. Read the file before working in that area, and
 | Grommy2 board, TePhOS 9t9 install, flash file | `docs/grommy2.md` |
 | StrangeCart board, SC21 images, mailbox, SCD1 | `docs/strangecart.md` |
 | GRAM Kracker (switches, pass-through, loader ROM, GRAM file) | `docs/gramkracker.md` |
-| Disk controllers (FD1771, CorComp, Myarc DDCC-1, HFDC), disk formats, CHD, title bar lights, Quick Look | `docs/disks.md` |
+| Disk controllers (FD1771, CorComp, Myarc DDCC-1, BwG, HFDC), disk formats, CHD, title bar lights, Quick Look | `docs/disks.md` |
 | Folder disks (FIAD): a Mac folder in DSK/WDS drives, two-way copying, open-file detection, BASIC source, format refusal | `docs/folder-disks.md` |
 | Disk Explorer (catalog, file decoders, import/rename/delete, sectors, track, log) | `docs/disk-explorer.md` |
 | E/A option 3 and 5 programs straight into memory (linking, E/A utilities, start state), assembly and GPL symbols in the debugger | `docs/object-files.md` |

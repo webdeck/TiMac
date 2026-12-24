@@ -16,7 +16,7 @@ A Mac folder in DSK1–4 or WDS1–3. TiMac lays its files out as a real TI file
 
 - **Floppy:** a V9T9 sector dump in memory, in the smallest two-sided format the controller reads that fits: TI 40×9; CorComp and Myarc 40×18, 80×18; HFDC also 80×36.
 - **Hard disk:** an uncompressed CHD in Caches/Folder Disks, made again at each insert, deleted at eject and (after a crash) at launch.
-- **Subfolders:** any depth on a hard disk. On an HFDC floppy up to three, with only files in them. The TI, CorComp and Myarc DDCC-1 DSRs don't read directories (tested: `DSK1.DIR.FILE` fails on the DDCC-1), so they're left out, with a message.
+- **Subfolders:** any depth on a hard disk. On an HFDC floppy up to three, with only files in them. The TI, CorComp, BwG and Myarc DDCC-1 DSRs don't read directories (tested: `DSK1.DIR.FILE` fails on the DDCC-1), so they're left out, with a message.
 - **Too big** is refused, with the reason. With the HFDC, TiMac offers WDS1–3. Files past 127 in one hard disk folder are left out, with a message.
 - Hidden files, packages and symbolic links are skipped. The same folder, or one inside or around it, can't be in two drives.
 - Changing the disk controller makes the floppies again.
@@ -42,7 +42,7 @@ Once a second, if either side changed and:
 
 | Card | Where | Open |
 |---|---|---|
-| TI, CorComp | VDP buffers after the address in >8370, 518 bytes a file | first byte of the name isn't 0 |
+| TI, CorComp, BwG | VDP buffers after the address in >8370, 518 bytes a file | first byte of the name isn't 0 |
 | Myarc DDCC-1 | card RAM >1D8 + >108k | drive number 1–4, 7 bytes before the name |
 | HFDC | buffer RAM >3D5E − >252k | >FF, or >FE once written to |
 

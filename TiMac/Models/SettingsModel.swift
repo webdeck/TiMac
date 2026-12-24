@@ -885,6 +885,7 @@ enum DiskController: String, CaseIterable, Identifiable {
     case corcomp
     case corcompRevA
     case myarcDDCC
+    case bwg
     case hfdc
 
     static let defaultsKey = "DiskController"
@@ -898,6 +899,7 @@ enum DiskController: String, CaseIterable, Identifiable {
         case .corcomp: return "CorComp Disk Controller"
         case .corcompRevA: return "CorComp Disk Controller Rev A"
         case .myarcDDCC: return "Myarc Disk Controller"
+        case .bwg: return "BwG Disk Controller"
         case .hfdc: return "Myarc HFDC"
         }
     }
@@ -909,6 +911,7 @@ enum DiskController: String, CaseIterable, Identifiable {
         case .tiFDC: return TIDiskController.driveCount
         case .corcomp, .corcompRevA: return CorCompDiskController.driveCount
         case .myarcDDCC: return MyarcDiskController.driveCount
+        case .bwg: return BwGDiskController.driveCount
         case .hfdc: return MyarcHFDC.floppyCount
         }
     }

@@ -12,7 +12,7 @@ enum SetupSummary {
     private static let consoleTitles = ["ti99_4a": "TI-99/4A", "ti99_4qi": "TI-99/4QI", "ti99_4": "TI-99/4"]
     private static let vdpTitles = ["builtIn": "Built-in TMS9918A", "tms9918": "TMS9918", "tms9918a": "TMS9918A",
                                     "f18a": "F18A", "pico9918": "PICO9918", "pico9918Pro": "PICO9918 PRO"]
-    private static let controllerTitles = ["none": "None", "tiFDC": "TI Disk Controller", "corcomp": "CorComp Disk Controller", "corcompRevA": "CorComp Disk Controller Rev A", "myarcDDCC": "Myarc Disk Controller", "hfdc": "Myarc HFDC"]
+    private static let controllerTitles = ["none": "None", "tiFDC": "TI Disk Controller", "corcomp": "CorComp Disk Controller", "corcompRevA": "CorComp Disk Controller Rev A", "myarcDDCC": "Myarc Disk Controller", "bwg": "BwG Disk Controller", "hfdc": "Myarc HFDC"]
     /// The app's media bookmark keys (EmulatorStateModel.mediaKeys), as the drives they fill
     private static let mediaNames: [(key: String, name: String)] = (1...4).map { ("HFDCFloppyBookmark\($0)", "DSK\($0)") }
         + (1...3).map { ("HFDCHardDiskBookmark\($0)", "WDS\($0)") }

@@ -1,4 +1,4 @@
-# Disk controllers (TI Disk Controller, CorComp, Myarc DDCC-1, Myarc HFDC)
+# Disk controllers (TI Disk Controller, CorComp, Myarc DDCC-1, SNUG BwG, Myarc HFDC)
 
 The Disk Explorer is in `docs/disk-explorer.md`; `tools/tipi-to-chd.py` in `docs/tipi.md`.
 
@@ -23,6 +23,11 @@ The Disk Explorer is in `docs/disk-explorer.md`; `tools/tipi-to-chd.py` in `docs
   - Settings: the chip, the Turbo switch (`MyarcDDCCTurbo`, SW2; only read by the DSR) and four head step pickers (`MyarcDDCCHeadStep`, SW1, bit n = DSKn+1: 6 ms, or 20 ms on the WD1770 / 2 ms on the WD1772), read live.
   - Skipped: MAME's AMA/AMB/AMC decode option, which matters only on a system with more than 64K of address space.
   - Tested (WD1770, XB SAVE/OLD): SSSD, 40-track DSDD, 80-track DSSD and 80-track DSDD work; high density fails (I/O ERROR 66), so only HD disks are flagged. The WD1772 reads the WD1770's disks and writes SSSD and 80-track DSDD. DSK1's switch reads 1 at TB >110E with 6 ms and 0 with 20 ms. A saved state restores.
+- **SNUG BwG Disk Controller**, `BwGDiskController.swift` (outside `HFDC/`, so not in the Quick Look extension), ported from MAME `bwg.cpp`: a WD1773 at 8 MHz, DSR `bwg_dsr.u15` from `ti99_bwg.zip` (32K, four banks by CRU bits 11 and 15), 2K of RAM at >5C00 (bit 13), and an MM58274C clock at >5FE0 in place of the chip's ports (bit 14).
+  - Motor monoflop and wait states as the TI Disk Controller's. The CPU waits on >5FF7 or >5FFF, the odd byte the console's multiplexer takes first, so `getWord` and `setWord` go odd then even.
+  - The clock's week starts on Monday, as the DSR's day names do. MAME's starts on Sunday and shows Friday on a Thursday.
+  - DIP switches (Settings, read by the DSR at reset): `BwGSlowStep`, `BwGShowClock` (date and time on the title screen), `BwGDrives` (1-4).
+  - The DSR dates files it writes, and its open files are in VDP RAM as the TI card's.
 - **HFDC (Myarc Hard and Floppy Disk Controller):** CRU >1100 (bit address `0x0880`), DSR ROM `hfdc_dsr.u34` from `ti99_hfdc.zip` (16 KB, four 4 KB pages). The default disk controller; changing it in Settings resets the console.
   - Four floppy drives (DSK1–4) and three MFM hard disks (WDS1–3), inserted from the **Disks** menu and restored at launch through read-write bookmarks (`HFDCFloppyBookmarkN`, `HFDCHardDiskBookmarkN`). `DiskDrivesModel` owns the files; disk swaps are hot (no reset), applied on the CPU thread through `TMS9900CPU.performAtInstructionBoundary`.
   - It's a bit-level port: the HDC9234 reads and writes flux (floppies, `FloppyDrive.swift`, from MAME `floppy.cpp`) and encoded track words (hard disks, `MFMHardDisk.swift`, from `mfmhd.cpp`/`mfm_hd.cpp`). MAME's structure and state names are kept so they can be compared.

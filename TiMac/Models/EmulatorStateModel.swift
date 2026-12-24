@@ -61,6 +61,8 @@ struct EmulatorSnapshot: Codable {
     var corcomp: CorCompDiskController.SavedState?
     /// The Myarc Disk Controller, if it's fitted (absent in older files)
     var myarcDDCC: MyarcDiskController.SavedState?
+    /// The BwG Disk Controller, if it's fitted (absent in older files)
+    var bwg: BwGDiskController.SavedState?
     var tipi: TIPIDSR.SavedState?
     /// The MBX, if it's plugged in (absent in older files)
     var mbx: MBXConsole.State?
@@ -206,6 +208,7 @@ final class EmulatorStateModel {
                 hfdc: bus.hfdc.savedState, tiFDC: bus.tiFDC.savedState,
                 corcomp: [bus.corcomp, bus.corcompRevA].first(where: \.isEnabled)?.savedState,
                 myarcDDCC: bus.myarcDDCC.isEnabled ? bus.myarcDDCC.savedState : nil,
+                bwg: bus.bwg.isEnabled ? bus.bwg.savedState : nil,
                 tipi: (bus.dsrMemory[TIPIDSR.cruAddress] as? TIPIDSR)?.savedState,
                 mbx: MBX.shared.savedState, sid: SIDMaster99.shared.savedState,
                 forti: FORTi.shared.savedState,
@@ -426,6 +429,7 @@ final class EmulatorStateModel {
             if let state = snapshot.corcomp, let card = [bus.corcomp, bus.corcompRevA].first(where: \.isEnabled) {
                 card.restore(state)
             }
+            if let state = snapshot.bwg, bus.bwg.isEnabled { bus.bwg.restore(state) }
             if let state = snapshot.myarcDDCC, bus.myarcDDCC.isEnabled {
                 bus.myarcDDCC.restore(state)
             }

@@ -557,6 +557,7 @@ class MemoryBus {
     /// The CorComp cards, fitted at >1100 likewise
     let corcomp: CorCompDiskController
     let corcompRevA: CorCompDiskController
+    let bwg: BwGDiskController
     /// The Myarc Disk Controller (DDCC-1), fitted at >1100 likewise
     let myarcDDCC: MyarcDiskController
     /// The Myarc memory card (a memory expansion choice) and the Horizon RAMdisk, each at its CRU base
@@ -621,6 +622,7 @@ class MemoryBus {
         self.tiFDC = TIDiskController(hfdc: hfdc)
         self.corcomp = CorCompDiskController(hfdc: hfdc, revA: false)
         self.corcompRevA = CorCompDiskController(hfdc: hfdc, revA: true)
+        self.bwg = BwGDiskController(hfdc: hfdc)
         self.myarcDDCC = MyarcDiskController(hfdc: hfdc)
         mainMemory.ramboCards = [horizon, ide, pgram, hsgpl]
 
@@ -656,11 +658,13 @@ class MemoryBus {
         tiFDC.resetCard()
         corcomp.resetCard()
         corcompRevA.resetCard()
+        bwg.resetCard()
         myarcDDCC.resetCard()
         hfdc.isEnabled = (controller == .hfdc)
         tiFDC.isEnabled = (controller == .tiFDC)
         corcomp.isEnabled = (controller == .corcomp)
         corcompRevA.isEnabled = (controller == .corcompRevA)
+        bwg.isEnabled = (controller == .bwg)
         myarcDDCC.isEnabled = (controller == .myarcDDCC)
         if (TIPIDSR.cruAddress != MyarcHFDC.cruAddress) {
             dsrMemory[MyarcHFDC.cruAddress] = diskCard(controller)
@@ -791,6 +795,7 @@ class MemoryBus {
         case .tiFDC: return tiFDC
         case .corcomp: return corcomp
         case .corcompRevA: return corcompRevA
+        case .bwg: return bwg
         case .myarcDDCC: return myarcDDCC
         case .hfdc, .none: return hfdc
         }
@@ -813,6 +818,7 @@ class MemoryBus {
             ObjectFileModel.shared.romsChanged()
         }
         corcompRevA.loadDSR()
+        bwg.loadDSR()
         myarcDDCC.loadDSR()
         myarcMemory.loadDSR()
         corcompMemory.loadDSR(preferred: SettingsModel.getCorCompMemVersion())
@@ -845,6 +851,8 @@ class MemoryBus {
             corcomp.advance(cycles: cycles)
         } else if (corcompRevA.isEnabled) {
             corcompRevA.advance(cycles: cycles)
+        } else if (bwg.isEnabled) {
+            bwg.advance(cycles: cycles)
         } else if (myarcDDCC.isEnabled) {
             myarcDDCC.advance(cycles: cycles)
         }
@@ -1262,6 +1270,7 @@ class MemoryBus {
         case is TIDiskController: return "TI Disk Controller"
         case let card as CorCompDiskController: return card.name
         case let card as MyarcDiskController: return card.name
+        case is BwGDiskController: return "BwG Disk Controller"
         case let card as MyarcMemory: return "Myarc \(card.sizeInKB)K memory"
         case let card as CorCompMemory: return "CorComp \(card.sizeInKB)K memory"
         case is HorizonRAMDisk: return "Horizon RAMdisk"

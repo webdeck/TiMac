@@ -1882,6 +1882,9 @@ struct DiskSettingsView: View {
     @AppStorage(MyarcDiskController.chipKey) var myarcWD1772 = false
     @AppStorage(MyarcDiskController.turboKey) var myarcTurbo = false
     @AppStorage(MyarcDiskController.headStepKey) var myarcHeadStep = 0
+    @AppStorage(BwGDiskController.slowStepKey) var bwgSlowStep = false
+    @AppStorage(BwGDiskController.showClockKey) var bwgShowClock = false
+    @AppStorage(BwGDiskController.drivesKey) var bwgDrives = BwGDiskController.driveCount
 
     /// One drive's two head step switches; the DSR reads them as it runs
     private func corcompHeadStep(_ drive: Int) -> Binding<Int> {
@@ -1962,7 +1965,25 @@ struct DiskSettingsView: View {
                         .fixedSize()
                     }
                 }
-                Text("All the cards sit at CRU >1100, so only one is fitted. The TI Disk Controller (FD1771) has single-density drives DSK1–DSK3 and runs software that programs its chip directly, such as copy-protected disks. The CorComp cards (WD2793, Rev A WD1773) and the Myarc Disk Controller (WD1770 or WD1772) have double-density drives DSK1–DSK4. The Myarc HFDC has floppy drives DSK1–DSK4 and hard disks WDS1–WDS3. Changing this resets the console.")
+                if (diskController == .bwg) {
+                    Picker("Head step:", selection: $bwgSlowStep) {
+                        Text("6 ms").tag(false)
+                        Text("20 ms").tag(true)
+                    }
+                    .automationPickerStyle()
+                    .fixedSize()
+                    Picker("Drives:", selection: $bwgDrives) {
+                        Text("DSK1").tag(1)
+                        ForEach(2...BwGDiskController.driveCount, id: \.self) { Text("DSK1–DSK\($0)").tag($0) }
+                    }
+                    .automationPickerStyle()
+                    .fixedSize()
+                    Toggle("Show date and time", isOn: $bwgShowClock)
+                    Text("The card's DIP switches; it reads them when the console is reset.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Text("All the cards sit at CRU >1100, so only one is fitted. The TI Disk Controller (FD1771) has single-density drives DSK1–DSK3 and runs software that programs its chip directly, such as copy-protected disks. The CorComp cards (WD2793, Rev A WD1773) the Myarc Disk Controller (WD1770 or WD1772) and SNUG's BwG (WD1773) have double-density drives DSK1–DSK4. The Myarc HFDC has floppy drives DSK1–DSK4 and hard disks WDS1–WDS3. Changing this resets the console.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)

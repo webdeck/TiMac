@@ -204,6 +204,7 @@ TiMac supports the following peripherals, configured in the **Settings** window 
   - [TI Single Density Floppy Disk Controller](https://www.ninerpedia.org/wiki/Floppy_Disk_and_Hard_Disk_Controller_Cards#Single-Density_Floppy_Disk_Controller_Card)
   - CorComp Disk Controller (WD2793) and CorComp Disk Controller Rev A (WD1773), double density, DSK1–DSK4
   - Myarc Disk Controller (DDCC-1, WD1770 or WD1772), double density, DSK1–DSK4
+  - SNUG BwG Disk Controller (WD1773), double density, DSK1–DSK4, with a clock that dates files
   - [Myarc Hard and Floppy Disk Controller (HFDC)](https://www.ninerpedia.org/wiki/Floppy_Disk_and_Hard_Disk_Controller_Cards#Myarc_Hard_and_Floppy_Disk_Controller)
 - [TIPI](https://github.com/jedimatt42/tipi/wiki):
   - Running [locally on the Mac](https://github.com/jedimatt42/tipi/blob/main/emulation/local/README.md), or
@@ -863,6 +864,7 @@ TiMac builds on the work of many people and would not be possible without their 
 | `ti_fdc.cpp` | `TIDiskController.swift` | LGPL-2.1+ | Michael Zapf |
 | `cc_fdc.cpp` | `CorCompDiskController.swift` | LGPL-2.1+ | Michael Zapf |
 | `myarcfdc.cpp` | `MyarcDiskController.swift` | LGPL-2.1+ | Michael Zapf |
+| `bwg.cpp` | `BwGDiskController.swift` | LGPL-2.1+ | Michael Zapf |
 | `myarcmem.cpp` | `MyarcMemory.swift` | LGPL-2.1+ | Michael Zapf |
 | `horizon.cpp` | `HorizonRAMDisk.swift` | LGPL-2.1+ | Michael Zapf |
 | `pgram.cpp` | `PGRAMCard.swift` | LGPL-2.1+ | Michael Zapf |
