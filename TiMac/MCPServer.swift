@@ -301,7 +301,7 @@ struct MCPTools {
 
     // MARK: Phase 2: memory, files, control
 
-    static let spaceSchema: [String: Any] = ["type": "string", "enum": ["cpu", "vram", "grom", "physical"], "description": "Address space (default cpu); physical is the Geneve's 2 MB, page * >2000 + offset"]
+    static let spaceSchema: [String: Any] = ["type": "string", "enum": ["cpu", "vram", "grom", "physical"], "description": "Address space (default cpu); physical is the Geneve's 2 MB, page * >2000 + offset, or the TI-99/8's 64K"]
 
     /// Reads `space` without side effects; nil past its end
     static func readByte(_ space: String, _ address: Int) -> UInt8? {
@@ -310,7 +310,7 @@ struct MCPTools {
             let vram = VDP.current.v9938State != nil ? PICO9918VDP.shared.v9938VRAM.bytes : VDP.current.vram.bytes
             return address < vram.count ? vram[address] : nil
         case "physical":
-            return MemoryBus.shared.geneve.flatMap { address < GeneveBoard.physicalSize ? $0.physicalByte(address) : nil }
+            return MemoryBus.shared.board.flatMap { address < $0.physicalSize ? $0.physicalByte(address) : nil }
         case "grom":
             return address <= 0xFFFF ? MemoryBus.shared.gromMemory.getByte(UInt16(address)) : nil
         default:
@@ -420,11 +420,11 @@ struct MCPTools {
                     return
                 }
                 if (space == "physical") {
-                    guard let geneve = MemoryBus.shared.geneve, start + bytes.count <= GeneveBoard.physicalSize else {
-                        reply(text("physical needs the Geneve, and ends at >1FFFFF"), true)
+                    guard let board = MemoryBus.shared.board, start + bytes.count <= board.physicalSize else {
+                        reply(text("physical needs the Geneve (it ends at >1FFFFF) or the TI-99/8 (>FFFF)"), true)
                         return
                     }
-                    for (offset, byte) in bytes.enumerated() { geneve.setPhysicalByte(start + offset, byte) }
+                    for (offset, byte) in bytes.enumerated() { board.setPhysicalByte(start + offset, byte) }
                     AppModel.shared.refreshAllModels(force: true)
                     reply(text("Wrote \(bytes.count) bytes"), false)
                     return
@@ -837,6 +837,7 @@ struct MCPTools {
             lines.append("TMS9995: " + chip.rows.map { "\($0.name) \($0.value)" }.joined(separator: "; "))
         } else {
             lines.append("Keyboard column: \(s.keyboardColumn)")
+            if let chip = s.tms9995 { lines.append("TMS9995: " + chip.rows.map { "\($0.name) \($0.value)" }.joined(separator: "; ")) }
         }
         lines.append("Cards: " + (cards.isEmpty ? "none" : cards.joined(separator: "; ")))
         lines.append("Bits (bit 0 first; R = read, W = written, . = not yet):")

@@ -182,8 +182,8 @@ class TMS9901CRU {
 
     /// A read without breakpoint checks, which run once the bit is known.
     private func readBitUnchecked(_ cruAddress: UInt16, peek: Bool = false) -> Bool {
-        if let geneve = memoryBus.geneve {
-            return readGeneveBit(cruAddress, geneve, peek: peek)
+        if let board = memoryBus.board {
+            return readBoardBit(cruAddress, board, peek: peek)
         }
         // Clock mode is checked before mirrored-bit remapping: bits 1-15 address the 9901's
         // internal clock registers, not its shared INT/P pins. Bits 16-31 (the I/O pins)
@@ -220,8 +220,8 @@ class TMS9901CRU {
         if (Breakpoints.shared.isArmed) {
             Breakpoints.shared.cruWrite(cruAddress, bit)
         }
-        if let geneve = memoryBus.geneve {
-            writeGeneveBit(cruAddress, bit, geneve)
+        if let board = memoryBus.board {
+            writeBoardBit(cruAddress, bit, board)
             return
         }
         if (UndoLog.shared.isOn) { logUndo(cruAddress, bit) }
@@ -246,22 +246,22 @@ class TMS9901CRU {
     }
     
     
-    // MARK: Geneve
+    // MARK: Geneve and TI-99/8
 
-    /// The Geneve decodes the 9901 fully, at bits >000->01F, and wires its pins otherwise. Cards are at
+    /// These decode the 9901 fully, at bits >000->01F, and wire its pins otherwise. Cards are at
     /// >800->FFF; a bit nothing answers reads 0.
-    private func readGeneveBit(_ bit: UInt16, _ geneve: GeneveBoard, peek: Bool) -> Bool {
+    private func readBoardBit(_ bit: UInt16, _ board: ComputerBoard, peek: Bool) -> Bool {
         let bit = bit & 0x0fff
         switch bit {
         case 0:
             return isTimerMode
         case 1...15:
-            if (bit == 8 && !peek && !geneve.runsTISoftware) { KeyboardMatrix.shared.countGeneveScan() }
-            return isTimerMode ? readClockModeBit(bit) : geneve.readPin(bit, isInterruptAsserted: isInterruptLineAsserted(bit), peek: peek)
+            if (bit == 8 && !peek && memoryBus.geneve?.runsTISoftware == false) { KeyboardMatrix.shared.countGeneveScan() }
+            return isTimerMode ? readClockModeBit(bit) : board.readPin(bit, isInterruptAsserted: isInterruptLineAsserted(bit), peek: peek)
         case 16...31:
             // P7-P15 share pins with INT15-INT7; one that was written drives its pin
             if (!wasWritten[Int(bit)] && bit >= 23) {
-                return geneve.readPin(38 - bit, isInterruptAsserted: isInterruptLineAsserted(38 - bit), peek: peek)
+                return board.readPin(38 - bit, isInterruptAsserted: isInterruptLineAsserted(38 - bit), peek: peek)
             }
             return wasWritten[Int(bit)] && getRawBit(bit)
         case 0x800...0xfff:
@@ -274,7 +274,7 @@ class TMS9901CRU {
         }
     }
 
-    private func writeGeneveBit(_ bit: UInt16, _ value: Bool, _ geneve: GeneveBoard) {
+    private func writeBoardBit(_ bit: UInt16, _ value: Bool, _ board: ComputerBoard) {
         let bit = bit & 0x0fff
         switch bit {
         case 0...15:
@@ -284,7 +284,7 @@ class TMS9901CRU {
             }
             writeConsoleBit(bit, value)
         case 16...31:
-            geneve.writePin(Int(bit) - 16, value)
+            board.writePin(Int(bit) - 16, value)
         case 0x800...0xfff:
             if ((bit & 0x007f) == 0) {
                 memoryBus.updateActiveDSR(cruAddress: bit, cruBit: value)
@@ -402,7 +402,7 @@ class TMS9901CRU {
     /// A name for console bit 0-31: the 9901 pin and what the TI-99/4A wires to it. The "reads"
     /// bits are mirrors (`cruConsoleBitRemapper`).
     static func consoleBitName(_ consoleBit: UInt16) -> String {
-        if (MemoryBus.shared.geneve != nil) { return GeneveBoard.pinName(consoleBit) }
+        if let board = MemoryBus.shared.board { return board.pinName(consoleBit) }
         let names = ["Clock mode", "INT1 peripheral", "INT2 VDP", "INT3 timer, key row 0",
                      "INT4 key row 1", "INT5 key row 2", "INT6 key row 3", "INT7 key row 4",
                      "INT8 key row 5", "INT9 key row 6", "INT10 key row 7", "INT11 (reads bit 27)",

@@ -34,7 +34,7 @@ class SAMSMemory: PagedCardRAM {
 
     /// The SGCPU has its own, always 1 MB
     static var fittedSize: Int { Console.current.isSGCPU ? 1 : SettingsModel.getSAMSSize() }
-    var isEnabled: Bool = Console.current.isSGCPU || SettingsModel.getSAMSEnabled()
+    var isEnabled: Bool = Console.current.isSGCPU || (SettingsModel.getSAMSEnabled() && !Console.current.isTI998)
 
     /// The card's size in megabytes, one of `sizesInMB`. Changing it keeps the RAM and the
     /// registers; pages past the new size wrap. Read without a lock on the CPU thread.

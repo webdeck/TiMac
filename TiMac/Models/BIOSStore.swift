@@ -23,7 +23,7 @@ final class BIOSStore {
 
     /// A MAME ROM set: one zip.
     enum ROMSet: CaseIterable {
-        case console, console4QI, console4EV, console4P, console4, evpc, geneve, genmod, speech, tiFDC, corcomp, corcompRevA, myarcDDCC, bwg, hfdc, tipi, gkracker, myarcMem, corcompMem, pcode, mbx, rs232, thermal, cf7, nanoPEB, scsi, scsi16
+        case console, console4QI, console4EV, console4P, console4, console8, evpc, geneve, genmod, speech, tiFDC, corcomp, corcompRevA, myarcDDCC, bwg, hfdc, tipi, gkracker, myarcMem, corcompMem, pcode, mbx, rs232, thermal, cf7, nanoPEB, scsi, scsi16
 
         var zipName: String {
             switch self {
@@ -33,6 +33,7 @@ final class BIOSStore {
             case .evpc:    return "ti99_evpc.zip"
             case .console4P: return "ti99_4p.zip"
             case .console4: return "ti99_4.zip"
+            case .console8: return "ti99_8.zip"
             case .geneve:  return "geneve.zip"
             case .genmod:  return "genmod.zip"
             case .speech:  return "ti99_speech.zip"
@@ -65,6 +66,7 @@ final class BIOSStore {
             case .evpc:    return "EVPC"
             case .console4P: return "SGCPU (TI-99/4P)"
             case .console4: return "TI-99/4 ROM and GROMs"
+            case .console8: return "TI-99/8 ROMs and GROMs"
             case .geneve:  return "Geneve 9640 boot ROMs"
             case .genmod:  return "Geneve GenMod boot ROMs"
             case .speech:  return "Speech Synthesizer"
@@ -112,6 +114,16 @@ final class BIOSStore {
         case bwgDSR
         case grom1EV, evpcDSR
         case console4PHigh, console4PLow
+        case console8ROM0, console8ROM1, console8Pascal
+        // By the port each library is at
+        case grom0F830, grom1F830, grom2F830, grom0F860, grom1F860, grom2F860
+        case grom0F840, grom1F840, grom2F840, grom3F840, grom4F840, grom5F840, grom6F840, grom7F840
+        case grom0F850, grom1F850, grom2F850, grom3F850, grom4F850, grom5F850, grom6F850, grom7F850
+
+        /// The TI-99/8's libraries of GROMs, beside the system's
+        static let speechGROMs8: [ROM] = [.grom0F840, .grom1F840, .grom2F840, .grom3F840, .grom4F840, .grom5F840, .grom6F840, .grom7F840]
+        static let pascalGROMs8: [ROM] = [.grom0F850, .grom1F850, .grom2F850, .grom3F850, .grom4F850, .grom5F850, .grom6F850, .grom7F850]
+        static let pascalGROMs8b: [ROM] = [.grom0F860, .grom1F860, .grom2F860]
         case hfdcDSR
         case tipiDSR
         case gkrackerLoader
@@ -134,6 +146,9 @@ final class BIOSStore {
             case .grom1EV: return .console4EV
             case .evpcDSR: return .evpc
             case .console4PHigh, .console4PLow: return .console4P
+            case .console8ROM0, .console8ROM1, .console8Pascal, .grom0F830, .grom1F830, .grom2F830, .grom0F860, .grom1F860, .grom2F860,
+                 .grom0F840, .grom1F840, .grom2F840, .grom3F840, .grom4F840, .grom5F840, .grom6F840, .grom7F840,
+                 .grom0F850, .grom1F850, .grom2F850, .grom3F850, .grom4F850, .grom5F850, .grom6F850, .grom7F850: return .console8
             case .console4High, .console4Low, .grom0_4, .grom1_4, .grom2_4: return .console4
             case .geneveBoot098, .geneveBoot100, .geneveBoot200: return .geneve
             case .genmodBoot100, .genmodBoot200: return .genmod
@@ -193,6 +208,31 @@ final class BIOSStore {
             case .evpcDSR: return "evpc_dsr.u21"
             case .console4PHigh: return "sgcpu_hb.bin"
             case .console4PLow: return "sgcpu_lb.bin"
+            case .console8ROM0: return "rom0.u4"
+            case .console8ROM1: return "rom1.u25"
+            case .console8Pascal: return "pascal.u25a"
+            case .grom0F830: return "g0_f830.bin"
+            case .grom1F830: return "g1_f830.bin"
+            case .grom2F830: return "g2_f830.bin"
+            case .grom0F840: return "g0_f840.bin"
+            case .grom1F840: return "g1_f840.bin"
+            case .grom2F840: return "g2_f840.bin"
+            case .grom3F840: return "g3_f840.bin"
+            case .grom4F840: return "g4_f840.bin"
+            case .grom5F840: return "g5_f840.bin"
+            case .grom6F840: return "g6_f840.bin"
+            case .grom7F840: return "g7_f840.bin"
+            case .grom0F850: return "g0_f850.bin"
+            case .grom1F850: return "g1_f850.bin"
+            case .grom2F850: return "g2_f850.bin"
+            case .grom3F850: return "g3_f850.bin"
+            case .grom4F850: return "g4_f850.bin"
+            case .grom5F850: return "g5_f850.bin"
+            case .grom6F850: return "g6_f850.bin"
+            case .grom7F850: return "g7_f850.bin"
+            case .grom0F860: return "g0_f860.bin"
+            case .grom1F860: return "g1_f860.bin"
+            case .grom2F860: return "g2_f860.bin"
             case .hfdcDSR:     return "hfdc_dsr.u34"
             case .tipiDSR:     return "tipidsr.u2"
             case .gkrackerLoader: return "gkracker.bin"
@@ -251,6 +291,31 @@ final class BIOSStore {
             case .evpcDSR: return ["6e8060f86e3bb9c36f244d88825e3fe237bfe9a9"]
             case .console4PHigh: return ["35e585b2dcd3f2a0005bebb15ede6c5b8c787366"]
             case .console4PLow: return ["dec141fe2eea0b930859cbe1ebd715ac29fa8ecb"]
+            case .console8ROM0: return ["13190c5e834baa9c0a70066b566cfcef438ed88a"]
+            case .console8ROM1: return ["42c6aed44802cfabdd26b565d6e5ddfcd689f11e"]
+            case .console8Pascal: return ["32212ce6426ceccbff73d342d4a3ef699c0ae1e4"]
+            case .grom0F830: return ["7327095bf4f390476e69d9fd8424e98ea1f2325a"]
+            case .grom1F830: return ["19be8a07d674bc7554c2bc9c7a5725d81e888e6e"]
+            case .grom2F830: return ["f65e0fcb2c63e230b4a9563c72f91259b94ce955"]
+            case .grom0F840: return ["4b5ef7f1aa43a87e7ae4f02090944be5c39b1f26"]
+            case .grom1F840: return ["bb95befa2ffba2cc17ac437386e069e8ff621248"]
+            case .grom2F840: return ["17063e33ee8709d0df8030f38bb92c4322d55e1e"]
+            case .grom3F840: return ["119b6df9211b5399245e017721fc51b88b60879f"]
+            case .grom4F840: return ["dcb044f71d7f8a165b41f39e35a368d8f2d63b67"]
+            case .grom5F840: return ["dff714da68de352db93fba309db8e5a8ae7cab1a"]
+            case .grom6F840: return ["e927d8b3f8b32aa4fb9f7d080d5262c566a77fc7"]
+            case .grom7F840: return ["1e6f9f8ec7df4b997a7579be742d0a7d54bc8763"]
+            case .grom0F850: return ["cf15912d6dae5a450e0cfd796aa36ea5e521dc56"]
+            case .grom1F850: return ["d5884bb2af21c8027311478ee506beac6f46203d"]
+            case .grom2F850: return ["03826882ce10fb5a6b3a9ccc85d3d1fe51979d0b"]
+            case .grom3F850: return ["fdbe163773b8a30fa6b9508e679be6fa4f99bf7a"]
+            case .grom4F850: return ["5ab06aa75ca694b1035ce5ac0bebacc928721388"]
+            case .grom5F850: return ["44b2cef29c2d5304a0dcfedbdcdf9f21f2201bf9"]
+            case .grom6F850: return ["e29049f0597d5de0bfd5c9c7bfea902abe858010"]
+            case .grom7F850: return ["75e87123efde885e27dd749e07cb189eb2cc45a8"]
+            case .grom0F860: return ["b89957fbff094b758746391a69dea6907c66b950"]
+            case .grom1F860: return ["4695b7f979f59a01ec16c55e4587c3379482b658"]
+            case .grom2F860: return ["6ffe501981a1112be1af596a489d96e287fc6be5"]
             case .hfdcDSR:     return ["11df2ecef51de6f543e4eaf8b2529d3e65d0bd59"]
             case .gkrackerLoader: return ["a3bd5257c63e190800921b52dbe3ffa91ad91113"]
             case .myarcMemDSR: return ["4dc7fdfa46842957bcbb0cf2c37764e4bb6d877a"]
@@ -590,7 +655,7 @@ final class BIOSStore {
     static func runFolderPanel() -> URL? {
         let panel = NSOpenPanel()
         panel.title = "Choose the TI-99/4A ROM Folder"
-        panel.message = "Choose the folder with MAME's TI-99/4A ROM sets: ti99_4a.zip, and optionally ti99_4qi.zip, ti99_4ev.zip and ti99_evpc.zip, ti99_4p.zip, ti99_4.zip, geneve.zip, genmod.zip, ti99_speech.zip, ti99_fdc.zip, ti99_hfdc.zip, ti99_tipi.zip, ti99_gkracker.zip, ti99_pcode.zip, ti99_rs232.zip, ti99_thermal.zip and ti99_whtscsi.zip, or ti99_complete.zip."
+        panel.message = "Choose the folder with MAME's TI-99/4A ROM sets: ti99_4a.zip, and optionally ti99_4qi.zip, ti99_4ev.zip and ti99_evpc.zip, ti99_4p.zip, ti99_4.zip, ti99_8.zip, geneve.zip, genmod.zip, ti99_speech.zip, ti99_fdc.zip, ti99_hfdc.zip, ti99_tipi.zip, ti99_gkracker.zip, ti99_pcode.zip, ti99_rs232.zip, ti99_thermal.zip and ti99_whtscsi.zip, or ti99_complete.zip."
         panel.prompt = "Choose"
         panel.canChooseDirectories = true
         panel.canChooseFiles = false

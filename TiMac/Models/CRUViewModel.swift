@@ -94,7 +94,7 @@ struct CRUSnapshot: Equatable {
             snapshot.isInterruptRequested = cru.isInterruptRequested
             snapshot.interruptLines = cru.interruptLineBits
             snapshot.interruptMask = cru.interruptMask
-            snapshot.keyboardColumn = cru.keyboardColumn()
+            snapshot.keyboardColumn = cpu.memory.ti998?.keyboardColumn ?? cru.keyboardColumn()
             snapshot.geneveJoystick = cpu.memory.geneve?.joystick
             snapshot.tms9995 = cpu.tms9995.map(TMS9995Display.init)
             snapshot.devices = cpu.memory.installedCRUDevices

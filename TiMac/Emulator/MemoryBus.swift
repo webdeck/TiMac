@@ -384,8 +384,8 @@ class MainMemoryPool: OverlayedModuleMemoryPool {
 
     // When enabled, the SuperAMS supplies the expansion RAM at >2000->3FFF and >A000->FFFF
     let sams: SAMSMemory
-    /// The Geneve's board when it's the machine emulated: its memory shows in this pool's place
-    @ReadByWindows var geneve: GeneveBoard?
+    /// The TMS9995 when it's in the machine emulated: what it sees shows in this pool's place
+    @ReadByWindows var chip: TMS9995?
     /// Otherwise a card that does (the Myarc card, the Horizon's 32K), or nil for the console's 32K
     var cardRAM: ExpansionRAM? = nil
     /// Cards whose RAMBO mode maps RAM over the cartridge at >6000->7FFF (the Horizon, the IDE card)
@@ -435,8 +435,8 @@ class MainMemoryPool: OverlayedModuleMemoryPool {
     }
     
     override func getByte(_ address: UInt16) -> UInt8 {
-        // The TI's bus never gets here on a Geneve, only the Memory Explorer
-        if let geneve { return geneve.chip.peek(address) }
+        // A board's CPU never gets here, only the Memory Explorer
+        if let chip { return chip.peek(address) }
         if (address >= 0x6000 && address < 0x8000) {
             // RAMBO pages drive the bus after the cartridge port (MAME's datamux order)
             for card in ramboCards {
@@ -598,13 +598,19 @@ class MemoryBus {
     
     @ReadByWindows private(set) var module: Module?
 
-    /// The Geneve's board, which then takes every CPU access (`Console.select` changes it, on the CPU thread)
-    @ReadByWindows var geneve: GeneveBoard? {
+    /// The Geneve's or TI-99/8's board, which then takes every CPU access (`Console.select` changes it, on the CPU thread)
+    @ReadByWindows var board: ComputerBoard? {
         didSet {
-            mainMemory.geneve = geneve
+            geneve = board as? GeneveBoard
+            ti998 = board as? TI998Board
+            chip = board?.chip
+            mainMemory.chip = chip
             gromMemory.geneve = geneve
         }
     }
+    @ReadByWindows private(set) var geneve: GeneveBoard?
+    @ReadByWindows private(set) var ti998: TI998Board?
+    @ReadByWindows private var chip: TMS9995?
     
     /// The VDP fitted (`VDP.select` changes it, on the CPU thread).
     var vdp: VideoDisplayProcessor = VDP.current
@@ -810,13 +816,13 @@ class MemoryBus {
         if (hidden && activeDSRMemory === horizon) { activeDSRMemory = nil }
     }
 
-    /// The Geneve's accesses come from `GeneveBoard`, without the instruction
-    private var genevePC: UInt16? { geneve == nil ? nil : TMS9900CPU.shared.instrPC }
+    /// A board's accesses come without the instruction
+    private var boardPC: UInt16? { board == nil ? nil : TMS9900CPU.shared.instrPC }
 
-    /// Also the disk controllers, TIPI, Speech Synthesizer and sound cards work on a Geneve, not these others.
+    /// Also the disk controllers, TIPI, Speech Synthesizer and sound cards work on a Geneve and a TI-99/8, not these others.
     private func fit(_ card: DSRMemoryPool, _ enable: Bool) {
         // Those that plug into a console's side or replace the SGCPU's own RAM or GROMs don't fit the SGCPU.
-        let enable = enable && (geneve == nil || card is RS232Card || card === horizon || card === ide || card === scsi)
+        let enable = enable && (board == nil || card is RS232Card || card === horizon || card === ide || card === scsi)
             && !(Console.current.isSGCPU && [myarcMemory, corcompMemory, pgram, cf7, thermalPrinter].contains { $0 === card })
         if enable, let other = dsrMemory[card.cruAddress], other.isEnabled || other is TIPIDSR {
             MemoryBus.logger.warning("MemoryBus: CRU >\((card.cruAddress * 2).hex()) is taken; \(Self.cruDeviceName(card)) not fitted")
@@ -831,7 +837,7 @@ class MemoryBus {
 
     /// The fitted cards with RAM of their own, for the Memory Explorer.
     var pagedCards: [PagedCardRAM] {
-        if let geneve { return [geneve] }
+        if let board { return [board] }
         var cards: [PagedCardRAM] = []
         if (sams.isEnabled) { cards.append(sams) }
         if (myarcMemory.isEnabled) { cards.append(myarcMemory) }
@@ -886,13 +892,23 @@ class MemoryBus {
         JoystickPortDevice.plugIn()
     }
     
+    /// Nanoseconds the cards haven't been given yet, on a TI-99/8
+    private var cardTimeLeft: UInt64 = 0
+
     /// Clocks the cards that run in emulated time; called by the CPU after each instruction.
     @inline(__always)
     func advancePeripherals(cycles: Int) {
         if (HeatMap.shared.isRecording) {
             HeatMap.shared.advance(cycles: cycles)
         }
-        geneve?.advance(cycles: cycles)
+        board?.advance(cycles: cycles)
+        var cycles = cycles
+        if (ti998 != nil) {
+            // The cards count the 4A's 333 ns cycles
+            let time = UInt64(cycles) * TI998Board.nanosecondsPerCycle + cardTimeLeft
+            cardTimeLeft = time % 333
+            cycles = Int(time / 333)
+        }
         CassettePort.shared.advance(cycles: cycles)
         MBX.shared.advance(cycles: cycles)
         IRHandsets.shared.advance(cycles: cycles)
@@ -1001,12 +1017,12 @@ class MemoryBus {
     
     
     public func readByte(_ address: UInt16, instruction: TMS9900Instruction? = nil, ignoreSideEffects: Bool = false) -> UInt8 {
-        if let geneve {
-            guard !ignoreSideEffects else { return geneve.chip.peek(address) }
+        if let chip {
+            guard !ignoreSideEffects else { return chip.peek(address) }
             if (HeatMap.shared.isRecording && instruction != nil && !isFetching) {
                 recordHeat(address, isByte: true, .read)
             }
-            let byte = geneve.chip.readByte(address)
+            let byte = chip.readByte(address)
             if (isBreakpointDataRead(instruction, false)) {
                 // `word` as on the TI: the byte in its half
                 Breakpoints.shared.memoryRead(address, isByte: true, value: UInt16(byte), word: (address & 1) != 0 ? UInt16(byte) : UInt16(byte) << 8)
@@ -1032,9 +1048,9 @@ class MemoryBus {
     }
 
     public func readWord(_ address: UInt16, instruction: TMS9900Instruction? = nil, ignoreSideEffects: Bool = false) -> UInt16 {
-        if let geneve {
+        if let chip {
             let even = address & 0xfffe
-            guard !ignoreSideEffects else { return UInt16(geneve.chip.peek(even)) << 8 | UInt16(geneve.chip.peek(even | 1)) }
+            guard !ignoreSideEffects else { return UInt16(chip.peek(even)) << 8 | UInt16(chip.peek(even | 1)) }
             if (HeatMap.shared.isRecording) {
                 if (isInstructionFetch) {
                     recordHeat(address, isByte: false, .execute)
@@ -1042,7 +1058,7 @@ class MemoryBus {
                     recordHeat(address, isByte: false, .read)
                 }
             }
-            let word = geneve.chip.readWord(address)
+            let word = chip.readWord(address)
             if (isBreakpointDataRead(instruction, false)) {
                 Breakpoints.shared.memoryRead(address, isByte: false, value: word, word: word)
             }
@@ -1119,7 +1135,7 @@ class MemoryBus {
     }
     
     public func writeByte(_ address: UInt16, _ value: UInt8, instruction: TMS9900Instruction? = nil) {
-        if let geneve {
+        if let chip {
             if (Breakpoints.shared.isArmed && instruction != nil) {
                 // An 8-bit bus: no read before the write, so the other byte of `word` is 0
                 Breakpoints.shared.memoryWrite(address, isByte: true, value: UInt16(value), word: (address & 1) != 0 ? UInt16(value) : UInt16(value) << 8)
@@ -1127,7 +1143,7 @@ class MemoryBus {
             if (HeatMap.shared.isRecording && instruction != nil) {
                 recordHeat(address, isByte: true, .write)
             }
-            geneve.chip.writeByte(address, value)
+            chip.writeByte(address, value)
             return
         }
         if (isSAMSMapperAddress(address)) {
@@ -1168,14 +1184,14 @@ class MemoryBus {
     }
     
     public func writeWord(_ address: UInt16, _ value: UInt16, instruction: TMS9900Instruction? = nil, isByte: Bool = false) {
-        if let geneve {
+        if let chip {
             if (Breakpoints.shared.isArmed && instruction != nil) {
                 Breakpoints.shared.memoryWrite(address, isByte: false, value: value, word: value)
             }
             if (HeatMap.shared.isRecording && instruction != nil) {
                 recordHeat(address, isByte: false, .write)
             }
-            geneve.chip.writeWord(address, value)
+            chip.writeWord(address, value)
             return
         }
         var addr = UInt16(address & UInt16(0xfffe))
@@ -1360,8 +1376,8 @@ class MemoryBus {
             CRUDevice(name: Self.cruDeviceName(card) + (base == card.cruAddress ? "" : " (Phoenix)"), cruBase: base, bitCount: 0x80,
                       isROMMapped: card === activeDSRMemory, bitNames: Self.names(0x80, card.cruBitName))
         }
-        if (geneve != nil) {
-            devices.append(CRUDevice(name: CRUDevice.tms9995Name, cruBase: TMS9995.flagCRUBase, bitCount: 0x10, bitNames: GeneveBoard.flagNames))
+        if let board {
+            devices.append(CRUDevice(name: CRUDevice.tms9995Name, cruBase: TMS9995.flagCRUBase, bitCount: 0x10, bitNames: board.flagNames))
         }
         if (sams.isEnabled) {
             devices.append(CRUDevice(name: "SuperAMS \(sams.sizeInMB) MB", cruBase: SAMSMemory.cruAddress, bitCount: 0x80,
@@ -1419,8 +1435,8 @@ class MemoryBus {
         set { if let geneve { geneve.gromAddress = newValue } else { gromAddress = newValue } }
     }
 
-    /// The GPL interpreter is in memory: always on a TI, and in GPL mode on a Geneve
-    var runsGPL: Bool { geneve?.runsTISoftware ?? true }
+    /// The GPL interpreter is at >0024 in memory: always on a TI, in GPL mode on a Geneve. The TI-99/8's is another one.
+    var runsGPL: Bool { geneve?.runsTISoftware ?? (ti998 == nil) }
 
     /// A data access to the Geneve's simulated GROMs
     func watchGeneveGROM(_ address: UInt16, _ value: UInt8, isWrite: Bool) {
@@ -1620,10 +1636,10 @@ class MemoryBus {
                 Breakpoints.shared.soundRegisterWrite(register, newValue)
             }
             if SoundLog.shared.isRecording {
-                SoundLog.shared.record(pc: instruction?.address ?? genevePC, byte: value, register: register, value: newValue)
+                SoundLog.shared.record(pc: instruction?.address ?? boardPC, byte: value, register: register, value: newValue)
             }
             if forti.isEnabled {
-                forti.write(address, value, pc: instruction?.address ?? genevePC)
+                forti.write(address, value, pc: instruction?.address ?? boardPC)
             }
             break
         case 0x8800: // VDP Read
@@ -1924,7 +1940,7 @@ extension MemoryBus {
     /// until the BIOS is next loaded), the scratchpad at >8300, and the 32K expansion or SuperAMS
     /// RAM. DSR space, cartridge space, the scratchpad mirrors and the I/O ports aren't editable.
     func canEditCPUByte(_ address: UInt16) -> Bool {
-        if let geneve { return geneve.canEdit(address) }
+        if let board { return board.canEdit(address) }
         switch address {
         case 0x0000..<0x2000, 0x8300..<0x8400:
             return true
@@ -1945,8 +1961,8 @@ extension MemoryBus {
 
     func editCPUByte(_ address: UInt16, _ value: UInt8) {
         guard canEditCPUByte(address) else { return }
-        if let geneve {
-            geneve.edit(address, value)
+        if let board {
+            board.edit(address, value)
             Breakpoints.shared.markCPUByteEdited(address)
             return
         }

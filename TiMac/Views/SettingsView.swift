@@ -140,7 +140,8 @@ struct CartridgesSettingsView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             NotOnGeneveCaption(what: "It has no cartridge port.",
-                               sgcpu: "It has no cartridge port, and its HSGPL is always fitted.")
+                               sgcpu: "It has no cartridge port, and its HSGPL is always fitted.",
+                               ti998: "Insert cartridges from the Cartridges menu; what's here is for the TI-99/4A.")
             Text("FinalGROM99").font(.headline)
             FinalGROM99SettingsView()
             Divider()
@@ -161,13 +162,13 @@ struct CartridgesSettingsView: View {
 }
 
 
-/// Disables what a TI-99 has and the Geneve 9640 doesn't, while the Geneve is the machine, and the same for the SGCPU
+/// Disables what a TI-99 has and the Geneve 9640 and TI-99/8 don't, while one is the machine, and the same for the SGCPU
 private struct NotOnGeneve: ViewModifier {
     let norSGCPU: Bool
     @AppStorage(ConsoleModel.defaultsKey) private var consoleModel = ConsoleModel.defaultModel
 
     func body(content: Content) -> some View {
-        content.disabled((consoleModel.isGeneve || norSGCPU && consoleModel.isSGCPU) && consoleModel.isAvailable)
+        content.disabled((consoleModel.hasTMS9995 || norSGCPU && consoleModel.isSGCPU) && consoleModel.isAvailable)
     }
 }
 
@@ -179,11 +180,17 @@ private struct NotOnGeneveCaption: View {
     let what: String
     /// The same for the SGCPU, when it has none either
     var sgcpu: String? = nil
+    /// And the TI-99/8
+    var ti998: String
     @AppStorage(ConsoleModel.defaultsKey) private var consoleModel = ConsoleModel.defaultModel
 
     var body: some View {
         if (consoleModel.isGeneve && consoleModel.isAvailable) {
             Text("Not used by the Geneve 9640. \(what)")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        } else if (consoleModel.isTI998 && consoleModel.isAvailable) {
+            Text("Not used by the TI-99/8. \(ti998)")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         } else if let sgcpu, consoleModel.isSGCPU && consoleModel.isAvailable {
@@ -952,7 +959,7 @@ struct JoystickSettingsView: View {
                         ($0 != .mbx || MBX.hasROM) && ($0 != .irHandsets || consoleModel == .ti99_4 || joystickPort == .irHandsets)
                     }, id: \.self) {
                         Text($0.title).tag($0)
-                            .selectionDisabled($0 == .mbx && consoleModel.isGeneve && consoleModel.isAvailable)
+                            .selectionDisabled($0 == .mbx && consoleModel.hasTMS9995 && consoleModel.isAvailable)
                     }
                 }
                 .automationPickerStyle()
@@ -1955,7 +1962,7 @@ struct VideoSettingsView: View {
                 if let required = model.requiredVDP {
                     // The saved choice is kept for when the console changes back
                     Text("VDP: \(required.title)")
-                    Text(model.isGeneve ? "The Geneve 9640 has a V9938." : model.hasEVPC ? "The EVPC card has a V9938." : "The \(model.title) has only a TMS9918 (no bitmap mode).")
+                    Text(model.isGeneve ? "The Geneve 9640 has a V9938." : model.hasEVPC ? "The EVPC card has a V9938." : model.isTI998 ? "The TI-99/8 has a TMS9118, which works as a TMS9918A." : "The \(model.title) has only a TMS9918 (no bitmap mode).")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 } else {
@@ -2142,6 +2149,12 @@ struct DiskSettingsView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
+                if (consoleModel.isTI998 && consoleModel.isAvailable) {
+                    Text("The TI-99/8's Extended BASIC II stops at a blank screen while a TI-99/4A disk controller is fitted, as in MAME: it keeps its file requests outside VDP memory, where the controller looks for them. Cartridges can use the controller.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
 
                 Divider()
                     .padding(.vertical, 6)
@@ -2152,7 +2165,8 @@ struct DiskSettingsView: View {
                 Divider()
                     .padding(.vertical, 6)
                 NotOnGeneveCaption(what: "CompactFlash adapters plug into a TI console.",
-                                   sgcpu: "CompactFlash adapters plug into a TI console.")
+                                   sgcpu: "CompactFlash adapters plug into a TI console.",
+                                   ti998: "CompactFlash adapters plug into a TI-99/4A.")
                 CF7SettingsGroup()
                     .notOnGeneve(norSGCPU: true)
                 Spacer().frame(height: 10)
@@ -2607,7 +2621,7 @@ struct MemoryExpansionSettingsView: View {
         HStack(alignment: .top) {
             VStack(alignment: .leading) {
                 NotOnGeneveCaption(what: "It has its own 512K, and 64K of faster RAM.",
-                                   sgcpu: "It has its own mapper and 1 MB.")
+                                   sgcpu: "It has its own mapper and 1 MB.", ti998: "It has its own mapper and 64K.")
                 Picker("Memory Expansion:", selection: memoryExpansion) {
                     ForEach(MemoryExpansion.allCases) { expansion in
                         if case .myarc = expansion {

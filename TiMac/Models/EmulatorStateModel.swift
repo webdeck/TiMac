@@ -66,6 +66,7 @@ struct EmulatorSnapshot: Codable {
     var tipi: TIPIDSR.SavedState?
     /// The Geneve, if it's the console (absent in older files)
     var geneve: GeneveBoard.SavedState?
+    var ti998: TI998Board.SavedState?
     /// The MBX, if it's plugged in (absent in older files)
     var mbx: MBXConsole.State?
     /// The SID Master 99, if it's fitted (absent in older files)
@@ -133,7 +134,7 @@ final class EmulatorStateModel {
     /// Settings that aren't saved or restored: the Mac's folders, the recent files, Sparkle's (SU), the windows' places and the joystick controls
     private static let localKeys: Set<String> = [
         BIOSStore.folderBookmarkKey, "DiskPreviewFolderBookmarks", SettingsView.tabKey, "EmulatorWindowScale", ScreenSpeaker.speaksChangesKey,
-        SettingsModel.breakpoints, KeyboardMatrix.joystickKeysKey, KeyboardMatrix.keyMapKeys[0], KeyboardMatrix.keyMapKeys[1], KeyboardMatrix.keyMapKeys[2], KeyboardMatrix.alphaLockOppositeKey, GameControllerJoysticks.buttonActionsKey, GameControllerJoysticks.mbxButtonActionsKey, "Debug", "MCPServer", "MCPPort", "AutomationMenu",
+        SettingsModel.breakpoints, KeyboardMatrix.joystickKeysKey, KeyboardMatrix.keyMapKeys[0], KeyboardMatrix.keyMapKeys[1], KeyboardMatrix.keyMapKeys[2], KeyboardMatrix.keyMapKeys[3], KeyboardMatrix.alphaLockOppositeKey, GameControllerJoysticks.buttonActionsKey, GameControllerJoysticks.mbxButtonActionsKey, "Debug", "MCPServer", "MCPPort", "AutomationMenu",
     ]
     private static let localPrefixes = ["NS", "Apple", "com.apple.", "com_apple_", "SU", "Recent", SerialConnections.defaultsPrefix]
 
@@ -212,7 +213,7 @@ final class EmulatorStateModel {
                 myarcDDCC: bus.myarcDDCC.isEnabled ? bus.myarcDDCC.savedState : nil,
                 bwg: bus.bwg.isEnabled ? bus.bwg.savedState : nil,
                 tipi: (bus.dsrMemory[TIPIDSR.cruAddress] as? TIPIDSR)?.savedState,
-                geneve: bus.geneve?.savedState, mbx: MBX.shared.savedState, sid: SIDMaster99.shared.savedState,
+                geneve: bus.geneve?.savedState, ti998: bus.ti998?.savedState, mbx: MBX.shared.savedState, sid: SIDMaster99.shared.savedState,
                 forti: FORTi.shared.savedState,
                 expander: MultiCartridge.shared.isEnabled ? .init(modules: MultiCartridge.shared.modules.dropFirst().map { $0?.savedState }, active: MultiCartridge.shared.active) : nil,
                 handsets: IRHandsets.shared.isAttached ? IRHandsets.shared.state : nil)
@@ -450,6 +451,9 @@ final class EmulatorStateModel {
             TMS9901CRU.shared.restore(snapshot.cru)
             if let state = snapshot.geneve {
                 bus.geneve?.restore(state)
+            }
+            if let state = snapshot.ti998 {
+                bus.ti998?.restore(state)
             }
             if let state = snapshot.handsets, IRHandsets.shared.isAttached {
                 IRHandsets.shared.restore(state)

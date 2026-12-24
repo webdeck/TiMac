@@ -173,7 +173,12 @@ import Observation
     }
 
     private func enqueue(_ steps: [Step]) {
-        queue += steps.filter { isTypable($0) }
+        // The TI-99/8's BASIC scans once while it handles a line, and discards the key it finds
+        let waitsAfterEnter = Console.current.isTI998
+        queue += steps.filter { isTypable($0) }.flatMap { step -> [Step] in
+            if waitsAfterEnter, case .key(let stroke) = step, stroke.keyCode == .kVK_Return { return [step, .ready] }
+            return [step]
+        }
         if (isPasting) && (!queue.isEmpty) {
             setTurbo(true)  // more text after the last key had turned it off
         }

@@ -89,12 +89,23 @@ private struct CRU9901Tab: View {
             } else if s.rows.count >= 2 {
                 Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 4) {
                     GridRow { Text("Keyboard column:").bold(); Text(Self.columnName(s.keyboardColumn)) }
-                    GridRow { Text("Alpha Lock select:").bold(); Text(onOff(!s.consoleCell(21).written)) }
+                    if (s.tms9995 != nil) {     // the TI-99/8
+                        GridRow { Text("TI-99/4A mode:").bold(); Text(onOff(s.consoleCell(20).written)) }
+                        GridRow { Text("Speech and p-code GROMs:").bold(); Text(onOff(!s.consoleCell(21).written)) }
+                    } else {
+                        GridRow { Text("Alpha Lock select:").bold(); Text(onOff(!s.consoleCell(21).written)) }
+                    }
                     GridRow { Text("CS1 motor:").bold(); Text(onOff(s.consoleCell(22).written)) }
-                    GridRow { Text("CS2 motor:").bold(); Text(onOff(s.consoleCell(23).written)) }
+                    if (s.tms9995 == nil) {
+                        GridRow { Text("CS2 motor:").bold(); Text(onOff(s.consoleCell(23).written)) }
+                    }
                     GridRow { Text("Audio gate:").bold(); Text(onOff(s.consoleCell(24).written)) }
                     GridRow { Text("Cassette out:").bold(); Text(onOff(s.consoleCell(25).written)) }
                     GridRow { Text("Cassette in:").bold(); Text(onOff(s.consoleCell(27).read ?? false)) }
+                }
+                if let chip = s.tms9995 {
+                    Text("TMS9995").bold()
+                    TMS9995Rows(chip: chip)
                 }
             }
             Text("The Bits tab shows every pin.").foregroundStyle(.secondary)
@@ -102,7 +113,8 @@ private struct CRU9901Tab: View {
     }
 
     static func columnName(_ column: Int) -> String {
-        Console.current.hasFortyKeyKeyboard
+        Console.current.isTI998 ? (column >= 14 ? "\(column) (joystick \(column - 13))" : "\(column)")
+            : Console.current.hasFortyKeyKeyboard
             ? ((column >= 5 && column <= 6) ? "\(column) (joystick \(column - 4))" : "\(column)")
             : ((column >= 6) ? "\(column) (joystick \(column - 5))" : "\(column)")
     }

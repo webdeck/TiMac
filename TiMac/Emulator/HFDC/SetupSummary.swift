@@ -9,7 +9,7 @@
 import Foundation
 
 enum SetupSummary {
-    private static let consoleTitles = ["ti99_4a": "TI-99/4A", "ti99_4qi": "TI-99/4QI", "ti99_4ev": "TI-99/4A with EVPC", "ti99_4p": "SGCPU (TI-99/4P)", "ti99_4": "TI-99/4"]
+    private static let consoleTitles = ["ti99_4a": "TI-99/4A", "ti99_4qi": "TI-99/4QI", "ti99_4ev": "TI-99/4A with EVPC", "ti99_4p": "SGCPU (TI-99/4P)", "ti99_4": "TI-99/4", "ti99_8": "TI-99/8"]
     private static let vdpTitles = ["builtIn": "Built-in TMS9918A", "tms9918": "TMS9918", "tms9918a": "TMS9918A",
                                     "f18a": "F18A", "pico9918": "PICO9918", "pico9918Pro": "PICO9918 PRO"]
     private static let controllerTitles = ["none": "None", "tiFDC": "TI Disk Controller", "corcomp": "CorComp Disk Controller", "corcompRevA": "CorComp Disk Controller Rev A", "myarcDDCC": "Myarc Disk Controller", "bwg": "BwG Disk Controller", "hfdc": "Myarc HFDC"]

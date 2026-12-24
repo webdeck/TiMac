@@ -69,7 +69,7 @@ class SettingsModel {
         return UserDefaults.standard.bool(forKey: Self.samsEnabled)
     }
     static func setSAMSEnabled(_ newValue: Bool) {
-        if (!Console.current.isSGCPU) { MemoryBus.shared.sams.isEnabled = newValue }
+        if (!Console.current.isSGCPU && !Console.current.isTI998) { MemoryBus.shared.sams.isEnabled = newValue }
     }
 
     /// The SuperAMS size in megabytes (1, 2, 4 or 8); 1 when never set.
@@ -123,7 +123,7 @@ class SettingsModel {
         return UserDefaults.standard.bool(forKey: "CPUTurboMode") ? .maximum : .normal
     }
     static func setCPUSpeed(_ newValue: CPUSpeed) {
-        TMS9900CPU.shared.nanosecondsPerCycle = newValue.nanosecondsPerCycle
+        TMS9900CPU.shared.setClockRate(newValue)
         TMS9900CPU.shared.turboMode = newValue == .maximum || TextPaster.isTurboNeeded
     }
     
@@ -368,9 +368,10 @@ class SettingsModel {
             cards.append((adapter.name, cf7.cruBase, "Settings > Disks"))
             if (adapter == .nanoPEB) { cards.append(("nanoPEB's serial port", RS232Card.cruBases[0], "Settings > Disks")) }
         }
-        // The others stay off the Geneve's bus (`MemoryBus.fit`)
-        let isGeneve = console.isGeneve
-        if (isGeneve) {
+        // The others stay off the Geneve's and TI-99/8's bus (`MemoryBus.fit`)
+        if (console.isTI998) { cards.append(("TI-99/8's Hexbus port", 0x1700, "Settings > Emulator")) }
+        let hasBoard = console.hasTMS9995
+        if (hasBoard) {
             let unfitted = ["SuperAMS", "Myarc memory card", "CorComp memory card", "P-Code card", "Thermal Printer",
                             cf7.adapter?.name, "nanoPEB's serial port"]
             cards.removeAll { unfitted.contains($0.name) }
@@ -387,7 +388,7 @@ class SettingsModel {
         }
         // Their power-up sets the top of VDP memory without looking at the cards before them, so the
         // adapter's DSR then searches forever for its buffer (docs/cf7.md)
-        if !isGeneve, !console.isSGCPU, let adapter = cf7.adapter, cf7.cruBase < 0x1100, diskController == .hfdc || diskController == .myarcDDCC {
+        if !hasBoard, !console.isSGCPU, let adapter = cf7.adapter, cf7.cruBase < 0x1100, diskController == .hfdc || diskController == .myarcDDCC {
             return "The \(adapter.name) doesn't work at a lower CRU address than the \(diskController.title), which takes its video memory. Put it above >1100, or choose another disk controller, in Settings > Disks."
         }
         return nil
@@ -720,13 +721,13 @@ class SettingsModel {
     /// Fits what replaces parts of a console: none of these on the SGCPU, which has its own mapper and 1 MB
     static func applyConsoleAddOns() {
         let bus = MemoryBus.shared, isSGCPU = Console.current.isSGCPU
-        bus.sams.isEnabled = isSGCPU || getSAMSEnabled()
+        bus.sams.isEnabled = isSGCPU || (getSAMSEnabled() && !Console.current.isTI998)
         bus.sams.sizeInMB = SAMSMemory.fittedSize
-        let grommy2Enabled = !isSGCPU && UserDefaults.standard.bool(forKey: Grommy2.enabledKey)
+        let grommy2Enabled = !isSGCPU && !Console.current.isTI998 && UserDefaults.standard.bool(forKey: Grommy2.enabledKey)
         if Grommy2.shared.isEnabled != grommy2Enabled {
             Grommy2.shared.setEnabled(grommy2Enabled)
         }
-        let gramKrackerEnabled = !isSGCPU && UserDefaults.standard.bool(forKey: GRAMKracker.enabledKey)
+        let gramKrackerEnabled = !isSGCPU && !Console.current.isTI998 && UserDefaults.standard.bool(forKey: GRAMKracker.enabledKey)
         if GRAMKracker.shared.isEnabled != gramKrackerEnabled {
             GRAMKracker.shared.setEnabled(gramKrackerEnabled)
         }

@@ -25,9 +25,9 @@ struct MacKey: Hashable {
 
 /// The keyboards with a key map of their own. The raw value indexes the saved maps.
 enum KeyboardKind: Int, CaseIterable {
-    case ti99_4a, ti99_4, geneve
+    case ti99_4a, ti99_4, geneve, ti99_8
 
-    var title: String { ["TI-99/4A", "TI-99/4", "Geneve"][rawValue] }
+    var title: String { ["TI-99/4A", "TI-99/4", "Geneve", "TI-99/8"][rawValue] }
 }
 
 
@@ -53,6 +53,7 @@ struct TIKey: Hashable {
     var cell: KeyboardMatrixLocation { KeyboardMatrixLocation(row: rawValue >> 4 & 0xf, col: rawValue & 0xf) }
 
     static func modifierCell(_ layer: Layer, _ keyboard: KeyboardKind) -> KeyboardMatrixLocation? {
+        if (keyboard == .ti99_8) { return layer == .alone ? nil : KeyboardMatrixLocation(row: layer == .shift ? 1 : layer == .ctrl ? 2 : 3, col: 0) }
         switch layer {
         case .alone: return nil
         case .shift: return KeyboardMatrixLocation(row: keyboard == .ti99_4 ? 4 : 5, col: 0)
@@ -78,7 +79,8 @@ struct KeyMap: Equatable {
     init(plain: [CGKeyCode: [KeyboardMatrixLocation]], shifted: [CGKeyCode: [KeyboardMatrixLocation]], _ keyboard: KeyboardKind) {
         keys = keyboard == .geneve ? [:] : [.init(.kVK_End): .paperFeed]
         func tiKey(_ cells: [KeyboardMatrixLocation], _ single: TIKey.Layer) -> TIKey? {
-            guard let cell = cells.last, cell.col < 6 || keyboard == .geneve else { return nil }    // Alpha Lock follows Caps Lock
+            // Alpha Lock follows Caps Lock
+            guard let cell = cells.last, keyboard == .geneve || (keyboard == .ti99_8 ? cell != KeyboardMatrixLocation(row: 4, col: 0) : cell.col < 6) else { return nil }
             let layer = cells.count == 1 ? single : TIKey.Layer.allCases.first { TIKey.modifierCell($0, keyboard) == cells[0] }
             return layer.map { TIKey(cell.row, cell.col, $0) }
         }
@@ -139,7 +141,7 @@ struct TIKeyboardLayout {
     /// The Geneve's Shift, Ctrl and Alt are keys like the others, and its software makes what they mean
     var layers: [TIKey.Layer] {
         switch keyboard {
-        case .ti99_4a: return TIKey.Layer.allCases
+        case .ti99_4a, .ti99_8: return TIKey.Layer.allCases
         case .ti99_4: return [.alone, .shift]
         case .geneve: return [.alone]
         }
@@ -159,7 +161,7 @@ struct TIKeyboardLayout {
 
     init(_ keyboard: KeyboardKind) {
         self.keyboard = keyboard
-        rows = [Self.rows994A, Self.rows994, Self.rowsGeneve][keyboard.rawValue]
+        rows = [Self.rows994A, Self.rows994, Self.rowsGeneve, Self.rows998][keyboard.rawValue]
     }
 
     private static func key(_ label: String, _ row: Int, _ col: Int, shift: String? = nil, fctn: String? = nil, width: Double = 1) -> Key {
@@ -195,6 +197,23 @@ struct TIKeyboardLayout {
          key("H", 1, 3, shift: "<"), key("J", 1, 2, shift: "^"), key("K", 1, 1, shift: "/"), key("L", 1, 0, shift: "="), key("ENTER", 0, 0)],
         [key("SHIFT", 4, 0), key("Z", 4, 1, shift: "BACK"), key("X", 4, 2, shift: "↓"), key("C", 4, 3, shift: "CLEAR"), key("V", 4, 4, shift: "PROC'D"),
          key("B", 0, 4, shift: "?"), key("N", 0, 3, shift: ":"), key("M", 0, 2, shift: ";"), key(".", 0, 1, shift: ","), key("SPACE", 5, 0)],
+    ]
+
+    /// FCTN gives what it does on the TI-99/4A, but for the characters with keys of their own
+    private static let rows998: [[Key]] = [
+        [key("1", 4, 1, shift: "!", fctn: "DEL"), key("2", 4, 2, shift: "@", fctn: "INS"), key("3", 4, 3, shift: "#", fctn: "ERASE"),
+         key("4", 4, 4, shift: "$", fctn: "CLEAR"), key("5", 4, 5, shift: "%", fctn: "BEGIN"), key("6", 4, 6, shift: "^", fctn: "PROC'D"),
+         key("7", 4, 7, shift: "&", fctn: "AID"), key("8", 4, 8, shift: "*", fctn: "REDO"), key("9", 4, 9, shift: "(", fctn: "BACK"),
+         key("0", 4, 10, shift: ")"), key("-", 4, 12, shift: "_"), key("=", 4, 11, shift: "+", fctn: "QUIT"), key("\\", 4, 13, shift: "|"),
+         key("`", 3, 13, shift: "~")],
+        [key("CTRL", 2, 0, width: 1.4), key("Q", 3, 1), key("W", 3, 2), key("E", 3, 3, fctn: "↑"), key("R", 3, 4), key("T", 3, 5), key("Y", 3, 6),
+         key("U", 3, 7), key("I", 3, 8), key("O", 3, 9), key("P", 3, 10), key("[", 3, 11, shift: "{"), key("]", 3, 12, shift: "}")],
+        [key("ALPHA LOCK", 4, 0, width: 1.7), key("A", 2, 1), key("S", 2, 2, fctn: "←"), key("D", 2, 3, fctn: "→"), key("F", 2, 4), key("G", 2, 5),
+         key("H", 2, 6), key("J", 2, 7), key("K", 2, 8), key("L", 2, 9), key(";", 2, 10, shift: ":"), key("'", 2, 11, shift: "\""),
+         key("ENTER", 2, 12, width: 1.4)],
+        [key("SHIFT", 1, 0, width: 2), key("Z", 1, 1), key("X", 1, 2, fctn: "↓"), key("C", 1, 3), key("V", 1, 4), key("B", 1, 5), key("N", 1, 6),
+         key("M", 1, 7), key(",", 1, 8, shift: "<"), key(".", 1, 9, shift: ">"), key("/", 1, 10, shift: "?"), key("SHIFT", 1, 11, width: 2)],
+        [key("FCTN", 3, 0, width: 1.4), key("SPACE", 1, 12, width: 7)],
     ]
 
     // The 101-key XT keyboard, by its keys' numbers in GeneveKeyboard

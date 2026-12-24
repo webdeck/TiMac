@@ -77,9 +77,9 @@ final class UndoLog {
 
     private init() {}
 
-    /// The Geneve's CPU, mapper and memory aren't logged, so it stays off there
+    /// The Geneve's and TI-99/8's CPU, mapper and memory aren't logged, so it stays off there
     func set(isOn: Bool) {
-        let isOn = isOn && MemoryBus.shared.geneve == nil
+        let isOn = isOn && MemoryBus.shared.board == nil
         guard isOn != self.isOn else { return }
         if (isOn) {
             steps = .allocate(capacity: Self.stepCapacity)

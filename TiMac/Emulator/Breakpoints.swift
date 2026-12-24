@@ -257,7 +257,7 @@ enum BreakpointCheck: Int, Codable, CaseIterable, Identifiable {
     }
 
     /// The other checks know the TI's memory map, ports and 9901
-    var appliesToGeneve: Bool {
+    var appliesToBoards: Bool {
         switch self {
         case .invalidInstruction, .unsupportedInstruction, .romWrite, .uninitializedVRAMRead, .reservedVDPRegisterBits: return true
         default: return false
@@ -483,7 +483,7 @@ final class Breakpoints: @unchecked Sendable {
     }
 
     private func check(_ check: BreakpointCheck, _ what: @autoclosure () -> String) {
-        if (checks.contains(check) && (check.appliesToGeneve || MemoryBus.shared.geneve == nil)) {
+        if (checks.contains(check) && (check.appliesToBoards || MemoryBus.shared.board == nil)) {
             hit(.check(check), what())
         }
     }
@@ -708,8 +708,8 @@ final class Breakpoints: @unchecked Sendable {
         if (checks.isEmpty) {
             return
         }
-        if let geneve = bus.geneve {
-            if (geneve.isReadOnlyMemory(addr)) { check(.romWrite, "\(wrote) read-only memory >\(address.hex())") }
+        if let board = bus.board {
+            if (board.isReadOnlyMemory(addr)) { check(.romWrite, "\(wrote) read-only memory >\(address.hex())") }
             return
         }
         if (addr < 0x2000) {

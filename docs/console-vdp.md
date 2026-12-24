@@ -14,6 +14,7 @@
     - **Memory:** 1K at >8000 instead of the repeated 256 bytes, a mapper with 1 MB at CRU >1E00 (`SAMSMemory`, whatever Settings > Memory says), ROM at >6000 in two 8K banks, all without wait states.
     - **CRU >0F00:** bit 0 DSR, 1 ROM at >6000 (`CALL XB16`/`XB8`), 2 and 3 the box's interrupt sense lines (no effect), 4 8-bit memory timing (`CALL MEM8`/`MEM16`; not in MAME, from the DSR), 5 the PC keyboard interface (`CALL KBINH`/`KBENA`, no effect). `CALL DEBUG` starts TI's debugger.
     - Test: `tests/sgcpu/`.
+  - **TI-99/8** (MAME's `ti99_8`; `TI998Board.swift`): see `docs/ti99_8.md`.
   - **99/4:** only the TMS9918 (`requiredVDP`); Settings > Video shows it instead of the picker and keeps the saved choice for the other consoles.
     - 40-key keyboard (`keyMatrixMap994`, from MAME `INPUT_PORTS_START(ti99_4)`, checked against GROM 0's key tables at >1786/>17F6): columns 0–4, SHIFT at row 4 column 0, no FCTN, CTRL or Alpha Lock; SHIFT gives the symbols and the arrows (SHIFT-E/S/D/X). Mac symbol keys map to SHIFT combos; a combo presses SHIFT first and the key 40 ms later (`setFortyKeyCombo`), since pressing both at once sometimes gave the plain key.
     - The 9901 ignores the Alpha Lock bit (21). Columns 5 and 6 are joysticks 1 and 2 (the console ROM's KSCAN at >0278 adds 5 to the joystick number), read from the matrix's joystick columns 6 and 7, so the keyboard joystick keys and game controllers are unchanged.

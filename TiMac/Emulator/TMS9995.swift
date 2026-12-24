@@ -90,8 +90,12 @@ final class TMS9995 {
     /// Off while single-stepping, which takes no interrupts
     private var takesInterrupts = true
 
-    init(bus: TMS9995Bus) {
+    /// The TI-99/8's MP9537 has no RAM or decrementer of its own
+    let hasOnChipMemory: Bool
+
+    init(bus: TMS9995Bus, hasOnChipMemory: Bool = true) {
         self.bus = bus
+        self.hasOnChipMemory = hasOnChipMemory
     }
 
     deinit {
@@ -115,8 +119,9 @@ final class TMS9995 {
 
     // MARK: Memory
 
-    static func isOnChip(_ address: UInt16) -> Bool {
-        return (address >= 0xf000 && address < 0xf0fc) || address >= Self.decrementerAddress
+    @inline(__always)
+    func isOnChip(_ address: UInt16) -> Bool {
+        return hasOnChipMemory && ((address >= 0xf000 && address < 0xf0fc) || address >= Self.decrementerAddress)
     }
 
     private func access(_ address: UInt16, isRead: Bool) {
@@ -125,7 +130,7 @@ final class TMS9995 {
     }
 
     func readByte(_ address: UInt16) -> UInt8 {
-        if (Self.isOnChip(address)) {
+        if (isOnChip(address)) {
             now += 1
             return onChipByte(address)
         }
@@ -135,7 +140,7 @@ final class TMS9995 {
 
     func readWord(_ address: UInt16) -> UInt16 {
         let even = address & 0xfffe
-        if (Self.isOnChip(even)) {
+        if (isOnChip(even)) {
             now += 1
             return UInt16(onChipByte(even)) << 8 | UInt16(onChipByte(even | 1))
         }
@@ -147,7 +152,7 @@ final class TMS9995 {
 
     /// The time of a read whose value the chip doesn't use: STCR's of its destination.
     func spendRead(_ address: UInt16, isByte: Bool) {
-        if (Self.isOnChip(address)) {
+        if (isOnChip(address)) {
             now += 1
             return
         }
@@ -156,7 +161,7 @@ final class TMS9995 {
     }
 
     func writeByte(_ address: UInt16, _ value: UInt8) {
-        if (Self.isOnChip(address)) {
+        if (isOnChip(address)) {
             now += 1
             if ((address & 0xfffe) == Self.decrementerAddress) {
                 // On the real chip both bytes get the value (MAME)
@@ -172,7 +177,7 @@ final class TMS9995 {
 
     func writeWord(_ address: UInt16, _ value: UInt16) {
         let even = address & 0xfffe
-        if (Self.isOnChip(even)) {
+        if (isOnChip(even)) {
             now += 1
             if (even == Self.decrementerAddress) {
                 setDecrementer(value)
@@ -190,7 +195,7 @@ final class TMS9995 {
 
     /// The byte the CPU would read, without side effects or time.
     func peek(_ address: UInt16) -> UInt8 {
-        return Self.isOnChip(address) ? onChipByte(address) : bus.peek(address)
+        return isOnChip(address) ? onChipByte(address) : bus.peek(address)
     }
 
     /// A debugger's edit of an on-chip byte. `forgetPrefetch` must follow any edit of memory.

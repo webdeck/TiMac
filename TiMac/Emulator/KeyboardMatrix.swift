@@ -16,7 +16,8 @@ struct KeyboardMatrixLocation: Equatable {
 class KeyboardMatrix {
     static let shared: KeyboardMatrix = KeyboardMatrix()
     
-    var matrix: [[Bool]] = Array(repeating: Array(repeating: false, count: 9),
+    /// The TI-99/8's columns come after the others', from `firstColumn998`
+    var matrix: [[Bool]] = Array(repeating: Array(repeating: false, count: 32),
                                  count: 8)
     var lastShiftedKey: CGKeyCode? = nil
     
@@ -211,6 +212,36 @@ class KeyboardMatrix {
                                   KeyboardMatrixLocation(row: 3, col: 4)],   // ' = Shift-6
     ]
 
+    /// The TI-99/8's 54-key keyboard (MAME INPUT_PORTS_START(ti99_8)): columns 0-13, rows 1-4 (INT7* to INT10*). It has a
+    /// key for every character, so the Mac's go to the same ones. Its right SHIFT is a key of its own, (1, 11).
+    private static let keyMatrixMap998: [CGKeyCode: [KeyboardMatrixLocation]] = {
+        var map: [CGKeyCode: [KeyboardMatrixLocation]] = [
+            .kVK_CapsLock: [KeyboardMatrixLocation(row: 4, col: 0)], .kVK_Option: [fctn998], .kVK_Control: [KeyboardMatrixLocation(row: 2, col: 0)],
+            .kVK_Shift: [KeyboardMatrixLocation(row: 1, col: 0)], .kVK_Return: [KeyboardMatrixLocation(row: 2, col: 12)],
+            .kVK_Space: [KeyboardMatrixLocation(row: 1, col: 12)],
+        ]
+        let rows: [(row: Int, keys: [CGKeyCode])] = [
+            (4, [.kVK_ANSI_1, .kVK_ANSI_2, .kVK_ANSI_3, .kVK_ANSI_4, .kVK_ANSI_5, .kVK_ANSI_6, .kVK_ANSI_7,
+                 .kVK_ANSI_8, .kVK_ANSI_9, .kVK_ANSI_0, .kVK_ANSI_Equal, .kVK_ANSI_Minus, .kVK_ANSI_Backslash]),
+            (3, [.kVK_ANSI_Q, .kVK_ANSI_W, .kVK_ANSI_E, .kVK_ANSI_R, .kVK_ANSI_T, .kVK_ANSI_Y, .kVK_ANSI_U,
+                 .kVK_ANSI_I, .kVK_ANSI_O, .kVK_ANSI_P, .kVK_ANSI_LeftBracket, .kVK_ANSI_RightBracket, .kVK_ANSI_Grave]),
+            (2, [.kVK_ANSI_A, .kVK_ANSI_S, .kVK_ANSI_D, .kVK_ANSI_F, .kVK_ANSI_G, .kVK_ANSI_H, .kVK_ANSI_J,
+                 .kVK_ANSI_K, .kVK_ANSI_L, .kVK_ANSI_Semicolon, .kVK_ANSI_Quote]),
+            (1, [.kVK_ANSI_Z, .kVK_ANSI_X, .kVK_ANSI_C, .kVK_ANSI_V, .kVK_ANSI_B, .kVK_ANSI_N, .kVK_ANSI_M,
+                 .kVK_ANSI_Comma, .kVK_ANSI_Period, .kVK_ANSI_Slash]),
+        ]
+        for (row, keys) in rows {
+            for (n, key) in keys.enumerated() { map[key] = [KeyboardMatrixLocation(row: row, col: n + 1)] }
+        }
+        for (key, letter) in [(CGKeyCode.kVK_LeftArrow, CGKeyCode.kVK_ANSI_S), (.kVK_RightArrow, .kVK_ANSI_D), (.kVK_UpArrow, .kVK_ANSI_E),
+                              (.kVK_DownArrow, .kVK_ANSI_X), (.kVK_ForwardDelete, .kVK_ANSI_1)] {
+            map[key] = [fctn998] + map[letter]!
+        }
+        return map
+    }()
+    private static let fctn998 = KeyboardMatrixLocation(row: 3, col: 0)
+    static let firstColumn998 = 16
+
     // Shifted Mac keys on the TI-99/4. Mac Shift already holds the TI's SHIFT, so these add the key.
     private static let keyShiftMatrixMap994: [CGKeyCode: [KeyboardMatrixLocation]] = [
         .kVK_ANSI_Equal:        [KeyboardMatrixLocation(row: 2, col: 1)],   // + = Shift-O
@@ -224,11 +255,11 @@ class KeyboardMatrix {
     ]
 
     private var keyMap: [CGKeyCode: [KeyboardMatrixLocation]] {
-        [Self.keyMatrixMap, Self.keyMatrixMap994, Self.geneveKeys][Console.current.keyboard.rawValue]
+        [Self.keyMatrixMap, Self.keyMatrixMap994, Self.geneveKeys, Self.keyMatrixMap998][Console.current.keyboard.rawValue]
     }
 
     private var keyShiftMap: [CGKeyCode: [KeyboardMatrixLocation]] {
-        [Self.keyShiftMatrixMap, Self.keyShiftMatrixMap994, [:]][Console.current.keyboard.rawValue]
+        [Self.keyShiftMatrixMap, Self.keyShiftMatrixMap994, [:], [:]][Console.current.keyboard.rawValue]
     }
 
     private init() {
@@ -272,7 +303,7 @@ class KeyboardMatrix {
 
     // MARK: - The Mac keyboard's map (Settings > Keyboard)
 
-    static let keyMapKeys = ["KeyboardMap", "KeyboardMap994", "KeyboardMapGeneve"]
+    static let keyMapKeys = ["KeyboardMap", "KeyboardMap994", "KeyboardMapGeneve", "KeyboardMap998"]
     static func keyMapKey(_ keyboard: KeyboardKind) -> String { keyMapKeys[keyboard.rawValue] }
 
     static func defaultKeyMap(_ keyboard: KeyboardKind) -> KeyMap {
@@ -280,6 +311,7 @@ class KeyboardMatrix {
         case .ti99_4a: return KeyMap(plain: keyMatrixMap, shifted: keyShiftMatrixMap, keyboard)
         case .ti99_4: return KeyMap(plain: keyMatrixMap994, shifted: keyShiftMatrixMap994, keyboard)
         case .geneve: return KeyMap(plain: geneveKeys, shifted: [:], keyboard)
+        case .ti99_8: return KeyMap(plain: keyMatrixMap998, shifted: [:], keyboard)
         }
     }
 
@@ -384,7 +416,7 @@ class KeyboardMatrix {
         if let geneveKeyboard {
             geneveKeyboard.setKey(UInt8(loc.row << 4 | loc.col), isPressed)
         } else {
-            matrix[loc.row][loc.col] = isPressed
+            matrix[loc.row][loc.col + (Console.current.isTI998 ? Self.firstColumn998 : 0)] = isPressed
         }
     }
 
@@ -417,7 +449,7 @@ class KeyboardMatrix {
                     lastShiftedKey = keyCode
                 }
                 for loc in locs {
-                    matrix[loc.row][loc.col] = isPressed
+                    setCell(loc, isPressed)
                 }
                 return true
             }
@@ -429,7 +461,7 @@ class KeyboardMatrix {
                 lastShiftedKey = nil
                 if let locs = keyShiftMap[lsk] {
                     for loc in locs {
-                        matrix[loc.row][loc.col] = isPressed
+                        setCell(loc, isPressed)
                     }
                 }
             }
@@ -447,7 +479,7 @@ class KeyboardMatrix {
                 return true
             }
             for loc in locs {
-                matrix[loc.row][loc.col] = isPressed
+                setCell(loc, isPressed)
             }
             return true
         }
@@ -633,7 +665,7 @@ class KeyboardMatrix {
         let code: CGKeyCode
         let stick: Int      // 0 or 1
         let row: Int
-        // The key's own cells on the 4A's keyboard and the 99/4's, none for a key the TI doesn't have
+        // The key's own cells on the 4A's keyboard, the 99/4's and the 99/8's, none for a key the TI doesn't have
         let cells: [[KeyboardMatrixLocation]]
         let pasteCells: [[KeyboardMatrixLocation]]  // the same on the built-in map
     }
@@ -646,8 +678,8 @@ class KeyboardMatrix {
             let (stick, row) = (slot / joystickKeysPerLine).quotientAndRemainder(dividingBy: GameControllerJoysticks.rowNames.count)
             let key = CGKeyCode(code)
             return JoystickKey(code: key, stick: stick, row: row,
-                               cells: [.ti99_4a, .ti99_4].map { (keyboard: KeyboardKind) in keyMaps[keyboard.rawValue].keys[MacKey(key)]?.cells(keyboard) ?? [] },
-                               pasteCells: [keyMatrixMap[key] ?? [], keyMatrixMap994[key] ?? []])
+                               cells: [.ti99_4a, .ti99_4, .ti99_8].map { (keyboard: KeyboardKind) in keyMaps[keyboard.rawValue].keys[MacKey(key)]?.cells(keyboard) ?? [] },
+                               pasteCells: [keyMatrixMap[key] ?? [], keyMatrixMap994[key] ?? [], keyMatrixMap998[key] ?? []])
         }
     }
 
@@ -693,7 +725,7 @@ class KeyboardMatrix {
         let fortyKey = Console.current.hasFortyKeyKeyboard
         for (index, key) in joystickKeys.enumerated() where joystickKeyPressTime[index] != 0 {
             let pressTime = joystickKeyPressTime[index]
-            let cells = (isJoystickKeyPasted[index] ? key.pasteCells : key.cells)[fortyKey ? 1 : 0]
+            let cells = (isJoystickKeyPasted[index] ? key.pasteCells : key.cells)[fortyKey ? 1 : Console.current.isTI998 ? 2 : 0]
             // A pasted key is typing, not the joystick: the 99/4 reads the joystick columns while it waits for keys
             let isPasted = cells.contains { $0.row * 16 + $0.col == pasteWatchCell } || ((pasteWatchCell >= 0) && key.code.isModifier)
             if !isPasted && (now &- lastJoystickScanTime[key.stick] < Self.joystickScanWindowNanoseconds) {
@@ -713,10 +745,26 @@ class KeyboardMatrix {
     /// `peek` (the CRU Explorer) reads without counting as a scan: no paste pacing, no joystick scan time.
     func isKeyPressed(row: Int, col: Int, peek: Bool = false) -> Bool {
         let isPressed = isCellPressed(row: row, col: col, peek: peek)
-        guard (col < keyColumnCount), !peek else {
+        if (Console.current.isTI998 && !peek) { startSplitScan998(joystick: col - 6) }
+        guard (col < keyColumnCount), !peek, !Console.current.isTI998 else {
             return isPressed
         }
         return trackScan(row: row, col: col, isPressed: isPressed)
+    }
+
+    /// The TI-99/8's keyboard, whose joysticks `isKeyPressed` reads
+    func is998KeyPressed(row: Int, col: Int, peek: Bool) -> Bool {
+        let isPressed = matrix[row][col + Self.firstColumn998] || isJoystickKeyCellPressed(row: row, col: col)
+        guard !peek else { return isPressed }
+        let isSeen = trackScan(row: row, col: col, isPressed: isPressed)
+        return row == 4 && col == 0 ? needsAlphaLockPress998 : isSeen
+    }
+
+    /// The TI-99/8's ALPHA LOCK doesn't latch: KSCAN changes the case each time it goes down, and keeps it at >83C3 (bit 0:
+    /// capitals, bit 7: the key is down). So it's pressed by itself until that agrees with Caps Lock.
+    private var needsAlphaLockPress998: Bool {
+        let state = MemoryBus.shared.ti998?.peek(0x83c3) ?? 0
+        return (state & 0x80) == 0 && ((state & 1) != 0) != matrix[Self.alphaLock.row][Self.alphaLock.col]
     }
 
     private func isCellPressed(row: Int, col: Int, peek: Bool = false) -> Bool {
@@ -771,6 +819,8 @@ class KeyboardMatrix {
     private var pastePhase = 0
     private var pastePasses = 0
     private var lastScanColumn = 0
+    /// The TI-99/8's scan has read a column other than 0 and 11 since it last came to 0
+    private var hasScannedKeys998 = false
     /// Keyboard scan passes since launch (CPU thread writes, others read)
     private(set) var scanPassCount = 0
     /// Uptime of the last system reset (power-up included), in nanoseconds (CPU thread writes, TextPaster reads)
@@ -790,7 +840,7 @@ class KeyboardMatrix {
     /// the last of its key cells, after any modifier
     func pasteCell(for keyCode: CGKeyCode, shift: Bool) -> KeyboardMatrixLocation? {
         let locs = (shift ? keyShiftMap[keyCode] : nil) ?? keyMap[keyCode]
-        return locs?.last { $0.col < 6 || geneveKeyboard != nil }
+        return locs?.last { $0.col < 6 || geneveKeyboard != nil || Console.current.isTI998 }
     }
 
     /// TextPaster has pressed the key at `cell`; reports passes through onPasteScan with the returned id.
@@ -824,8 +874,9 @@ class KeyboardMatrix {
         pastePasses = 0
         scanSawKey = false
         isScanningColumn0 = false
-        isPasteGateClosed = false
-        pastePhase = 1
+        // The TI-99/8's scan reads SHIFT first, so the key waits for the next pass, or it'd be seen without it
+        isPasteGateClosed = Console.current.isTI998
+        pastePhase = isPasteGateClosed ? 3 : 1
         pasteWatchCell = cell.row * 16 + cell.col
         return pasteWatchID
     }
@@ -865,6 +916,16 @@ class KeyboardMatrix {
 
     // CPU thread: counts KSCAN-style passes (TextPaster's {READY}), and paces a pasted key
     private func trackScan(row: Int, col: Int, isPressed: Bool) -> Bool {
+        if (Console.current.isTI998) {
+            // Its scan reads columns 0, 11 (SHIFT and FCTN), then 1 up to the first key it finds, then looks at 0 and 11
+            // again. So the next pass has begun when column 0 comes up twice with only 11 between.
+            if (col == 0) && (lastScanColumn != 0) {
+                if (!hasScannedKeys998) { endScanPass() }
+                hasScannedKeys998 = false
+            } else if (col != 0 && col != 11) {
+                hasScannedKeys998 = true
+            }
+        }
         let isSeen = isPressed && !isPasteGateClosed
         if (row * 16 + col == pasteWatchCell) && isSeen {
             scanSawKey = true
@@ -874,34 +935,49 @@ class KeyboardMatrix {
         }
         lastScanColumn = col
         // The pass ends once KSCAN has read all of column 0 (STCR of 8 rows), so the gate never
-        // hides a modifier, space or Enter from the pass that's seeing the key
+        // hides a modifier, space or Enter from the pass that's seeing the key.
         if (col == 0) && (row == 7) && isScanningColumn0 {
             isScanningColumn0 = false
-            scanPassCount &+= 1
-            if (pastePhase == 1) && scanSawKey {
-                pastePasses += 1
-                if (pastePasses == 1) {
-                    pastePhaseStart = cpuCycles
-                    postPasteScan(.seen)
-                }
-                if (isPasteHold) {
-                    pastePhase = 0
-                } else if (pastePasses >= holdPasses) && (cpuCycles &- pastePhaseStart >= minPasteCycles) {
-                    isPasteGateClosed = true
-                    pastePhase = 2
-                    pastePasses = 0
-                    pastePhaseStart = cpuCycles
-                }
-            } else if (pastePhase == 2) {
-                pastePasses += 1
-                if (pastePasses >= releasePasses) && (cpuCycles &- pastePhaseStart >= minPasteCycles) {
-                    pastePhase = 0
-                    postPasteScan(.released)
-                }
-            }
-            scanSawKey = false
+            endScanPass()
         }
         return isSeen
+    }
+
+    /// The TI-99/8's scan of half the keyboard (>8374 1 or 2, as games use) starts with that side's joystick, column 14 or 15.
+    private func startSplitScan998(joystick: Int) {
+        guard lastScanColumn != 14 + joystick else { return }
+        endScanPass()
+        lastScanColumn = 14 + joystick
+        hasScannedKeys998 = true
+    }
+
+    private func endScanPass() {
+        scanPassCount &+= 1
+        if (pastePhase == 3) {
+            isPasteGateClosed = false
+            pastePhase = 1
+        } else if (pastePhase == 1) && scanSawKey {
+            pastePasses += 1
+            if (pastePasses == 1) {
+                pastePhaseStart = cpuCycles
+                postPasteScan(.seen)
+            }
+            if (isPasteHold) {
+                pastePhase = 0
+            } else if (pastePasses >= holdPasses) && (cpuCycles &- pastePhaseStart >= minPasteCycles) {
+                isPasteGateClosed = true
+                pastePhase = 2
+                pastePasses = 0
+                pastePhaseStart = cpuCycles
+            }
+        } else if (pastePhase == 2) {
+            pastePasses += 1
+            if (pastePasses >= releasePasses) && (cpuCycles &- pastePhaseStart >= minPasteCycles) {
+                pastePhase = 0
+                postPasteScan(.released)
+            }
+        }
+        scanSawKey = false
     }
 
     private func postPasteScan(_ event: PasteScanEvent) {

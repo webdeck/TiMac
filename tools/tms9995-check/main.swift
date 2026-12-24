@@ -13,7 +13,7 @@ func check<T: Equatable>(_ name: String, _ got: T, _ want: T) {
 func machine(_ code: [UInt16], pc: UInt16, wp: UInt16, registers: [Int: UInt16] = [:], st: UInt16 = 0) -> TMS9900CPU {
     let cpu = TMS9900CPU()
     func poke(_ address: UInt16, _ value: UInt16) {
-        if (TMS9995.isOnChip(address)) {
+        if (cpu.chip.isOnChip(address)) {
             cpu.chip.pokeOnChip(address, UInt8(value >> 8))
             cpu.chip.pokeOnChip(address + 1, UInt8(value & 0xff))
         } else {

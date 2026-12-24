@@ -12,7 +12,7 @@
 import Foundation
 
 
-final class GeneveBoard: TMS9995Bus {
+final class GeneveBoard: ComputerBoard {
     static let pageSize = 0x2000
     static let pageCount = 256
     static let bootROMPages = 0xf0...0xff
@@ -348,7 +348,7 @@ final class GeneveBoard: TMS9995Bus {
             } else if let offset = pfmOffset(page.number * Self.pageSize + Int(address & 0x1fff)) {
                 pfm.write(offset, value)
             } else if let boxAddress = boxAddress(page: page.number, address) {
-                writeBox(boxAddress, value)
+                writeBoxOrMemex(boxAddress, value)
             }
             return
         }
@@ -384,7 +384,7 @@ final class GeneveBoard: TMS9995Bus {
             } else if (!isUnmapped && ((address & 0x1000) == 0 ? isCartridge6Writable : isCartridge7Writable)) {
                 memory[cartridgeOffset(address)] = value
             }
-        case .box: writeBox(address, value)
+        case .box: writeBoxOrMemex(address, value)
         }
     }
 
@@ -394,10 +394,7 @@ final class GeneveBoard: TMS9995Bus {
             let page = pages[Int(address >> 13)]
             if (page.memory != nil || page.isWritable) { return physicalByte(page.number * Self.pageSize + Int(address & 0x1fff)) }
             guard let boxAddress = boxAddress(page: page.number, address) else { return 0 }
-            if ((0x6000..<0x8000).contains(boxAddress)) { return readBox(boxAddress) ?? 0 }
-            guard (0x4000..<0x6000).contains(boxAddress), let card = memoryBus.activeDSRMemory else { return 0 }
-            let word = card.peekWord((boxAddress - DSRMemoryPool.dsrMemoryOffset) & 0xfffe)
-            return UInt8(truncatingIfNeeded: (address & 1) != 0 ? word : word >> 8)
+            return peekBox(boxAddress)
         }
         switch device {
         case .mapper: return map[Int(address & 7)]
@@ -483,43 +480,9 @@ final class GeneveBoard: TMS9995Bus {
         return readBox(address) ?? memexOffset(address).map { memory[$0] } ?? 0
     }
 
-    private func readBox(_ address: UInt16) -> UInt8? {
-        switch address {
-        case 0x4000..<0x6000:
-            guard let card = memoryBus.activeDSRMemory else { return nil }
-            let value = card.getByte(address - DSRMemoryPool.dsrMemoryOffset)
-            chip.now += card.takeWaitCycles()
-            return value
-        case 0x6000..<0x8000:
-            for card in memoryBus.mainMemory.ramboCards {
-                if let value = card.ramboRead(address) { return value }
-            }
-            return nil
-        case 0x9000..<0x9400 where (address & 1) == 0 && TMS5220Speech.shared.isPresent:
-            return memoryBus.mappedRead(address)
-        default:
-            return nil
-        }
-    }
-
-    private func writeBox(_ address: UInt16, _ value: UInt8) {
+    private func writeBoxOrMemex(_ address: UInt16, _ value: UInt8) {
         if let offset = memexOffset(address) { memory[offset] = value }
-        switch address {
-        case 0x4000..<0x6000:
-            let sid = SIDMaster99.shared
-            if (sid.isMapped(address)) { sid.write(address, value, pc: TMS9900CPU.shared.instrPC) }
-            guard let card = memoryBus.activeDSRMemory else { return }
-            card.setByte(address - DSRMemoryPool.dsrMemoryOffset, value)
-            chip.now += card.takeWaitCycles()
-        case 0x6000..<0x8000:
-            for card in memoryBus.mainMemory.ramboCards { card.ramboWrite(address, value) }
-        case 0x8400..<0x8800 where (address & 1) == 0 && FORTi.shared.isEnabled:
-            FORTi.shared.write(address, value, pc: TMS9900CPU.shared.instrPC)
-        case 0x9400..<0x9800 where (address & 1) == 0:
-            memoryBus.mappedWrite(address, value)
-        default:
-            break
-        }
+        writeBox(address, value)
     }
 
 
@@ -599,13 +562,13 @@ final class GeneveBoard: TMS9995Bus {
         }
     }
 
-    /// The TMS9995's flags, CRU >1EE0 + 2n, most of which work the gate array too
-    static let flagNames = ["decrementer counts INT4 pulses", "decrementer on", "INT1 latched", "decrementer interrupt", "INT4 latched",
+    /// Most of the flags work the gate array too
+    let flagNames = ["decrementer counts INT4 pulses", "decrementer on", "INT1 latched", "decrementer interrupt", "INT4 latched",
                             "PAL video", "", "Caps Lock (software)", "keyboard clock", "keyboard shift register on", "native mode", "unmapped (boot ROM)",
                             "cartridge not banked", "cartridge >6000 writable", "cartridge >7000 writable", "no extra wait state"]
 
     /// For the CRU Explorer: what the Geneve wires to 9901 bit 0-31.
-    static func pinName(_ bit: UInt16) -> String {
+    func pinName(_ bit: UInt16) -> String {
         let names = ["Clock mode", "INT1 peripheral (INTA)", "INT2 video", "INT3 joystick fire", "INT4 joystick left",
                      "INT5 joystick right", "INT6 joystick down", "INT7 joystick up", "INT8 keyboard", "INT9",
                      "INT10 left mouse button", "INT11 clock", "INT12 peripheral (INTB)", "INT13", "INT14", "INT15",
@@ -643,7 +606,7 @@ final class GeneveBoard: TMS9995Bus {
 
     /// Whether the debugger can edit the byte: any memory, the boot ROM included, until it's next loaded (the PFM keeps it).
     func canEdit(_ address: UInt16) -> Bool {
-        if (TMS9995.isOnChip(address)) { return true }
+        if (chip.isOnChip(address)) { return true }
         switch device(address, isRead: true) {
         case nil: return pages[Int(address >> 13)].memory != nil || pages[Int(address >> 13)].isWritable
         case .mapper, .cartridge: return true
@@ -653,7 +616,7 @@ final class GeneveBoard: TMS9995Bus {
 
     func edit(_ address: UInt16, _ value: UInt8) {
         guard canEdit(address) else { return }
-        if (TMS9995.isOnChip(address)) {
+        if (chip.isOnChip(address)) {
             chip.pokeOnChip(address, value)
         } else if (device(address, isRead: true) == .mapper) {
             map[Int(address & 7)] = value
@@ -669,8 +632,9 @@ final class GeneveBoard: TMS9995Bus {
 
 
 /// The physical pages, for the Memory Explorer and MCP
-extension GeneveBoard: PagedCardRAM {
+extension GeneveBoard {
     static let physicalSize = pageCount * pageSize
+    var physicalSize: Int { Self.physicalSize }
 
     var cardRAMStatus: CardRAMStatus {
         CardRAMStatus(name: "Geneve", mode: isUnmapped ? "unmapped: the boot ROM is everywhere" : isNativeMode ? "mapped, native mode" : "mapped, TI mode",
@@ -699,26 +663,13 @@ extension GeneveBoard: PagedCardRAM {
         chip.forgetPrefetch()
     }
 
-    func ramHeatOffset(_ address: UInt16) -> Int? {
-        guard case .memory(let offset) = place(address, isRead: true) else { return nil }
-        return offset
-    }
-
-    /// Where a CPU access lands, for the heat map and the breakpoint checks
-    enum Place {
-        case register, onChip
-        case memory(Int)
-        /// The Peripheral Expansion Box, at the TI's address
-        case box(UInt16)
-    }
-
-    func place(_ address: UInt16, isRead: Bool) -> Place {
-        if (TMS9995.isOnChip(address)) { return .onChip }
+    func place(_ address: UInt16, isRead: Bool) -> BoardPlace {
+        if (chip.isOnChip(address)) { return .onChip }
         switch device(address, isRead: isRead) {
         case nil:
             let page = pages[Int(address >> 13)]
             if (page.memory != nil || page.isWritable) { return .memory(page.number * Self.pageSize + Int(address & 0x1fff)) }
-            return boxAddress(page: page.number, address).map(Place.box) ?? .register
+            return boxAddress(page: page.number, address).map(BoardPlace.box) ?? .register
         case .cartridge:
             // A write to a banked cartridge switches it
             return isRead || !isCartridgeBanked ? .memory(cartridgeOffset(address)) : .register

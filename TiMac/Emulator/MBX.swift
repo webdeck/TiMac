@@ -23,7 +23,7 @@ enum JoystickPortDevice: String, CaseIterable {
     }
 
     /// The Geneve takes no MBX; the saved choice is kept for a TI
-    var fitsConsole: Bool { self != .mbx || !Console.current.isGeneve }
+    var fitsConsole: Bool { self != .mbx || !Console.current.hasTMS9995 }
 
     static var current: JoystickPortDevice {
         if (UserDefaults.standard.bool(forKey: MBX.defaultsKey) && MBX.hasROM) {

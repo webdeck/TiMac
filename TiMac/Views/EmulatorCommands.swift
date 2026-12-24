@@ -24,7 +24,7 @@ struct EmulatorCommands: Commands {
     @AppStorage(GRAMKracker.enabledKey) private var gramKrackerEnabled = false
 
     /// The Geneve has no cartridge port, and E/A programs need the TI's console
-    private var isGeneve: Bool { consoleModel.isGeneve && consoleModel.isAvailable }
+    private var isGeneve: Bool { consoleModel.hasTMS9995 && consoleModel.isAvailable }
 
     var body: some Commands {
         CommandGroup(after: .pasteboard) {

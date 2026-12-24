@@ -417,15 +417,15 @@ extension MemoryBus {
         var cpuAddr = addr
         let pc = TMS9900CPU.shared.instrPC
         var banked: (name: String, size: Int, offset: Int)? = nil
-        if let geneve {
-            switch geneve.place(addr, isRead: layer != .write) {
+        if let board {
+            switch board.place(addr, isRead: layer != .write) {
             case .register:
                 return
-            case .onChip:
+            case .onChip, .other:
                 HeatMap.shared.record(HeatMap.shared.cpu, Int(addr), count: count, layer, pc: pc)
                 return
             case .memory(let offset):
-                HeatMap.shared.record(HeatMap.shared.cpu, Int(addr), count: count, layer, pc: pc, banked: Self.geneveHeat(offset))
+                HeatMap.shared.record(HeatMap.shared.cpu, Int(addr), count: count, layer, pc: pc, banked: Self.boardHeat(board, offset))
                 return
             case .box(let address):
                 // Beside the cards' memory there are only registers
@@ -472,16 +472,16 @@ extension MemoryBus {
         HeatMap.shared.record(HeatMap.shared.cpu, Int(cpuAddr), count: count, layer, pc: pc, banked: banked)
     }
 
-    private static func geneveHeat(_ offset: Int) -> (name: String, size: Int, offset: Int) {
-        ("Geneve RAM", GeneveBoard.physicalSize, offset)
+    private static func boardHeat(_ board: ComputerBoard, _ offset: Int) -> (name: String, size: Int, offset: Int) {
+        ("\(board.cardRAMStatus.name) RAM", board.physicalSize, offset)
     }
 
     /// A GROM port read or write at `gromAddress`, through GROM base `base` (0-15).
     func recordGROMHeat(_ gromAddress: UInt16, base: Int, _ layer: HeatLayer) {
         let pc = TMS9900CPU.shared.instrPC
         HeatMap.shared.record(HeatMap.shared.grom, Int(gromAddress), layer, pc: pc,
-                              banked: geneve != nil ? Self.geneveHeat(GeneveBoard.physicalGROMOffset(gromAddress))
-                                  : ("GROM bases", 0x10000 * 16, base * 0x10000 + Int(gromAddress)))
+                              banked: geneve.map { Self.boardHeat($0, GeneveBoard.physicalGROMOffset(gromAddress)) }
+                                  ?? ("GROM bases", 0x10000 * 16, base * 0x10000 + Int(gromAddress)))
     }
 
     /// A VRAM read or write through the VDP ports.

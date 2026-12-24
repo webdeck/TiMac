@@ -24,8 +24,11 @@ enum CPUSpeed: Int, CaseIterable, Identifiable {
         }
     }
 
-    /// How long a clock cycle takes: 333 ns at the TI's 3 MHz. Unused at maximum, which doesn't wait.
-    var nanosecondsPerCycle: UInt64 { self == .maximum ? 333 : 333 / UInt64(rawValue) }
+    /// How long a clock cycle takes: 333 ns at the TI's 3 MHz, more on a TI-99/8. Unused at maximum, which doesn't wait.
+    var nanosecondsPerCycle: UInt64 {
+        let normal = Console.current.isTI998 ? TI998Board.nanosecondsPerCycle : 333
+        return self == .maximum ? normal : normal / UInt64(rawValue)
+    }
 }
 
 final class TMS9900CPU: @unchecked Sendable {
@@ -38,7 +41,9 @@ final class TMS9900CPU: @unchecked Sendable {
     var turboMode: Bool = SettingsModel.getCPUSpeed() == .maximum
     /// Real time per clock cycle. The CPU and what counts its cycles speed up; the VDP, sound and
     /// speech keep real time.
-    var nanosecondsPerCycle: UInt64 = SettingsModel.getCPUSpeed().nanosecondsPerCycle
+    var nanosecondsPerCycle: UInt64 = 333
+
+    func setClockRate(_ speed: CPUSpeed = SettingsModel.getCPUSpeed()) { nanosecondsPerCycle = speed.nanosecondsPerCycle }
 
     var pc: UInt16 = 0
     var wp: UInt16 = 0
@@ -52,7 +57,7 @@ final class TMS9900CPU: @unchecked Sendable {
     
     var memory: MemoryBus
     var cru: TMS9901CRU
-    /// The rest of a TMS9995 when this CPU is the Geneve's (`Console.select` changes it), nil on a TI
+    /// The rest of a TMS9995 when this CPU is the Geneve's or the TI-99/8's (`Console.select` changes it), nil on a TI
     @ReadByWindows var tms9995: TMS9995?
     
     // NSRecursiveLock and NSCondition are not Sendable, so the class must be @unchecked Sendable.
@@ -799,7 +804,7 @@ final class TMS9900CPU: @unchecked Sendable {
         }
         setIsIdling(false)
         if (tms9995 != nil) {
-            memory.geneve?.reset()
+            memory.board?.reset()
             st.setRawBits(0)
         }
         performBLWP(UInt16(0x0000))
