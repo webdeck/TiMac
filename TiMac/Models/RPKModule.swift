@@ -139,9 +139,13 @@ enum RPKModule {
         var socketFiles: [String:String] = [:]
         var ram: CartridgeRAM? = nil
         for socket in pcbElement.elements(forName: "socket") {
-            guard let socketId = socket.attribute(forName: "id")?.stringValue,
+            guard var socketId = socket.attribute(forName: "id")?.stringValue,
                   let uses = socket.attribute(forName: "uses")?.stringValue else {
                 throw RPKError.invalidLayout("<socket> needs id and uses attributes")
+            }
+            // The UberGROM build of js99er calls the flash's socket flash_socket
+            if case .uberGROM = pcb.kind, (socketId == "flash_socket") {
+                socketId = "grom_socket"
             }
             if let resource = ramResources[uses] {
                 guard (pcb.hasRAM) else {
@@ -178,10 +182,10 @@ enum RPKModule {
 
         if case .uberGROM = pcb.kind {
             guard let flash = images["grom_socket"], let flashFile = socketFiles["grom_socket"] else {
-                throw RPKError.invalidLayout("an ubergrom board needs a grom_socket (the flash image)")
+                throw RPKError.invalidLayout("an ubergrom board needs a grom_socket or flash_socket (the flash image)")
             }
             guard (Set(images.keys).isSubset(of: ["grom_socket", "eeprom_socket", "rom_socket"])), (ram == nil) else {
-                throw RPKError.invalidLayout("an ubergrom board takes only grom_socket, eeprom_socket and rom_socket")
+                throw RPKError.invalidLayout("an ubergrom board takes only grom_socket (or flash_socket), eeprom_socket and rom_socket")
             }
             let maxRomSize = UberGROMBoard.maxRomBanks * Module.bankSize
             if let rom = images["rom_socket"], (rom.count > maxRomSize) {

@@ -107,7 +107,7 @@ struct RPKCatalog {
                 continue
             }
             var headers: [String] = []
-            if (id == "grom_socket" && pcbType == "ubergrom") {
+            if ((id == "grom_socket" || id == "flash_socket") && pcbType == "ubergrom") {
                 // The GROM space base 0 sees at power-up, from the EEPROM's block mapping; the other
                 // flash pages hold data (such as a file system) that only looks like a header
                 let eeprom = pcb.elements(forName: "socket")
