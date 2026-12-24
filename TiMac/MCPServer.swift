@@ -190,7 +190,7 @@ struct MCPTools {
     /// Replies with a content block (`text(_:)`, or an image) and whether it's an error
     let run: (_ arguments: [String: Any], _ reply: @escaping ([String: Any], Bool) -> Void) -> Void
 
-    static let all: [MCPTools] = [typeText, readScreen, state, peek, poke, open, loadObject, saveState, loadState, openWindow, closeWindow, cru, sound, heatMap, speech, grommy2, gramKracker, expander, handsets, pcode, serial, thermal, ide, scsi, cf7, ramDisk, strangeCart, removeCartridge, reset, pause, resume, step, stepBack, loadInterrupt, cycles, debugLog, screenshot, quit, waitForText, breakpoints, joystick, mbx, menu, pasteboard, alert, ui, speakScreen, favorites]
+    static let all: [MCPTools] = [typeText, readScreen, state, peek, poke, open, loadObject, saveState, loadState, openWindow, closeWindow, cru, sound, heatMap, speech, grommy2, gramKracker, expander, gromCards, handsets, pcode, serial, thermal, ide, scsi, cf7, ramDisk, strangeCart, removeCartridge, reset, pause, resume, step, stepBack, loadInterrupt, cycles, debugLog, screenshot, quit, waitForText, breakpoints, joystick, mbx, menu, pasteboard, alert, ui, speakScreen, favorites]
 
     static func text(_ text: String) -> [String: Any] { ["type": "text", "text": text] }
 
@@ -1283,6 +1283,80 @@ struct MCPTools {
             // A cartridge goes in at the next instruction boundary
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
                 reply(text(TMS9900CPU.shared.synchronized { MultiCartridge.shared.statusText }), false)
+            }
+        })
+
+    static let gromCards = MCPTools(
+        name: "gromcards",
+        description: """
+            The PGRAM and HSGPL cards (Settings > Cartridges). action state (default) reads both. set changes the given \
+            settings and resets the console: pgram (0, 72 or 192 KB), pgram_cru, pgram_active, hsgpl, flash_mode (the HSGPL's \
+            switch: true Flash, false Normal, where it replaces the console's GROMs). clear erases the PGRAM's RAM (resets). \
+            load puts the file path in the HSGPL's flash chip (512K, or MAME's nvram file; resets). peek reads count bytes of \
+            chip at address.
+            """,
+        inputSchema: [
+            "type": "object",
+            "properties": [
+                "action": ["type": "string", "enum": ["state", "set", "clear", "load", "peek"]],
+                "pgram": ["type": "integer", "enum": [0, 72, 192]],
+                "pgram_cru": ["type": "string", "description": "hex, >1000 or >1200 to >1700"],
+                "pgram_active": ["type": "boolean"],
+                "hsgpl": ["type": "boolean"],
+                "flash_mode": ["type": "boolean"],
+                "chip": ["type": "string", "enum": HSGPLCard.chipNames],
+                "path": ["type": "string"],
+                "address": ["type": "string", "description": "hex"],
+                "count": ["type": "integer", "description": "up to 256"],
+            ],
+        ],
+        run: { arguments, reply in
+            let bus = MemoryBus.shared, chip = arguments["chip"] as? String ?? ""
+            let hex = { (key: String) in (arguments[key] as? String).flatMap { Int($0.replacingOccurrences(of: ">", with: ""), radix: 16) } }
+            switch arguments["action"] as? String ?? "state" {
+            case "state":
+                let status = TMS9900CPU.shared.synchronized {
+                    (bus.pgram.isEnabled ? bus.pgram.statusText : "No PGRAM") + "\n" + (bus.hsgpl.isEnabled ? bus.hsgpl.statusText : "No HSGPL")
+                }
+                reply(text(status), false)
+            case "set":
+                if let size = arguments["pgram"] as? Int, size != 0, !PGRAMCard.sizesInKB.contains(size) {
+                    reply(text("pgram must be 0, 72 or 192"), true)
+                    return
+                }
+                let cru = hex("pgram_cru").map { UInt16(truncatingIfNeeded: $0) }
+                if arguments["pgram_cru"] != nil, !PGRAMCard.cruChoices.contains(cru ?? 0) {
+                    reply(text("pgram_cru must be >1000 or >1200 to >1700"), true)
+                    return
+                }
+                let error = MainActor.assumeIsolated {
+                    SettingsModel.setGROMCards(pgramSize: arguments["pgram"] as? Int, pgramCRU: cru, pgramActive: arguments["pgram_active"] as? Bool,
+                                               hsgpl: arguments["hsgpl"] as? Bool, flashMode: arguments["flash_mode"] as? Bool)
+                }
+                reply(text(error ?? "Set; the console was reset"), error != nil)
+            case "clear":
+                TMS9900CPU.shared.resetSystem { bus.pgram.clear() }
+                reply(text("Cleared; the console was reset"), false)
+            case "load":
+                let path = arguments["path"] as? String ?? ""
+                let url = path.hasPrefix("/") ? URL(fileURLWithPath: path)
+                    : Automation.folder.map { $0.appendingPathComponent(path) } ?? URL(fileURLWithPath: path)
+                guard let data = try? Data(contentsOf: url),
+                      TMS9900CPU.shared.synchronized({ bus.hsgpl.load(chip: chip, data) }) else {
+                    reply(text("load needs chip and the path of a readable 512K image"), true)
+                    return
+                }
+                TMS9900CPU.shared.resetSystem {}
+                reply(text("Loaded; the console was reset"), false)
+            case "peek":
+                let address = hex("address") ?? 0, count = min(max(arguments["count"] as? Int ?? 16, 1), 256)
+                guard let bytes = TMS9900CPU.shared.synchronized({ bus.hsgpl.peek(chip: chip, address, count) }) else {
+                    reply(text("peek needs chip"), true)
+                    return
+                }
+                reply(text(bytes.map { String(format: "%02X", $0) }.joined(separator: " ")), false)
+            default:
+                reply(text("action must be state, set, clear, load or peek"), true)
             }
         })
 

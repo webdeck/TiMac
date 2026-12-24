@@ -55,6 +55,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         GRAMKracker.shared.saveNow()
         MemoryBus.shared.horizon.saveNow()
         MemoryBus.shared.ide.saveNow()
+        MemoryBus.shared.pgram.saveNow()
+        MemoryBus.shared.hsgpl.saveNow()
         MemoryBus.shared.myarcMemory.saveNow()
         MemoryBus.shared.corcompMemory.saveNow()
         // Ends printer jobs and closes files, pipes and devices

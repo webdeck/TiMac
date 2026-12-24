@@ -318,6 +318,15 @@ The expander holds four cartridges at once.  Turn it on in **Settings** > **Cart
 - With the switch at **Auto**, the TI's menu adds **REVIEW MODULE LIBRARY**: each press moves on to the next cartridge.  Cartridges with only ROM (no GROM) don't always show there; select their slot with the switch.
 - With the switch at a slot, the console sees only that cartridge.  Reset the console after turning it.
 
+### PGRAM and HSGPL cards
+
+Two expansion box cards that hold cartridges.  Both are off by default; turn them on in **Settings** > **Cartridges**.
+
+- **PGRAM** (72K) and **PGRAM+** (192K): battery-backed RAM that acts as a cartridge's GROMs and ROM (the PGRAM+ has four sets of GROMs), with a clock.  The card needs its loader disk (`PGSYSTEM`), which isn't included.  TiMac keeps the RAM when you quit; **Clear RAM…** erases it.
+- **HSGPL**, SNUG's High-Speed GPL card: flash for 16 cartridges and its DSR, and 128K each of GRAM and cartridge RAM.  Its flash starts empty.  **Load flash chip** fills a chip from a 512K image, or from MAME's nvram file of it.
+  - Switch at **Flash**: the console uses its own GROMs, for filling the card.
+  - Switch at **Normal**: the card replaces the console's GROMs, so the console starts only when they are in its flash (in all 16 banks).
+
 ### GRAM Kracker
 
 The GRAM Kracker by Miller's Graphics plugs into the cartridge port and has its own slot for a cartridge.  It holds 64K of GRAM that can stand in for every GROM (the console's GROMs 0–2 and a cartridge's GROMs 3–7), two 8K RAM banks at `>6000`, and a loader that copies cartridges and the console's GROMs to and from disk.
@@ -847,6 +856,8 @@ TiMac builds on the work of many people and would not be possible without their 
 | `hdc92x4.cpp` | `HDC9234.swift` | BSD-3-Clause | Michael Zapf |
 | `fdc_pll.cpp` | `HDC9234.swift` | BSD-3-Clause | Olivier Galibert |
 | `mm58274c.cpp` | `MM58274C.swift` | BSD-3-Clause | Raphael Nabet |
+| `mm58167.cpp` | `MM58167A.swift` | BSD-3-Clause | R. Belmont |
+| `at29x.cpp` | `AT29C040A.swift` | BSD-3-Clause | Raphael Nabet, Michael Zapf |
 | `hxchfe_dsk.cpp` | `HFEFormat.swift` | BSD-3-Clause | Michael Zapf |
 | `chd.h`, `chd.cpp` | `CHDFile.swift` | BSD-3-Clause | Aaron Giles |
 | `ti_fdc.cpp` | `TIDiskController.swift` | LGPL-2.1+ | Michael Zapf |
@@ -854,6 +865,8 @@ TiMac builds on the work of many people and would not be possible without their 
 | `myarcfdc.cpp` | `MyarcDiskController.swift` | LGPL-2.1+ | Michael Zapf |
 | `myarcmem.cpp` | `MyarcMemory.swift` | LGPL-2.1+ | Michael Zapf |
 | `horizon.cpp` | `HorizonRAMDisk.swift` | LGPL-2.1+ | Michael Zapf |
+| `pgram.cpp` | `PGRAMCard.swift` | LGPL-2.1+ | Michael Zapf |
+| `hsgpl.cpp` | `HSGPLCard.swift` | LGPL-2.1+ | Raphael Nabet, Michael Zapf |
 | `tn_ide.cpp` | `NouspikelIDE.swift` | LGPL-2.1+ | Michael Zapf |
 | `scsicard.cpp` | `WHTSCSI.swift` | LGPL-2.1+ | Michael Zapf |
 | `bq4847.cpp`, `bq48x2.cpp` | `RTCChips.swift` | BSD-3-Clause | Michael Zapf |

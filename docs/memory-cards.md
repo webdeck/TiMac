@@ -65,9 +65,26 @@ No schematic, emulator or published map exists. The model comes from the user's 
 - **Persistence**, NVRAM-style: `Application Support/Horizon/horizon.nvram`, MAME's layout (RAM then the ROS). Saved 5 s after a change, on disable and on quit (`applicationWillTerminate`). Clear RAM…, Save RAM… and Restore RAM… in Settings; MCP `ramdisk clear/save/restore`.
 - The ROS window and pages are editable in the Memory Explorer while paused (`MemoryBus.canEditCPUByte`).
 
+## PGRAM and HSGPL
+
+`PGRAMCard.swift` (MAME `pgram.cpp`) and `HSGPLCard.swift` (MAME `hsgpl.cpp`), both LGPL-2.1+. Settings > Cartridges and MCP `gromcards` go through `SettingsModel.setGROMCards`; `cruConflict` knows both.
+
+- **GROM ports** (`GROMPortCard`): `MemoryBus.readGROM` and `writeGROM` give every access to the fitted cards, whose answer wins over the console's GROMs and the cartridge (MAME's datamux order). They keep their own address counters. >6000 goes through `RAMBOCard`, which also wins over the cartridge.
+- **PGRAM:** CRU >1000 or >1200 to >1700 (default >1700, the manual's advice). Bits: 0 DSR RAM, 1 GRAM and RAM, 2 write protect, 3 and 4 lock the low or high 8K when off. With both on, a write to >4000 or >6000 picks the bank by address bit 1, after the write itself. The bank is shared by DSR and RAM. There is no GRAM address read: the console's GROMs answer it.
+  - MAME lets GRAM be written while protected; the manual says bit 2 protects all of the card, so ours does.
+  - MAME's CRU latch (LS259) takes the previous card's bit first when selected again. That is a slip in MAME, not copied.
+  - Clock: MM58167A at >8640 to >867E, even addresses, on the Mac's clock plus an offset (`HostClock`). Register 0's digit is in the high nibble, as in the data sheet. No interrupts: the card doesn't connect them.
+  - File: `Application Support/PGRAM/pgram.nvram` (GRAM 3, GRAMs 4-7, DSR and RAM, then the clock's setting as JSON).
+- **HSGPL:** CRU >1B00. Port numbers are address bits 2 to 9: 0-15 GROM banks, 16-23 DSR, 24-31 ROM, 32-33 GRAM, 48-49 RAM. A GROM or GRAM access also selects the module bank that >6000 shows.
+  - Real GROMs answer at every base, so the console's GROMs must be in all 16 flash banks. Bytes at g>6000 that differ between banks make the console look for a module library (blank menu, also in MAME).
+  - Flash: `AT29C040A`, 512K, 256-byte sectors, 7 ms a sector as MAME. One file per chip under `Application Support/HSGPL`, MAME's names and layout (two bytes of flags, then the chip), so MAME's nvram files load as they are. A new chip is >FF; MAME's is 0.
+  - GRAM and RAM aren't battery-backed: they last until TiMac quits.
+- **Step Back** stops at a GROM access while the PGRAM is mapped in, and at every GROM access with the HSGPL.
+- **Missing software:** the PGRAM's `PGSYSTEM` disk and the HSGPL's DSR haven't been found. SNUG's `HSGPL80` control program stops with "Wrong VDP-Type !" without a V9938.
+
 ## Save state
 
-`MemoryBus.SavedState.myarcMemory` (bank, RAM), `.corcompMemory` (RAM on, row, page, ROM bank, RAM) and `.horizon` (latches, RAM and ROS, on-card 32K) are optional: saved when the card is on, restored when present and the card is on.
+`MemoryBus.SavedState.myarcMemory` (bank, RAM), `.corcompMemory` (RAM on, row, page, ROM bank, RAM) and `.horizon` (latches, RAM and ROS, on-card 32K) and `.pgram` (RAM, latches, clock) and `.hsgpl` (latches, GRAM, RAM, flash commands in progress; not the flash) are optional: saved when the card is on, restored when present and the card is on.
 
 ## Tests
 

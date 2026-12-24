@@ -22,6 +22,7 @@ A TI-99/4A home computer emulator for macOS, written in Swift and SwiftUI.
 | SuperAMS (1, 2, 4, 8, 16 or 32 MB) | `SAMSMemory.swift` | Follows MAME `samsmem.cpp`; CRU >1E00, bit 0 = mapper registers at >4000, bit 1 = mapping mode. Over 1 MB, as Classic99 and js99er: see **Settings** |
 | Myarc MEXP-1 128K/512K, Horizon RAMdisk 4000B | `MyarcMemory.swift`, `HorizonRAMDisk.swift` | MAME `myarcmem.cpp`, `horizon.cpp` (LGPL-2.1+); see `docs/memory-cards.md` |
 | CorComp Memory Plus 256K/512K | `CorCompMemory.swift` | Not in MAME; inferred from its DSR (v3.1, v2.42) and board; see `docs/memory-cards.md` |
+| PGRAM(+), HSGPL | `PGRAMCard.swift`, `HSGPLCard.swift`, `MM58167A.swift`, `AT29C040A.swift` | MAME `pgram.cpp`, `hsgpl.cpp` (LGPL-2.1+), `mm58167.cpp`, `at29x.cpp` (BSD-3-Clause); see `docs/memory-cards.md` |
 | Nouspikel IDE card | `NouspikelIDE.swift`, `ATADrive.swift`, `RTCChips.swift`, `HFDC/IDEVolume.swift` | MAME `tn_ide.cpp` (LGPL-2.1+), `atahle.cpp`, `bq4847.cpp`, `bq48x2.cpp`, `rtc65271.cpp` (BSD-3-Clause); master/slave raw or CHD drives, 512K SRAM file, four clock chips. See `docs/ide.md` |
 | WHT SCSI host adapter | `WHTSCSI.swift`, `NCR5380.swift`, `SCSIDevices.swift`, `CDImage.swift` | MAME `scsicard.cpp` (LGPL-2.1+), `ncr5380.cpp`, `nscsi/hd.cpp`, `cd.cpp` (BSD-3-Clause), plus block mode and EOP from MDOS's driver; hard disks and CD-ROMs (ISO, CUE, audio) at IDs 0–6, DSR 1.5 or 1.6b. See `docs/scsi.md` |
 | CF7+ and nanoPEB | `CF7Card.swift`, `HFDC/CF7Volume.swift`, `RS232Card.swift` | CompactFlash volumes as DSK1–DSK3. Not in MAME; from the nanoPEB's VHDL and DSR source, and CFMGR's; the nanoPEB's serial port is `RS232Card.isNanoPEB`. See `docs/cf7.md` |
@@ -69,7 +70,7 @@ Details per area live in `docs/`. Read the file before working in that area, and
 | SID Master 99 (selection, byte writes, reSIDfp package, voice mute) | `docs/sid-master-99.md` |
 | FORTi sound card (decoding, shared sound timeline, stereo) | `docs/forti.md` |
 | Settings tabs, SuperAMS sizes, `-Debug YES` flag, the test build | `docs/settings.md` |
-| Myarc, CorComp and Horizon memory cards (CRU maps, DSR patch, RAMBO, NVRAM file) | `docs/memory-cards.md` |
+| Myarc, CorComp and Horizon memory cards, PGRAM and HSGPL (CRU maps, DSR patch, RAMBO, NVRAM file) | `docs/memory-cards.md` |
 | Breakpoints window, hooks, checks | `docs/breakpoints.md` |
 | Heat Map (recording hooks, spaces, time range, minimap/detail) | `docs/heatmap.md` |
 | GPL Explorer (the interpreter's fetch at >0078, GPL Step/Step Over, GPL PC breakpoints) | `docs/gpl-explorer.md` |
@@ -84,7 +85,7 @@ Details per area live in `docs/`. Read the file before working in that area, and
 | Saved states (`.tistate`, what's exact, media, PICO9918 limits) | `docs/save-state.md` |
 | Favorites (contents, switching, `.tifavorite` files) | `docs/favorites.md` |
 | Automation launch flag (background-clickable pickers, Automation menu) | `docs/automation.md` |
-| MCP server launch flag (`type`, `read_screen`, `state`, `peek`/`poke`, `open`, `load_object`, `open_window`/`close_window`, `ui`, `menu`, `alert`, `pasteboard`, `remove_cartridge`, `save_state`/`load_state`, `pause`/`step`/`step_back`, `load_interrupt`, `cycles`, `debug_log`, `speak_screen`, `favorites`, `screenshot`, `quit`, `wait_for_text`, `breakpoints`, `joystick`, `cru`, `sound` (with the SID and FORTi), `heatmap`, `speech`, `grommy2`, `gramkracker`, `expander`, `handsets`, `pcode`, `serial`, `thermal`, `mbx`, `strangecart`, `ramdisk`, `ide`, `scsi`, `cf7` tools) | `docs/mcp.md` |
+| MCP server launch flag (`type`, `read_screen`, `state`, `peek`/`poke`, `open`, `load_object`, `open_window`/`close_window`, `ui`, `menu`, `alert`, `pasteboard`, `remove_cartridge`, `save_state`/`load_state`, `pause`/`step`/`step_back`, `load_interrupt`, `cycles`, `debug_log`, `speak_screen`, `favorites`, `screenshot`, `quit`, `wait_for_text`, `breakpoints`, `joystick`, `cru`, `sound` (with the SID and FORTi), `heatmap`, `speech`, `grommy2`, `gramkracker`, `expander`, `gromcards`, `handsets`, `pcode`, `serial`, `thermal`, `mbx`, `strangecart`, `ramdisk`, `ide`, `scsi`, `cf7` tools) | `docs/mcp.md` |
 | Licenses of ported code, packages and bundled tools; what a release needs | `docs/licensing.md` |
 | Check for Updates (Sparkle), the appcast, making a release | `docs/updates.md` |
 | Help > Report a Bug (the zip, `LogRing` stdout/stderr capture, prefilled GitHub issue) | `docs/bug-reports.md` |
@@ -150,6 +151,7 @@ Details per area live in `docs/`. Read the file before working in that area, and
 | Read Grommy2 mode and banks, log its commands, power cycle it | `grommy2` (`state`, `record`/`log`, `power_cycle`) | Settings > Emulator |
 | Fit the GRAM Kracker, flip its switches, save or restore its GRAM | `gramkracker` (`state`, `fit`, `set`, `clear`, `save`, `restore`) | Settings > Cartridges |
 | Fit the multi-cartridge expander, fill its slots, turn its switch | `expander` (`state`, `set`, `insert`, `remove`) | Settings > Cartridges |
+| Fit the PGRAM or HSGPL, clear the PGRAM, load or read a flash chip | `gromcards` (`state`, `set`, `clear`, `load`, `peek`) | Settings > Cartridges |
 | Switch the P-Code card, read its state, step p-code | `pcode` (`state`, `step`, `step_over`, `set`) | Settings > Emulator, the p-Code Explorer |
 | Fit the RS232/PIO cards, connect a port, send bytes to the TI, read its traffic, end a printer job | `serial` (`state`, `set`, `connect`, `send`, `log`, `printer`) | the Serial Explorer |
 | Attach the Thermal Printer, choose its output, feed paper, end or save a job | `thermal` (`state`, `set`, `feed`, `print`, `discard`, `pages`) | the Thermal Printer window |

@@ -346,13 +346,17 @@ class SettingsModel {
                             rs232Cards: [Bool] = [getRS232CardEnabled(0), getRS232CardEnabled(1)],
                             thermalPrinter: Bool = getThermalPrinterEnabled(),
                             ideCRU: UInt16? = savedIDECRU(), scsiCRU: UInt16? = savedSCSICRU(),
-                            cf7: CF7Card.Configuration = .saved) -> String? {
+                            cf7: CF7Card.Configuration = .saved,
+                            pgramCRU: UInt16? = PGRAMCard.savedSize != nil ? PGRAMCard.savedCRUBase : nil,
+                            hsgpl: Bool = UserDefaults.standard.bool(forKey: HSGPLCard.enabledKey)) -> String? {
         var cards: [(name: String, base: UInt16, place: String)] = [("TIPI", tipiCRU, "Settings > TIPI")]
         if (diskController != .none) { cards.append((diskController.title, 0x1100, "Settings > Disks")) }
         if (samsEnabled) { cards.append(("SuperAMS", 0x1e00, "Settings > Memory")) }
         if let base = myarcCRU { cards.append(("Myarc memory card", base, "Settings > Memory")) }
         if let base = corcompCRU { cards.append(("CorComp memory card", base, "Settings > Memory")) }
         if let base = horizonCRU { cards.append(("Horizon RAMdisk", base, "Settings > Memory")) }
+        if let base = pgramCRU { cards.append(("PGRAM card", base, "Settings > Cartridges")) }
+        if (hsgpl) { cards.append(("HSGPL card", HSGPLCard.cruBase, "Settings > Cartridges")) }
         if (pcodeCard) { cards.append(("P-Code card", PCodeCard.cruBase, "Settings > Emulator")) }
         for (i, on) in rs232Cards.enumerated() where on {
             cards.append(("RS232/PIO card \(i + 1)", RS232Card.cruBases[i], "Settings > Emulator"))
@@ -493,6 +497,26 @@ class SettingsModel {
                                                   : "Remove the Thermal Printer?") else { return }
             setThermalPrinterEnabled(newValue)
         }
+    }
+
+    /// Fits or removes the PGRAM and the HSGPL as given (nil keeps a setting), which resets the
+    /// console. Returns why not, or nil. An address that's taken moves to a free one.
+    @MainActor static func setGROMCards(pgramSize: Int? = nil, pgramCRU: UInt16? = nil, pgramActive: Bool? = nil,
+                                        hsgpl: Bool? = nil, flashMode: Bool? = nil) -> String? {
+        let defaults = UserDefaults.standard
+        let size = pgramSize ?? PGRAMCard.savedSize ?? 0
+        let wantsHSGPL = hsgpl ?? defaults.bool(forKey: HSGPLCard.enabledKey)
+        let conflict = { (base: UInt16) in cruConflict(pgramCRU: size == 0 ? nil : base, hsgpl: wantsHSGPL) }
+        var base = pgramCRU ?? PGRAMCard.savedCRUBase
+        if pgramCRU == nil, conflict(base) != nil { base = PGRAMCard.cruChoices.first { conflict($0) == nil } ?? base }
+        if let conflict = conflict(base) { return conflict }
+        defaults.set(size, forKey: PGRAMCard.sizeKey)
+        defaults.set(Int(base), forKey: PGRAMCard.cruBaseKey)
+        if let active = pgramActive { defaults.set(active, forKey: PGRAMCard.activeKey) }
+        defaults.set(wantsHSGPL, forKey: HSGPLCard.enabledKey)
+        if let flashMode = flashMode { defaults.set(flashMode, forKey: HSGPLCard.flashModeKey) }
+        TMS9900CPU.shared.resetSystem { MemoryBus.shared.fitMemoryCards() }
+        return nil
     }
 
     /// The switch in Settings for CLIP and CLOCK, which resets the console.

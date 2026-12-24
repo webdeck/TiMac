@@ -150,6 +150,9 @@ struct CartridgesSettingsView: View {
             Divider()
             Text("Multi-Cartridge Expander").font(.headline)
             MultiCartridgeSettingsView()
+            Divider()
+            Text("PGRAM and HSGPL Cards").font(.headline)
+            GROMCardsSettingsView()
         }
     }
 }
@@ -599,6 +602,100 @@ struct MultiCartridgeSettingsView: View {
         .onAppear { refresh() }
         .onChange(of: CartridgeModel.shared.settingsChanges) { refresh() }
         .onChange(of: CartridgeModel.shared.loadedModuleName) { refresh() }
+    }
+}
+
+
+/// The expansion box cards that hold cartridges: the PGRAM and the HSGPL
+struct GROMCardsSettingsView: View {
+    @AppStorage(PGRAMCard.sizeKey) private var pgramSize = 0
+    @AppStorage(PGRAMCard.cruBaseKey) private var pgramCRU = 0x1700
+    @AppStorage(PGRAMCard.activeKey) private var isPGRAMActive = true
+    @AppStorage(HSGPLCard.enabledKey) private var isHSGPLEnabled = false
+    @AppStorage(HSGPLCard.flashModeKey) private var isFlashMode = true
+
+    /// Each of these resets the console, so it's asked first
+    private func setting<T: Equatable>(_ value: T, _ question: String, _ set: @escaping @MainActor (T) -> String?) -> Binding<T> {
+        Binding(get: { value }, set: { newValue in
+            guard newValue != value else { return }
+            DispatchQueue.main.async {
+                guard SettingsModel.confirmResettingChange(question) else { return }
+                if let error = set(newValue) { CartridgeModel.showError("CRU address conflict", error) }
+            }
+        })
+    }
+
+    private func loadChip(_ name: String) {
+        guard !NSApp.isShowingModal else { return }
+        let panel = NSOpenPanel()
+        panel.title = "Image for \(name)"
+        panel.prompt = "Load"
+        guard let url = Automation.run(panel).first else { return }
+        guard let data = try? Data(contentsOf: url) else {
+            CartridgeModel.showError("Unable to load the flash chip", "\(url.lastPathComponent) couldn't be read.")
+            return
+        }
+        guard SettingsModel.confirmResettingChange("Replace what's in the HSGPL's \(name) chip?") else { return }
+        var isLoaded = false
+        TMS9900CPU.shared.synchronized { isLoaded = MemoryBus.shared.hsgpl.load(chip: name, data) }
+        if (isLoaded) {
+            TMS9900CPU.shared.resetSystem {}
+        } else {
+            CartridgeModel.showError("Unable to load the flash chip", "\(url.lastPathComponent) isn't 512K, or a MAME nvram file of a chip.")
+        }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading) {
+            Picker("PGRAM:", selection: setting(pgramSize, "Change the PGRAM card?") { SettingsModel.setGROMCards(pgramSize: $0) }) {
+                Text("None").tag(0)
+                Text("PGRAM (72K)").tag(72)
+                Text("PGRAM+ (192K)").tag(192)
+            }
+            .automationPickerStyle()
+            .fixedSize()
+            .help("Battery-backed RAM for one cartridge, or four, with a clock. It needs its own loader disk.")
+            if (pgramSize != 0) {
+                HStack {
+                    Picker("CRU Address:", selection: setting(pgramCRU, "Change the PGRAM's CRU address?") { SettingsModel.setGROMCards(pgramCRU: UInt16($0)) }) {
+                        ForEach(PGRAMCard.cruChoices, id: \.self) { Text(String(format: ">%04X", Int($0))).tag(Int($0)) }
+                    }
+                    .automationPickerStyle()
+                    .fixedSize()
+                    Toggle("Switched on", isOn: setting(isPGRAMActive, "Flip the PGRAM's switch?") { SettingsModel.setGROMCards(pgramActive: $0) })
+                        .help("The card's own switch: off, the console starts without what is in its RAM")
+                    Button("Clear RAM…") {
+                        guard SettingsModel.confirmResettingChange("Erase the PGRAM's memory?") else { return }
+                        TMS9900CPU.shared.resetSystem { MemoryBus.shared.pgram.clear() }
+                    }
+                }
+            }
+            Picker("HSGPL:", selection: setting(isHSGPLEnabled, isHSGPLEnabled ? "Remove the HSGPL card?" : "Fit the HSGPL card at CRU >1B00?") { SettingsModel.setGROMCards(hsgpl: $0) }) {
+                Text("Off").tag(false)
+                Text("On").tag(true)
+            }
+            .automationPickerStyle()
+            .fixedSize()
+            .help("SNUG's High-Speed GPL card: flash for 16 cartridges, and GRAM. Its flash starts empty.")
+            if (isHSGPLEnabled) {
+                HStack {
+                    Picker("Switch:", selection: setting(isFlashMode, "Flip the HSGPL's switch?") { SettingsModel.setGROMCards(flashMode: $0) }) {
+                        Text("Flash").tag(true)
+                        Text("Normal").tag(false)
+                    }
+                    .automationPickerStyle()
+                    .fixedSize()
+                    .help("Flash keeps the console's own GROMs, to fill the card. In Normal the card replaces them, so the console starts only with its GROMs in the flash.")
+                }
+                HStack {
+                    Text("Load flash chip:")
+                    ForEach([("u1_grom", "GROM 0–7…"), ("u4_grom", "GROM 8–15…"), ("u6_rom6", "ROM…"), ("u9_dsr", "DSR…")], id: \.0) { name, title in
+                        Button(title) { loadChip(name) }.accessibilityLabel("Load \(name)")
+                    }
+                }
+                .help("A 512K image of a chip, or MAME's nvram file of it")
+            }
+        }
     }
 }
 
