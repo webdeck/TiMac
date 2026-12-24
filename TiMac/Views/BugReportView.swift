@@ -29,7 +29,7 @@ struct BugReportView: View {
             field("Steps to reproduce (cartridge, disk, what you typed)", $description.steps)
             field("What did you expect? (optional)", $description.expected)
             Toggle("Include a saved state of the emulator", isOn: $includeState)
-            Text("The report holds the screen, settings, recent log output and the loaded cartridge, disk and tape file names and checksums, not their contents.")
+            Text("The report holds the screen, settings, recent log output, TiMac's crash reports and the loaded cartridge, disk and tape file names and checksums, not their contents.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
