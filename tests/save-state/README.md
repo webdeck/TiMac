@@ -13,7 +13,7 @@ Save and restore the whole machine (`docs/save-state.md`). Launch with `-MCPServ
 ## 2. F18A unlock (PICO9918 PRO)
 
 1. Settings > Video: PICO9918 PRO. Run GLASSWORK (CLAUDE.md steps) into its demo. `pause`, `save_state s1`.
-2. `reset`, `load_state s1`. Expected: the same PC/WP/ST, VDP registers and screen; `resume` keeps the F18A graphics. The PICO splash shows briefly (known).
+2. `reset`, `load_state s1`. Expected: the same PC/WP/ST, VDP registers and screen; `resume` keeps the F18A graphics. The PICO splash shows briefly (known), and `screenshot` is 552 pixels wide while it does. Saved mid-scroll, compare the pictures after a `step` on both sides.
 3. Quit, relaunch, `load_state s1` cold. Expected: same as step 2.
 
 ## 3. Built-in VDP
