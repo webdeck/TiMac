@@ -22,7 +22,7 @@ enum SerialTab: String, CaseIterable, Identifiable {
 final class SerialViewModel: RefreshableViewModel {
     var selectedPort = 0 {
         didSet {
-            draft = SerialConnections.saved(selectedPort)
+            loaded = nil
             logTotal = -1
             connectionGeneration = -1
             printerMessage = nil
@@ -38,7 +38,9 @@ final class SerialViewModel: RefreshableViewModel {
     }
 
     /// The connection being edited; Connect applies it.
-    var draft = SerialConnections.saved(0)
+    var draft = SerialConnection()
+    /// The saved connection `draft` started from; nil loads it again
+    @ObservationIgnored private var loaded: SerialConnection?
 
     /// Why each port is missing from the TI; "" for a fitted one
     private(set) var portNotes = [String](repeating: "", count: SerialPorts.all.count)
@@ -71,7 +73,15 @@ final class SerialViewModel: RefreshableViewModel {
         update(\.portNotes, to: SerialPorts.all.map(SerialPorts.missingNote))
         if (connectionGeneration != SerialConnections.generation) {
             connectionGeneration = SerialConnections.generation
-            update(\.connectionSummary, to: SerialConnections.saved(selectedPort).summary)
+            let connection = SerialConnections.saved(selectedPort)
+            update(\.connectionSummary, to: connection.summary)
+            // Changed elsewhere (the MCP server, a null modem's other end): the form follows. Another
+            // port's change leaves edits here alone.
+            if (connection != loaded) {
+                loaded = connection
+                draft = connection
+                if (connection.kind == .device) { refreshDevices() }
+            }
             update(\.error, to: SerialConnections.errors[selectedPort])
         }
         update(\.status, to: port.endpointStatus ?? "")
@@ -237,7 +247,7 @@ final class SerialViewModel: RefreshableViewModel {
 
     func disconnect() {
         SerialConnections.disconnect(selectedPort)
-        draft = SerialConnection()
+        loaded = nil
         connectionGeneration = -1
         refresh()
     }

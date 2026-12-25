@@ -890,6 +890,10 @@ struct GRAMKrackerSettingsView: View {
 /// What's on the joystick port, and the Mac keys and controller buttons that work the TI's joysticks
 struct JoystickSettingsView: View {
     @State private var joystickPort = JoystickPortDevice.current
+    // The saved choice, watched for changes made elsewhere (a favorite, a saved state, the MCP server)
+    @AppStorage(MBX.defaultsKey) private var isMBXChosen = false
+    @AppStorage(MechatronicsMouse.defaultsKey) private var isMouseChosen = false
+    @AppStorage(IRHandsets.defaultsKey) private var areHandsetsChosen = false
     @AppStorage(GeneveMouse.defaultsKey) private var geneveMouse = false
     @AppStorage(IRHandsets.keyboardKey) private var handsetsUseKeyboard = true
     @AppStorage(TMS9901CRU.alphaLockBlocksJoystickUpKey) private var alphaLockBlocksJoystickUp = false
@@ -930,6 +934,7 @@ struct JoystickSettingsView: View {
                     actions = GameControllerJoysticks.shared[keyPath: actionsPath]
                 }
                 .onAppear { joystickPort = .current }
+                .onChange(of: [isMBXChosen, isMouseChosen, areHandsetsChosen]) { joystickPort = .current }
                 // Names the MBX first: the menu's other devices can be chosen
                 if (MBX.hasROM && consoleModel.hasTMS9995 && consoleModel.isAvailable) {
                     NotFittedLabel(consoleModel.isTI998 ? "The MBX plugs into a TI-99/4A and can't be used by the TI-99/8."
@@ -1786,6 +1791,8 @@ struct TIPISettingsView: View {
                                 Text(tipiFolderPath ?? "None")
                                     .lineLimit(1)
                                     .truncationMode(.middle)
+                                    // A favorite or saved state brings its own
+                                    .onChange(of: CartridgeModel.shared.settingsChanges) { tipiFolderPath = SettingsModel.getTIPIFolderURL()?.path }
                                 Button("Choose Folder…") {
                                     if (Automation.isEnabled) {
                                         Automation.run(NSOpenPanel()).first.map { useTIPIFolder(.success($0)) }

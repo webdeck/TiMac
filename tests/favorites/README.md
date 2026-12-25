@@ -1,6 +1,6 @@
 # Favorites
 
-Last run: 2026-12-24, passed.
+Last run: 2026-12-24, passed; step 7 on 2026-12-25.
 
 Setup: TiMac Test with `-MCPServer YES -AutomationMenu YES`, `carts` granted.
 
@@ -10,3 +10,4 @@ Setup: TiMac Test with `-MCPServer YES -AutomationMenu YES`, `carts` granted.
 4. Insert a copy of a cartridge, `add`, delete the copy, insert another, `apply`. Expected: `… is missing, so no cartridge is inserted.`
 5. `menu` Favorites > Add Current Setup…, `alert` `press` Add with `text`. Then Manage Favorites…: `ui` `select` a row, press the arrows, Duplicate and Remove….
 6. Quit. `open -g -a <test TiMac.app> <file>.tifavorite --args -MCPServer YES` (no automation). Expected: an alert with the setup; Cancel changes nothing, Add to Favorites adds it, Switch switches.
+7. Two favorites with different TIPI, FinalGROM 99 and SCD1 folders, one with the GRAM Kracker fitted and IR Handsets on the joystick port. With Settings open on TIPI, Cartridges and Joysticks in turn, `apply` each. Expected: the open tab shows the new setup at once. With the joystick port shown, `mbx` `set` and `handsets` `set` move it too.
