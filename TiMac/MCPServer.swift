@@ -190,7 +190,7 @@ struct MCPTools {
     /// Replies with a content block (`text(_:)`, or an image) and whether it's an error
     let run: (_ arguments: [String: Any], _ reply: @escaping ([String: Any], Bool) -> Void) -> Void
 
-    static let all: [MCPTools] = [typeText, readScreen, state, peek, poke, open, loadObject, saveState, loadState, openWindow, closeWindow, cru, sound, heatMap, speech, grommy2, gramKracker, expander, gromCards, handsets, pcode, mdos, serial, thermal, ide, scsi, cf7, ramDisk, strangeCart, removeCartridge, reset, pause, resume, step, stepBack, loadInterrupt, cycles, debugLog, screenshot, quit, waitForText, breakpoints, joystick, mouse, mbx, menu, pasteboard, alert, ui, speakScreen, favorites]
+    static let all: [MCPTools] = [typeText, readScreen, state, peek, poke, open, loadObject, saveState, loadState, openWindow, closeWindow, cru, sound, heatMap, speech, grommy2, gramKracker, gromCards, handsets, pcode, mdos, serial, thermal, ide, scsi, cf7, ramDisk, strangeCart, removeCartridge, reset, pause, resume, step, stepBack, loadInterrupt, cycles, debugLog, screenshot, quit, waitForText, breakpoints, joystick, mouse, mbx, menu, pasteboard, alert, ui, speakScreen, favorites]
 
     static func text(_ text: String) -> [String: Any] { ["type": "text", "text": text] }
 
@@ -1263,59 +1263,6 @@ struct MCPTools {
             // Two frames, so what was held has been sent
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
                 reply(text(TMS9900CPU.shared.synchronized { IRHandsets.shared.statusText }), false)
-            }
-        })
-
-    static let expander = MCPTools(
-        name: "expander",
-        description: """
-            The multi-cartridge expander (Settings > Cartridges): slot 1 is the cartridge port's, slots 2 to 4 its own. \
-            action state (default): on or off, its switch, the cartridges and the slot selected. set changes enabled (resets the \
-            console) and switch (0 for Auto, or a slot). insert puts path (.rpk or .bin, as in open) in slot; remove empties it.
-            """,
-        inputSchema: [
-            "type": "object",
-            "properties": [
-                "action": ["type": "string", "enum": ["state", "set", "insert", "remove"]],
-                "enabled": ["type": "boolean"],
-                "switch": ["type": "integer", "description": "0 (Auto) to 4"],
-                "slot": ["type": "integer", "description": "2 to 4"],
-                "path": ["type": "string"],
-            ],
-        ],
-        run: { arguments, reply in
-            let slot = arguments["slot"] as? Int ?? 0
-            let error: String? = MainActor.assumeIsolated {
-                let model = CartridgeModel.shared
-                switch arguments["action"] as? String ?? "state" {
-                case "state":
-                    return nil
-                case "set":
-                    if let position = arguments["switch"] as? Int {
-                        guard (0...MultiCartridge.slotCount).contains(position) else { return "switch must be 0 to 4" }
-                        model.setExpanderSwitch(position)
-                    }
-                    if let enable = arguments["enabled"] as? Bool { model.setExpanderEnabled(enable) }
-                    return nil
-                case "insert", "remove":
-                    guard (2...MultiCartridge.slotCount).contains(slot) else { return "slot must be 2 to 4" }
-                    let path = arguments["path"] as? String ?? ""
-                    guard arguments["action"] as? String == "remove" || !path.isEmpty else { return "insert needs path" }
-                    let url = path.isEmpty ? nil : path.hasPrefix("/") ? URL(fileURLWithPath: path)
-                        : Automation.folder.map { $0.appendingPathComponent(path) } ?? URL(fileURLWithPath: path)
-                    do { try model.setExpanderCartridge(url, slot: slot) } catch { return error.localizedDescription }
-                    return nil
-                default:
-                    return "action must be state, set, insert or remove"
-                }
-            }
-            if let error = error {
-                reply(text(error), true)
-                return
-            }
-            // A cartridge goes in at the next instruction boundary
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
-                reply(text(TMS9900CPU.shared.synchronized { MultiCartridge.shared.statusText }), false)
             }
         })
 

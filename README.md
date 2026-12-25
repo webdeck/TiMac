@@ -318,13 +318,6 @@ The card has no DSR.  Programs write chip 1 at `>8402`, chip 2 at `>8404`, chip 
 
 FORTi music written in TI Forth reads its disk with sector calls.  A TIPI at CRU `>1000` answers those calls before the disk controller does (its DSR does this on the hardware too), so turn the TIPI off or move it above `>1100` for those disks.
 
-### Multi-cartridge expander
-
-The expander holds four cartridges at once.  Turn it on in **Settings** > **Cartridges**; the cartridge you open is in slot 1, and **Choose…** fills slots 2 to 4 with other `.rpk` or `.bin` cartridges.  A FinalGROM99 works only in slot 1.
-
-- With the switch at **Auto**, the TI's menu adds **REVIEW MODULE LIBRARY**: each press moves on to the next cartridge.  Cartridges with only ROM (no GROM) don't always show there; select their slot with the switch.
-- With the switch at a slot, the console sees only that cartridge.  Reset the console after turning it.
-
 ### PGRAM and HSGPL cards
 
 Two expansion box cards that hold cartridges.  Both are off by default; turn them on in **Settings** > **Cartridges**.

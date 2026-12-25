@@ -45,7 +45,6 @@ A TI-99/4A home computer emulator for macOS, written in Swift and SwiftUI.
 | Grommy2 | `Grommy2.swift` | Replaces the system GROMs (Erik Piehl); a Swift model of its documented behavior, not its firmware. Runs TePhOS 9t9. See `docs/grommy2.md` |
 | StrangeCart | `StrangeCartBoard.swift` | Erik Piehl's ARM cartridge; a Swift model of its images (SC21 from the user's `firmware-*.bin` and flash image), mailbox at >7FF0, SCD1 folder, GRAM. No StrangeBASIC. See `docs/strangecart.md` |
 | GRAM Kracker | `GRAMKracker.swift` | Ported from MAME `gromport/gkracker.cpp` (LGPL-2.1+). Sits in front of the cartridge slot (the inserted module is passed through); see `docs/gramkracker.md` |
-| Multi-cartridge expander | `MultiCartridge.swift` | MAME `gromport/multiconn.cpp` (LGPL-2.1+); `MemoryBus.module` is the slot selected. See `docs/cartridges.md` |
 | FinalGROM 99 cartridge | `FinalGROM99Board.swift` | Ports the cartridge's CPLD (`vhdl/src/basic.vhdl`) and microcontroller (`avr/loader.c`) from github.com/endlos99/finalgrom99, plus the 2.0 beta's prepared `.GCR`/`.GCS` images (github.com/hexbus/finalgrom99 `beta1`) |
 
 - **Reference:** MAME is the behavior reference. Before treating odd game behavior as an emulator bug, compare against MAME. For example, in Parsec FCTN-= does nothing until the ship crashes; MAME does the same.
@@ -96,7 +95,7 @@ Details per area live in `docs/`. Read the file before working in that area, and
 | Saved states (`.tistate`, what's exact, media, PICO9918 limits) | `docs/save-state.md` |
 | Favorites (contents, switching, `.tifavorite` files) | `docs/favorites.md` |
 | Automation launch flag (background-clickable pickers, Automation menu) | `docs/automation.md` |
-| MCP server launch flag (`type`, `read_screen`, `state`, `peek`/`poke`, `open`, `load_object`, `open_window`/`close_window`, `ui`, `menu`, `alert`, `pasteboard`, `remove_cartridge`, `save_state`/`load_state`, `pause`/`step`/`step_back`, `load_interrupt`, `cycles`, `debug_log`, `speak_screen`, `favorites`, `screenshot`, `quit`, `wait_for_text`, `breakpoints`, `joystick`, `mouse`, `cru`, `sound` (with the SID and FORTi), `heatmap`, `speech`, `grommy2`, `gramkracker`, `expander`, `gromcards`, `handsets`, `pcode`, `mdos`, `serial`, `thermal`, `mbx`, `strangecart`, `ramdisk`, `ide`, `scsi`, `cf7` tools) | `docs/mcp.md` |
+| MCP server launch flag (`type`, `read_screen`, `state`, `peek`/`poke`, `open`, `load_object`, `open_window`/`close_window`, `ui`, `menu`, `alert`, `pasteboard`, `remove_cartridge`, `save_state`/`load_state`, `pause`/`step`/`step_back`, `load_interrupt`, `cycles`, `debug_log`, `speak_screen`, `favorites`, `screenshot`, `quit`, `wait_for_text`, `breakpoints`, `joystick`, `mouse`, `cru`, `sound` (with the SID and FORTi), `heatmap`, `speech`, `grommy2`, `gramkracker`, `gromcards`, `handsets`, `pcode`, `mdos`, `serial`, `thermal`, `mbx`, `strangecart`, `ramdisk`, `ide`, `scsi`, `cf7` tools) | `docs/mcp.md` |
 | Licenses of ported code, packages and bundled tools; what a release needs | `docs/licensing.md` |
 | Check for Updates (Sparkle), the appcast, making a release | `docs/updates.md` |
 | Help > Report a Bug (the zip, `LogRing` stdout/stderr capture, prefilled GitHub issue) | `docs/bug-reports.md` |
@@ -161,7 +160,6 @@ Details per area live in `docs/`. Read the file before working in that area, and
 | Read speech status and frames, log speech commands, say a ROM word | `speech` (`state`, `record`/`log`, `words`, `speak`) | the Speech Explorer |
 | Read Grommy2 mode and banks, log its commands, power cycle it | `grommy2` (`state`, `record`/`log`, `power_cycle`) | Settings > Emulator |
 | Fit the GRAM Kracker, flip its switches, save or restore its GRAM | `gramkracker` (`state`, `fit`, `set`, `clear`, `save`, `restore`) | Settings > Cartridges |
-| Fit the multi-cartridge expander, fill its slots, turn its switch | `expander` (`state`, `set`, `insert`, `remove`) | Settings > Cartridges |
 | Fit the PGRAM or HSGPL, clear the PGRAM, load or read a flash chip | `gromcards` (`state`, `set`, `clear`, `load`, `peek`) | Settings > Cartridges |
 | Switch the P-Code card, read its state, step p-code | `pcode` (`state`, `step`, `step_over`, `set`) | Settings > Emulator, the p-Code Explorer |
 | See MDOS's tasks, page owners and open files, log its system calls, step by call | `mdos` (`state`, `tasks`, `pages`, `files`, `record`/`log`, `step`, `step_over`) | the MDOS Explorer |

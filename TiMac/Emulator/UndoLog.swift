@@ -16,7 +16,7 @@ final class UndoLog {
     enum Kind: UInt8 {
         /// A word of CPU memory, at the address the bus uses, through the SuperAMS mapping of the time
         case memory
-        case cartridgeRAM, cartridgePage, cartridgeSlot
+        case cartridgeRAM, cartridgePage
         case vram, vdpRegister, vdpStatus, vdpAddress
         case grom, gromStep
         case cruBit, cruOutputs, cruState

@@ -216,7 +216,6 @@
 		D1290BA718615DD3AC716517 /* AT29C040A.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6C35A7597E6527F8F56CE563 /* AT29C040A.swift */; };
 		40F27BE8AECA2C711D76DF6B /* MM58167A.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7EE90E586725EEF92605BE07 /* MM58167A.swift */; };
 		5C6BD1DC6D25B8CB97881B89 /* IRHandsets.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3332EB13E3312275B6E7C236 /* IRHandsets.swift */; };
-		7DE806CED47670C88D89D3DE /* MultiCartridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 10B74E20252F28A0BCC5B454 /* MultiCartridge.swift */; };
 		6A970F029AE09EC8CDE8A4EE /* UndoLog.swift in Sources */ = {isa = PBXBuildFile; fileRef = D894478C0D7C5BB28D43B53B /* UndoLog.swift */; };
 		F01DE2D230F0000100622E48 /* FolderDisk.swift in Sources */ = {isa = PBXBuildFile; fileRef = F01DE2D130F0000100622E48 /* FolderDisk.swift */; };
 		F01DE2D430F0000100622E48 /* FolderDiskFiles.swift in Sources */ = {isa = PBXBuildFile; fileRef = F01DE2D330F0000100622E48 /* FolderDiskFiles.swift */; };
@@ -302,7 +301,6 @@
 		6C35A7597E6527F8F56CE563 /* AT29C040A.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AT29C040A.swift; sourceTree = "<group>"; };
 		7EE90E586725EEF92605BE07 /* MM58167A.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MM58167A.swift; sourceTree = "<group>"; };
 		3332EB13E3312275B6E7C236 /* IRHandsets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IRHandsets.swift; sourceTree = "<group>"; };
-		10B74E20252F28A0BCC5B454 /* MultiCartridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MultiCartridge.swift; sourceTree = "<group>"; };
 		D894478C0D7C5BB28D43B53B /* UndoLog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UndoLog.swift; sourceTree = "<group>"; };
 		73C75B286CC0CBB1DCD1008A /* MBXViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MBXViewModel.swift; sourceTree = "<group>"; };
 		740BF97C7B6AA7A2DCBF3144 /* Serial/SerialPort.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Serial/SerialPort.swift; sourceTree = "<group>"; };
@@ -595,7 +593,6 @@
 				6C35A7597E6527F8F56CE563 /* AT29C040A.swift */,
 				7EE90E586725EEF92605BE07 /* MM58167A.swift */,
 				3332EB13E3312275B6E7C236 /* IRHandsets.swift */,
-				10B74E20252F28A0BCC5B454 /* MultiCartridge.swift */,
 				D894478C0D7C5BB28D43B53B /* UndoLog.swift */,
 				A7938BDC12B85B2B876BAC60 /* SoundLog.swift */,
 				BC51D0000000000000000B01 /* SIDMaster99.swift */,
@@ -1103,7 +1100,6 @@
 				D1290BA718615DD3AC716517 /* AT29C040A.swift in Sources */,
 				40F27BE8AECA2C711D76DF6B /* MM58167A.swift in Sources */,
 				5C6BD1DC6D25B8CB97881B89 /* IRHandsets.swift in Sources */,
-				7DE806CED47670C88D89D3DE /* MultiCartridge.swift in Sources */,
 				6A970F029AE09EC8CDE8A4EE /* UndoLog.swift in Sources */,
 				2CFE2619BA2534115C2D953B /* SoundLog.swift in Sources */,
 				BC51D0000000000000000B02 /* SIDMaster99.swift in Sources */,

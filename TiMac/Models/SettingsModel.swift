@@ -744,7 +744,6 @@ class SettingsModel {
         let bus = MemoryBus.shared
         bus.has32kExpansion = getMemory32kEnabled()
         Grommy2.shared.hasAddressWires = UserDefaults.standard.bool(forKey: Grommy2.addressWiresKey)
-        MultiCartridge.shared.reloadSettings()
         GRAMKracker.shared.reloadSwitches()
         applyConsoleAddOns()
         setCPUSpeed(getCPUSpeed())

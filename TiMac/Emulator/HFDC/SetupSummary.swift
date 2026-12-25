@@ -20,7 +20,6 @@ enum SetupSummary {
         + [("CF7Bookmark", "CF")]
         + [("IDEBookmark1", "IDE master"), ("IDEBookmark2", "IDE slave")]
         + (0...6).map { ("SCSIBookmark\($0)", "SCSI \($0)") }
-        + (2...4).map { ("MultiCartridgeBookmark\($0)", "Cartridge slot \($0)") }
 
     /// `media` is each bookmark key's file path.
     static func rows(consoleModel: String, vdpType: String, cartridge: String?, settings: [String: Any],

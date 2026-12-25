@@ -10,7 +10,7 @@
     - Not emulated: the color bus mouse (MAME offers the Geneve's). Test: `tests/evpc/`.
   - **SGCPU, or TI-99/4P** (MAME's `ti99_4p`; `SGCPUBoard.swift`): SNUG's 4A console on a card in the box, with the EVPC for video and sound.
     - **GROMs:** none of its own; the HSGPL supplies them, so it's always fitted, with its switch at Normal. MAME starts black until its flash is set up on another machine. TiMac does that setup: `HSGPLCard.installConsoleGROMs` puts the 4A with EVPC's GROMs 0-2 in all 16 banks where a bank's GROM is blank (the menu looks for GROM 0 at every GROM base, and the ROM crashes when one has none). Flash that isn't blank there is left alone; if the console doesn't start, load erased chips (`gromcards` `load`, or Settings on another TI-99).
-    - **No cartridge port:** cartridges, the GRAM Kracker, Grommy2, the expander, the sidecars (CF7+, nanoPEB, Thermal Printer), the PGRAM and the other memory cards aren't fitted. Modules go in the HSGPL's flash.
+    - **No cartridge port:** cartridges, the GRAM Kracker, Grommy2, the sidecars (CF7+, nanoPEB, Thermal Printer), the PGRAM and the other memory cards aren't fitted. Modules go in the HSGPL's flash.
     - **Memory:** 1K at >8000 instead of the repeated 256 bytes, a mapper with 1 MB at CRU >1E00 (`SAMSMemory`, whatever Settings > Memory says), ROM at >6000 in two 8K banks, all without wait states.
     - **CRU >0F00:** bit 0 DSR, 1 ROM at >6000 (`CALL XB16`/`XB8`), 2 and 3 the box's interrupt sense lines (no effect), 4 8-bit memory timing (`CALL MEM8`/`MEM16`; not in MAME, from the DSR), 5 the PC keyboard interface (`CALL KBINH`/`KBENA`, no effect). `CALL DEBUG` starts TI's debugger.
     - Test: `tests/sgcpu/`.

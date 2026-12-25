@@ -152,9 +152,6 @@ struct CartridgesSettingsView: View {
                 Text("GRAM Kracker").font(.headline)
                 GRAMKrackerSettingsView()
                 Divider()
-                Text("Multi-Cartridge Expander").font(.headline)
-                MultiCartridgeSettingsView()
-                Divider()
                 Text("PGRAM and HSGPL Cards").font(.headline)
                 GROMCardsSettingsView()
             }
@@ -685,63 +682,6 @@ private struct AppearanceThumbnail: View {
     }
 }
 
-
-/// The multi-cartridge expander: fitted or not, its switch, and the cartridges in slots 2 to 4.
-struct MultiCartridgeSettingsView: View {
-    @AppStorage(MultiCartridge.enabledKey) private var isEnabled = false
-    @AppStorage(MultiCartridge.switchKey) private var switchPosition = 0
-    @State private var names: [String?] = []
-
-    private var enabledSelection: Binding<Bool> {
-        Binding(get: { isEnabled }, set: { enable in
-            guard enable != isEnabled else { return }
-            DispatchQueue.main.async { CartridgeModel.shared.setExpanderEnabled(enable) }
-        })
-    }
-
-    private func refresh() {
-        names = TMS9900CPU.shared.synchronized { MultiCartridge.shared.modules.map { $0?.displayName } }
-    }
-
-    var body: some View {
-        VStack(alignment: .leading) {
-            Picker("Expander:", selection: enabledSelection) {
-                Text("Off").tag(false)
-                Text("On").tag(true)
-            }
-            .automationPickerStyle()
-            .fixedSize()
-            .help("Four cartridges at once. The TI-99/4A's menu offers them one after another with REVIEW MODULE LIBRARY.")
-            if isEnabled {
-                Picker("Switch:", selection: Binding(get: { switchPosition }, set: { CartridgeModel.shared.setExpanderSwitch($0) })) {
-                    Text("Auto").tag(0)
-                    ForEach(1...MultiCartridge.slotCount, id: \.self) { Text("Slot \($0)").tag($0) }
-                }
-                .automationPickerStyle()
-                .fixedSize()
-                .help("Auto selects the slot by the GROM base the console reads; a slot number shows the console only that cartridge")
-                ForEach(Array(names.enumerated()), id: \.offset) { index, name in
-                    HStack {
-                        Text("Slot \(index + 1):")
-                        Text(name ?? "Empty").foregroundStyle(name == nil ? .secondary : .primary)
-                        if (index == 0) {
-                            Text("(Cartridges > Open Cartridge…)").font(.caption).foregroundStyle(.secondary)
-                        } else {
-                            Button("Choose…") { CartridgeModel.shared.chooseExpanderCartridge(slot: index + 1) }
-                                .accessibilityLabel("Choose slot \(index + 1)")
-                            Button("Remove") { try? CartridgeModel.shared.setExpanderCartridge(nil, slot: index + 1) }
-                                .disabled(name == nil)
-                                .accessibilityLabel("Remove slot \(index + 1)")
-                        }
-                    }
-                }
-            }
-        }
-        .onAppear { refresh() }
-        .onChange(of: CartridgeModel.shared.settingsChanges) { refresh() }
-        .onChange(of: CartridgeModel.shared.loadedModuleName) { refresh() }
-    }
-}
 
 
 /// The expansion box cards that hold cartridges: the PGRAM and the HSGPL

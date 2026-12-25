@@ -61,11 +61,10 @@ final class CartridgeModel {
         NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification,
                                                object: nil, queue: nil) { _ in
             MainActor.assumeIsolated {
-                CartridgeModel.shared.saveCartridgeRAM()
+                CartridgeModel.shared.loadedModule?.saveRAM()
             }
         }
 
-        restoreExpander()
         if UserDefaults.standard.bool(forKey: Self.loadedModuleIsBundledFinalGROM99Key) {
             restoreBundledFinalGROM99()
         } else if UserDefaults.standard.bool(forKey: Self.loadedModuleIsStrangeCartKey) {
@@ -79,7 +78,6 @@ final class CartridgeModel {
     /// Inserts the cartridge the settings name (or none), after a saved state replaced them. A
     /// FinalGROM 99 starts in its browser: the state puts back the image it was running.
     func reloadFromDefaults() {
-        restoreExpander()
         if UserDefaults.standard.bool(forKey: Self.loadedModuleIsBundledFinalGROM99Key) {
             restoreBundledFinalGROM99(restoresLastSelection: false)
         } else if UserDefaults.standard.bool(forKey: Self.loadedModuleIsStrangeCartKey) {
@@ -423,98 +421,6 @@ final class CartridgeModel {
         }
     }
     
-    // MARK: Multi-cartridge expander (slots 2 to 4; slot 1 is the cartridge port's)
-
-    /// Of every slot
-    func saveCartridgeRAM() {
-        MultiCartridge.shared.modules.forEach { $0?.saveRAM() }
-        loadedModule?.saveRAM()
-    }
-
-    /// Plugs in or removes the expander, after confirming (it resets the console). Its cartridges stay in it.
-    @discardableResult
-    func setExpanderEnabled(_ enable: Bool) -> Bool {
-        guard enable != UserDefaults.standard.bool(forKey: MultiCartridge.enabledKey),
-              SettingsModel.confirmResettingChange(enable ? "Plug the multi-cartridge expander into the cartridge port? The cartridge goes in slot 1."
-                                                          : "Remove the multi-cartridge expander?") else { return false }
-        UserDefaults.standard.set(enable, forKey: MultiCartridge.enabledKey)
-        TMS9900CPU.shared.resetSystem { MultiCartridge.shared.reloadSettings() }
-        settingsChanges += 1
-        return true
-    }
-
-    /// The expander's switch, 0 for Auto; it applies at once
-    func setExpanderSwitch(_ position: Int) {
-        UserDefaults.standard.set(position, forKey: MultiCartridge.switchKey)
-        TMS9900CPU.shared.synchronized {
-            MultiCartridge.shared.reloadSettings()
-            MemoryBus.shared.resetExpander()
-        }
-        settingsChanges += 1
-    }
-
-    /// Puts a cartridge in slot 2 to 4, or with nil empties it. Resets the console.
-    func setExpanderCartridge(_ url: URL?, slot: Int) throws {
-        let expander = MultiCartridge.shared
-        expander.modules[slot - 1]?.saveRAM()
-        guard let url = url else {
-            UserDefaults.standard.removeObject(forKey: MultiCartridge.bookmarkKey(slot))
-            MemoryBus.shared.loadModule(module: nil, slot: slot - 1)
-            settingsChanges += 1
-            return
-        }
-        let module = try readModuleFile(url: url, requiresHeader: true)
-        // Their images come from the settings' folder, and only one can use it
-        guard !(module.board is FinalGROM99Board) else {
-            throw StateError("A FinalGROM99 works only in slot 1.")
-        }
-        let accessing = url.startAccessingSecurityScopedResource()
-        defer {
-            if (accessing) { url.stopAccessingSecurityScopedResource() }
-        }
-        let bookmark = try? url.bookmarkData(options: [.withSecurityScope, .securityScopeAllowOnlyReadAccess],
-                                             includingResourceValuesForKeys: nil, relativeTo: nil)
-        UserDefaults.standard.set(bookmark, forKey: MultiCartridge.bookmarkKey(slot))
-        MemoryBus.shared.loadModule(module: module, slot: slot - 1)
-        settingsChanges += 1
-    }
-
-    func chooseExpanderCartridge(slot: Int) {
-        guard !NSApp.isShowingModal else { return }
-        let panel = NSOpenPanel()
-        panel.title = "Cartridge for Slot \(slot)"
-        panel.prompt = "Insert"
-        panel.allowedContentTypes = [Self.rpkType, Self.binType]
-        guard let url = Automation.run(panel).first else { return }
-        do {
-            try setExpanderCartridge(url, slot: slot)
-        } catch {
-            Self.showError("Unable to load module", "\(url.lastPathComponent): \(error.localizedDescription)")
-        }
-    }
-
-    /// The expander as the settings have it, at launch and after they're replaced
-    private func restoreExpander() {
-        let expander = MultiCartridge.shared
-        for slot in 2...MultiCartridge.slotCount {
-            var module: Module? = nil
-            if let bookmark = UserDefaults.standard.data(forKey: MultiCartridge.bookmarkKey(slot)) {
-                var isStale = false
-                do {
-                    let url = try URL(resolvingBookmarkData: bookmark, options: [.withSecurityScope], relativeTo: nil, bookmarkDataIsStale: &isStale)
-                    module = try readModuleFile(url: url)
-                } catch {
-                    print("CartridgeModel: Unable to restore slot \(slot): \(error.localizedDescription)")
-                }
-            }
-            if (module != nil || expander.modules[slot - 1] != nil) {
-                expander.modules[slot - 1]?.saveRAM()
-                MemoryBus.shared.loadModule(module: module, slot: slot - 1)
-            }
-        }
-        settingsChanges += 1
-    }
-
     private func loadModule(module: Module?) {
         loadedModuleName = module?.displayName
         isFinalGROM99Inserted = module?.board is FinalGROM99Board
