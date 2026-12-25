@@ -15,7 +15,7 @@ Last run: 2026-12-22. passed on the 4A, 4QI and 99/4.
 4. `caller.obj` and `sub.obj` together: the word at >A900 keeps changing. `caller.obj` alone: error naming SUB.
 5. `noentry.obj`: loaded, not started. With `start` `HELLO` or `>A000`: started. `start` `NOPE` or `>6000`: error.
 6. `gpl.obj`: beeps through GPLLNK, then shows each key typed at the top left (KSCAN, VSBW).
-7. `dsr.obj`: reads DSK1.FIVE with DSRLNK. `state` shows R7 >C000 (no error), and VRAM >1100 starts `00 00 00 22 A0 00`.
+7. `FIVE` as a PROGRAM file on a disk image in DSK1 (`xdm99.py five.dsk -X SSSD`, then `-a FIVE -f PROGRAM`; from the folder it is DIS/FIX 128, which LOAD refuses with error 7). `dsr.obj`: reads DSK1.FIVE with DSRLNK. `state` shows R7 >C000 (no error), and VRAM >1100 starts `00 00 00 22 A0 00`.
 8. `ret.obj`: returns to the Editor/Assembler, `PRESS ENTER TO CONTINUE`.
 9. `reset`, `type` `" 2{READY}"`, `noentry.obj` with `run` false, `type` `"4{READY}HELLO{ENTER}"`: the Editor/Assembler's RUN finds it. `reset`, `type` `" 1{READY}"`, `hello.obj` with `run` false, `CALL LINK("HELLO")`: runs.
 10. `pause`, `hello.obj`: `state` shows PC >A000, WP >20BA. `step` moves to >A004; `resume` runs it.
