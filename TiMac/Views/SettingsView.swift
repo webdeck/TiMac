@@ -1362,6 +1362,7 @@ struct UpdatesSettingsView: View {
 struct BIOSSettingsView: View {
     @State private var folderPath = BIOSStore.shared.folderURL?.path
     @State private var statuses = BIOSStore.shared.statuses
+    @State private var strangeCartFirmware = BIOSStore.shared.strangeCartFirmware?.name
 
     var body: some View {
         HStack(alignment: .top) {
@@ -1393,6 +1394,13 @@ struct BIOSSettingsView: View {
                             Text(statuses[set]?.description ?? "Not checked")
                                 .lineLimit(2)
                         }
+                    }
+                    GridRow {
+                        Image(systemName: strangeCartFirmware != nil ? "checkmark.circle.fill" : "xmark.circle")
+                            .foregroundColor(strangeCartFirmware != nil ? .green : .red)
+                        Text(strangeCartFirmware ?? "firmware-*.bin")
+                        Text("StrangeCart firmware").foregroundColor(.gray)
+                        Text(strangeCartFirmware != nil ? "Found" : "Not found")
                     }
                 }
                 .padding(.top, 8)
@@ -1429,6 +1437,7 @@ struct BIOSSettingsView: View {
         }
         folderPath = url.path
         statuses = BIOSStore.shared.statuses
+        strangeCartFirmware = BIOSStore.shared.strangeCartFirmware?.name
     }
 }
 
