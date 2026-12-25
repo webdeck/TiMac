@@ -178,11 +178,22 @@ You can insert or eject a cassette tape `WAV` file using the **Tapes** menu or t
 
 The **TIPI** tab in the **Settings** window allows you to enable TIPI emulation, either [running locally](https://github.com/jedimatt42/tipi/blob/main/emulation/local/README.md) or connecting to a Raspberry Pi TIPI running in [Emulation Mode](https://github.com/jedimatt42/tipi/wiki/emulation-installation).  While it's on, a TIPI icon in the emulator window's title bar shows its traffic and connection (see **Menus**).
 
-When running locally, you must select the folder where the TIPI's files will reside.  This can be an empty folder, and TiMac will create the storage area for the TIPI inside.  You then can [place your TIFILES files or DSK images](https://github.com/jedimatt42/tipi/wiki/Disk-Images) into the `tipi_drive` subfolder inside of the folder location you selected.  **The contents of the tipi_drive folder are not included with TiMac and must be provided by you.**
+When running locally, you must select the folder where the TIPI's files will reside.  This can be an empty folder, and TiMac will create the storage area for the TIPI inside.  You then can [place your TIFILES files or DSK images](https://github.com/jedimatt42/tipi/wiki/Disk-Images) into the `tipi_disk` subfolder inside of the folder location you selected.  **The contents of the tipi_disk folder are not included with TiMac and must be provided by you.**
 
 To use the TIPI mouse, turn on **Send the Mac Mouse to the TIPI** in the **TIPI** tab of the **Settings** window.  Click the emulator screen to capture the Mac's pointer; press `Escape` to release it.  TIPI passes the motion and the left, right and middle buttons to programs that read its mouse (TIPI message `>20`).  It works alongside the joysticks, and alongside the Mechatronics Mouse, which then both get the same motion.
 
 By default, the TIPI runs at CRU address `>1000` so that it is checked before any floppy or hard drives.  However, if you want to only use the TIPI and not use a hard or floppy controller, you can set the CRU address to `>1100` instead in the **TIPI** tab in the **Settings** window.  You can also set the TIPI's CRU address to any other CRU address from `>1000` to `>1F00`. Two cards can't share an address: choosing `>1100` while a disk controller is fitted, or `>1E00` while the SuperAMS is on, shows an error, and so does fitting a disk controller or turning on the SuperAMS while the TIPI is at its address. To put the TIPI at `>1100`, first choose **None** in the **Disks** tab.
+
+### Starting MDOS from the TIPI
+
+The Geneve 9640 and the GenMod can start MDOS from the TIPI, with no floppy or hard disk:
+
+1. In **Settings > Emulator**, choose the console and boot ROM **2.00**.  (The GenMod's boot ROM 1.00 doesn't start from the TIPI.)
+2. In the **TIPI** tab, turn on the TIPI and set its CRU address to `>1800`, which MDOS requires.
+3. Copy `LOAD-TIP` (in the `EPROM` folder) and `SYSTEM-SYS` (in the `MDOS` folder) from the MDOS 7.46 distribution, which isn't included with TiMac, into `tipi_disk` in the TIPI folder.
+4. Choose **Emulator > Reset Console**.  MDOS starts in about 20 seconds.
+
+`A:` is still the first floppy drive.  Type `ASSIGN I=TIP1:`, then `DIR I:`, to use the TIPI's files.
 
 ## Peripherals
 

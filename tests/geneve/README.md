@@ -85,6 +85,7 @@ Console: Geneve 9640 GenMod, with `genmod.zip` in the ROMs folder. Boot ROM 2.00
 4. Timing, as below but with boot ROM 1.00 and TI mode off; in MAME `genmod`, and `:peb:slot2:memex:ram2meg` for `:dram` in `timing.lua`. The same 693 of 918 agree.
 5. `poke` and `peek` `physical` at >172000 (page >B9), >178000 (>BC) and >1A0000 (>D0) agree; >0F4000 (>7A) and >174000 (>BA) stay 0.
 6. The PFM steps above.
+7. Built-in TIPI at >1800 with `LOAD-TIP` and `SYSTEM-SYS` unmodified in `tipi_disk`, no controller: `A:\>` in about 20 seconds with TI mode on and off, and again after a reset. `ASSIGN I=TIP1:`, `DIR I:` lists the files. Boot ROM 1.00 doesn't find them. Last run: 2026-12-25, passed.
 
 ## Debuggers
 
