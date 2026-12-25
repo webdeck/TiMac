@@ -6,7 +6,7 @@ Setup: TiMac Test with `-MCPServer YES -AutomationMenu YES`, Settings > Emulator
 
 1. At the title screen read >8379 twice, a second apart. Expected: it grows by 60.
 2. `hold` SET on handset 1, release; at the menu CLR. Expected: the menu, then TI BASIC. (A tap before the screen starts scanning is missed, as on the console's keyboard.)
-3. Tap every key of handset 1, then 2 (YES last). Expected: `1Q2WAZ3ESX4RDC5TFV6Y7UHN8IJM9OK.0PL`, then YES enters the line. NEXT with CLR, 7, 8 types `!@#`.
+3. Tap every key of handset 1, then 2 (YES last). Expected: `1Q 2WAZ3ESX4RDC5TFV6YG7UHN8IJM9OK.0PL` (SET is the space, then G), then YES enters the line. NEXT with CLR, 7, 8 types `!@#`.
 4. Run a loop printing `CALL KEY` and `CALL JOYST` of units 1 and 2, then 3 and 4; `hold` joysticks at several places. Expected: the same X and Y, -7 to 7; key 7 of handset 1 gives 7.
 5. `joystick` Left and Up. Expected: -7, 7 for unit 1.
 6. Save the state, disconnect, load it. Expected: connected again, the program goes on.

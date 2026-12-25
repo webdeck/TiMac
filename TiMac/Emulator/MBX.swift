@@ -38,6 +38,7 @@ enum JoystickPortDevice: String, CaseIterable {
     static func select(_ device: JoystickPortDevice) {
         UserDefaults.standard.set(device == .mbx, forKey: MBX.defaultsKey)
         UserDefaults.standard.set(device == .mechatronicsMouse, forKey: MechatronicsMouse.defaultsKey)
+        UserDefaults.standard.set(device == .irHandsets, forKey: IRHandsets.defaultsKey)
         plugIn()
     }
 
