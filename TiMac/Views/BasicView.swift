@@ -281,7 +281,7 @@ private struct BasicBreakpointSheet: View {
             }
         }
         .padding()
-        .frame(width: 420)
+        .frame(width: 460)      // the range row is about 420
     }
 }
 

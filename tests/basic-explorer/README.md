@@ -2,7 +2,7 @@
 
 Covers the TI BASIC Explorer's listing, variables, stack, pointers, open files (PABs), Step Line, Step Over, editing, the BASIC line and variable write breakpoints, and the MCP `state` line (`docs/basic-explorer.md`).
 
-Last run: 2026-12-18. passed, except step 11 (context menu, full screen), the OPTION BASE tooltip, and "not active" in the DSR (not checked).
+Last run: 2026-12-18. passed, except the OPTION BASE tooltip, and "not active" in the DSR (not checked). Step 11 passed 2026-12-25 on `main` (full-screen control), after the sheet was widened: Range's row left it no margins.
 
 In `type`, `{FCTN+4}` is CLEAR (BREAK). Typing waits for keyboard scans, so `resume` before a `type` when paused.
 
