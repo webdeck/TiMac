@@ -776,6 +776,12 @@ class SettingsModel {
         finalGROM99FolderURL?.stopAccessingSecurityScopedResource()
         finalGROM99FolderURL = nil
         isFinalGROM99FolderResolved = false
+        strangeCartFlashURL?.stopAccessingSecurityScopedResource()
+        strangeCartFlashURL = nil
+        isStrangeCartFlashResolved = false
+        strangeCartSCD1URL?.stopAccessingSecurityScopedResource()
+        strangeCartSCD1URL = nil
+        isStrangeCartSCD1Resolved = false
         tipiFolderLock.withLock {
             tipiFolderURL?.stopAccessingSecurityScopedResource()
             tipiFolderURL = nil
