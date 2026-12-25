@@ -1,6 +1,6 @@
 # Favorites
 
-Last run: 2026-12-24, passed; step 7 on 2026-12-25.
+Last run: 2026-12-24, passed; steps 7 and 8 on 2026-12-25, on both branches.
 
 Setup: TiMac Test with `-MCPServer YES -AutomationMenu YES`, `carts` granted.
 
@@ -11,3 +11,4 @@ Setup: TiMac Test with `-MCPServer YES -AutomationMenu YES`, `carts` granted.
 5. `menu` Favorites > Add Current Setup…, `alert` `press` Add with `text`. Then Manage Favorites…: `ui` `select` a row, press the arrows, Duplicate and Remove….
 6. Quit. `open -g -a <test TiMac.app> <file>.tifavorite --args -MCPServer YES` (no automation). Expected: an alert with the setup; Cancel changes nothing, Add to Favorites adds it, Switch switches.
 7. Two favorites with different TIPI, FinalGROM 99 and SCD1 folders, one with the GRAM Kracker fitted and IR Handsets on the joystick port. With Settings open on TIPI, Cartridges and Joysticks in turn, `apply` each. Expected: the open tab shows the new setup at once. With the joystick port shown, `mbx` `set` and `handsets` `set` move it too.
+8. Saved states share the code. StrangeCart in (Settings > Cartridges), two setups as in step 7, also with different flash images (`flash_image-bad-apple.bin`, `test_sysgrom.bin`): `save_state` each, then `load_state` each over the other with each tab open. Expected: the tab, and `strangecart`'s images and SCD1 folder, are the loaded state's. After each, TI BASIC `SAVE SCD1.NAME` writes to that folder.
