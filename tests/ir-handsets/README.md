@@ -11,4 +11,4 @@ Setup: TiMac Test with `-MCPServer YES -AutomationMenu YES`, Settings > Emulator
 5. `joystick` Left and Up. Expected: -7, 7 for unit 1.
 6. Save the state, disconnect, load it. Expected: connected again, the program goes on.
 7. Hold NEXT and GO on handset 1. Expected: the title screen.
-8. Type on the Mac keyboard, with Shift; then turn off the setting's check box. Expected: the same letters both ways, the second time with no key on the handsets.
+8. Type on the Mac keyboard, with Shift; then turn off the setting's check box. Expected: the same letters both ways, the second time with no key on the handsets. Shifted keys can differ: a handset types the TI key's own symbol, the Mac's keyboard the one on the Mac's key (⇧6 is `'` and then `^`).

@@ -2,7 +2,7 @@
 
 Needs `ti99_pcode.zip` in the ROMs folder and TI p-System disks (EDT-FIL, COMPILER). Work on copies: compiling writes to them. None of these files is committed.
 
-Last run: 2026-12-25, passed on both branches, except step 12 (Quick Look), not run.
+Last run: 2026-12-25, passed on both branches (step 12, Quick Look, on `geneve`).
 
 Launch with `-MCPServer YES -AutomationMenu YES -DiskController tiFDC -TIPICRUAddress 4608`, then `open -g -a <app> <folder with the copies>` and `open` EDT-FIL in DSK1 and COMPILER in DSK2. Keep `-TIPICRUAddress 4608` on every relaunch: with the TIPI at >1000 it answers DSK1 first and the p-System says it can't find SYSTEM.FILER. The p-System reads keys itself and drops fast ones: `type` with `key_ms` 150–300, a key at a time. Make step 9's edits with the card off (Disk Explorer).
 
