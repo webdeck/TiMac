@@ -2,7 +2,7 @@
 
 Covers the BASIC Explorer in Extended BASIC 1.1: the dialect switch, SUB sections in the listing and Variables, Step Over a CALL, values in the 32K, variable breakpoints across a CALL, the Sprites and Links tabs, and XB without 32K (`docs/basic-explorer.md`, **Extended BASIC**). The TI BASIC steps are in `tests/basic-explorer/`.
 
-Last run: 2026-12-18. steps 0–10 passed; step 11 needs full screen (not run).
+Last run: 2026-12-18. steps 0–10 passed; step 11 passed 2026-12-25 on `main` (full-screen control).
 
 ## Program
 

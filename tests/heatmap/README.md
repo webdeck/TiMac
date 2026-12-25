@@ -2,7 +2,7 @@
 
 The Heat Map window and the MCP `heatmap` tool (`docs/heatmap.md`).
 
-Last run: 2026-12-18. steps 1–8, 10, 12, 13, 15, 16, 23 and 24 passed; 9, 11, 14 and 17–22 need full-screen clicks (not run).
+Last run: 2026-12-18. steps 1–8, 10, 12, 13, 15, 16, 23 and 24 passed; 9, 11, 14 and 17–22 passed 2026-12-25 on `main` (full-screen control).
 
 ## Steps
 
