@@ -1364,6 +1364,28 @@ struct UpdatesSettingsView: View {
 }
 
 
+/// A file or folder setting's buttons: `title` while none is chosen (a default folder isn't a choice), else
+/// Choose New… (or Choose New Folder…) and Reveal in Finder
+struct ChooseButtons: View {
+    var title = "Choose…"
+    let path: String?
+    let choose: () -> Void
+
+    var body: some View {
+        Button(path == nil ? title : title.replacingOccurrences(of: "Choose", with: "Choose New"), action: choose)
+        if let path = path { RevealButton(url: URL(fileURLWithPath: path)) }
+    }
+}
+
+struct RevealButton: View {
+    let url: URL
+
+    var body: some View {
+        Button("Reveal in Finder") { DiskDrivesModel.revealInFinder(url) }
+    }
+}
+
+
 struct BIOSSettingsView: View {
     @State private var folderPath = BIOSStore.shared.folderURL?.path
     @State private var statuses = BIOSStore.shared.statuses
@@ -1381,7 +1403,7 @@ struct BIOSSettingsView: View {
                     } else {
                         Text("None").italic()
                     }
-                    Button("Choose Folder…") {
+                    ChooseButtons(title: "Choose Folder…", path: folderPath) {
                         chooseFolder()
                     }
                 }
@@ -1512,7 +1534,7 @@ struct FinalGROM99SettingsView: View {
                         } else {
                             Text("None").italic()
                         }
-                        Button("Choose Folder…") {
+                        ChooseButtons(title: "Choose Folder…", path: folderPath) {
                             if (Automation.isEnabled) {
                                 Automation.run(NSOpenPanel()).first.map { useFolder(.success($0)) }
                             } else {
@@ -1596,7 +1618,7 @@ struct StrangeCartSettingsView: View {
                 } else {
                     Text("None").italic()
                 }
-                Button("Choose…") { choose(.flash) }
+                ChooseButtons(path: flashPath) { choose(.flash) }
                 Button("Clear") { useFlash(nil) }
                     .disabled(flashPath == nil)
             }
@@ -1607,7 +1629,7 @@ struct StrangeCartSettingsView: View {
             Text("SCD1 Folder:").bold()
             HStack {
                 Text(scd1Path).lineLimit(1).truncationMode(.middle)
-                Button("Choose Folder…") { choose(.scd1) }
+                ChooseButtons(title: "Choose Folder…", path: SettingsModel.isStrangeCartSCD1FolderChosen ? scd1Path : nil) { choose(.scd1) }
             }
             Text("SAVE SCD1.NAME, OLD SCD1.NAME, DELETE \"SCD1.NAME\" and CALL DIR use this folder. A change applies when the StrangeCart is next inserted.")
                 .foregroundColor(.gray)
@@ -1793,7 +1815,7 @@ struct TIPISettingsView: View {
                                     .truncationMode(.middle)
                                     // A favorite or saved state brings its own
                                     .onChange(of: CartridgeModel.shared.settingsChanges) { tipiFolderPath = SettingsModel.getTIPIFolderURL()?.path }
-                                Button("Choose Folder…") {
+                                ChooseButtons(title: "Choose Folder…", path: SettingsModel.isTIPIFolderChosen ? tipiFolderPath : nil) {
                                     if (Automation.isEnabled) {
                                         Automation.run(NSOpenPanel()).first.map { useTIPIFolder(.success($0)) }
                                     } else {
@@ -2229,6 +2251,7 @@ struct CF7SettingsGroup: View {
                     .truncationMode(.middle)
                     .frame(maxWidth: 220, alignment: .leading)
                 Button("Insert…") { disks.chooseCF() }
+                if let url = disks.cfURL { RevealButton(url: url) }
                 Button("Eject") { disks.ejectCF() }
                     .disabled(disks.cfName == nil)
                 Button("New…") { disks.newCFImage() }
@@ -2307,7 +2330,7 @@ struct IDESettingsGroup: View {
                         .lineLimit(1)
                         .truncationMode(.middle)
                         .frame(maxWidth: 220, alignment: .leading)
-                    Button("Choose…") { disks.chooseIDE(index) }
+                    ChooseButtons(path: disks.ideURL(index)?.path) { disks.chooseIDE(index) }
                     Button("Eject") { disks.ejectIDE(index) }
                         .disabled(disks.ideNames[index] == nil)
                 }

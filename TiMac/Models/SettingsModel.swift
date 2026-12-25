@@ -260,6 +260,12 @@ class SettingsModel {
         return strangeCartSCD1URL ?? URL.applicationSupportDirectory.appendingPathComponent("StrangeCart/SCD1")
     }
 
+    /// Whether the SCD1 folder was chosen, not the one in Application Support
+    static var isStrangeCartSCD1FolderChosen: Bool {
+        _ = getStrangeCartSCD1FolderURL()    // resolves it
+        return strangeCartSCD1URL != nil
+    }
+
     /// Remembers the SCD1 folder (read-write, for SAVE and DELETE).
     static func setStrangeCartSCD1Folder(_ url: URL) throws {
         _ = url.startAccessingSecurityScopedResource()
@@ -590,11 +596,15 @@ class SettingsModel {
         defer { tipiFolderLock.unlock() }
         if tipiFolderURL == nil {
             tipiFolderURL = resolveFolderBookmark(Self.tipiFolderBookmark)
-                ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first?
-                    .appendingPathComponent("TIPI")
+                ?? defaultTIPIFolderURL
         }
         return tipiFolderURL
     }
+    private static let defaultTIPIFolderURL = URL.applicationSupportDirectory.appendingPathComponent("TIPI")
+
+    /// Whether the TIPI folder was chosen, not the one in Application Support
+    static var isTIPIFolderChosen: Bool { getTIPIFolderURL()?.path != defaultTIPIFolderURL.path }
+
     /// Remembers the folder and restarts the built-in TIPI on it.
     static func setTIPIFolder(_ url: URL) throws {
         _ = url.startAccessingSecurityScopedResource()

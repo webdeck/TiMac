@@ -416,6 +416,8 @@ The **Settings** window (`⌘,`) has these tabs:
 - **Updates** (see **Updates**).
 - **ROMs**: the folder with the ROM images, and which ROM sets were found in it (see **Installation**).
 
+Where a setting is a file or folder, **Reveal in Finder** shows the one you chose, and **Choose New…** or **Choose New Folder…** picks another.
+
 ## Editor/Assembler Programs
 
 TiMac can load an Editor/Assembler program straight into memory and start it, without a disk or the Editor/Assembler's menus.  It takes option 3 object files (an assembler's output, such as `xas99.py -R game.a99 -o game.obj`), plain or compressed, and option 5 program files, as plain Mac files or in TIFILES format.  Memory expansion is needed (**Settings** > **Memory**).
