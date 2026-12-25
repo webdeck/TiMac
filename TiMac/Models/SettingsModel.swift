@@ -719,7 +719,6 @@ class SettingsModel {
         if Grommy2.shared.isEnabled != grommy2Enabled {
             Grommy2.shared.setEnabled(grommy2Enabled)
         }
-        MultiCartridge.shared.reloadSettings()
         GRAMKracker.shared.reloadSwitches()
         let gramKrackerEnabled = UserDefaults.standard.bool(forKey: GRAMKracker.enabledKey)
         if GRAMKracker.shared.isEnabled != gramKrackerEnabled {

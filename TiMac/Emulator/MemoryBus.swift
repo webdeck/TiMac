@@ -879,59 +879,16 @@ class MemoryBus {
             dsr.resetCard()
         }
         activeDSRMemory = nil
-        resetExpander()
     }
-
-    // MARK: Multi-cartridge expander
-
-    /// Connects the slot the expander starts at, or its switch selects
-    func resetExpander() {
-        selectCartridgeSlot(MultiCartridge.shared.startSlot)
-    }
-
-    /// From a saved state
-    func restoreExpander(slot: Int) { selectCartridgeSlot(slot) }
-
-    private func selectCartridgeSlot(_ slot: Int) {
-        let expander = MultiCartridge.shared
-        expander.active = slot
-        let selected = expander.activeModule
-        guard selected !== module else { return }
-        module = selected
-        gromMemory.module = selected
-        mainMemory.module = selected
-        if (gromCurrentByteAddress >= 0x6000) {
-            // The GROMs of every slot follow the address, so each has its own byte ready
-            gromCurrentByte = gromMemory.getByte(gromCurrentByteAddress)
-        }
-    }
-
-    /// A GROM access selects the slot in its address, for the ROM and CRU accesses after it too
-    private func followGROMBase(_ address: UInt16) {
-        let slot = MultiCartridge.slot(address)
-        guard slot != MultiCartridge.shared.active else { return }
-        if (UndoLog.shared.isOn) { UndoLog.shared.add(.cartridgeSlot, 0, UInt64(MultiCartridge.shared.active)) }
-        selectCartridgeSlot(slot)
-    }
-
-    /// Changes a slot of the expander (from 0), which resets the console as any cartridge does
-    public func loadModule(module: Module?, slot: Int) {
-        TMS9900CPU.shared.resetSystem { [self] in
-            MultiCartridge.shared.modules[slot] = module
-            module?.resetCartridge()
-            resetExpander()
-            DispatchQueue.main.async {
-                ObjectFileModel.shared.romsChanged()
-            }
-        }
-    }
-
+    
+    
     public func loadModule(module: Module?) {
         // Inserting a cartridge resets the whole console. The swap happens inside the reset,
         // at an instruction boundary, so a running game can't execute code from the new module.
         TMS9900CPU.shared.resetSystem { [self] in
-            MultiCartridge.shared.modules[0] = module
-            resetExpander()
+            self.module = module
+            gromMemory.module = module
+            mainMemory.module = module
             module?.resetCartridge()
             DispatchQueue.main.async {
                 ObjectFileModel.shared.romsChanged()
@@ -1382,7 +1339,6 @@ class MemoryBus {
     
     private func readGROM(_ address: UInt16, instruction: TMS9900Instruction? = nil) -> UInt8 {
         if (UndoLog.shared.isOn) { logGROMState() }
-        if (MultiCartridge.shared.isAutomatic) { followGROMBase(address) }
         gromAddressChanging = false // Reading resets address setting
         module?.setGromBase(Int((address >> 2) & 0x000f))
         if Grommy2.shared.isEnabled {
@@ -1582,8 +1538,6 @@ class MemoryBus {
             mainMemory.setByte(change.address, UInt8(value >> 8))
         case .cartridgePage:
             module?.undoPage = value
-        case .cartridgeSlot:
-            selectCartridgeSlot(Int(value))
         case .vram:
             vdp.pokeVRAM(Int(change.address), UInt8(value))
         case .vdpRegister:
@@ -1657,7 +1611,6 @@ class MemoryBus {
             // GRAM, or a board that takes commands there
             if ((address & 0x0002) == 0) { UndoLog.shared.touched(.grom) }
         }
-        if (MultiCartridge.shared.isAutomatic) { followGROMBase(address) }
         module?.setGromBase(Int((address >> 2) & 0x000f))
         if Grommy2.shared.isEnabled {
             Grommy2.shared.gromBase = Int((address >> 2) & 0x000f)

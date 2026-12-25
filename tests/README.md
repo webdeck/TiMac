@@ -32,7 +32,6 @@ In-app tests, run by hand or with the computer-use tools against a built TiMac (
 | `cpu-speed/` | Emulator > Speed, Pause When Inactive, Reset with Scrambled RAM (`docs/settings.md`) |
 | `cycle-counter/` | CPU Explorer's Count Cycles and the `cycles` tool (`docs/ui.md`) |
 | `step-back/` | Step Back, the undo log and the `step_back` tool (`docs/ui.md`) |
-| `multi-cartridge/` | The multi-cartridge expander (`docs/cartridges.md`) |
 | `pgram-hsgpl/` | The PGRAM and HSGPL cards, against MAME (`docs/memory-cards.md`) |
 | `ir-handsets/` | The TI-99/4's IR handsets (`docs/input.md`) |
 | `debug-opcodes/` | Classic99 debug opcodes, and more than 4 sprites on a line (`docs/settings.md`, `docs/console-vdp.md`) |
