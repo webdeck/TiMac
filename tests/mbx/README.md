@@ -30,3 +30,5 @@ Tested 2026-12-16: all steps; in step 5, 20 of 21 trained words matched. The Mac
 Rerun 2026-12-16 with the MBX Explorer added: steps 1 and 3 to 5, with the microphone off. 36 of 36 words were accepted the first time and 18 of 18 recognized.
 
 Run 2026-12-18 (TiMac Test build, MCP tools): steps 1–6, 8, 9, 12's first part and 13 passed. Step 4: 36 of 36 words accepted. Step 5: 8 of 9 right the first time (FIRST read as 4, right on a retry); untrained words gave distance 6 against 1–4 for trained ones ("much larger" is only somewhat larger). Step 7: Superfly stayed at PRESS ANY TI KEY (not resolved). Step 12's PC range wasn't caught in 60 tries. Steps 10 and 14 are by hand.
+
+Microphone, 2026-12-25 on `main`, in Baseball: `say` trained AL, a person trained BO (18 of 18 words accepted), then 7 of the 9 words matched in the field. FIRST and SHORTSTOP came back as 4 (third); there was background noise during the training. Retrained in a quiet room the same day: 18 of 18 accepted and all nine words matched, FIRST and SHORTSTOP included; CENTERFIELD came back as 1 (pitcher) once and was right when repeated. `mbx` `record` and `log` show each match and its certainty.
