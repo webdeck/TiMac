@@ -4,7 +4,6 @@ Things that need Mike, collected while the stages for `docs/follow-ups.md` and t
 
 - **Betas:** decide whether to release one after the small items and tools, and one after the cards.
 - **Tests still to run**, from the regression of 2026-12-25; the rest passed on both branches:
-    - A game controller: a button set to F9 types what F9 does (step 5 of `tests/keyboard-settings`).
     - A microphone: `tests/mbx` with the MBX's own headset setting.
     - A serial adapter and a printer: steps 11 and 11a of `tests/rs232`, and the Thermal Printer to a Mac printer.
     - Clicks and drags a script can't do: context menus (step 11 of `tests/basic-explorer` and `tests/xb-explorer`), and the Heat Map's dragging and selecting.
