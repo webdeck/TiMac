@@ -122,7 +122,7 @@ To change any of this, open the **Keyboard** tab of the **Settings** window:
 
 Keys that work the joysticks are set in the **Joysticks** tab, and can be TI keys too.  Pasting always uses the original keys, whatever you choose here.  `ALPHA LOCK` makes pasted lower case into upper case, as it does typed text.
 
-The **Edit** menu has a **Paste to TI Keyboard** menu item (`⌥⇧⌘V`, or `⌘V` when the emulator window has focus) that allows you to paste text into the emulator as if you typed the keys.  While pasting, it becomes **Stop Pasting** (`⌘.`).  The emulator will run at maximum speed while pasting, as fast as your computer will let it.  (You can turn Speed on or off at any time with **Emulator > Speed**, but typically you should leave it turned off and let TiMac run at the same speed as the hardware it is emulating.)
+The **Edit** menu has a **Paste to TI Keyboard** menu item (`⌥⇧⌘V`, or `⌘V` when the emulator window has focus) that allows you to paste text into the emulator as if you typed the keys.  While pasting, it becomes **Stop Pasting** (`⌘.`).  The emulator will run at maximum speed while pasting, as fast as your computer will let it.  (You can change the speed at any time with **Emulator > Speed**, but typically you should leave it at Normal, the same speed as the hardware TiMac is emulating.)
 
 ## Joysticks and Mouse
 
