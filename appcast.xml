@@ -109,6 +109,76 @@ Notes:
             <enclosure url="https://github.com/webdeck/TiMac/releases/download/v2.0b1/TiMac-2.0b1.dmg" length="68593385" type="application/octet-stream" sparkle:edSignature="r9oEsO3qxUBFatCV+cM6DOF11+MVuRejCGFOpsjbaoPfkA528l3/oKE9ofw8mb1uyxr5Egv/v+441/IfKWcyBQ=="/>
         </item>
         <item>
+            <title>1.8</title>
+            <pubDate>Fri, 25 Dec 2026 15:26:12 -0800</pubDate>
+            <link>https://github.com/webdeck/TiMac</link>
+            <sparkle:version>11.1</sparkle:version>
+            <sparkle:shortVersionString>1.8</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>14.6</sparkle:minimumSystemVersion>
+            <description sparkle:format="markdown"><![CDATA[# TiMac 1.8
+
+## Favorites
+
+A favorite keeps a whole setup: every setting, and the cartridge, disks, drives and tapes inserted. Switch between them from the new **Favorites** menu.
+
+- **Add Current Setup…** saves what you have now, and **Manage Favorites…** reorders, renames, updates and removes them.
+- **Export…** (in that window) writes a `.tifavorite` file, which you can open from the Finder. Quick Look shows what it sets up.
+- A favorite points to your cartridge, disk and tape files; it doesn't copy them.
+
+## Speed and pausing
+
+- **Emulator > Speed** replaces Turbo Mode: Normal, 2×, 4×, 8× or Maximum. The screen and VDP interrupts keep their normal speed.
+- **Pause When Inactive** (in the **Emulator** menu) pauses the TI while you use another app if enabled.
+
+## New hardware
+
+- **SCSI card:** Western Horizon Technologies' host adapter, with up to seven hard disks and CD-ROMs, and CD audio. **Its ROM is not included with TiMac.** Setup is below.
+- **PGRAM, PGRAM+ and HSGPL:** expansion cards that hold cartridges in battery-backed RAM or flash, in **Settings > Cartridges**. The PGRAM's loader disk and the HSGPL's flash contents are not included.
+- **SNUG BwG Disk Controller:** double density, DSK1–DSK4, with a clock that dates files. It needs `ti99_bwg.zip` in your ROMs folder.
+- **SuperAMS** now comes in 16 MB and 32 MB too.
+- **TI-99/4 infrared handsets:** the wireless keypads and joysticks TI canceled before the console shipped. Choose **IR Handsets** in **Settings > Joysticks**.
+
+## Your Mac and the TI
+
+- **Reveal in Finder:** a button in **Settings** beside each file or folder you've chosen, such as the ROMs or TIPI folder.
+- **Speak Screen** (`⌃⌘S`) reads the TI's screen aloud in the Mac's voice. **Speak Screen Changes** speaks new text as it appears.
+- **`CLIP` and `CLOCK` devices**, as in Classic99: `LIST "CLIP"` copies a program to the Mac clipboard, and `CLOCK` gives the date and time. They're off by default, because any TI program can then read your clipboard. Turn them on in **Settings > Emulator**.
+- **More than 4 sprites on a line:** an option in **Settings > Video** that stops sprites from disappearing. Some games hide sprites on purpose with the real limit.
+- **Quick Look** lists the files in Archiver archives (`.arc` and `.ark`, in TIFILES format).
+
+## For programmers
+
+- **Step Back** (`⌥⌘S`) undoes CPU instructions one at a time while paused. Turn on **Record for Step Back** in the CPU Explorer first.
+- **Count Cycles** in the CPU Explorer times the code between two addresses.
+- **Reset with Scrambled RAM** finds programs that only work when memory starts out clean.
+- **More symbol formats:** **Load Symbols…** reads Asm994a and A99 listings, and the `.elf` and map files from GCC for the TMS9900.
+- **Classic99 debug opcodes** let a program print to a log, pause, or change speed. Turn them on in **Settings > Emulator**.
+
+## Fixed
+
+- **Myarc HFDC:** after one unreadable sector, every disk gave errors until you reset the console. Now the next good disk works. Trying the same file name again still gives an error until a reset.
+- **Crash** when opening some sector dump disk images with a wrong sectors-per-track value.
+- **UberGROM:** `.rpk` cartridges made for js99er's UberGROM, such as UberUNIX, now open.
+- **Bug reports** include TiMac's recent crash reports, with your home folder's name removed.
+- **Saved States:** Restoring a saved state from a console whose ROMs you don't have no longer freezes the emulator.
+- **Stuck sound:** A beep no longer occasionally stays on until the next sound.
+- **BASIC Explorer:** The **Break on Write…** sheet is now wide enough for a **Range** condition.
+- **StrangeCart:** Loading a saved state now also switches to its SCD1 folder and flash image. Before, the StrangeCart kept using the previous ones.
+- **Settings** now updates if it's open while you load a saved state. Some folders, the GRAM Kracker and the joystick port could show the old setup.
+- **Serial Explorer:** The connection form now updates when the port's connection is changed from somewhere else, such as the other end of a null modem.
+- **Open windows** are no longer far too wide after you choose the ROMs folder.
+
+## Setting up the SCSI card
+
+1. Put `ti99_whtscsi.zip` (DSR 1.5) or the 64K DSR 1.6b `.bin` in your ROMs folder (**Settings > ROMs**).
+2. Turn the card on in **Settings > Disks**.
+3. Choose **Disks > New SCSI Image…** to make a hard disk of 16 to 260 MB, ready to use. The TI calls the first one `SCS1`.
+
+CDs are `.iso` files, or `.cue` sheets with their `.bin` files. The TI needs a program such as CD Commander to read them.
+]]></description>
+            <enclosure url="https://github.com/webdeck/TiMac/releases/download/v1.8/TiMac-1.8.dmg" length="68293322" type="application/octet-stream" sparkle:edSignature="lrIHItdO3LYDcx0ZWHVk/gWFsSZyb6dE2nmtrtPcorbmlzPgxQL4hGVvQu2Hp4OQGSGI2jhCoo/gdqpukM1EAA=="/>
+        </item>
+        <item>
             <title>1.7.1</title>
             <pubDate>Wed, 23 Dec 2026 13:35:47 -0800</pubDate>
             <link>https://github.com/webdeck/TiMac</link>
@@ -193,48 +263,6 @@ Notes:
 - To use a disk controller too, see **CF7+ and nanoPEB** in the [README](https://github.com/webdeck/TiMac#cf7-and-nanopeb).
 ]]></description>
             <enclosure url="https://github.com/webdeck/TiMac/releases/download/v1.7/TiMac-1.7.dmg" length="74418566" type="application/octet-stream" sparkle:edSignature="2h44rXPNbw75zTfmH0crBljLSjOHp1bW0cSzlCP8IxHGbPhqPIs6Up5rH6VX04Bla5hF2OMxgiIXf+5kbVDQBQ=="/>
-        </item>
-        <item>
-            <title>1.6</title>
-            <pubDate>Sun, 20 Dec 2026 15:08:11 -0800</pubDate>
-            <link>https://github.com/webdeck/TiMac</link>
-            <sparkle:version>9</sparkle:version>
-            <sparkle:shortVersionString>1.6</sparkle:shortVersionString>
-            <sparkle:minimumSystemVersion>14.6</sparkle:minimumSystemVersion>
-            <description sparkle:format="markdown"><![CDATA[# TiMac 1.6
-
-- **Nouspikel IDE card:** Thierry Nouspikel's IDE card in the PEB, with two IDE hard disks (master and slave), 512K of battery-backed SRAM that holds its DSR, and a clock chip. It runs Fred Kaal's IDE DSR v18, which gives devices `IDE1`–`IDE8`, Extended BASIC subprograms such as `CALL IDEDIR`, `CALL IDEST` and `CALL IDETD`, and DSK1 emulation. His Du2k, Dm2k and CopyFat utilities also work. **The DSR and utilities are not included with TiMac.**
-- **Title bar lights** for the two IDE drives, after the floppy drives.
-- **Disk Explorer** lists each IDE volume (IDE1–IDE8) with its catalog, sectors and ATA command log, and adds **IDE** and **Clock** tabs while the card is on.
-- **Quick Look** previews IDE drives saved as `.hda` or `.chd`, one catalog per partition.
-
-## Setting up the IDE card
-
-You need Fred Kaal's IDE DSR v18 package (`idedsr_v18.zip`). Its `IDEDSR18.dsk` disk holds the loader `IDELOAD`, plus `IDETEST` and `IDEDRIVE`.
-
-1. Open **Settings > Disks** and turn on **IDE card**. Leave the CRU address at `>1000` unless another card uses it; if the TIPI is on at `>1000`, move the TIPI or pick another address for the card. Leave the clock at **bq4847** (the DSR also supports bq4852). TiMac resets the console.
-2. In the same group, click **New IDE Image…**, pick a size (16–260 MB) and save it as `.hda`. TiMac inserts it as the master drive, already formatted with an empty volume. (You can also use a raw image or a MAME CHD with 512-byte sectors.)
-3. Insert `IDEDSR18.dsk` in DSK1 and the **Editor/Assembler** cartridge.
-4. Choose Editor/Assembler, then option **5 RUN PROGRAM FILE**, and type `DSK1.IDELOAD`.
-5. When the loader asks, tell it the DSR files are on `DSK1.` and type the card's CRU digit (`0` for `>1000`). It checks the clock, loads the DSR pages into the SRAM and sets the DSR's options.
-6. Reset the console (**Emulator > Reset**). The DSR stays in the SRAM, which TiMac saves on your Mac, so you only load it once.
-7. Insert Extended BASIC and type `CALL IDEST` to see the card, drives and clock. Then try `SAVE IDE1.TEST` and `CALL IDEDIR("IDE1.")`.
-
-Notes:
-
-- Type `CALL IDE…` subprograms at the `>` prompt. Inside a running program Extended BASIC reports SUBPROGRAM NOT FOUND, the same as for the disk controller's `CALL FILES`.
-- To partition a drive or re-initialize it, use Du2k. To copy files between floppies and IDE volumes, use Dm2k.
-- **Copying files from your Mac:** CopyFat copies V9T9 files and `.dsk` images from a FAT16 or FAT32 drive. Make one in Terminal (for FAT16 use `-fs "MS-DOS FAT16"` and `-size 32m`):
-
-  ```sh
-  hdiutil create -size 64m -fs "MS-DOS FAT32" -volname FAT -layout NONE fat.dmg
-  ```
-
-  Mount it, copy files to it, eject it, rename it to `.hda`, and insert it as the slave. If the TIPI is on at `>1000`, CopyFat can't reach the floppy controller, so turn the TIPI off or move it.
-- `IDETEST` erases the DSR during its SRAM test, so run `IDELOAD` again afterwards.
-- **Import SRAM…** loads an SRAM image saved from a real card or another emulator. **Clear SRAM…** erases the SRAM.
-]]></description>
-            <enclosure url="https://github.com/webdeck/TiMac/releases/download/v1.6/TiMac-1.6.dmg" length="67287490" type="application/octet-stream" sparkle:edSignature="gdwMxeUYLpf+A/sMLGcyCAl6CMIIhjMTr9V88HPXlfbzW6ttajjMHyKsM1gBRHaMSQ7Q7JIo94AN4yMYJHz3DA=="/>
         </item>
     </channel>
 </rss>
