@@ -60,3 +60,4 @@ call(){ curl -s -m 120 -X POST localhost:9950/mcp -d "$1" | python3 -c 'import j
 2026-12-03: step 20 passed (with Haiku; it chose `SUM 42`). The program had finished before the wait began, so this run didn't hold a wait open; step 17 does.
 
 Run 2026-12-18 (TiMac Test build, MCP tools): steps 2–7, 9–14 and 17–19 passed (step 18 needs Joystick Port: Joysticks; with the MBX there, JOYST reads 0 0). Steps 8, 16 and 20 (claude -p) not run.
+2026-12-25: steps 8, 16 and 20 passed on `geneve` (Claude Code 2.1.352, with Haiku; the calls checked in its `stream-json` output).
