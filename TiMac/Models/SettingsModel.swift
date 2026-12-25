@@ -260,6 +260,16 @@ class SettingsModel {
         return strangeCartSCD1URL ?? URL.applicationSupportDirectory.appendingPathComponent("StrangeCart/SCD1")
     }
 
+    static let openPanelSizeForgottenKey = "OpenPanelSizeForgotten"
+
+    /// Once: the ROMs folder panel's message used to stretch it to 2,500 points, and AppKit remembers one
+    /// size for all the app's Open panels.
+    static func forgetWideOpenPanel() {
+        guard !UserDefaults.standard.bool(forKey: openPanelSizeForgottenKey) else { return }
+        UserDefaults.standard.removeObject(forKey: "NSNavPanelExpandedSizeForOpenMode")
+        UserDefaults.standard.set(true, forKey: openPanelSizeForgottenKey)
+    }
+
     /// Whether the SCD1 folder was chosen, not the one in Application Support
     static var isStrangeCartSCD1FolderChosen: Bool {
         _ = getStrangeCartSCD1FolderURL()    // resolves it

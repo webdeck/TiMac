@@ -777,7 +777,8 @@ final class BIOSStore {
     static func runFolderPanel() -> URL? {
         let panel = NSOpenPanel()
         panel.title = "Choose the TI-99/4A ROM Folder"
-        panel.message = "Choose the folder with MAME's TI-99/4A ROM sets: ti99_4a.zip, and optionally ti99_4qi.zip, ti99_4ev.zip and ti99_evpc.zip, ti99_4p.zip, ti99_4.zip, ti99_8.zip, geneve.zip, genmod.zip, ti99_speech.zip, ti99_fdc.zip, ti99_hfdc.zip, ti99_tipi.zip, ti99_gkracker.zip, ti99_pcode.zip, ti99_rs232.zip, ti99_thermal.zip and ti99_whtscsi.zip, or ti99_complete.zip."
+        // The panel is as wide as this line: keep it short. Settings > ROMs lists the files.
+        panel.message = "Choose the folder with MAME's TI-99/4A ROM sets (ti99_4a.zip or ti99_complete.zip)."
         panel.prompt = "Choose"
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
