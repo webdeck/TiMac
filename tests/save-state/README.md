@@ -29,6 +29,8 @@ Save and restore the whole machine (`docs/save-state.md`). Launch with `-MCPServ
 ## 5. Settings come back
 
 1. Save with one console/VDP/SAMS setup, change Settings, restore. Expected: Settings shows the saved setup again.
+2. Without `-ConsoleModel`: choose TI-99/4QI in Settings, type an XB program, save, choose TI-99/4A, restore. Expected: a 4QI again, and `RUN` works.
+3. Launch with `-ConsoleModel ti99_4a`, so the console can't change (as when its ROMs are missing), and `load_state` step 2's file. Expected: "it starts as the TI-99/4A", then a title screen that takes keys; Extended BASIC runs.
 
 ## 6. Without automation (by hand)
 
