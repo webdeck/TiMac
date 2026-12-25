@@ -113,7 +113,8 @@ final class HostDevicesCard: DSRMemoryPool {
 
     // MARK: Files
 
-    private func vram(_ address: Int) -> UInt8 { VDP.current.vram.getByte(UInt16(address & 0x3fff)) }
+    /// Live: the copy in `vram` is up to a frame old, and a DSR call can follow the PAB's setup sooner than that
+    private func vram(_ address: Int) -> UInt8 { VDP.current.liveVRAMByte(address & 0x3fff) }
     private func setVRAM(_ address: Int, _ value: UInt8) { VDP.current.pokeVRAM(address & 0x3fff, value) }
 
     private func setError(_ pab: UInt16, _ error: FileError?) {

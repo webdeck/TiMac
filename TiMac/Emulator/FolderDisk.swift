@@ -363,7 +363,7 @@ extension DiskController {
             // The disk buffers in VDP RAM, after the address in >8370: >AA, their end, the CRU base and
             // how many files; then for each file 6 bytes, its descriptor record and a sector. The
             // name is cleared when the file is closed.
-            let vram = VDP.current.vram.bytes
+            let vram = VDP.current.liveVRAM()
             func byte(_ address: UInt16) -> Int { return Int(MemoryBus.shared.readByte(address, ignoreSideEffects: true)) }
             let base = byte(0x8370) << 8 | byte(0x8371)
             guard base + 6 < vram.count, vram[base + 1] == 0xaa else { return false }

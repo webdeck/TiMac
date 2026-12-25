@@ -13,3 +13,4 @@ Setup: TiMac Test with `-MCPServer YES -AutomationMenu YES`, `extended_basic.rpk
 5. `INTERNAL` gives I/O ERROR 02, `SAVE CLIP` 62, reading an empty clipboard an I/O error with `EOF(1)` 1.
 6. `save_state` with a CLIP file open for `UPDATE` after one record, reset, `load_state`. Expected: the next `INPUT` reads the second record, `PRINT` replaces the third, and `CLOSE` updates the clipboard.
 7. TI BASIC: steps 1, 3 and 4 (`CLOCK` opened `FIXED`).
+8. Steps 2 to 4 at Emulator > Speed 4× and Maximum, a few times each. Expected: the same. (Until 2026-12-24 the card read a copy of VDP RAM refreshed once a frame, so these gave FILE ERROR, no data or an unchanged clipboard at random.)
