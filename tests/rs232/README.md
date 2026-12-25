@@ -2,7 +2,7 @@
 
 Needs `ti99_rs232.zip` (or `ti99_complete.zip`) in the ROMs folder and `extended_basic.rpk`. Uses a scratch folder such as `build/serialtest` (git-ignored).
 
-Last run: 2026-12-19. All steps passed (1–25); step 11 with two Keyspan USA-19HS adapters (Tripp Lite driver) and a null-modem cable.
+Last run: 2026-12-19. All steps passed (1–25); step 11 with two Keyspan USA-19HS adapters (Tripp Lite driver) and a null-modem cable. Steps 11 (all three rates) and 11a (explorer and `serial` tool) passed again 2026-12-25 on `geneve`, same setup.
 
 Launch with `-MCPServer YES -AutomationMenu YES`, then `open -g -a <app> carts` and `open -g -a <app> build/serialtest`. Give paths in `build/serialtest` as absolute paths: a relative one goes to the last folder opened. Start Extended BASIC with `type` `" 2{READY}"`.
 
