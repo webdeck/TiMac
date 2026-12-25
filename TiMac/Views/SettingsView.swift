@@ -1182,7 +1182,7 @@ struct UpdatesSettingsView: View {
 struct BIOSSettingsView: View {
     @State private var folderPath = BIOSStore.shared.folderURL?.path
     @State private var statuses = BIOSStore.shared.statuses
-    @State private var strangeCartFirmware = BIOSStore.shared.strangeCartFirmware?.name
+    @State private var strangeCartFirmware = BIOSStore.shared.strangeCartFirmware
 
     var body: some View {
         HStack(alignment: .top) {
@@ -1211,16 +1211,33 @@ struct BIOSSettingsView: View {
                                 .foregroundColor(statuses[set]?.isFound == true ? .green : .red)
                             Text(set.zipName)
                             Text(set.title).foregroundColor(.gray)
-                            Text(statuses[set]?.description ?? "Not checked")
-                                .lineLimit(2)
+                            statusText(statuses[set]?.description ?? "Not checked", isError: statuses[set]?.isError == true,
+                                       hashes: statuses[set]?.isFound == true ? BIOSStore.shared.hashSummary(set) : "")
+                                .help(BIOSStore.shared.hashDetails(set))
                         }
                     }
                     GridRow {
-                        Image(systemName: strangeCartFirmware != nil ? "checkmark.circle.fill" : "xmark.circle")
-                            .foregroundColor(strangeCartFirmware != nil ? .green : .red)
-                        Text(strangeCartFirmware ?? "firmware-*.bin")
+                        let error = BIOSStore.shared.strangeCartFirmwareError
+                        let isGood = strangeCartFirmware != nil && error == nil
+                        Image(systemName: isGood ? "checkmark.circle.fill" : "xmark.circle")
+                            .foregroundColor(isGood ? .green : .red)
+                        Text(strangeCartFirmware?.name ?? "firmware-*.bin")
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                            .frame(width: 230, alignment: .leading)
                         Text("StrangeCart firmware").foregroundColor(.gray)
-                        Text(strangeCartFirmware != nil ? "Found" : "Not found")
+                        statusText(error ?? (isGood ? "Found" : "Not found"), isError: error != nil,
+                                   hashes: isGood ? "\(BIOSStore.short(strangeCartFirmware?.sha1 ?? "")) (\(strangeCartFirmware?.version ?? ""))" : "")
+                            .help(strangeCartFirmware?.sha1 ?? "")
+                    }
+                    if (!BIOSStore.shared.unrecognizedFiles.isEmpty) {
+                        GridRow {
+                            Image(systemName: "xmark.circle")
+                                .foregroundColor(.red)
+                            Text("Other .bin files")
+                            Text("Not used").foregroundColor(.gray)
+                            statusText("SHA1 not accepted: \(BIOSStore.shared.unrecognizedFiles.joined(separator: ", "))", isError: true)
+                        }
                     }
                 }
                 .padding(.top, 8)
@@ -1230,6 +1247,15 @@ struct BIOSSettingsView: View {
 
             Spacer()
         }
+    }
+
+    /// The width is fixed because Grid measures its height before wrapping text to a column's
+    /// width, and the end of the list couldn't be scrolled to.
+    private func statusText(_ text: String, isError: Bool, hashes: String = "") -> some View {
+        (Text(text).foregroundColor(isError ? .red : nil)
+            + Text(hashes.isEmpty ? "" : "  \(hashes)").font(.caption.monospaced()).foregroundColor(.gray))
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(width: 260, alignment: .leading)
     }
 
     /// AppKit's alert, so the ROM set table fits (SwiftUI's alert is narrow and text only).
@@ -1257,7 +1283,7 @@ struct BIOSSettingsView: View {
         }
         folderPath = url.path
         statuses = BIOSStore.shared.statuses
-        strangeCartFirmware = BIOSStore.shared.strangeCartFirmware?.name
+        strangeCartFirmware = BIOSStore.shared.strangeCartFirmware
     }
 }
 

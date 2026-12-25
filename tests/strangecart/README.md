@@ -25,3 +25,5 @@ More checks:
 Tested 2026-12-07: all pass. Not yet tested: the Settings picker, Clear and Choose Folder… clicked by hand, and Insert with no images (the alert). `CALL DIR` is `* INCORRECT STATEMENT` with the 2024 firmware (it's `CALL SCDIR`).
 
 Run 2026-12-18 (TiMac Test build, MCP tools): steps 1–8, the GRAM writes, OLD SCD1.NOPE, DELETE, CALL CARTS(99), Force Command, Bad Apple and remove/relaunch passed; the system-GROM image (needs flash_creator) not run.
+
+ROMs tab (Settings > ROMs, run 2026-12-25): with the firmware in the folder its row is green, with `e232bcd0 (2024-12-31)`, and each ROM set found shows its SHA1s. Choose a folder with a changed byte in `ti99_speech.zip`'s `cd2325a.vsm` and in the MBX ROM, and a byte added to the firmware: each row is red with "SHA1 not accepted" and the first 8 digits found (the firmware's adds "Its images are used anyway"). A `firmware-*.bin` of junk says it has no StrangeCart images; no firmware says "Not found".
