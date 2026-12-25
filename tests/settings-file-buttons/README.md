@@ -1,6 +1,6 @@
 # Settings: Choose New… and Reveal in Finder
 
-Last run: 2026-12-25 on `geneve`, passed (step 4 with the modules folder; step 5's CompactFlash row not looked at).
+Last run: 2026-12-25 on both branches, passed (step 4 with the modules folder; step 5's CompactFlash row not looked at).
 
 Setup: TiMac Test with `-MCPServer YES -AutomationMenu YES`. Read the buttons with `ui` `list` on the Settings window.
 

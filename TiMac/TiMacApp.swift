@@ -16,6 +16,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     // Before any window opens, so none shows in the wrong appearance first
     func applicationWillFinishLaunching(_ notification: Notification) {
         SettingsModel.setAppearance(SettingsModel.getAppearance())
+        SettingsModel.forgetWideOpenPanel()
     }
 
     /// A file that starts the app is opened before `applicationDidFinishLaunching`

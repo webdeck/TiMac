@@ -86,8 +86,7 @@ final class ObjectFileModel {
         let panel = NSOpenPanel()
         panel.title = "Load E/A Program"
         panel.prompt = "Load"
-        panel.message = "Choose an Editor/Assembler option 3 object file, or the first file of an option 5 program. "
-            + "Object files chosen together are linked. Choose their listings (xas99's -L, or Asm994a's) or symbol files (xas99's -E, or a GCC map) too, to see labels in the debugger."
+        panel.message = "Choose option 3 object files, or an option 5 program's first file. Add their listings or symbol files to see labels."
         panel.allowsMultipleSelection = true
         panel.canChooseDirectories = false
         let urls = Automation.run(panel)
@@ -276,7 +275,7 @@ final class ObjectFileModel {
         let panel = NSOpenPanel()
         panel.title = "Load Symbols"
         panel.prompt = "Load"
-        panel.message = "Choose listings (xas99's -L, or Asm994a's), xas99 symbol files (-E), or GCC's .elf or map file of the program in memory, or a listing (also xga99's -L, or TI's) or .elf file of the ROM or GROMs of the console or the cartridge inserted."
+        panel.message = "Choose listings, symbol files, or GCC .elf or map files of the program, or of the cartridge's or console's ROMs."
         panel.allowsMultipleSelection = true
         panel.canChooseDirectories = false
         for url in Automation.run(panel) {
