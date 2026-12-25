@@ -27,3 +27,5 @@ Checks Settings > TIPI > **Send the Mac Mouse to the TIPI** end to end: the Mac 
 7. Turn the TIPI mouse off with Joysticks on the port: a click on the screen doesn't capture the pointer.
 
 Tested 2026-12-10: all steps (right, middle and positive right/down motion checked by hand).
+
+Rerun 2026-12-25 on `main`, with a real mouse: steps 1 to 5 and 7. Step 14 of `tests/mbx` (the Mechatronics mouse) too.
