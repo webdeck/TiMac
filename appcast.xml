@@ -3,6 +3,101 @@
     <channel>
         <title>TiMac</title>
         <item>
+            <title>2.0b3</title>
+            <pubDate>Fri, 25 Dec 2026 15:30:56 -0800</pubDate>
+            <link>https://github.com/webdeck/TiMac</link>
+            <sparkle:channel>beta</sparkle:channel>
+            <sparkle:version>14</sparkle:version>
+            <sparkle:shortVersionString>2.0b3</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>14.6</sparkle:minimumSystemVersion>
+            <description sparkle:format="markdown"><![CDATA[# TiMac 2.0 beta 3
+
+This is a beta, so expect some bugs. Please report them with **Help > Report a Bug**. To stay on the regular releases, leave **Include beta versions** off in **Settings > Updates**.
+
+New since beta 2:
+
+## Three more computers
+
+Choose them in **Settings > Emulator > Console**. **Their ROMs are not included with TiMac.** The files each one needs are listed below.
+
+- **TI-99/8:** the successor TI never released, with 64K of memory, TI Extended BASIC II, a 54-key keyboard and speech built in.
+- **TI-99/4A with EVPC:** a TI-99/4A with SNUG's Enhanced Video Processor Card, which adds a V9938 and 80 columns.
+- **SGCPU (TI-99/4P):** SNUG's TI-99/4A on an expansion card, with the EVPC, 1 MB of mapped memory and a faster 16-bit bus. It has no cartridge port.
+
+## Hexbus drive
+
+TI's **HX5102** is a double-density floppy drive, in **Settings > Disks**.
+
+- **On the TI-99/8** use this drive with the built-in Extended BASIC II. That BASIC stops at a blank screen with any of the TI-99/4A disk controller cards.
+- **On the TI-99/4A and TI-99/4** it connects through TI's Hexbus Interface.
+
+## Favorites
+
+A favorite keeps a whole setup: every setting, and the cartridge, disks, drives and tapes inserted. Switch between them from the new **Favorites** menu.
+
+- **Add Current Setup…** saves what you have now, and **Manage Favorites…** reorders, renames, updates and removes them.
+- **Export…** (in that window) writes a `.tifavorite` file, which you can open from the Finder. Quick Look shows what it sets up.
+- A favorite points to your cartridge, disk and tape files; it doesn't copy them.
+
+## Speed and pausing
+
+- **Emulator > Speed** replaces Turbo Mode: Normal, 2×, 4×, 8× or Maximum. The screen and VDP interrupts keep their normal speed.
+- **Pause When Inactive** (in the **Emulator** menu) pauses the TI while you use another app if enabled.
+
+## More hardware
+
+- **PGRAM, PGRAM+ and HSGPL:** expansion cards that hold cartridges in battery-backed RAM or flash, in **Settings > Cartridges**. The PGRAM's loader disk and the HSGPL's flash contents are not included.
+- **SNUG BwG Disk Controller:** double density, DSK1–DSK4, with a clock that dates files. It needs `ti99_bwg.zip` in your ROMs folder.
+- **SuperAMS** now comes in 16 MB and 32 MB too.
+- **TI-99/4 infrared handsets:** the wireless keypads and joysticks TI canceled before the console shipped. Choose **IR Handsets** in **Settings > Joysticks**.
+
+## Your Mac and the TI
+
+- **Reveal in Finder:** a button in **Settings** beside each file or folder you've chosen, such as the ROMs or TIPI folder.
+- **Speak Screen** (`⌃⌘S`) reads the TI's screen aloud in the Mac's voice. **Speak Screen Changes** speaks new text as it appears.
+- **`CLIP` and `CLOCK` devices**, as in Classic99: `LIST "CLIP"` copies a program to the Mac clipboard, and `CLOCK` gives the date and time. They're off by default, because any TI program can then read your clipboard. Turn them on in **Settings > Emulator**.
+- **More than 4 sprites on a line:** an option in **Settings > Video** that stops sprites from disappearing. Some games hide sprites on purpose with the real limit.
+- **Quick Look** lists the files in Archiver archives (`.arc` and `.ark`, in TIFILES format).
+
+## For programmers
+
+- **Step Back** (`⌥⌘S`) undoes CPU instructions one at a time while paused. Turn on **Record for Step Back** in the CPU Explorer first.
+- **Count Cycles** in the CPU Explorer times the code between two addresses.
+- **Reset with Scrambled RAM** finds programs that only work when memory starts out clean.
+- **More symbol formats:** **Load Symbols…** reads files from GenASM and GenLINK on the Geneve, Asm994a and A99 listings, and the `.elf` and map files from GCC for the TMS9900.
+- **Classic99 debug opcodes** let a program print to a log, pause, or change speed. Turn them on in **Settings > Emulator**.
+
+## Fixed
+
+- **Geneve:** it no longer fails to start after you open a TI-99/4A saved state.
+- **Myarc HFDC:** after one unreadable sector, every disk gave errors until you reset the console. Now the next good disk works. Trying the same file name again still gives an error until a reset.
+- **Crash** when opening some sector dump disk images with a wrong sectors-per-track value.
+- **UberGROM:** `.rpk` cartridges made for js99er's UberGROM, such as UberUNIX, now open.
+- **Bug reports** include TiMac's recent crash reports, with your home folder's name removed.
+- **Settings** now says why an option is disabled when the computer you chose can't use it.
+- **Saved States:** Restoring a saved state from a console whose ROMs you don't have no longer freezes the emulator.
+- **Stuck sound:** A beep no longer occasionally stays on until the next sound.
+- **BASIC Explorer:** The **Break on Write…** sheet is now wide enough for a **Range** condition.
+- **StrangeCart:** Loading a saved state now also switches to its SCD1 folder and flash image. Before, the StrangeCart kept using the previous ones.
+- **Settings** now updates if it's open while you load a saved state. Some folders, the GRAM Kracker and the joystick port could show the old setup.
+- **Serial Explorer:** The connection form now updates when the port's connection is changed from somewhere else, such as the other end of a null modem.
+- **Open windows** are no longer far too wide after you choose the ROMs folder.
+
+## ROMs for the new hardware
+
+Put these in your ROMs folder (**Settings > ROMs**), along with the TI-99/4A's own:
+
+- **TI-99/8:** `ti99_8.zip` and `ti99_speech.zip`
+- **TI-99/4A with EVPC:** `ti99_4ev.zip` and `ti99_evpc.zip`
+- **SGCPU:** `ti99_4p.zip` and both EVPC files
+- **HX5102:** `ti_hx5102.zip`
+- **HX5102 on a TI-99/4A or TI-99/4:** `hexbus-4a-dsr.bin`
+
+New to the Geneve? The setup steps are in the [beta 1 notes](https://github.com/webdeck/TiMac/releases/tag/v2.0b1).
+]]></description>
+            <enclosure url="https://github.com/webdeck/TiMac/releases/download/v2.0b3/TiMac-2.0b3.dmg" length="72375970" type="application/octet-stream" sparkle:edSignature="I8jzdYZ/deYGxhO/ceuwDsq95TezjYE2w4/2F75WG7nr+zE8g/oUNz4ku4hi1bzb3wcHfjTzrDOXBgn/lRqoBA=="/>
+        </item>
+        <item>
             <title>2.0b2</title>
             <pubDate>Wed, 23 Dec 2026 22:27:41 -0800</pubDate>
             <link>https://github.com/webdeck/TiMac</link>
