@@ -2,7 +2,7 @@
 
 Needs `ti99_pcode.zip` in the ROMs folder and TI p-System disks (EDT-FIL, COMPILER). Work on copies: compiling writes to them. None of these files is committed.
 
-Last run: 2026-12-18. steps 1–11 and 13–19 passed; step 12 (Quick Look) and step 9's tabs-as-8-spaces check not run.
+Last run: 2026-12-25, passed on both branches, except step 12 (Quick Look), not run.
 
 Launch with `-MCPServer YES -AutomationMenu YES -DiskController tiFDC -TIPICRUAddress 4608`, then `open -g -a <app> <folder with the copies>` and `open` EDT-FIL in DSK1 and COMPILER in DSK2. Keep `-TIPICRUAddress 4608` on every relaunch: with the TIPI at >1000 it answers DSK1 first and the p-System says it can't find SYSTEM.FILER. The p-System reads keys itself and drops fast ones: `type` with `key_ms` 150–300, a key at a time. Make step 9's edits with the card off (Disk Explorer).
 
@@ -10,7 +10,7 @@ Launch with `-MCPServer YES -AutomationMenu YES -DiskController tiFDC -TIPICRUAd
 2. `pcode` `set` `enabled: true`, or Settings > Emulator > P-Code card: `wait_for_text` `Command:`, then the welcome with the volume's name.
 3. `type` `F`, then `L`, then `#4:{ENTER}`: the Filer lists the same files, blocks and dates as the Disk Explorer's Catalog.
 4. Repeat 2-3 with `-DiskController` `corcomp`, `corcompRevA`, `myarcDDCC` and `hfdc`.
-5. `E`, type a small Pascal program, `Q`, `U`, then `R`: it compiles and prints its result.
+5. `E`, wait for `No workfile, File (<ret> for none)?` (about 10 seconds; a key before it is lost), ENTER, `I`, type a small Pascal program, CTRL-C, `Q`, `U`, then `R`: it compiles and prints its result.
 6. `E`, `pause`, `save_state`, quit, launch, `pause`, `load_state`: `pcode` shows the same instruction and registers. `resume`; `Q` then `E` leaves the Editor.
 7. `H`: the TI title screen.
 8. `pause` during start-up, then `pcode` `step` a few times: pushes and pops move SP by 2 and change the top of stack, and jumps land on the address shown.
@@ -22,7 +22,7 @@ Launch with `-MCPServer YES -AutomationMenu YES -DiskController tiFDC -TIPICRUAd
 14. Launch without `-AutomationMenu`. Settings > Emulator > P-Code card asks "Turn on the P-Code card? It starts the p-System."; Cancel leaves it off, Reset boots the p-System. Turning it off asks "Turn off the P-Code card?"; Reset gives the TI title screen.
 15. With the card on, choose a ROMs folder that has the other zips but not `ti99_pcode.zip` (and no `ti99_complete.zip`): the TI title screen, the switch grayed out and unchecked, its caption naming the zip, and `set` refused. Choosing `roms/` again brings the card back.
 16. `breakpoints` `set` with kind 18 (p-Code PC), address 21042 (>5232, FILEOPS procedure 4) and bank 2; then compile: it stops with `p-Code PC reached >5232 in P-Code GROM`. With bank 1 it doesn't stop.
-17. From there, `pcode` `step_over` at each call: it comes back in the same procedure, R9 unchanged, at the instruction after the call. `step` enters the procedure instead.
+17. From there, `pcode` `step_over` at each call: it comes back in the same procedure, R9 unchanged, at the instruction after the call. A call can take longer than the tool's 5 seconds (wait for `Running false`), and the p-System may have moved the segment: compare the offset in it, not the address. `step` enters the procedure instead.
 18. Kind 19 (P-Code GROM read) at >5232 stops; kind 5 (GROM read) at the same address doesn't.
 19. `⇧⌘P` opens the p-Code Explorer. Step Over is enabled only at the fetch of a call.
 
