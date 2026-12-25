@@ -358,6 +358,22 @@ final class BIOSStore {
                         "f930e4b079a5b6b24dc20f262e9c599d2051b6be"]     // MAME tipidsr.u2 (2021)
             }
         }
+
+        /// The version an accepted SHA1 is, for ROMs that come in more than one.
+        func versionName(sha1: String) -> String? {
+            switch self {
+            case .tipiDSR: return ["2024", "2023", "2021"][sha1s.firstIndex(of: sha1) ?? 0]
+            case .corcompMemDSR31: return "v3.1"
+            case .corcompMemDSR242: return "v2.42"
+            case .scsiDSR15: return "v1.5"
+            case .scsiDSR16b: return "v1.6b"
+            case .nanoPEBROM: return "v1"
+            case .geneveBoot098: return "v0.98"
+            case .geneveBoot100, .genmodBoot100: return "v1.00"
+            case .geneveBoot200, .genmodBoot200: return "v2.00"
+            default: return nil
+            }
+        }
     }
 
     /// What was found for one ROM set.
@@ -367,8 +383,8 @@ final class BIOSStore {
         case foundInComplete
         case missingZip
         case unreadableZip(String)
-        /// The zip has no file matching these ROMs' SHA1s.
-        case missingROMs([String])
+        /// No file matches these ROMs' SHA1s. `wrong` has the files that look like theirs, with the SHA1s found.
+        case missingROMs([String], wrong: [String])
 
         var description: String {
             switch self {
@@ -376,9 +392,20 @@ final class BIOSStore {
             case .foundInComplete: return "Found in \(BIOSStore.completeZipName)"
             case .missingZip: return "Not found"
             case .unreadableZip(let error): return "Unreadable: \(error)"
-            case .missingROMs(let names): return "Missing or wrong: \(names.joined(separator: ", "))"
+            case .missingROMs(let names, let wrong):
+                var parts: [String] = []
+                if (!wrong.isEmpty) {
+                    parts.append("SHA1 not accepted: \(wrong.joined(separator: ", "))")
+                }
+                if (!names.isEmpty) {
+                    parts.append("Missing: \(names.joined(separator: ", "))")
+                }
+                return parts.joined(separator: ". ")
             }
         }
+
+        /// Files are there but can't be used, unlike a set that just isn't there.
+        var isError: Bool { !isFound && self != .missingZip }
 
         var isFound: Bool { self == .found || self == .foundInComplete }
     }
@@ -388,8 +415,14 @@ final class BIOSStore {
         let folderURL: URL
         var statuses: [ROMSet: SetStatus] = [:]
         var roms: [ROM: Data] = [:]
+        /// The SHA1 each found ROM matched
+        var romSHA1s: [ROM: String] = [:]
+        /// Loose `.bin` files matching no accepted SHA1, as name and SHA1 for display
+        var unrecognizedFiles: [String] = []
+        /// Why the StrangeCart firmware is wrong, if it is
+        var strangeCartFirmwareError: String? = nil
         /// The newest StrangeCart `firmware-*.bin` in the folder (its built-in images)
-        var strangeCartFirmware: (name: String, data: Data)? = nil
+        var strangeCartFirmware: (name: String, data: Data, sha1: String, version: String?)? = nil
 
         var hasRequiredROMs: Bool {
             ROMSet.allCases.filter(\.isRequired).allSatisfy { statuses[$0]?.isFound == true }
@@ -413,7 +446,36 @@ final class BIOSStore {
     private(set) var statuses: [ROMSet: SetStatus] = [:]
     private var roms: [ROM: Data] = [:]
     /// The StrangeCart firmware found in the folder, for its built-in cartridge images
-    private(set) var strangeCartFirmware: (name: String, data: Data)? = nil
+    private(set) var strangeCartFirmware: (name: String, data: Data, sha1: String, version: String?)? = nil
+    private(set) var romSHA1s: [ROM: String] = [:]
+    private(set) var unrecognizedFiles: [String] = []
+    private(set) var strangeCartFirmwareError: String? = nil
+
+    /// StrangeCart-Doc's firmware releases, by git blob ID (as GitHub lists them): the SHA1 of
+    /// `blob <size>`, a zero byte and the file. Others are used too, but Settings says so.
+    private static let strangeCartFirmwareVersions = [
+        "3c008165dd6297db343c3829f21bbd58d5247538": "2022-05-01A",
+        "8fe5ec409bd8b4955bddb93ab929af01238cf8b5": "2022-05-01B",
+        "e76fc18ddec6182d2a52b3c3095a29322bed3729": "2022-05-01C",
+        "7a3961cc993d3f3b7f3e1104017ca244356cf272": "2022-05-18",
+        "9532c63d193905d909d6eddd1ebb899381ebdb79": "2022-06-16",
+        "54b4aa86d606324551d880579e948d33ca83a07d": "2022-08-13",
+        "9f8f6fa7fe67b185973f5a8f1eab8b9a65c9a3e7": "2023-04-09",
+        "13f9375074821d491df539df7b7714fd563f5fb5": "2024-12-31"]
+
+    /// The SHA1s a set's ROMs matched, shortened, with their versions.
+    func hashSummary(_ set: ROMSet) -> String {
+        return set.roms.compactMap { rom in
+            romSHA1s[rom].map { sha in Self.short(sha) + (rom.versionName(sha1: sha).map { " (\($0))" } ?? "") }
+        }.joined(separator: ", ")
+    }
+
+    /// The same in full, a ROM a line.
+    func hashDetails(_ set: ROMSet) -> String {
+        return set.roms.compactMap { rom in romSHA1s[rom].map { "\(rom.fileName): \($0)" } }.joined(separator: "\n")
+    }
+
+    static func short(_ sha1: String) -> String { String(sha1.prefix(8)) }
 
     private init() {
         loadSavedFolder()
@@ -500,55 +562,98 @@ final class BIOSStore {
             report.statuses[set] = status
         }
         // Dated names (firmware-2024-12-31.bin) sort oldest first
-        for name in names.filter({ $0.lowercased().hasPrefix("firmware-") && $0.lowercased().hasSuffix(".bin") }).sorted().reversed() {
-            if let data = try? Data(contentsOf: url.appendingPathComponent(name)),
-               !StrangeCartImage.parse(data, isBuiltIn: true).isEmpty {
-                report.strangeCartFirmware = (name, data)
-                break
+        for name in names.filter(isStrangeCartFirmware).sorted().reversed() {
+            guard let data = try? Data(contentsOf: url.appendingPathComponent(name)) else {
+                report.strangeCartFirmwareError = report.strangeCartFirmwareError ?? "Unreadable: \(name)"
+                continue
             }
+            let sha = sha1(data)
+            if (StrangeCartImage.parse(data, isBuiltIn: true).isEmpty) {
+                report.strangeCartFirmwareError = report.strangeCartFirmwareError ?? "SHA1 not accepted: \(name) (\(short(sha))), and it has no StrangeCart images"
+                continue
+            }
+            let version = strangeCartFirmwareVersions[sha1(Data("blob \(data.count)\0".utf8) + data)]
+            report.strangeCartFirmware = (name, data, sha, version)
+            report.strangeCartFirmwareError = version != nil ? nil
+                : "SHA1 not accepted: \(short(sha)). Its images are used anyway"
+            break
+        }
+        let accepted = Set(ROM.allCases.flatMap(\.sha1s))
+        report.unrecognizedFiles = names.sorted().compactMap { name in
+            guard !isStrangeCartFirmware(name), let data = looseFile(name, in: url), case let sha = sha1(data),
+                  !accepted.contains(sha) else { return nil }
+            return "\(name) (\(short(sha)))"
         }
         return report
+    }
+
+    private static func isStrangeCartFirmware(_ name: String) -> Bool {
+        return name.lowercased().hasPrefix("firmware-") && name.lowercased().hasSuffix(".bin")
+    }
+
+    /// A `.bin` in the folder, unless it's bigger than any loose ROM (128K).
+    private static func looseFile(_ name: String, in url: URL) -> Data? {
+        guard name.lowercased().hasSuffix(".bin") else { return nil }
+        let fileURL = url.appendingPathComponent(name)
+        guard let size = (try? fileURL.resourceValues(forKeys: [.fileSizeKey]))?.fileSize, size <= 0x20000 else { return nil }
+        return try? Data(contentsOf: fileURL)
     }
 
     /// Reads one set's ROMs from its zip into the report. Every entry is hashed, so files are
     /// matched by contents whatever their names. Returns `.found` when all the set's ROMs are there.
     private static func readSet(_ set: ROMSet, zipData: Data, into report: inout FolderReport) -> SetStatus {
         var bySHA1: [String: Data] = [:]
+        var entrySHA1s: [(name: String, sha1: String)] = []
         do {
             let archive = try ZipArchive(data: zipData)
             for entry in archive.entries where entry.uncompressedSize > 0 {
                 let contents = try archive.contents(of: entry)
-                bySHA1[sha1(contents)] = contents
+                let sha = sha1(contents)
+                bySHA1[sha] = contents
+                entrySHA1s.append(((entry.name as NSString).lastPathComponent, sha))
             }
         } catch {
             return .unreadableZip(error.localizedDescription)
         }
         var found: [ROM: Data] = [:]
+        var sha1s: [ROM: String] = [:]
         var missing: [String] = []
         for rom in set.roms {
             if let sha = rom.sha1s.first(where: { bySHA1[$0] != nil }) {
                 found[rom] = bySHA1[sha]
+                sha1s[rom] = sha
             } else {
                 missing.append(rom.fileName)
             }
         }
-        guard missing.isEmpty else { return .missingROMs(missing) }
+        guard missing.isEmpty else {
+            let accepted = Set(set.roms.flatMap(\.sha1s))
+            let wrong = entrySHA1s.filter { entry in
+                !accepted.contains(entry.sha1) && missing.contains { $0.lowercased() == entry.name.lowercased() }
+            }
+            let absent = missing.filter { name in !wrong.contains { $0.name.lowercased() == name.lowercased() } }
+            return .missingROMs(absent, wrong: wrong.map { "\($0.name) (\(short($0.sha1)))" })
+        }
         report.roms.merge(found) { _, new in new }
+        report.romSHA1s.merge(sha1s) { _, new in new }
         return .found
     }
 
     /// A loose set's ROMs from the folder's `.bin` files of the right size, whatever their names.
     private static func readLooseFiles(_ set: ROMSet, names: [String], in url: URL, into report: inout FolderReport) -> SetStatus {
-        let wanted = Set(set.roms.flatMap(\.sha1s))
         var found: [ROM: Data] = [:]
-        for name in names where name.lowercased().hasSuffix(".bin") {
-            let fileURL = url.appendingPathComponent(name)
-            guard let size = (try? fileURL.resourceValues(forKeys: [.fileSizeKey]))?.fileSize, [0x2000, 0x4000, 0x10000, 0x20000, MBXConsole.romSize].contains(size),
-                  let data = try? Data(contentsOf: fileURL), case let sha = sha1(data), wanted.contains(sha),
-                  let rom = set.roms.first(where: { $0.sha1s.contains(sha) }) else { continue }
-            found[rom] = data
+        var wrong: [String] = []
+        for name in names {
+            guard let data = looseFile(name, in: url) else { continue }
+            let sha = sha1(data)
+            if let rom = set.roms.first(where: { $0.sha1s.contains(sha) }) {
+                found[rom] = data
+                report.romSHA1s[rom] = sha
+            } else if (set.roms.contains { $0.fileName.lowercased() == name.lowercased() }) {
+                wrong.append("\(name) (\(short(sha)))")
+            }
         }
-        guard !found.isEmpty else { return .missingZip }
+        guard !found.isEmpty else { return wrong.isEmpty ? .missingZip : .missingROMs([], wrong: wrong) }
         report.roms.merge(found) { _, new in new }
         return .found
     }
@@ -570,6 +675,9 @@ final class BIOSStore {
         statuses = report.statuses
         roms = report.hasRequiredROMs ? report.roms : [:]
         strangeCartFirmware = report.strangeCartFirmware
+        romSHA1s = report.romSHA1s
+        unrecognizedFiles = report.unrecognizedFiles
+        strangeCartFirmwareError = report.strangeCartFirmwareError
     }
 
     private static func bookmark(for url: URL) throws -> Data {
