@@ -87,6 +87,7 @@ final class CartridgeModel {
         } else {
             loadModule(module: nil)
         }
+        settingsChanges += 1    // the folders and the GRAM Kracker may differ
     }
     
     /// Shows the file picker, confirms, and inserts the chosen .rpk or .bin (resetting the console).

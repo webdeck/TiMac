@@ -724,6 +724,10 @@ struct GRAMKrackerSettingsView: View {
 /// What's on the joystick port, and the Mac keys and controller buttons that work the TI's joysticks
 struct JoystickSettingsView: View {
     @State private var joystickPort = JoystickPortDevice.current
+    // The saved choice, watched for changes made elsewhere (a favorite, a saved state, the MCP server)
+    @AppStorage(MBX.defaultsKey) private var isMBXChosen = false
+    @AppStorage(MechatronicsMouse.defaultsKey) private var isMouseChosen = false
+    @AppStorage(IRHandsets.defaultsKey) private var areHandsetsChosen = false
     @AppStorage(IRHandsets.keyboardKey) private var handsetsUseKeyboard = true
     @AppStorage(TMS9901CRU.alphaLockBlocksJoystickUpKey) private var alphaLockBlocksJoystickUp = false
     @AppStorage(ConsoleModel.defaultsKey) private var consoleModel = ConsoleModel.defaultModel
@@ -761,6 +765,7 @@ struct JoystickSettingsView: View {
                     actions = GameControllerJoysticks.shared[keyPath: actionsPath]
                 }
                 .onAppear { joystickPort = .current }
+                .onChange(of: [isMBXChosen, isMouseChosen, areHandsetsChosen]) { joystickPort = .current }
 
                 if (joystickPort == .irHandsets) {
                     Toggle("Letter and Number Keys Type on the Handsets", isOn: $handsetsUseKeyboard)
@@ -1606,6 +1611,8 @@ struct TIPISettingsView: View {
                                 Text(tipiFolderPath ?? "None")
                                     .lineLimit(1)
                                     .truncationMode(.middle)
+                                    // A favorite or saved state brings its own
+                                    .onChange(of: CartridgeModel.shared.settingsChanges) { tipiFolderPath = SettingsModel.getTIPIFolderURL()?.path }
                                 Button("Choose Folder…") {
                                     if (Automation.isEnabled) {
                                         Automation.run(NSOpenPanel()).first.map { useTIPIFolder(.success($0)) }
