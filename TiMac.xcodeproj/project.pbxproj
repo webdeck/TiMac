@@ -1187,7 +1187,7 @@
 			buildSettings = {
 				CODE_SIGN_ENTITLEMENTS = TIFilePreview/TIFilePreview.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 13;
+				CURRENT_PROJECT_VERSION = 14;
 				ENABLE_APP_SANDBOX = YES;
 				ENABLE_HARDENED_RUNTIME = YES;
 				ENABLE_USER_SELECTED_FILES = readonly;
@@ -1201,7 +1201,7 @@
 					"@executable_path/../../../../Frameworks",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 14.6;
-				MARKETING_VERSION = 2.0b2;
+				MARKETING_VERSION = 2.0b3;
 				PRODUCT_BUNDLE_IDENTIFIER = "com.webdeck.TiMac$(TIMAC_ID_SUFFIX).TIFilePreview";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
@@ -1218,7 +1218,7 @@
 			buildSettings = {
 				CODE_SIGN_ENTITLEMENTS = TIFilePreview/TIFilePreview.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 13;
+				CURRENT_PROJECT_VERSION = 14;
 				ENABLE_APP_SANDBOX = YES;
 				ENABLE_HARDENED_RUNTIME = YES;
 				ENABLE_USER_SELECTED_FILES = readonly;
@@ -1232,7 +1232,7 @@
 					"@executable_path/../../../../Frameworks",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 14.6;
-				MARKETING_VERSION = 2.0b2;
+				MARKETING_VERSION = 2.0b3;
 				PRODUCT_BUNDLE_IDENTIFIER = "com.webdeck.TiMac$(TIMAC_ID_SUFFIX).TIFilePreview";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
@@ -1378,7 +1378,7 @@
 				CODE_SIGN_ENTITLEMENTS = TiMac/TiMac.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 13;
+				CURRENT_PROJECT_VERSION = 14;
 				DEAD_CODE_STRIPPING = YES;
 				DEVELOPMENT_ASSET_PATHS = "\"TiMac/Preview Content\"";
 				ENABLE_HARDENED_RUNTIME = YES;
@@ -1395,7 +1395,7 @@
 					"@executable_path/../Frameworks",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 14.6;
-				MARKETING_VERSION = 2.0b2;
+				MARKETING_VERSION = 2.0b3;
 				PRODUCT_BUNDLE_IDENTIFIER = "com.webdeck.TiMac$(TIMAC_ID_SUFFIX)";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
@@ -1413,7 +1413,7 @@
 				CODE_SIGN_ENTITLEMENTS = TiMac/TiMac.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 13;
+				CURRENT_PROJECT_VERSION = 14;
 				DEAD_CODE_STRIPPING = YES;
 				DEVELOPMENT_ASSET_PATHS = "\"TiMac/Preview Content\"";
 				ENABLE_HARDENED_RUNTIME = YES;
@@ -1430,7 +1430,7 @@
 					"@executable_path/../Frameworks",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 14.6;
-				MARKETING_VERSION = 2.0b2;
+				MARKETING_VERSION = 2.0b3;
 				PRODUCT_BUNDLE_IDENTIFIER = "com.webdeck.TiMac$(TIMAC_ID_SUFFIX)";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
