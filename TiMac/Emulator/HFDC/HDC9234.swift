@@ -610,6 +610,8 @@ final class HDC9234 {
             switch (substate) {
             case Self.READ_ID:
                 // Implied seek: Enter the READ_ID subprogram.
+                // Not in MAME: a compare error left by an earlier command would fail every verify from here on
+                setBits(&registerR[Self.CHIP_STATUS], Self.CS_COMPERR, false)
                 substate = Self.READ_ID1
                 liveState.bitCountTotal = 0
                 liveStart(Self.SEARCH_IDAM)

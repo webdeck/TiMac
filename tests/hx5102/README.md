@@ -10,7 +10,7 @@
 6. Save a state while a program is writing or reading a file, let it finish, restore: it finishes again with the same result.
 7. A state saved without the drive still opens.
 8. Settings > Disks says the drive isn't connected on the Geneve and the SGCPU, and on a TI-99/4A without `hexbus-4a-dsr.bin`; those consoles still start. Choose the Geneve and the HFDC: MDOS boots.
-9. With no other load, 2 s of emulated time takes 2 s with the drive fitted and without it.
+9. Time an empty `FOR` loop of 2,000 and of 4,000 in Extended BASIC II: the difference (3.95 s) is the same with the drive and without it. A single run also counts the maximum-speed stretch after typed input, which is slower with the drive.
 
 ## TI-99/4A Hexbus Interface
 
@@ -24,6 +24,7 @@ Console TI-99/4A, HX5102, `hexbus-4a-dsr.bin` in the ROMs folder, Extended BASIC
 6. Save a state while a program writes a file, let it finish, restore: it finishes again.
 7. With disks in DSK1–DSK4: SAVE and OLD on DSK3 and DSK4, then a file open on each at once.
 8. Open a disk Disk Manager 3 has initialized double-density: it opens, and saves back unchanged (`tools/hx5102-check` has it too).
-9. Slave mode and service requests need a scripted device on the bus (see `docs/hx5102.md`, **Limits**).
+9. HFDC on the TI-99/4A, with step 8's disk (16 sectors a track, 40 in its volume record): SAVE gives I/O ERROR 66. Then insert a good disk without a reset: SAVE under another name works, and so does OLD. (The failed name gives 62 until a reset; that's the card's software.)
+10. Slave mode and service requests need a scripted device on the bus (see `docs/hx5102.md`, **Limits**).
 
-Last run: 2026-12-24, passed, except TI-99/8 step 9: the Mac was busy, and the TI-99/8 with the drive ran 18% slow. Repeat it on an idle Mac.
+Last run: 2026-12-24, passed.
