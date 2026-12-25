@@ -394,6 +394,14 @@ final class EmulatorStateModel {
         let setup = EmulatorSetup(appVersion: snapshot.appVersion, saved: snapshot.saved, settings: snapshot.settings, media: snapshot.media,
                                   consoleModel: snapshot.consoleModel, vdpType: snapshot.vdpType)
         var warnings = applySetup(setup, settings: settings, isExact: true)
+        defer {
+            KeyboardMatrix.shared.releaseAllKeys()
+            AppModel.shared.refreshAllModels(force: true)
+        }
+        // Another console's registers and memory would hang this one's ROMs: it starts from reset, as the warning says
+        guard Console.current.rawValue == snapshot.consoleModel else {
+            return warnings
+        }
         let cpu = TMS9900CPU.shared
         let bus = MemoryBus.shared
         cpu.synchronized {
@@ -452,8 +460,6 @@ final class EmulatorStateModel {
             }
             cpu.restore(snapshot.cpu)
         }
-        KeyboardMatrix.shared.releaseAllKeys()
-        AppModel.shared.refreshAllModels(force: true)
         return warnings
     }
 
