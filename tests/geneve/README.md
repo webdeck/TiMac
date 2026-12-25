@@ -122,7 +122,7 @@ timing.py /tmp/ours.txt /tmp/mame.txt
 ## Tools
 
 1. `pause`, `step`, `step` with `count` 5; the CPU Explorer shows the registers at >F000.
-2. A PC breakpoint at >099E stops there. A RAM write breakpoint at >F100–>F108, then `reset`: stops after `MOVB R0,*R15`.
+2. A PC breakpoint at the PC that `state` shows while boot ROM 0.98 waits for a disk, then `reset`: stops there. A RAM write breakpoint at >F100–>F108, then `reset`: stops after `MOVB R0,*R15`.
 3. `poke` and `peek` `space` `physical` at >020000 agree; >200000 is refused. So do `cpu` at >F020 (on the chip).
 4. Memory Explorer: the page of each block, and links to the pages.
 
