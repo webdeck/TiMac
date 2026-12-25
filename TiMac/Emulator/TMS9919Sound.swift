@@ -618,6 +618,8 @@ class TMS9919Sound {
                     fortiRight[sample] = Int32(chip2.level + chip4.level)
                 }
             }
+            // Those after the last sample but before endTime: losing one left a tone on
+            dueWrites[nextWrite...].forEach { applyWrite($0) }
         }
     }
 
