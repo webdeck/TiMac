@@ -273,7 +273,7 @@ A favorite keeps a whole setup: every setting, and the cartridge, disks, drives 
 
 - **Favorites** > **Add Current Setup…** adds what you have now under a name.  Choosing a favorite from the menu (`⌃⌘1` to `⌃⌘9` for the first nine) asks first, then switches to it and resets the console.
 - **Update** in the menu replaces the favorite you last switched to or added with the current setup.
-- **Manage Favorites…** opens a window to reorder them (drag, or the arrows), rename, duplicate, update and remove them, and shows what each sets up.
+- **Manage Favorites…** opens a window to reorder them (drag the handles), rename, duplicate, update and remove them, and shows what each sets up.
 - **Export…** there writes a `.tifavorite` file.  Opening it in Finder starts TiMac if needed, shows the setup, and asks whether to switch to it or add it to your favorites.  Quick Look shows the setup too.
 
 A favorite points to your cartridge, disk and tape files; it doesn't copy them.  If one is gone, TiMac says so and sets up the rest.  On another Mac the settings apply, but macOS won't let TiMac find the files, so insert them yourself and update the favorite.  Your ROMs folder, keyboard and joystick controls, breakpoints, window size and recent files aren't part of a favorite.
