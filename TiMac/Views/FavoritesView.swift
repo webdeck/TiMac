@@ -40,14 +40,25 @@ struct FavoritesView: View {
     @State private var selection: UUID?
 
     private var selected: Favorite? { model.favorites.first { $0.id == selection } }
-    private var index: Int? { model.favorites.firstIndex { $0.id == selection } }
 
     var body: some View {
         VStack(spacing: 10) {
             HStack(spacing: 10) {
                 List(selection: $selection) {
                     ForEach(model.favorites) { favorite in
-                        Text(favorite.name).tag(favorite.id)
+                        HStack {
+                            Text(favorite.name)
+                            Spacer()
+                            Image(systemName: "line.3.horizontal")
+                                .foregroundStyle(.secondary)
+                                .help("Drag to reorder")
+                                .accessibilityHidden(true)
+                        }
+                        .tag(favorite.id)
+                        // VoiceOver can't drag a row.
+                        .accessibilityElement(children: .combine)
+                        .accessibilityAction(named: "Move Up") { move(favorite, by: -1) }
+                        .accessibilityAction(named: "Move Down") { move(favorite, by: 1) }
                     }
                     .onMove { model.move(from: $0, to: $1) }
                 }
@@ -80,12 +91,6 @@ struct FavoritesView: View {
                 Button("Import…") { model.importWithPanel() }
                 Spacer()
                 Group {
-                    Button("Move Up", systemImage: "arrow.up") { move(by: -1) }
-                        .labelStyle(.iconOnly)
-                        .disabled((index ?? 0) == 0)
-                    Button("Move Down", systemImage: "arrow.down") { move(by: 1) }
-                        .labelStyle(.iconOnly)
-                        .disabled(index == model.favorites.count - 1)
                     Button("Rename…") { selected.map(model.renameWithPrompt) }
                     Button("Duplicate") { selection = selected.flatMap { model.duplicate($0.id)?.id } }
                     Button("Update…") { selected.map(model.updateWithPrompt) }
@@ -101,8 +106,9 @@ struct FavoritesView: View {
         .padding()
     }
 
-    private func move(by offset: Int) {
-        guard let index else { return }
+    private func move(_ favorite: Favorite, by offset: Int) {
+        guard let index = model.favorites.firstIndex(where: { $0.id == favorite.id }),
+              model.favorites.indices.contains(index + offset) else { return }
         model.move(from: [index], to: offset < 0 ? index - 1 : index + 2)
     }
 }
