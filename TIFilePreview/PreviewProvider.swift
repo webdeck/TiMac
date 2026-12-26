@@ -132,7 +132,9 @@ class PreviewProvider: QLPreviewProvider, QLPreviewingController {
 
         var picture = ""
         if let png = state["screen"] as? Data, let image = NSBitmapImageRep(data: png) {
-            picture = "<img src=\"data:image/png;base64,\(png.base64EncodedString())\" width=\"\(image.pixelsWide * 2)\" height=\"\(image.pixelsHigh * 2)\">"
+            // An 80-column screen's pixels are half as wide (552 across), an interlaced one's half as high
+            let width = image.pixelsWide * (image.pixelsWide > 400 ? 1 : 2), height = image.pixelsHigh * (image.pixelsHigh > 300 ? 1 : 2)
+            picture = "<img src=\"data:image/png;base64,\(png.base64EncodedString())\" width=\"\(width)\" height=\"\(height)\">"
         }
 
         let media = (state["media"] as? [String: Any] ?? [:]).compactMapValues { ($0 as? [String: Any])?["path"] as? String }
