@@ -21,13 +21,21 @@ enum SetupSummary {
         + [("IDEBookmark1", "IDE master"), ("IDEBookmark2", "IDE slave")]
         + (0...6).map { ("SCSIBookmark\($0)", "SCSI \($0)") }
 
+    private static let cardNames: [(key: String, name: String)] = [
+        ("IDEEnabled", "IDE"), ("SCSIEnabled", "SCSI"), ("HorizonEnabled", "Horizon RAMdisk"),
+        ("PCodeCardEnabled", "P-Code"), ("HSGPLEnabled", "HSGPL"), ("ThermalPrinterEnabled", "Thermal Printer"),
+        ("SIDMaster99Enabled", "SID Master 99"), ("FORTiEnabled", "FORTi"),
+        ("Grommy2Enabled", "Grommy2"), ("GRAMKrackerEnabled", "GRAM Kracker")]
+    private static let adapterTitles = ["cf7": "CF7+", "nanopeb": "nanoPEB"]
+
     /// `media` is each bookmark key's file path.
     static func rows(consoleModel: String, vdpType: String, cartridge: String?, settings: [String: Any],
                      media: [String: String]) -> [(title: String, value: String)] {
         var rows: [(String, String)] = []
+        let isOn = { (key: String) in settings[key] as? Bool ?? false }
         let mediaName = { (key: String) in media[key].map { ($0 as NSString).lastPathComponent } }
         // States saved before the name was added have only the cartridge's file
-        let builtIn = (settings["LoadedModuleIsBundledFinalGROM99"] as? Bool ?? false) ? "FinalGROM 99" : nil
+        let builtIn = isOn("LoadedModuleIsBundledFinalGROM99") ? "FinalGROM 99" : nil
         if let cartridge = cartridge ?? builtIn ?? mediaName("loadedModuleBookmark") {
             rows.append(("Cartridge", cartridge))
         }
@@ -37,18 +45,47 @@ enum SetupSummary {
         if (settings["Memory32kEnabled"] as? Bool ?? true) {
             memory.append("32K")
         }
-        if (settings["SAMSEnabled"] as? Bool ?? false) {
+        if (isOn("SAMSEnabled")) {
             memory.append("SuperAMS \(settings["SAMSSize"] as? Int ?? 1) MB")
         }
+        for (key, name) in [("MyarcMemSize", "Myarc"), ("CorCompMemSize", "CorComp")] {
+            if let size = settings[key] as? Int, size > 0 {
+                memory.append("\(name) \(size)K")
+            }
+        }
         rows.append(("Memory", memory.isEmpty ? "Console only" : memory.joined(separator: ", ")))
-        if let controller = settings["DiskController"] as? String {
+        let controller = settings["DiskController"] as? String
+        if let controller {
             rows.append(("Disk controller", controllerTitles[controller] ?? controller))
         }
-        if (settings["TIPIEnabled"] as? Bool ?? false) {
-            rows.append(("TIPI", (settings["TIPIBuiltIn"] as? Bool ?? false) ? "Built in" : "Network"))
+        if (isOn("TIPIEnabled")) {
+            let cru = settings["TIPICRUAddress"] as? Int ?? 0
+            rows.append(("TIPI", ((settings["TIPIBuiltIn"] as? Bool ?? true) ? "Built in" : "Network")
+                         + String(format: ", CRU >%04X", cru == 0 ? 0x1000 : cru)))
+        }
+        let adapter = settings["CF7Adapter"] as? String ?? ""
+        var cards = cardNames.filter { isOn($0.key) }.map(\.name)
+        if (!adapter.isEmpty) {
+            cards.append(adapterTitles[adapter] ?? adapter)
+        }
+        if let size = settings["PGRAMSize"] as? Int, size > 0 {
+            cards.append(size > 72 ? "PGRAM+" : "PGRAM")
+        }
+        let serialCards = [isOn("RS232Card1Enabled"), isOn("RS232Card2Enabled")].filter { $0 }.count
+        if (serialCards > 0) {
+            cards.append(serialCards == 2 ? "two RS232/PIO" : "RS232/PIO")
+        }
+        if (!cards.isEmpty) {
+            rows.append(("Cards", cards.joined(separator: ", ")))
         }
         for (key, name) in mediaNames {
-            if let file = mediaName(key) {
+            // What's in the drives of a card that's off is saved too, but the TI can't see it
+            let isUsed = key.hasPrefix("HFDCFloppy") ? controller != "none"
+                : key.hasPrefix("HFDCHard") ? controller == nil || controller == "hfdc"
+                : key.hasPrefix("IDE") ? isOn("IDEEnabled")
+                : key.hasPrefix("SCSI") ? isOn("SCSIEnabled")
+                : key.hasPrefix("CF7") ? !adapter.isEmpty : true
+            if isUsed, let file = mediaName(key) {
                 rows.append((name, file))
             }
         }
