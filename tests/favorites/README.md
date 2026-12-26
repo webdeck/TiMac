@@ -1,6 +1,6 @@
 # Favorites
 
-Last run: 2026-12-24, passed; steps 7 and 8 on 2026-12-25, on both branches.
+Last run: 2026-12-24, passed; steps 7 and 8 on 2026-12-25, on both branches; step 9 on 2026-12-25, on `geneve`.
 
 Setup: TiMac Test with `-MCPServer YES -AutomationMenu YES`, `carts` granted.
 
@@ -12,3 +12,4 @@ Setup: TiMac Test with `-MCPServer YES -AutomationMenu YES`, `carts` granted.
 6. Quit. `open -g -a <test TiMac.app> <file>.tifavorite --args -MCPServer YES` (no automation). Expected: an alert with the setup; Cancel changes nothing, Add to Favorites adds it, Switch switches.
 7. Two favorites with different TIPI, FinalGROM 99 and SCD1 folders, one with the GRAM Kracker fitted and IR Handsets on the joystick port. With Settings open on TIPI, Cartridges and Joysticks in turn, `apply` each. Expected: the open tab shows the new setup at once. With the joystick port shown, `mbx` `set` and `handsets` `set` move it too.
 8. Saved states share the code. StrangeCart in (Settings > Cartridges), two setups as in step 7, also with different flash images (`flash_image-bad-apple.bin`, `test_sysgrom.bin`): `save_state` each, then `load_state` each over the other with each tab open. Expected: the tab, and `strangecart`'s images and SCD1 folder, are the loaded state's. After each, TI BASIC `SAVE SCD1.NAME` writes to that folder.
+9. GenMod with boot ROM PFM 512, the built-in TIPI at >1800 and no disk controller, saved as a favorite; select it in Manage Favorites…. Expected: Geneve 9640 GenMod, PFM 512, V9938, 512K and MEMEX 2 MB, `Built in, CRU >1800`; no cartridge or drives.
