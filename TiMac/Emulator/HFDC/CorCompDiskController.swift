@@ -38,18 +38,20 @@ final class CorCompDiskController: DSRMemoryPool {
 
     /// The DSR choices, MAME's first. Rev A's two Millers Graphics builds of October 1986 are each also
     /// patched to leave the TI title screen alone (tools/make-corcomp-title-rom.py) and share the second
-    /// EPROM. CorComp's 1984 DSR, with its own menu screen, runs on both cards.
+    /// EPROM. CorComp's 1984 DSR runs on both cards, with
+    /// its own menu screen or in a version that skips it.
     static func dsrs(revA: Bool) -> [DSR] {
-        let dsr1984: DSR = ("1984", "CorComp, 1984, menu screen", [.corcomp1984DSRLow, .corcomp1984DSRHigh])
+        let dsrs1984: [DSR] = [
+            ("1984", "CorComp, 1984, menu screen", [.corcomp1984DSRLow, .corcomp1984DSRHigh]),
+            ("1984-title", "CorComp, 1984, TI title screen", [.corcomp1984TitleDSR])]
         guard revA else {
-            return [("v89", "CorComp v8.9", [.corcompDSRLow, .corcompDSRHigh]), dsr1984]
+            return [("v89", "CorComp v8.9", [.corcompDSRLow, .corcompDSRHigh])] + dsrs1984
         }
         return [
             ("oct23", "Millers Graphics, Oct 23, 1986", [.corcompRevADSRLow, .corcompRevADSRHigh]),
             ("oct23-title", "Millers Graphics, Oct 23, 1986, TI title screen", [.corcompRevATitleDSRLow, .corcompRevADSRHigh]),
             ("oct11", "Millers Graphics, Oct 11, 1986", [.corcompRevAOct11DSRLow, .corcompRevADSRHigh]),
-            ("oct11-title", "Millers Graphics, Oct 11, 1986, TI title screen", [.corcompRevAOct11TitleDSRLow, .corcompRevADSRHigh]),
-            dsr1984]
+            ("oct11-title", "Millers Graphics, Oct 11, 1986, TI title screen", [.corcompRevAOct11TitleDSRLow, .corcompRevADSRHigh])] + dsrs1984
     }
 
     static func dsrKey(revA: Bool) -> String { revA ? "CorCompRevADSR" : "CorCompDSR" }
@@ -125,15 +127,17 @@ final class CorCompDiskController: DSRMemoryPool {
         dsrROM.deallocate()
     }
 
-    /// Loads the DSR's two 8K EPROMs. Without them the ROM reads >FF and the console finds no
+    /// Loads the DSR, two 8K EPROMs. Without them the ROM reads >FF and the console finds no
     /// DSR on the card.
     func loadDSR() {
         dsrROM.initialize(repeating: 0xff, count: Self.romSize)
         let roms = Self.loadedDSR(UserDefaults.standard.string(forKey: Self.dsrKey(revA: isRevA)), revA: isRevA).roms
-        for (index, rom) in roms.enumerated() {
-            if let data = BIOSStore.shared.data(rom) {
-                data.copyBytes(to: dsrROM + index * 0x2000, count: min(data.count, 0x2000))
-            }
+        var offset = 0
+        for rom in roms {      // two 8K files or one of 16K
+            guard let data = BIOSStore.shared.data(rom) else { break }
+            let count = min(data.count, Self.romSize - offset)
+            data.copyBytes(to: dsrROM + offset, count: count)
+            offset += count
         }
     }
 

@@ -14,6 +14,7 @@
   - `ti99_ccfdc.zip`: `ccfdc_v89mg.u1` and `ccfdc_v89mg.u2`, the CorComp Disk Controller Rev A's.
   - Loose, 8K, any name (`ROMSet.corcompRevAOther`), other versions of `ccfdc_v89mg.u1`; not in MAME: `cc_mgbank1.bin`, an older build, and `ccfdc_v89mg_title.bin` and `cc_mgbank1_title.bin`, each build patched by `tools/make-corcomp-title-rom.py` to leave the TI title screen alone (`docs/disks.md`). All still need `ccfdc_v89mg.u2` from `ti99_ccfdc.zip`.
   - Loose, 8K each, any name ending in `.bin` (`ROMSet.corcomp1984`), not in MAME: CorComp's 1984 DSR for either card, both files needed. V9t9's ROM collections have it as `TICHIP1.ROM` and `TICHIP2.ROM` (rename them), or as `cc_mgbank1.bin` and `cc_mgbank2.bin`, the same names as the later Millers Graphics ROMs. SHA-1 `b7c79aa4…` and `cab83a6c…`.
+  - Loose, 16K, any name ending in `.bin` (`ROMSet.corcomp1984Title`), not in MAME: the 1984 DSR without its menu, both EPROMs in one file, found as `9900cesFIXED.bin`. SHA-1 `d69b4cfb…`.
   - `ti99_bwg.zip`: `bwg_dsr.u15`, the BwG Disk Controller's 32K DSR.
   - `ti_hx5102.zip`: `hx5102_rom1.u25` and `hx5102_rom2.u29`, the HX5102 Hexbus drive's 16K (`docs/hx5102.md`).
   - `hexbus-4a-dsr.bin` (loose, 8K, found by size and SHA-1 under any name): the TI-99/4A Hexbus Interface's DSR. Not in MAME; `tools/make-hexbus-rom.py` makes it from `P1700R0.ROM` (`docs/hx5102.md`). A 4K dump of an earlier version isn't accepted: its second half is missing.

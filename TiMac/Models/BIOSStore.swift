@@ -23,7 +23,7 @@ final class BIOSStore {
 
     /// A MAME ROM set: one zip.
     enum ROMSet: CaseIterable {
-        case console, console4QI, console4EV, console4P, console4, console8, evpc, geneve, genmod, speech, tiFDC, corcomp, corcompRevA, corcompRevAOther, corcomp1984, myarcDDCC, bwg, hfdc, hx5102, tipi, gkracker, myarcMem, corcompMem, pcode, mbx, rs232, thermal, cf7, nanoPEB, scsi, scsi16, hexbus
+        case console, console4QI, console4EV, console4P, console4, console8, evpc, geneve, genmod, speech, tiFDC, corcomp, corcompRevA, corcompRevAOther, corcomp1984, corcomp1984Title, myarcDDCC, bwg, hfdc, hx5102, tipi, gkracker, myarcMem, corcompMem, pcode, mbx, rs232, thermal, cf7, nanoPEB, scsi, scsi16, hexbus
 
         var zipName: String {
             switch self {
@@ -42,6 +42,7 @@ final class BIOSStore {
             case .corcompRevA: return "ti99_ccfdc.zip"
             case .corcompRevAOther: return "CorComp Rev A DSR .bin"
             case .corcomp1984: return "CorComp 1984 DSR .bin"
+            case .corcomp1984Title: return "CorComp 1984 TI title DSR .bin"
             case .myarcDDCC: return "ti99_ddcc1.zip"
             case .bwg: return "ti99_bwg.zip"
             case .hx5102: return "ti_hx5102.zip"
@@ -79,6 +80,7 @@ final class BIOSStore {
             case .corcompRevA: return "CorComp Disk Controller Rev A"
             case .corcompRevAOther: return "CorComp Rev A, other DSRs"
             case .corcomp1984: return "CorComp 9900, 1984 DSR"
+            case .corcomp1984Title: return "CorComp 9900, 1984 DSR without its menu"
             case .myarcDDCC: return "Myarc Disk Controller"
             case .bwg: return "BwG Disk Controller"
             case .hx5102: return "HX5102 Hexbus Drive"
@@ -102,7 +104,7 @@ final class BIOSStore {
         var isRequired: Bool { self == .console }
 
         /// Not a MAME set: loose files in the folder, any name, matched by SHA1; found when any of its ROMs is (both, for the 1984 CorComp DSR).
-        var isLoose: Bool { [.corcompRevAOther, .corcomp1984, .corcompMem, .mbx, .cf7, .nanoPEB, .scsi16, .hexbus].contains(self) }
+        var isLoose: Bool { [.corcompRevAOther, .corcomp1984, .corcomp1984Title, .corcompMem, .mbx, .cf7, .nanoPEB, .scsi16, .hexbus].contains(self) }
 
         var roms: [ROM] { ROM.allCases.filter { $0.set == self } }
     }
@@ -120,6 +122,7 @@ final class BIOSStore {
         case corcompRevADSRLow, corcompRevADSRHigh
         case corcompRevATitleDSRLow, corcompRevAOct11DSRLow, corcompRevAOct11TitleDSRLow
         case corcomp1984DSRLow, corcomp1984DSRHigh
+        case corcomp1984TitleDSR
         case myarcDDCCDSR
         case bwgDSR
         case hx5102ROM1, hx5102ROM2
@@ -170,6 +173,7 @@ final class BIOSStore {
             case .corcompRevADSRLow, .corcompRevADSRHigh: return .corcompRevA
             case .corcompRevATitleDSRLow, .corcompRevAOct11DSRLow, .corcompRevAOct11TitleDSRLow: return .corcompRevAOther
             case .corcomp1984DSRLow, .corcomp1984DSRHigh: return .corcomp1984
+            case .corcomp1984TitleDSR: return .corcomp1984Title
             case .myarcDDCCDSR: return .myarcDDCC
             case .bwgDSR: return .bwg
             case .hx5102ROM1, .hx5102ROM2: return .hx5102
@@ -223,6 +227,7 @@ final class BIOSStore {
             case .corcompRevAOct11TitleDSRLow: return "cc_mgbank1_title.bin"
             case .corcomp1984DSRLow: return "cc_1984_bank1.bin"
             case .corcomp1984DSRHigh: return "cc_1984_bank2.bin"
+            case .corcomp1984TitleDSR: return "9900cesFIXED.bin"
             case .myarcDDCCDSR: return "ddcc1.u3"
             case .bwgDSR: return "bwg_dsr.u15"
             case .hx5102ROM1: return "hx5102_rom1.u25"
@@ -314,6 +319,7 @@ final class BIOSStore {
             case .corcompRevAOct11TitleDSRLow: return ["c9b1414253421f37a86a83c839d194c591684ad1"]   // the same patch
             case .corcomp1984DSRLow: return ["b7c79aa4f56ee8acd476916cbed270827ffb5f58"]   // not in MAME
             case .corcomp1984DSRHigh: return ["cab83a6ca5e128c74692759600a83fefc0ef1d25"]
+            case .corcomp1984TitleDSR: return ["d69b4cfb59d274a28e4e34e94b236a6dac7e3cab"]   // both EPROMs in one file, not in MAME
             case .myarcDDCCDSR: return ["17af3130d3631b1bc1aa4d7e32a1b1feb66bbfb6"]
             case .bwgDSR: return ["6ad77033ed268f986d9a5439e65f7d391c4b7651"]
             case .hx5102ROM1: return ["1532f6f23e0104326c21909cb0ec46936242a12a"]
