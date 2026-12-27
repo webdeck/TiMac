@@ -126,6 +126,7 @@ timing.py /tmp/ours.txt /tmp/mame.txt
 2. A PC breakpoint at the PC that `state` shows while boot ROM 0.98 waits for a disk, then `reset`: stops there. A RAM write breakpoint at >F100–>F108, then `reset`: stops after `MOVB R0,*R15`.
 3. `poke` and `peek` `space` `physical` at >020000 agree; >200000 is refused. So do `cpu` at >F020 (on the chip).
 4. Memory Explorer: the page of each block, and links to the pages.
+5. At the MDOS prompt, `pause`, and `peek` `physical` at the last map register's page × >2000 + >1000: the bytes behind >F000 are trashed, most of them only at even addresses. MDOS, `COPY` and Parsec in GPL mode work all the same. Last run: 2026-12-26, passed.
 
 ## Disabled
 

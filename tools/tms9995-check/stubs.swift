@@ -40,6 +40,8 @@ final class StubBus: TMS9995Bus {
         bytes[Int(address)] = value
         if (address == Self.videoPort) { chip.readyAt = chip.now + 15 }
     }
+    /// Not in `accesses`, which are those that take time
+    func writeBehindChip(_ address: UInt16, _ value: UInt8) { bytes[Int(address)] = value }
     func peek(_ address: UInt16) -> UInt8 { bytes[Int(address)] }
     func readCRUBit(_ bit: UInt16) -> Bool { cru[bit] ?? false }
     func writeCRUBit(_ bit: UInt16, _ value: Bool) { cru[bit] = value }

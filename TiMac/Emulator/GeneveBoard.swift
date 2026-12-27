@@ -388,6 +388,13 @@ final class GeneveBoard: ComputerBoard {
         }
     }
 
+    /// The page mapped behind the chip's memory is trashed (Hoddie's 9640 Programming Notes; MAME leaves it alone).
+    /// shortcut: RAM only, until it's known whether these writes reach the PFM and the box
+    func writeBehindChip(_ address: UInt16, _ value: UInt8) {
+        let page = pages[Int(address >> 13)]
+        if let memory = page.memory, page.isWritable { memory[Int(address & 0x1fff)] = value }
+    }
+
     /// What `read` would return, without side effects. Ports whose reads change them give 0.
     func peek(_ address: UInt16) -> UInt8 {
         guard let device = device(address, isRead: true) else {

@@ -30,6 +30,8 @@ Settings > Emulator > Console: Geneve 9640 (`ConsoleModel.geneve`). Needs `genev
 | >E8–>EF | SRAM, 64K (32K and the 32K upgrade) |
 | >F0–>FF | the boot ROM, 16K repeated, or a 128K bank of the PFM |
 
+**Writes to the chip's own memory trash the page behind it** (>F000->F0FB, >FFFA->FFFF; `writeBehindChip`). The TMS9995 puts them on the bus as a write of one byte with "non-specific data" (data manual, 2.3.1.2), and J. P. Hoddie's *9640 Programming Notes* warn of it. A word write hits only its even byte. TiMac writes the first byte inverted, so the damage shows. MAME leaves the page alone. Only RAM pages: whether it reaches the PFM or the box isn't known.
+
 The Memory Explorer shows the pages, and MCP `peek` and `poke` take them as `space` `physical` (page × >2000 + offset).
 
 ## PFM 512

@@ -18,6 +18,8 @@ protocol TMS9995Bus: AnyObject {
     func cycles(for address: UInt16, isRead: Bool) -> Int
     func read(_ address: UInt16) -> UInt8
     func write(_ address: UInt16, _ value: UInt8)
+    /// A write to the chip's own memory, which the bus sees as a write of one meaningless byte (data manual, 2.3.1.2)
+    func writeBehindChip(_ address: UInt16, _ value: UInt8)
     /// A read without side effects, for the debugger
     func peek(_ address: UInt16) -> UInt8
     /// CRU by bit address (R12 / 2), 15 bits. Writes to the chip's own flags also appear here.
@@ -25,6 +27,10 @@ protocol TMS9995Bus: AnyObject {
     func writeCRUBit(_ bit: UInt16, _ value: Bool)
     /// The instruction at >02B2 is being fetched: the TI's KSCAN, which GPL mode's console ROM keeps there
     func willScanKeyboard()
+}
+
+extension TMS9995Bus {
+    func writeBehindChip(_ address: UInt16, _ value: UInt8) {}
 }
 
 
@@ -169,6 +175,7 @@ final class TMS9995 {
             } else {
                 ram[Int(address & 0xff)] = value
             }
+            bus.writeBehindChip(address, ~value)
             return
         }
         access(address, isRead: false)
@@ -185,6 +192,7 @@ final class TMS9995 {
                 ram[Int(even & 0xff)] = UInt8(value >> 8)
                 ram[Int(even & 0xff) + 1] = UInt8(value & 0xff)
             }
+            bus.writeBehindChip(even, ~UInt8(value >> 8))
             return
         }
         access(even, isRead: false)

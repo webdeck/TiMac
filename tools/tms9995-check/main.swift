@@ -133,6 +133,14 @@ do {  // An 8-bit bus: no read before a byte write, no read of a MOV's destinati
     _ = mov.step()
     check("MOV accesses", mov.bus.accesses, ["w3000", "w3001"])
 }
+do {  // A write on the chip trashes one byte behind it, not the RAM on the chip; reads leave it alone
+    let cpu = machine([0xc801, 0xf080, 0xd801, 0xf083, 0xc0a0, 0xf084], pc: onChipPC, wp: onChipWP, registers: [1: 0x1234])
+    _ = cpu.step()
+    _ = cpu.step()
+    _ = cpu.step()
+    check("on the chip", (0..<4).map { cpu.chip.peek(0xf080 + $0) }, [0x12, 0x34, 0, 0x12])
+    check("behind the chip", Array(cpu.bus.bytes[0xf080...0xf085]), [0xed, 0, 0, 0xed, 0, 0])
+}
 do {  // The next instruction is fetched before the write that changes it
     let cpu = machine([0xc801, onChipPC + 4, 0x0582], pc: onChipPC, wp: onChipWP, registers: [1: 0x0583, 2: 0, 3: 0])
     _ = cpu.step()
