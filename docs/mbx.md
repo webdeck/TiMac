@@ -4,7 +4,7 @@ The MBX Expansion System on the joystick port: a 64-key keypad, two three-axis j
 
 It can't be plugged in on a Geneve 9640 (`JoystickPortDevice.fitsConsole`); the saved choice comes back with a TI.
 
-Sources (git-ignored, in `manuals/mbx`): the ROM dump, board photos, the SP1000 data sheet (DS50001C), the Lis'ner 1000 manual, Barry Boone's library for the TI side, the game manuals, and `ready.mp3`, a recording of an MBX saying "Ready" at power-up.
+Sources (git-ignored, in `manuals/HARDWARE/MBX/mbx`): the ROM dump, board photos, the SP1000 data sheet (DS50001C), the Lis'ner 1000 manual, Barry Boone's library for the TI side, the game manuals, and `ready.mp3`, a recording of an MBX saying "Ready" at power-up.
 
 ## Files
 
