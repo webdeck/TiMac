@@ -34,6 +34,12 @@ final class CorCompDiskController: DSRMemoryPool {
     static let defaultHeadStep = 0xaa       // 6 ms on every drive, as MAME
     static let headStepTitles = ["15 ms", "10 ms", "6 ms", "3 ms"]
 
+    /// Rev A: use the first EPROM patched to leave the TI title screen alone (tools/make-corcomp-title-rom.py)
+    static let keepsTitleKey = "CorCompRevAKeepsTitle"
+    static var hasTitleDSR: Bool {
+        BIOSStore.shared.isAvailable(.corcompRevA) && BIOSStore.shared.isAvailable(.corcompRevATitle)
+    }
+
     let isRevA: Bool
     private unowned let hfdc: MyarcHFDC
     private var scheduler: EmulatedScheduler { return hfdc.scheduler }
@@ -101,7 +107,9 @@ final class CorCompDiskController: DSRMemoryPool {
     /// DSR on the card.
     func loadDSR() {
         dsrROM.initialize(repeating: 0xff, count: Self.romSize)
-        let roms: [BIOSStore.ROM] = isRevA ? [.corcompRevADSRLow, .corcompRevADSRHigh] : [.corcompDSRLow, .corcompDSRHigh]
+        let revALow: BIOSStore.ROM = UserDefaults.standard.bool(forKey: Self.keepsTitleKey) && Self.hasTitleDSR
+            ? .corcompRevATitleDSRLow : .corcompRevADSRLow
+        let roms: [BIOSStore.ROM] = isRevA ? [revALow, .corcompRevADSRHigh] : [.corcompDSRLow, .corcompDSRHigh]
         for (index, rom) in roms.enumerated() {
             if let data = BIOSStore.shared.data(rom) {
                 data.copyBytes(to: dsrROM + index * 0x2000, count: min(data.count, 0x2000))

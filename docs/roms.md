@@ -12,6 +12,7 @@
   - `ti99_fdc.zip`: `fdc_dsr.u26` and `fdc_dsr.u27`, the TI Disk Controller's 8K DSR (4K each).
   - `ti99_ccdcc.zip`: `ccdcc_v89.u3` and `ccdcc_v89.u4`, the CorComp Disk Controller's 16K DSR (two 8K banks).
   - `ti99_ccfdc.zip`: `ccfdc_v89mg.u1` and `ccfdc_v89mg.u2`, the CorComp Disk Controller Rev A's.
+  - `ccfdc_v89mg_title.bin` (loose, 8K, any name): `ccfdc_v89mg.u1` patched to leave the TI title screen alone. Not in MAME; `tools/make-corcomp-title-rom.py` makes it (`docs/disks.md`). It still needs `ccfdc_v89mg.u2` from `ti99_ccfdc.zip`.
   - `ti99_bwg.zip`: `bwg_dsr.u15`, the BwG Disk Controller's 32K DSR.
   - `ti_hx5102.zip`: `hx5102_rom1.u25` and `hx5102_rom2.u29`, the HX5102 Hexbus drive's 16K (`docs/hx5102.md`).
   - `hexbus-4a-dsr.bin` (loose, 8K, found by size and SHA-1 under any name): the TI-99/4A Hexbus Interface's DSR. Not in MAME; `tools/make-hexbus-rom.py` makes it from `P1700R0.ROM` (`docs/hx5102.md`). A 4K dump of an earlier version isn't accepted: its second half is missing.
