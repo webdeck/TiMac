@@ -34,10 +34,18 @@ final class CorCompDiskController: DSRMemoryPool {
     static let defaultHeadStep = 0xaa       // 6 ms on every drive, as MAME
     static let headStepTitles = ["15 ms", "10 ms", "6 ms", "3 ms"]
 
-    /// Rev A: use the first EPROM patched to leave the TI title screen alone (tools/make-corcomp-title-rom.py)
-    static let keepsTitleKey = "CorCompRevAKeepsTitle"
-    static var hasTitleDSR: Bool {
-        BIOSStore.shared.isAvailable(.corcompRevA) && BIOSStore.shared.isAvailable(.corcompRevATitle)
+    /// Rev A's first EPROM: two Millers Graphics builds of October 1986, each also patched to leave the
+    /// TI title screen alone (tools/make-corcomp-title-rom.py). The second EPROM is the same for all.
+    static let revADSRKey = "CorCompRevADSR"
+    static let revADSRs: [(name: String, title: String, rom: BIOSStore.ROM)] = [
+        ("oct23", "Millers Graphics, Oct 23, 1986", .corcompRevADSRLow),
+        ("oct23-title", "Millers Graphics, Oct 23, 1986, TI title screen", .corcompRevATitleDSRLow),
+        ("oct11", "Millers Graphics, Oct 11, 1986", .corcompRevAOct11DSRLow),
+        ("oct11-title", "Millers Graphics, Oct 11, 1986, TI title screen", .corcompRevAOct11TitleDSRLow)]
+
+    /// The DSR `loadDSR` uses for a choice: MAME's when the file for it is missing
+    static func loadedRevADSR(_ preferred: String?) -> (name: String, title: String, rom: BIOSStore.ROM) {
+        revADSRs.first { $0.name == preferred && BIOSStore.shared.data($0.rom) != nil } ?? revADSRs[0]
     }
 
     let isRevA: Bool
@@ -107,9 +115,9 @@ final class CorCompDiskController: DSRMemoryPool {
     /// DSR on the card.
     func loadDSR() {
         dsrROM.initialize(repeating: 0xff, count: Self.romSize)
-        let revALow: BIOSStore.ROM = UserDefaults.standard.bool(forKey: Self.keepsTitleKey) && Self.hasTitleDSR
-            ? .corcompRevATitleDSRLow : .corcompRevADSRLow
-        let roms: [BIOSStore.ROM] = isRevA ? [revALow, .corcompRevADSRHigh] : [.corcompDSRLow, .corcompDSRHigh]
+        let roms: [BIOSStore.ROM] = isRevA
+            ? [Self.loadedRevADSR(UserDefaults.standard.string(forKey: Self.revADSRKey)).rom, .corcompRevADSRHigh]
+            : [.corcompDSRLow, .corcompDSRHigh]
         for (index, rom) in roms.enumerated() {
             if let data = BIOSStore.shared.data(rom) {
                 data.copyBytes(to: dsrROM + index * 0x2000, count: min(data.count, 0x2000))

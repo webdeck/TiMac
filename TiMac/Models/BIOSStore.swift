@@ -23,7 +23,7 @@ final class BIOSStore {
 
     /// A MAME ROM set: one zip.
     enum ROMSet: CaseIterable {
-        case console, console4QI, console4EV, console4P, console4, console8, evpc, geneve, genmod, speech, tiFDC, corcomp, corcompRevA, corcompRevATitle, myarcDDCC, bwg, hfdc, hx5102, tipi, gkracker, myarcMem, corcompMem, pcode, mbx, rs232, thermal, cf7, nanoPEB, scsi, scsi16, hexbus
+        case console, console4QI, console4EV, console4P, console4, console8, evpc, geneve, genmod, speech, tiFDC, corcomp, corcompRevA, corcompRevAOther, myarcDDCC, bwg, hfdc, hx5102, tipi, gkracker, myarcMem, corcompMem, pcode, mbx, rs232, thermal, cf7, nanoPEB, scsi, scsi16, hexbus
 
         var zipName: String {
             switch self {
@@ -40,7 +40,7 @@ final class BIOSStore {
             case .tiFDC:   return "ti99_fdc.zip"
             case .corcomp: return "ti99_ccdcc.zip"
             case .corcompRevA: return "ti99_ccfdc.zip"
-            case .corcompRevATitle: return "CorComp Rev A DSR .bin"
+            case .corcompRevAOther: return "CorComp Rev A DSR .bin"
             case .myarcDDCC: return "ti99_ddcc1.zip"
             case .bwg: return "ti99_bwg.zip"
             case .hx5102: return "ti_hx5102.zip"
@@ -76,7 +76,7 @@ final class BIOSStore {
             case .tiFDC:   return "TI Disk Controller"
             case .corcomp: return "CorComp Disk Controller"
             case .corcompRevA: return "CorComp Disk Controller Rev A"
-            case .corcompRevATitle: return "CorComp Rev A, TI title screen"
+            case .corcompRevAOther: return "CorComp Rev A, other DSRs"
             case .myarcDDCC: return "Myarc Disk Controller"
             case .bwg: return "BwG Disk Controller"
             case .hx5102: return "HX5102 Hexbus Drive"
@@ -100,7 +100,7 @@ final class BIOSStore {
         var isRequired: Bool { self == .console }
 
         /// Not a MAME set: loose files in the folder, any name, matched by SHA1; found when any of its ROMs is.
-        var isLoose: Bool { [.corcompRevATitle, .corcompMem, .mbx, .cf7, .nanoPEB, .scsi16, .hexbus].contains(self) }
+        var isLoose: Bool { [.corcompRevAOther, .corcompMem, .mbx, .cf7, .nanoPEB, .scsi16, .hexbus].contains(self) }
 
         var roms: [ROM] { ROM.allCases.filter { $0.set == self } }
     }
@@ -116,7 +116,7 @@ final class BIOSStore {
         case tiFDCDSRLow, tiFDCDSRHigh
         case corcompDSRLow, corcompDSRHigh
         case corcompRevADSRLow, corcompRevADSRHigh
-        case corcompRevATitleDSRLow
+        case corcompRevATitleDSRLow, corcompRevAOct11DSRLow, corcompRevAOct11TitleDSRLow
         case myarcDDCCDSR
         case bwgDSR
         case hx5102ROM1, hx5102ROM2
@@ -165,7 +165,7 @@ final class BIOSStore {
             case .tiFDCDSRLow, .tiFDCDSRHigh: return .tiFDC
             case .corcompDSRLow, .corcompDSRHigh: return .corcomp
             case .corcompRevADSRLow, .corcompRevADSRHigh: return .corcompRevA
-            case .corcompRevATitleDSRLow: return .corcompRevATitle
+            case .corcompRevATitleDSRLow, .corcompRevAOct11DSRLow, .corcompRevAOct11TitleDSRLow: return .corcompRevAOther
             case .myarcDDCCDSR: return .myarcDDCC
             case .bwgDSR: return .bwg
             case .hx5102ROM1, .hx5102ROM2: return .hx5102
@@ -215,6 +215,8 @@ final class BIOSStore {
             case .corcompRevADSRLow:  return "ccfdc_v89mg.u1"
             case .corcompRevADSRHigh: return "ccfdc_v89mg.u2"
             case .corcompRevATitleDSRLow: return "ccfdc_v89mg_title.bin"
+            case .corcompRevAOct11DSRLow: return "cc_mgbank1.bin"
+            case .corcompRevAOct11TitleDSRLow: return "cc_mgbank1_title.bin"
             case .myarcDDCCDSR: return "ddcc1.u3"
             case .bwgDSR: return "bwg_dsr.u15"
             case .hx5102ROM1: return "hx5102_rom1.u25"
@@ -302,6 +304,8 @@ final class BIOSStore {
             case .corcompRevADSRLow:  return ["bd30103d80c43d4b35e0669145cef7b5c6b9813b"]
             case .corcompRevADSRHigh: return ["7744f777b51eedf614f766576bbc3f8c2c2e0042"]
             case .corcompRevATitleDSRLow: return ["d83d8ae8e8b3d6afa2221b292a4a5131da28cca5"]   // tools/make-corcomp-title-rom.py, not in MAME
+            case .corcompRevAOct11DSRLow: return ["c302bca4c3a39ab41928c7b6f2e0d9aaee1283cb"]   // not in MAME
+            case .corcompRevAOct11TitleDSRLow: return ["c9b1414253421f37a86a83c839d194c591684ad1"]   // the same patch
             case .myarcDDCCDSR: return ["17af3130d3631b1bc1aa4d7e32a1b1feb66bbfb6"]
             case .bwgDSR: return ["6ad77033ed268f986d9a5439e65f7d391c4b7651"]
             case .hx5102ROM1: return ["1532f6f23e0104326c21909cb0ec46936242a12a"]
@@ -369,6 +373,9 @@ final class BIOSStore {
         func versionName(sha1: String) -> String? {
             switch self {
             case .tipiDSR: return ["2024", "2023", "2021"][sha1s.firstIndex(of: sha1) ?? 0]
+            case .corcompRevATitleDSRLow: return "Oct 23, TI title"
+            case .corcompRevAOct11DSRLow: return "Oct 11"
+            case .corcompRevAOct11TitleDSRLow: return "Oct 11, TI title"
             case .corcompMemDSR31: return "v3.1"
             case .corcompMemDSR242: return "v2.42"
             case .scsiDSR15: return "v1.5"

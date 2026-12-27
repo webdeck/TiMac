@@ -1407,7 +1407,7 @@ struct BIOSSettingsView: View {
                         chooseFolder()
                     }
                 }
-                Text("MAME's ROM set zips. ti99_4a.zip is required; ti99_speech.zip, ti99_fdc.zip, ti99_ccdcc.zip, ti99_ccfdc.zip, ti99_ddcc1.zip, ti99_hfdc.zip, ti99_tipi.zip, ti99_gkracker.zip, ti99_myarcmem.zip, ti99_pcode.zip, ti99_rs232.zip, ti99_thermal.zip and ti99_whtscsi.zip add the speech synthesizer, the TI Disk Controller, the two CorComp cards, the Myarc Disk Controller, the HFDC, the TIPI, the GRAM Kracker loader, the Myarc memory card, the P-Code card, the RS232/PIO card, the Thermal Printer and the Western Horizon SCSI card. They can also come from ti99_complete.zip, which holds them all. The CorComp Memory Plus DSR isn't in MAME: put its 16K .bin (v3.1 or v2.42) in the folder, under any name. The SCSI card's 64K DSR 1.6b and the CorComp Rev A's patched DSR (ccfdc_v89mg_title.bin) go there the same way. Each ROM is checked by its SHA1. Choosing a folder resets the console.")
+                Text("MAME's ROM set zips. ti99_4a.zip is required; ti99_speech.zip, ti99_fdc.zip, ti99_ccdcc.zip, ti99_ccfdc.zip, ti99_ddcc1.zip, ti99_hfdc.zip, ti99_tipi.zip, ti99_gkracker.zip, ti99_myarcmem.zip, ti99_pcode.zip, ti99_rs232.zip, ti99_thermal.zip and ti99_whtscsi.zip add the speech synthesizer, the TI Disk Controller, the two CorComp cards, the Myarc Disk Controller, the HFDC, the TIPI, the GRAM Kracker loader, the Myarc memory card, the P-Code card, the RS232/PIO card, the Thermal Printer and the Western Horizon SCSI card. They can also come from ti99_complete.zip, which holds them all. The CorComp Memory Plus DSR isn't in MAME: put its 16K .bin (v3.1 or v2.42) in the folder, under any name. The SCSI card's 64K DSR 1.6b and the CorComp Rev A's other 8K DSRs (ccfdc_v89mg_title.bin, cc_mgbank1.bin, cc_mgbank1_title.bin) go there the same way. Each ROM is checked by its SHA1. Choosing a folder resets the console.")
                     .foregroundColor(.gray)
                     .fixedSize(horizontal: false, vertical: true)
 
@@ -2070,7 +2070,7 @@ struct DiskSettingsView: View {
     @AppStorage(DiskController.defaultsKey) var diskController = DiskController.saved
     @AppStorage(SettingsModel.tipiCRUAddress) var tipiCRUAddress = Int(SettingsModel.getTIPICRUAddress())
     @AppStorage(CorCompDiskController.headStepKey) var corcompHeadStep = CorCompDiskController.defaultHeadStep
-    @AppStorage(CorCompDiskController.keepsTitleKey) var corcompKeepsTitle = false
+    @AppStorage(CorCompDiskController.revADSRKey) var corcompRevADSR = CorCompDiskController.revADSRs[0].name
     @AppStorage(MyarcDiskController.chipKey) var myarcWD1772 = false
     @AppStorage(MyarcDiskController.turboKey) var myarcTurbo = false
     @AppStorage(MyarcDiskController.headStepKey) var myarcHeadStep = 0
@@ -2085,13 +2085,13 @@ struct DiskSettingsView: View {
                 set: { corcompHeadStep = (corcompHeadStep & ~(3 << (2 * drive))) | ($0 << (2 * drive)) })
     }
 
-    /// The title screen is drawn at power-up, so a change asks to reset the console
-    private var corcompDSRSelection: Binding<Bool> {
-        Binding(get: { corcompKeepsTitle && CorCompDiskController.hasTitleDSR }, set: { newValue in
-            guard newValue != (corcompKeepsTitle && CorCompDiskController.hasTitleDSR) else { return }
+    /// The console starts a DSR at power-up, so a change asks to reset it
+    private var corcompDSRSelection: Binding<String> {
+        Binding(get: { CorCompDiskController.loadedRevADSR(corcompRevADSR).name }, set: { newValue in
+            guard newValue != CorCompDiskController.loadedRevADSR(corcompRevADSR).name else { return }
             DispatchQueue.main.async {
-                guard SettingsModel.confirmReset("Use the CorComp DSR that \(newValue ? "keeps the TI title screen" : "shows Millers Graphics' title line")?") else { return }
-                corcompKeepsTitle = newValue
+                guard SettingsModel.confirmReset("Use the DSR “\(CorCompDiskController.loadedRevADSR(newValue).title)”?") else { return }
+                corcompRevADSR = newValue
                 SettingsModel.setDiskController(.corcompRevA)
             }
         })
@@ -2146,14 +2146,15 @@ struct DiskSettingsView: View {
                 }
                 if (diskController == .corcompRevA) {
                     Picker("DSR:", selection: corcompDSRSelection) {
-                        Text("Millers Graphics").tag(false)
-                        Text("Millers Graphics, TI title screen").tag(true)
-                            .selectionDisabled(!CorCompDiskController.hasTitleDSR)
+                        ForEach(CorCompDiskController.revADSRs, id: \.name) { dsr in
+                            Text(dsr.title).tag(dsr.name)
+                                .selectionDisabled(BIOSStore.shared.data(dsr.rom) == nil)
+                        }
                     }
                     .automationPickerStyle()
                     .fixedSize()
-                    if (!CorCompDiskController.hasTitleDSR) {
-                        Text("The second DSR needs ccfdc_v89mg_title.bin in the ROMs folder.")
+                    if (CorCompDiskController.revADSRs.contains { BIOSStore.shared.data($0.rom) == nil }) {
+                        Text("The first DSR is MAME's. The others need ccfdc_v89mg_title.bin, cc_mgbank1.bin and cc_mgbank1_title.bin in the ROMs folder.")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
