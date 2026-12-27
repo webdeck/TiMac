@@ -70,4 +70,4 @@ Du2k's partition screen right after a reset shows the master's size for the slav
 
 ## Testing
 
-`tests/ide/README.md`. Test disks (git-ignored) are in `disks/ide/`: `IDEDSR18.dsk`, `DU2K31.dsk`, `DM2K40.dsk`, `COPYFAT13.dsk`, and `fat16.img` (FAT16 with `IDETEST`, `DM2K` and `DSK\IDEDSR18.DSK`).
+`tests/ide/README.md`. Test disks (git-ignored) are in `disks/COLLECT/ide/`: `IDEDSR18.dsk`, `DU2K31.dsk`, `DM2K40.dsk`, `COPYFAT13.dsk`, and `fat16.img` (FAT16 with `IDETEST`, `DM2K` and `DSK\IDEDSR18.DSK`).

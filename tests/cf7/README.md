@@ -19,7 +19,7 @@ Needs `CF7A+ DSR.bin` and `NanoPEB EEPROM Dump.bin` in the ROMs folder, Extended
 
 The nanoPEB's title screen says `NANOPEB-F18 V1`, on a TMS9918A and on an F18A-class VDP.
 
-A copy of a real card, if there is one (`disks/CF7/nanopeb-card.cf7`, git-ignored; insert a duplicate): `state` lists its volumes, and its files load on the TI.
+A copy of a real card, if there is one (`disks/COLLECT/CF7/nanopeb-card.cf7`, git-ignored; insert a duplicate): `state` lists its volumes, and its files load on the TI.
 
 ## nanoPEB serial
 

@@ -1,11 +1,11 @@
 # Nouspikel IDE card
 
-Covers the IDE card with Fred Kaal's IDE DSR v18 and Du2k (`docs/ide.md`). Use the test build and the MCP server (`CLAUDE.md`, **Debugging the running app**). Needs the git-ignored disks in `disks/ide/` (`IDEDSR18.dsk`, `DU2K31.dsk`) and `editor_assembler.rpk`, `extended_basic.rpk` in `carts/`. The loader reads its own keys: send menu keys with `type` and `key_ms` 100.
+Covers the IDE card with Fred Kaal's IDE DSR v18 and Du2k (`docs/ide.md`). Use the test build and the MCP server (`CLAUDE.md`, **Debugging the running app**). Needs the git-ignored disks in `disks/COLLECT/ide/` (`IDEDSR18.dsk`, `DU2K31.dsk`) and `editor_assembler.rpk`, `extended_basic.rpk` in `carts/`. The loader reads its own keys: send menu keys with `type` and `key_ms` 100.
 
 ## Setup
 
 1. `ide` `set` `enabled: true`. Expected: fitted at a free CRU base (>1000, or >1200 when the TIPI is at >1000); the console resets.
-2. `ide` `new_image` `path: disks/ide/a32.img`, `size_mb: 32`, `name: TEST`; `ide` `set` `master` to it.
+2. `ide` `new_image` `path: disks/COLLECT/ide/a32.img`, `size_mb: 32`, `name: TEST`; `ide` `set` `master` to it.
 3. `open` `IDEDSR18.dsk` (DSK1) and `DU2K31.dsk`.
 
 ## Load the DSR
@@ -49,7 +49,7 @@ Covers the IDE card with Fred Kaal's IDE DSR v18 and Du2k (`docs/ide.md`). Use t
 
 21. Dm2k (E/A 5 `DSK4.DM2K`): ENTER, FCTN-0 `DSK1`, A, C, `IDE3`. Expected: 17 files are copied, and FCTN-0 FCTN-3 `IDE3` lists them with the same byte counts.
 22. E/A 5 `IDE3.IDETEST`, CRU digit, Y three times. Expected: tests 4–9 "Ok", "Clock chip BQ4852 detected". Afterwards, reload the DSR (steps 4–6).
-23. Turn the TIPI off. Set `disks/ide/fat16.img` as the slave, `COPYFAT13.dsk` in DSK2 and a blank DSSD disk in DSK3, then reset. E/A 5 `DSK2.COPYFAT`, ENTER. Expected: the info screen shows "IDE slave : FAT16", 65536 sectors, 4 sectors per cluster.
+23. Turn the TIPI off. Set `disks/COLLECT/ide/fat16.img` as the slave, `COPYFAT13.dsk` in DSK2 and a blank DSSD disk in DSK3, then reset. E/A 5 `DSK2.COPYFAT`, ENTER. Expected: the info screen shows "IDE slave : FAT16", 65536 sectors, 4 sectors per cluster.
 24. ENTER, `\` ENTER. Expected: IDETEST and DM2K are listed as PGM. Select IDETEST with FCTN-2, then FCTN-6 C; at DST type `IDE1`. Expected: IDE1 catalogs IDETEST, and E/A 5 `IDE1.IDETEST` starts.
 25. `\DSK` ENTER, cursor to IDEDSR18.DSK (720 DSK), C, 3. Expected: after about a minute, DSK3's file is byte-identical to `IDEDSR18.dsk`.
 26. E/A 5 `DSK1.IDEDRIVE`, CRU digit. Expected: every command err=00, diagnostic res=01; option 3 shows "TiMac IDE Disk" and the image's cylinders, heads and sectors.

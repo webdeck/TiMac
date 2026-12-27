@@ -18,7 +18,7 @@ Covers Help > Report a Bug… (`docs/bug-reports.md`).
 - While the window is open `state` shows `Running false`; after it closes, `Running true`.
 - The zip has `report.md`, `state.tistate`, `screen.png`, `emulator.txt`, `settings.txt`, `log.txt`, and `disk-commands.txt` / `logs/` when they have content.
 - `crashes/` has at most 5 reports, the one from step 0 among them, all with the test app's `bundleID` (`head -1`), and each still parses (a JSON line, then JSON).
-- The cartridge row's SHA-1 in `report.md` matches `shasum carts/extended_basic.rpk`.
+- The cartridge row's SHA-1 in `report.md` matches `shasum carts/LANGUAGE/BASIC/extended_basic.rpk`.
 - `grep -r /Users/<you>` over the extracted text files finds nothing.
 - `log.txt` has the `MCP: listening` and `Automation:` lines.
 - The restored screen shows `BUG HERE` under `RUN`.

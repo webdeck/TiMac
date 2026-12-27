@@ -1,7 +1,7 @@
 #!/bin/bash
 # Makes a DSDD disk that boots MDOS 7.46 (boot ROM 2.00) and runs GPL mode: &TI1 for the TI title screen, &TI2 for
 # the 80-column menu. Usage: make-gpl-disk.sh <MDOS 7.46 folder> <output.dsk> [module disk and files…]
-# For example: make-gpl-disk.sh disks/MDOS746DIS gpl.dsk disks/genevecarts/MODULE06.dsk PARSEC PARSEC1 PARSEC2 PARSEC3
+# For example: make-gpl-disk.sh disks/COLLECT/MDOS746DIS gpl.dsk disks/COLLECT/Geneve/genevecarts/MODULE06.dsk PARSEC PARSEC1 PARSEC2 PARSEC3
 set -e
 xdm99="python3 ${XDM99:-$HOME/src/xdt99/xdm99.py}"
 mdos=$1 out=$2; shift 2

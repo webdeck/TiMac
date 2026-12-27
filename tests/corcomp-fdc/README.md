@@ -1,6 +1,6 @@
 # CorComp Disk Controller and Rev A
 
-The CorComp cards (`docs/disks.md`). Launch with `-MCPServer YES -AutomationMenu YES -DiskController corcomp -TIPIEnabled NO` (or `corcompRevA`), and grant the repo folder. The TIPI answers DSK1–4 first, so it stays off. Use copies of blank images in a git-ignored folder (for example `disks/fdctest/`), never your own disks: eject every drive first (Disks > DSKn > Eject), since drives come back from the last session.
+The CorComp cards (`docs/disks.md`). Launch with `-MCPServer YES -AutomationMenu YES -DiskController corcomp -TIPIEnabled NO` (or `corcompRevA`), and grant the repo folder. The TIPI answers DSK1–4 first, so it stays off. Use copies of blank images in a git-ignored folder (for example `disks/COLLECT/fdctest/`), never your own disks: eject every drive first (Disks > DSKn > Eject), since drives come back from the last session.
 
 ## 1. Every format
 

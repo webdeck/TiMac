@@ -142,7 +142,7 @@ Details per area live in `docs/`. Read the file before working in that area, and
 | Read the TI screen | `read_screen`; `screenshot` for bitmap screens, sprites and colours | `app_screenshot` |
 | Read registers, >8379, VDP state, scans per second | `state` | the Automation State panel, `onAppear` print hooks |
 | Read or patch memory, VRAM, GROM, the Geneve's physical pages | `peek`; `poke` while paused | Memory/VRAM Explorer, hooks |
-| Insert a cartridge, disk or tape | `open` (a name in the granted folder; with `drive`, a folder as a disk) | `open -g -a <app> file` |
+| Insert a cartridge, disk or tape | `open` (a path in the granted folder, such as `LANGUAGE/BASIC/extended_basic.rpk`; `carts`, `disks`, `tapes` and `FinalGROM99` are sorted by genre, so look up a bare name from a doc or test in the folder's `INDEX.tsv`; with `drive`, a folder as a disk) | `open -g -a <app> file` |
 | Load an assembled `.obj` or an option 5 program and run it | `load_object` (`files`, `start`, `run`) | the Editor/Assembler's menus |
 | Remove the cartridge | `remove_cartridge` | Cartridges > Remove Cartridge |
 | Open, close an explorer or Settings, or pick its tab | `open_window` (with `tab`), `close_window` | the Window menu, tab clicks |
@@ -198,7 +198,7 @@ These don't work:
 
 These help with tests:
 
-- **Use Extended BASIC, not TI BASIC.** It's much faster (line entry, LIST), and lists XB programs correctly. `open` `extended_basic.rpk` if another cartridge is inserted; use TI BASIC only when the test is about TI BASIC.
+- **Use Extended BASIC, not TI BASIC.** It's much faster (line entry, LIST), and lists XB programs correctly. `open` `LANGUAGE/BASIC/extended_basic.rpk` if another cartridge is inserted; use TI BASIC only when the test is about TI BASIC.
 - **Extended BASIC's startup delay.** After choosing it from the menu, it first searches for `DSK1.LOAD`, with no keyboard scans. With DSK1 empty, `* READY *` comes 17 s after the menu choice with the HFDC, 10.5 s with the TI Disk Controller and 2 s with no controller, the same as in MAME, so a blank screen isn't a hang. Put `{READY}` after the menu choice instead of a fixed wait, and give `wait_for_text` a `timeout` of 30.
 - **RXB 2026 never shows `READY`.** Its splash screen waits 11 s for a key, then it searches each drive for a LOAD program (blank for 15 s per empty floppy drive with the HFDC, flashing `* RXB *` between them) and starts over, as in MAME. Press space at the splash screen for its `>` prompt.
 - **No waits needed between lines.** `TextPaster` holds each key until the TI's keyboard scan has seen it (see **Pasting text** in `docs/input.md`), in turbo, so a key typed while the interpreter stores a line, or during a menu change, just waits. `" 1"` then a whole program reaches TI BASIC from the title screen with no `{WAIT}`. Turbo ends when the last key is seen, so `RUN` and `LIST` at the end run at normal speed. Use `{READY}` where the TI is busy or reads keys for itself: it waits until the keyboard is scanned steadily. For example ` 2{READY}` starts Extended BASIC and waits out its DSK1.LOAD search (XB scans once as it starts and discards that key), and `LIST{ENTER}{READY}RUN{ENTER}` keeps XB's LIST, which checks keys to pause, from eating the R.
@@ -206,7 +206,7 @@ These help with tests:
 
 To check interrupt delivery, read >8379 (`state` shows it, or `peek` it) a second apart. The console ISR increments it once per VDP interrupt, so it should grow by 60 per second (50 with Settings > Video at 50 Hz).
 
-F18A testing: GLASSWORK unlocks an F18A-class chip (F18A, PICO9918, PICO9918 PRO in Settings > Video) and leaves it unlocked, for the VDP Explorer's Enhanced, Palette, Status, GPU and Memory tabs. Cartridges > Insert FinalGROM99, then `type` `" 2{READY}"`, `D{READY}` (the F18A folder) and `O` (GLASSWORK) in the browser; `read_screen` shows each list. The image is `FinalGROM99/F18A/glasswork-v4-8.bin`. If FinalGROM99 is already inserted, Insert is disabled. After a console reset the TI menu doesn't list GLASSWORK (its ROM has no `>AA` header). Either way, Cartridges > Reset FinalGROM99 brings back the browser; wait for `PRESS ANY KEY` (`wait_for_text`, or `{WAIT 3000}`) before typing `" 2"`, or the keys go in before the reset.
+F18A testing: GLASSWORK unlocks an F18A-class chip (F18A, PICO9918, PICO9918 PRO in Settings > Video) and leaves it unlocked, for the VDP Explorer's Enhanced, Palette, Status, GPU and Memory tabs. Cartridges > Insert FinalGROM99, then `type` `" 2{READY}"`, `B{READY}` (DEMOS), `B{READY}` (F18A) and `K` (GLASSWORK) in the browser; `read_screen` shows each list. The image is `FinalGROM99/DEMOS/F18A/glasswork-v4-8.bin`. If FinalGROM99 is already inserted, Insert is disabled. After a console reset the TI menu doesn't list GLASSWORK (its ROM has no `>AA` header). Either way, Cartridges > Reset FinalGROM99 brings back the browser; wait for `PRESS ANY KEY` (`wait_for_text`, or `{WAIT 3000}`) before typing `" 2"`, or the keys go in before the reset.
 
 Parsec start sequence: `type` `" 2"`, then a space at the Parsec title, then `Q`. Through the matrix (a hook): space (row 1, col 0), "2" (row 4, col 1), space, then Q (row 6, col 5).
 

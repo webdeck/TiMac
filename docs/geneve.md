@@ -99,7 +99,7 @@ The TMS9900's cycle counts and waits don't apply. `TMS9995.now` counts cycles of
 ## MDOS
 
 - ROMs 0.98 and 1.00 boot MDOS up to 6.70 from `SYSTEM/SYS`, with `LOAD/SYS` on the disk for the HFDC. ROM 2.00 boots 7.30 and later from `SYSTEM-SYS` (a dash), with `LOAD-MFM` for the HFDC; those files come with MDOS 7.46. With the wrong files they say "CAN NOT READ FROM FLOPPY DISK". The prompt comes after about 42 s, as in MAME.
-- Tested on the HFDC: 6.50 (360K; ROMs 0.98 and 1.00), 6.70 (720K; 0.98) and 7.46 (360K; 2.00). On the CorComp, CorComp Rev A and Myarc DDCC-1: 7.46 (2.00); on the TI controller too, from a single-density disk (DSSD), without `LOAD-MFM`. `disks/mess_disks/mdos650.dsk` boots in neither MAME nor TiMac.
+- Tested on the HFDC: 6.50 (360K; ROMs 0.98 and 1.00), 6.70 (720K; 0.98) and 7.46 (360K; 2.00). On the CorComp, CorComp Rev A and Myarc DDCC-1: 7.46 (2.00); on the TI controller too, from a single-density disk (DSSD), without `LOAD-MFM`. `disks/COLLECT/mess_disks/mdos650.dsk` boots in neither MAME nor TiMac.
 - Text comes from MDOS in 40 and 80 columns, so `read_screen` works. `VER` clears the screen first.
 - MDOS's `COPY` within one drive asks for a key twice, which eats the next two pasted keys.
 

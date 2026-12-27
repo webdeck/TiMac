@@ -28,7 +28,7 @@ T11 relies on the console ROM's XOP 1 vector at >0044 (WP >FFD8, PC >FFF8, in ex
 ## Steps
 
 1. Build the `TiMac` scheme and launch it with Extended BASIC:
-   `open -g -a <built TiMac.app> carts/extended_basic.rpk --args -AutomationMenu YES`
+   `open -g -a <built TiMac.app> carts/LANGUAGE/BASIC/extended_basic.rpk --args -AutomationMenu YES`
 2. Type ` 2{READY}`, then the output of `python3 tests/step-over/make_call_load.py`, then `{READY}`, with the MCP `type` tool. These are immediate-mode lines, so no XB program sits in high memory where the XOP workspace (>FFD8–>FFFF) is.
 3. `open_window` `cpuExplorer` and `pause`. Set PC to `3000` and ST to `0000` with `ui` `set` (`ui` `{"window":"cpuExplorer","filter":"TextField"}` lists the fields: ST, PC, WP).
 4. `ui` `press` Step 3 times (LWPI, LI, LIMI; `label` `Step`, `role` `Button`): Step Over stays `[disabled]`, then turns on with the BL at >300C next.
