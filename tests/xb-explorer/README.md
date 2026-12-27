@@ -46,3 +46,14 @@ Last run: 2026-12-18. steps 0–10 passed; step 11 passed 2026-12-25 on `main` (
 ## TI BASIC
 
 10. Choose TI BASIC from the XB menu and run a TI BASIC program with a variable breakpoint. Expected: `BASIC (TI BASIC)`, the hit at >19CC. Also with no cartridge.
+
+## Other Extended BASICs
+
+12. Repeat steps 0, 1, 6 and 8 with `extended_basic_100.rpk`, `extended_basic_28_gem.rpk`, `extended_basic_plus.rpk`, `me_extended_basic.rpk`, `super-xb.rpk`, `rxb_24.rpk` and `rxb2026.rpk` (menu entry 2 in each). Expected: the same, but XB 1.00 stops at >64EE (line start) and >6586 (line done). RXB 2012 and later swallow the first key after they start: type a space first.
+13. `extended_basic_100.rpk`: also steps 2, 3, 7, 9 and 10. Expected: the same.
+14. Run a two-line loop in `extended_basic_100.rpk`, then `extended_basic.rpk`, then 1.00 again, with the window open. Expected: it shows the running line each time.
+15. `xb3.rpk`, menu entry 2, with a line entered. Expected: the window says there's no BASIC program.
+
+16. Stack tab, with and without 32K, in 1.10 and 1.00: `10 FOR I=1 TO 9 STEP 2::FOR J=8 TO -5 STEP -1.5`, `20 A=1::GOSUB 50::A=2`, `30 NEXT J::NEXT I`, `40 GOTO 10`, `50 CALL S(A)`, `60 RETURN`, `70 SUB S(X)`, `80 X=X+1`, `90 SUBEND`; break at 80. Expected, top first: `CALL S, returns to line 50`, `return to line 20`, `J TO -5 STEP -1.5, line 10`, `I TO 9 STEP 2, line 10`.
+
+Run 2026-12-26 (TiMac Test build, MCP tools): steps 12–15 passed, step 7 without 32K only; also RXB 2000, 2012, 2020 and XB 2.5.

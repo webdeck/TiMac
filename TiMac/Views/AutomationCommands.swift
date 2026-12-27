@@ -246,8 +246,8 @@ struct AutomationStateView: View {
                     }
                 }
             } else {
-                let basic = BasicMemory.live
                 let dialect = BasicDialect.active(pc: cpu.pc)
+                let basic = BasicMemory.live(dialect)
                 let basicRunning = BasicReader.isProgramRunning(dialect, basic, pc: cpu.pc)
                 let basicLine = (basicRunning ? BasicReader.currentLineNumber(dialect, basic) : nil).map(String.init) ?? "none"
                 lines.append("BASIC (\(dialect.name)) line \(basicLine)  running \(basicRunning)  "

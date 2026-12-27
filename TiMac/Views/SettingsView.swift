@@ -1695,6 +1695,7 @@ struct TIPISettingsView: View {
     @AppStorage(SettingsModel.tipiAddress) var tipiAddress = "tipi"
     @AppStorage(SettingsModel.tipiBuiltIn) var tipiBuiltIn = true
     @AppStorage(TIPIDSR.mouseDefaultsKey) var tipiMouse = false
+    @AppStorage(ConsoleModel.defaultsKey) private var consoleModel = ConsoleModel.defaultModel
     @AppStorage(SettingsModel.tipiCRUAddress) var tipiCRUAddress = Int(SettingsModel.getTIPICRUAddress())
     @State private var tipiFolderPath = SettingsModel.getTIPIFolderURL()?.path
     @State private var showingFolderImporter = false
@@ -1770,6 +1771,12 @@ struct TIPISettingsView: View {
                         tipiAddressIsFocused = !newValue
                         SettingsModel.setTIPIBuiltIn(newValue)
                     }
+                if (tipiEnabled && consoleModel.isTI998 && consoleModel.isAvailable) {
+                    Text("The TI-99/8's Extended BASIC II stops at a blank screen while the TIPI is on. Cartridges can use the TIPI. For BASIC II, turn it off.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
 
                 Picker("CRU Address:", selection: tipiCRUSelection) {
                     ForEach(SettingsModel.tipiCRUChoices, id: \.self) { address in

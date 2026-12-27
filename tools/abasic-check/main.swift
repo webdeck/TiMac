@@ -7,7 +7,8 @@
 import Foundation
 
 // Stubs for what BasicInterpreter.swift references in the app
-final class MemoryBus { static let shared = MemoryBus(); var gromCurrentByteAddress: UInt16 = 0; func readByte(_ a: UInt16, ignoreSideEffects: Bool) -> UInt8 { 0 } }
+final class MemoryBus { static let shared = MemoryBus(); var gromCurrentByteAddress: UInt16 = 0; func readByte(_ a: UInt16, ignoreSideEffects: Bool) -> UInt8 { 0 }; var ti998: TI998Board? }
+final class TI998Board { func physicalByte(_ offset: Int) -> UInt8 { 0 } }
 enum VDP { static let current = Current(); final class Current { func liveVRAM() -> [UInt8] { [] } } }
 struct Breakpoint {
     var condition: BasicCondition?, number: Double?, text: String?, low: Double?, high: Double?, lowInclusive: Bool?, highInclusive: Bool?

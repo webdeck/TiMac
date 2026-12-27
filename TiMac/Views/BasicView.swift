@@ -14,7 +14,7 @@ struct BasicView: View {
     // Here, not in the TabView: it is rebuilt whenever a program appears, and went back to Variables
     @State private var tab = 0
 
-    private var tabCount: Int { model.isABasic ? 7 : model.isExtended ? 6 : 4 }
+    private var tabCount: Int { model.isABasic ? 7 : model.isBasicII ? 5 : model.isExtended ? 6 : 4 }
 
     var body: some View {
         ZStack {
@@ -220,6 +220,7 @@ private struct BasicVariables: View {
                 .help("OPTION BASE: the lowest index of every array. 0 (the default): DIM A(3) gives A(0) to A(3). "
                       + "1, after the program runs OPTION BASE 1: A(1) to A(3), and A(0) is an error. "
                       + (model.isABasic ? "ABASIC doesn't allocate index 0 then (the word at >F25A)."
+                         : model.isBasicII ? "BASIC II doesn't allocate index 0 then: this is read from the arrays, so it shows 0 with none."
                          : "Index 0 is allocated either way, so the memory layout is the same (the byte at >8343)."))
                 .padding([.horizontal, .bottom], 6)
         }
@@ -447,7 +448,7 @@ private struct BasicSprites: View {
         }
         .help(model.isABasic ? "Char 0-255, color 1-16 (every row of the sprite; the first row's is shown), row 1-256 (not 214, a deleted sprite), "
                 + "column 1-256, or 1-512 in the wide modes, velocities -128 to 127. Sprite 0 is the mouse pointer when the mouse is on"
-              : "Char 32-143, color 1-16, row 1-256 (not 193 or 209), column 1-256, velocities -128 to 127, as CALL SPRITE takes them")
+              : "Char \(model.isBasicII ? "0-255" : "32-143"), color 1-16, row 1-256 (not 193 or 209), column 1-256, velocities -128 to 127, as CALL SPRITE takes them")
     }
 
     private func cell(_ sprite: BasicSprite, _ value: Int, _ field: WritableKeyPath<BasicSprite.Fields, Int>) -> some View {

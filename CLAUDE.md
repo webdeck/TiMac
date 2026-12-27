@@ -91,7 +91,7 @@ Details per area live in `docs/`. Read the file before working in that area, and
 | RS232/PIO cards, TMS9902, port connections, FX-80 printer, Serial Explorer | `docs/rs232.md` |
 | Thermal Printer (latches, heat monoflop, paper stepper, jobs, window, End key) | `docs/thermal-printer.md` |
 | Milton Bradley MBX (link protocol, keypad rate, SP1000, microphone, MBX cartridges, MBX Explorer) | `docs/mbx.md` |
-| BASIC Explorer: TI BASIC, Extended BASIC, the Geneve's ABASIC (memory layouts, line-start hooks, Step Line/Over/Statement, BASIC line and variable write breakpoints) | `docs/basic-explorer.md` |
+| BASIC Explorer: TI BASIC, Extended BASIC, the TI-99/8's Extended BASIC II, the Geneve's ABASIC (memory layouts, line-start hooks, Step Line/Over/Statement, BASIC line and variable write breakpoints) | `docs/basic-explorer.md` |
 | Saved states (`.tistate`, what's exact, media, PICO9918 limits) | `docs/save-state.md` |
 | Favorites (contents, switching, `.tifavorite` files) | `docs/favorites.md` |
 | Automation launch flag (background-clickable pickers, Automation menu) | `docs/automation.md` |

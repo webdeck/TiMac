@@ -497,7 +497,11 @@ enum TIFileDecoder {
         0x91: "LTRACE", 0x99: "KILL", 0xab: "WHILE", 0xac: "WEND", 0xae: "DEFINT", 0xaf: "DEFREAL",
         0xe2: "VALHEX", 0xe4: "TERMCHAR", 0xe6: "ALPHA", 0xe7: "LALPHA", 0xf2: "CONTINUE",
     ]
-    /// The second byte of its two-byte tokens: statements after >AD, functions and words after >E3
+    /// The same for the TI-99/8's Extended BASIC II (from its ROM's table)
+    static let basicIIKeywords: [UInt8: String] = [
+        0xae: "INTEGER", 0xaf: "REAL", 0xe2: "VALHEX", 0xe3: "FREESPACE", 0xe4: "TERMCHAR", 0xe6: "ALPHA", 0xe7: "LALPHA",
+    ]
+    /// The second byte of ABASIC's two-byte tokens: statements after >AD, functions and words after >E3
     static let abasicStatements: [UInt8: String] = [0x87: "SWAP", 0x8c: "DEFSTR", 0x8d: "KEY", 0x8e: "MOUSE", 0x8f: "CLS"]
     static let abasicFunctions: [UInt8: String] = [
         0x81: "RIGHT$", 0x82: "LEFT$", 0x83: "HEX$", 0x84: "TIME$", 0x85: "DATE$", 0x86: "MOD", 0x88: "CINT", 0x8b: "CREAL",
@@ -515,7 +519,7 @@ enum TIFileDecoder {
                                                    0xec, 0xed, 0xee, 0xef, 0xf0, 0xfe]
 
     /// One line's tokens as LIST shows them, and whether it uses Extended BASIC-only tokens.
-    static func detokenize(_ tokens: [UInt8], isABASIC: Bool = false) -> (String, Bool) {
+    static func detokenize(_ tokens: [UInt8], isABASIC: Bool = false, isBasicII: Bool = false) -> (String, Bool) {
         var out = ""
         var spaceAfterWord = false
         var usesExtended = false
@@ -570,7 +574,7 @@ enum TIFileDecoder {
                 spaceAfterWord = isStatement || tokens[i] == 0x86 || tokens[i] > 0x90
                 i += 1
             default:
-                if let word = isABASIC ? abasicKeywords[token] ?? keywords[token] : keywords[token] {
+                if let word = (isABASIC ? abasicKeywords : isBasicII ? basicIIKeywords : [:])[token] ?? keywords[token] {
                     append(word, isWord: true)
                     // Function names run into their parentheses; statement words are followed by a space
                     spaceAfterWord = !(0xca...0xe2).contains(token) && token != 0xfc

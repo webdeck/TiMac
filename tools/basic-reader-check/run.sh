@@ -12,7 +12,7 @@ out=$(mktemp -d)
     # From "static func radix100(" to its closing brace at 4 spaces
     awk '/static func radix100\(/ { on = 1 } on { print } on && /^    }$/ { exit }' TiMac/Emulator/HFDC/TISectorDecoder.swift
     echo '}'
-    echo 'enum TIFileDecoder { static func detokenize(_ t: [UInt8]) -> (String, Bool) { (t.map { String(format: "%02X", $0) }.joined(separator: " "), false) } }'
+    echo 'enum TIFileDecoder { static func detokenize(_ t: [UInt8], isBasicII: Bool = false) -> (String, Bool) { (t.map { String(format: "%02X", $0) }.joined(separator: " "), false) } }'
 } > "$out/decoders.swift"
 swiftc -o "$out/check" TiMac/Emulator/BasicInterpreter.swift tools/basic-reader-check/main.swift "$out/decoders.swift"
 "$out/check"

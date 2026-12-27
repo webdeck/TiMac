@@ -1,12 +1,12 @@
-# BASIC Explorer (TI BASIC, Extended BASIC and the Geneve's ABASIC)
+# BASIC Explorer (TI BASIC, Extended BASIC, Extended BASIC II and the Geneve's ABASIC)
 
 The TI BASIC Explorer (`⌥⇧⌘B`, `BasicView`, `BasicViewModel`) shows a running TI BASIC program: its listing beside its variables, value stack, scratchpad pointers and open files. TI BASIC's memory layout is described in `manuals/tiintern.pdf` p.132–135; the facts below were also checked on the running machine.
 
 ## The reader
 
-`BasicReader` (`Emulator/BasicInterpreter.swift`) is pure: it reads through a `BasicMemory` (scratchpad bytes, program bytes), so `tools/basic-reader-check/run.sh` checks it against a memory image dumped from TiMac (listing, GOSUB lines, variables, stack, breakpoint targets, every condition). `BasicDialect` holds the pointer addresses and the console ROM's line-start PC; only `tiBasic` exists. Extended BASIC is meant to add its own dialect (CPU RAM with 32K, its own line-start hook).
+`BasicReader` (`Emulator/BasicInterpreter.swift`) is pure: it reads through a `BasicMemory` (scratchpad bytes, program bytes), so `tools/basic-reader-check/run.sh` checks it against a memory image dumped from TiMac (listing, GOSUB lines, variables, stack, breakpoint targets, every condition). `BasicDialect` holds the pointer addresses and the line loop's PCs: `tiBasic`, the Extended BASIC in the cartridge port, or `basicII`.
 
-`BasicMemory.live` reads the scratchpad live and takes a 16K VRAM copy from `VideoDisplayProcessor.liveVRAM()`. pico9918-core's `vram` pool is a copy refreshed once a frame, so a read at a line start saw the values from before the line's writes; `liveVRAM()` reads the core itself.
+`BasicMemory.live(_:)` reads the scratchpad live and takes a 16K VRAM copy from `VideoDisplayProcessor.liveVRAM()`. pico9918-core's `vram` pool is a copy refreshed once a frame, so a read at a line start saw the values from before the line's writes; `liveVRAM()` reads the core itself.
 
 | Pointer | Holds |
 |---|---|
@@ -22,7 +22,7 @@ The TI BASIC Explorer (`⌥⇧⌘B`, `BasicView`, `BasicViewModel`) shows a runn
 | >8344 | Run flag: non-zero while a program runs, but also the line number being entered or listed at the prompt (see **Running**) |
 | >8370 | Top of VRAM in use |
 
-- **Line table:** 4-byte entries (line number, pointer to the line's first token, after its length byte), the highest number at the lowest address. Lines are detokenized by `TIFileDecoder.detokenize`; the 99/4's keyword tokens are the same as the 4A's (checked in both GROM 1 images).
+- **Line table:** 4-byte entries (line number, pointer to the line's first token, after its length byte), the highest number at the lowest address. `BREAK` sets the top bit of its lines' numbers, which the reader drops (until 2026-12-26 those lines vanished from the listing). Lines are detokenized by `TIFileDecoder.detokenize`; the 99/4's keyword tokens are the same as the 4A's (checked in both GROM 1 images).
 - **Symbol table:** flags (>80 string, >40 DEF function, low 3 bits the dimension count), name length, next entry, name pointer, value. A number is 8 radix-100 bytes, a string a pointer to its characters (0 when empty). An array has a limit word per dimension, then limit + 1 elements per dimension, row-major, whatever OPTION BASE says (with OPTION BASE 1, index 0 is allocated and not shown).
 - **String space:** each string is a pointer back to its slot, a length byte, the characters, and the length again.
 - **Value stack:** 8-byte entries from base + 8 up to the top. A FOR is three: the limit, the step, then (symbol entry, >6700, value pointer, line pointer). A GOSUB is (line pointer, >6600). Strings have >65 in the second word, DEF >68; a variable reference is (symbol entry, >0000, value pointer). Line pointers point at entry + 2. Shown top first.
@@ -56,21 +56,51 @@ A number's value field takes a decimal number (`radix100Bytes`). A string's take
 
 ## Extended BASIC
 
-XB 1.1 (`extended_basic.rpk`) only; other XB versions have their line loop elsewhere. `BasicDialect.extendedBasic` uses the same scratchpad pointers.
+XB 1.1 (`extended_basic.rpk`), the versions made from it, which keep its line loop where it was, and XB 1.00 (`extended_basic_100.rpk`), whose loop is the same but >28 lower. `BasicDialect.mappedExtendedBasic` tells them apart by the bytes at the hooks; the scratchpad pointers are the same. Run in the app 2026-12-26: 1.00, 1.1, 2.5, 2.8 GEM (menu entry 2), Extended BASIC Plus, Mechatronic, Triton Super Extended BASIC, RXB 2.4, 2000, 2012, 2020 and 2026. By their ROM bytes only: 2.7, 2.9 GEM, the MAXIMEM's and the other RXBs. Not supported: Expanded BASIC #3.1 (`xb3.rpk`; its ROM is rearranged), GW-BASIC and Cortex BASIC; the window says there's no BASIC program for `xb3`.
 
-- **Which BASIC:** `BasicDialect.active(pc:)` (live). XB needs its ROM in the cartridge port (`isExtendedBasicMapped` checks the bytes at the hooks), then the PC in >6000->7FFF or the GROM address at >6000 or up (XB's GPL). The console ROM and GROMs keep the last answer, since XB calls console routines too. TI BASIC chosen from XB's menu reads as TI BASIC.
-- **Hooks** (cartridge ROM, the same in both banks): line start >6516 (`MOV @>832E,@>832C`), line done >65AE (`MOVB @>8344,R0`). The loop pushes >65A6 on the GPL substack while a statement runs (`returnMarker`); it returns to >65A8, which runs the next statement after `::` or falls into the line done. `BasicDialect.atHook` answers for either BASIC.
+- **Which BASIC:** `BasicDialect.active(pc:)` (live). XB needs its ROM in the cartridge port (`mappedExtendedBasic`), then the PC in >6000->7FFF or the GROM address at >6000 or up (XB's GPL). The console ROM and GROMs keep the last answer, since XB calls console routines too. TI BASIC chosen from XB's menu reads as TI BASIC.
+- **Hooks** (cartridge ROM, the same in both banks): line start >6516 (`MOV @>832E,@>832C`), line done >65AE (`MOVB @>8344,R0`); in 1.00 >64EE and >6586, and the addresses below are >28 lower too. The loop pushes >65A6 on the GPL substack while a statement runs (`returnMarker`); it returns to >65A8, which runs the next statement after `::` or falls into the line done. `BasicDialect.atHook` answers for either BASIC.
 - **32K:** with the 32K, XB puts the line table in high memory (`programInCPU`: >8330 at >A000 or up; >8389, XB's own flag, is non-zero only while a program runs). It puts the line table, program text, numbers and array elements in the 32K's high memory; the symbol table, strings, value stack and PABs stay in VRAM. Then a number's symbol slot (entry + 6) points at its 8 bytes, and an array's limits are followed by a pointer to its elements. `BasicMemory.byte(_:cpu:)` reads either.
 - **Without 32K:** the TI BASIC layout.
 - **SUB parameters by reference** (symbol flag >20): the slot holds the caller's value (or string slot) address; with 32K it points at a word in CPU memory holding that address.
 - **Subprogram table** (>833A): flags (>40 a built-in CALL), name length, next, name pointer; a SUB then lists its parameters' symbol entries up to a zero word, then its text pointer, its line table entry + 2 and its own symbol table. The Variables tab shows the main program, then each SUB in listing order (`BasicReader.scopes`).
-- **SUB calls on the value stack:** two entries; the upper one is (subprogram entry, >6A00, caller's symbol table, 0), the lower one starts with the caller's text pointer. Inside a SUB, >833E is the SUB's table, so the main program's is the lowest frame's.
+- **SUB calls on the value stack:** two entries; the upper one is (subprogram entry, >6A00, caller's symbol table, 0), the lower one starts with the caller's text pointer and line pointer. Inside a SUB, >833E is the SUB's table, so the main program's is the lowest frame's.
+- **FOR, GOSUB and DEF on the value stack** aren't TI BASIC's, since they return into a line. A FOR is four entries: the limit, the step, (line pointer, text pointer), then (symbol entry, >6700, value pointer). A GOSUB is (0, >6600, text pointer, line pointer), a DEF (text pointer, >6800). The same with and without 32K, where the lines are in CPU memory. Until 2026-12-26 they were read as TI BASIC's ("return to line ?").
 - **SUB tokens:** SUB >A1, SUBEND >A8, CALL >9D; `!` (>83) ends the statements like REM. No line may follow the SUBs.
 - **Step Over** also takes a CALL of one of the program's SUBs (the same value stack test).
 - **Variable breakpoints:** values in the 32K are watched through `Breakpoints.memoryWrite` (`BasicRange.inCPU`). Inside a SUB the caller's variables don't resolve, so XB keeps the last watch and holds a pending write until the variable resolves again (back in the caller).
 - **Sprites:** the attribute table at >0300 and motion table at >0780 (XB's), up to the >D0; a deleted sprite (row >C0) is left out. Shown and edited in CALL SPRITE's terms (character − >60, color + 1, row and column + 1).
 - **Links:** after CALL INIT (>AA55 at >2006), the DEF table from the word at >2004 up to >4000: 6-character name, address.
 - Tested in the app (4A): line breakpoints in a SUB, Step Over a CALL, variables per SUB, by-reference parameters, a CPU-memory variable breakpoint across a CALL, Break on Write… on a SUB's variable, number and sprite edits, Links, row frames paused and running, TI BASIC with and without the XB cartridge, and XB without 32K. On the 4QI and 99/4: line breakpoints, Step Over a CALL and a variable breakpoint. The window's minimum width (940) fits the Sprites tab's seven columns (the tabs pane needs 520); extra width goes to the listing. A program typed at the XB prompt shows, with and without 32K.
+
+## Extended BASIC II (TI-99/8)
+
+The TI-99/8's own BASIC, in its ROM 1 and GROMs. It keeps Extended BASIC's tokens and line table, but the program, symbols and strings are in the console's 64K DRAM, reached through 32-bit pointers and the mapper. `BasicMemory.byte` reads the DRAM for it (`TI998Board.physicalByte`) and `vram` the VDP's memory; the low words of the pointers are enough. Worked out from the ROM and the running machine, as there is no source for it. The code is the `BasicReader` extension at the end of `BasicInterpreter.swift`.
+
+| Pointer (low word) | Holds |
+|---|---|
+| >8300/>8302 | Line table: first byte and last byte (equal with no program) |
+| >8304 | End of the program text, where the symbols start |
+| >830E | Subprogram table |
+| >8312 | The current line's line table entry (not + 2) |
+| >8316/>8326 | Start and end of the strings |
+| >832E | Symbol table |
+| >833C | Text pointer, a CPU address in the window at >B000 |
+| >8346 | Run flag; it stays set after an error, so `isProgramRunning`'s other tests are needed here too |
+| >836E | Value stack top, a CPU address |
+| >8502 | Next DATA |
+
+- **Which BASIC:** on the TI-99/8 always this one; `isBasicIIActive` checks the pointers, so the title screen and cartridges show no program.
+- **Hooks** (ROM 1, at >6000 while it runs): line start >60E8 (`CLR @>8310`), line done >616E (`MOV @>8346,R0`), marker >6166. A GOTO goes to the next line start without the line done, so a variable breakpoint stops there instead.
+- **Symbols:** flags (>80 INTEGER, >40 string, >20 by reference, >10 DEF, low 3 bits the dimension count), name length, next (4 bytes), the name itself, padded to an even length, then the value: 8 radix-100 bytes, an INTEGER's 2, or a string's 4-byte slot. An array has a pointer to its elements, their count and a limit per dimension. With OPTION BASE 1 index 0 isn't allocated, which is how the reader tells: no pointer to the OPTION BASE was found. By reference, the value is a pointer to the caller's value.
+- **Strings:** their slot's address (4 bytes) and length (2) come before the characters.
+- **Subprogram table:** the same header (>02 a built-in CALL, >04 a SUB, >01 while it runs), then for a SUB its line table entry, text pointer, symbol table (0 without variables of its own) and parameters.
+- **Value stack:** 8-byte entries from >AF00 down, so Step Over's test is the other way round. The word at >853A is what the mapper adds for >A000. The third byte is the kind: >67 GOSUB, >68 FOR (four entries: symbol, value, step, limit), >6B an integer, >6D a SUB's CALL (two entries: subprogram; line and the caller's symbol table), >80 and up a string.
+- **Files:** pairs of string entries from >AF00 up: the PAB, with the file number in the fourth byte, and the record buffer. Only the Hexbus drive's work (`docs/ti99_8.md`).
+- **Sprites:** the tables are where Extended BASIC has them, but all 32 count and the character has no >60 added.
+- **Variable breakpoints:** `Breakpoints.noteBasicWrite` turns the CPU address written into a DRAM one.
+- **No Links tab:** its assembly support wasn't looked into.
+- Tested in the app 2026-12-26 (`tests/ti99-8/`).
 
 ## ABASIC (Geneve)
 

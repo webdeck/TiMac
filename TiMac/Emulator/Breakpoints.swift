@@ -532,7 +532,7 @@ final class Breakpoints: @unchecked Sendable {
             if (pc == dialect.lineStart) {
                 checkBasicLineStart(dialect)
             } else if (!basicPending.isEmpty) {
-                checkBasicWrites(dialect, BasicMemory.live, updateWatches: false)
+                checkBasicWrites(dialect, BasicMemory.live(dialect), updateWatches: false)
             }
         }
         return isHitPending && !before
@@ -545,7 +545,7 @@ final class Breakpoints: @unchecked Sendable {
         let variableBreakpoints = byKind[BreakpointKind.basicVariable.rawValue]
         guard !lineBreakpoints.isEmpty || !variableBreakpoints.isEmpty else { return }
         basicDialect = dialect
-        let memory = BasicMemory.live
+        let memory = BasicMemory.live(dialect)
         let line = BasicReader.currentLineNumber(dialect, memory)
         if let line = line {
             for bp in lineBreakpoints where Int(bp.address) == line {
@@ -870,8 +870,14 @@ final class Breakpoints: @unchecked Sendable {
     /// A write to bytes a BASIC variable breakpoint watches, tested at the line done return.
     private func noteBasicWrite(_ address: UInt16, inCPU: Bool) {
         guard !basicWatches.isEmpty else { return }
+        var address = address, inCPU = inCPU
+        if (basicDialect.isBasicII) {
+            // Its variables are in the TI-99/8's DRAM, written through the mapper
+            guard inCPU, let offset = MemoryBus.shared.ti998?.ramHeatOffset(address) else { return }
+            (address, inCPU) = (UInt16(offset), false)
+        }
         for (id, ranges) in basicWatches where basicPending[id] == nil && ranges.contains(where: { $0.contains(address, cpu: inCPU) }) {
-            basicPending[id] = (BasicReader.currentLineNumber(basicDialect, .live), address, inCPU)
+            basicPending[id] = (BasicReader.currentLineNumber(basicDialect, .live(basicDialect)), address, inCPU)
         }
     }
 

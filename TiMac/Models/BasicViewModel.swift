@@ -26,6 +26,8 @@ final class BasicViewModel: RefreshableViewModel {
     private(set) var hasLineStart = BasicDialect.lineStartPC != nil
     /// Extended BASIC is in use: the Sprites and Links tabs apply
     private(set) var isExtended = false
+    /// The TI-99/8's Extended BASIC II is in use: no Links tab
+    private(set) var isBasicII = false
     /// The Geneve's ABASIC is in use: also Step Statement and the Status tab
     private(set) var isABasic = false
     /// The Geneve runs its own programs, not the TI's
@@ -66,9 +68,9 @@ final class BasicViewModel: RefreshableViewModel {
         var newIsAtLineDone = false
         var newSnapshot = BasicSnapshot()
         cpu.lock.withLock {
-            let memory = BasicMemory.live
             let newDialect = BasicDialect.active(pc: cpu.pc)
-            if (newDialect.name != dialect.name || snapshot.dialect == ABasicReader.dialectName) {
+            let memory = BasicMemory.live(newDialect)
+            if (newDialect.name != dialect.name || newDialect.lineStart != dialect.lineStart || snapshot.dialect == ABasicReader.dialectName) {
                 dialect = newDialect
                 programBytes = []
             }
@@ -95,6 +97,7 @@ final class BasicViewModel: RefreshableViewModel {
         update(\.isActive, to: newIsActive)
         update(\.hasLineStart, to: dialect.lineStart != nil)
         update(\.isExtended, to: dialect.isExtended)
+        update(\.isBasicII, to: dialect.isBasicII)
         update(\.isAtLineStart, to: newIsAtLineStart)
         update(\.isAtLineDone, to: newIsAtLineDone)
         update(\.snapshot, to: newSnapshot)
@@ -204,12 +207,12 @@ final class BasicViewModel: RefreshableViewModel {
     func setNumber(_ variable: BasicVariable, _ text: String) {
         if (variable.cells.count == 2) {
             guard let value = Int16(text.trimmingCharacters(in: .whitespaces)) else { return }
-            pokeGeneve(variable.cells, [UInt8(truncatingIfNeeded: value >> 8), UInt8(truncatingIfNeeded: value)])
+            pokePhysical(variable.cells, [UInt8(truncatingIfNeeded: value >> 8), UInt8(truncatingIfNeeded: value)])
             return
         }
         guard let address = variable.valueAddress, !variable.isString,
               let bytes = TISectorDecoder.radix100Bytes(text) else { return }
-        guard variable.cells.isEmpty else { return pokeGeneve(variable.cells, bytes) }
+        guard variable.cells.isEmpty else { return pokePhysical(variable.cells, bytes) }
         poke(address, bytes, cpu: variable.inCPU)
     }
 
@@ -223,7 +226,7 @@ final class BasicViewModel: RefreshableViewModel {
         guard let address = variable.stringAddress, text.count == variable.stringLength,
               text.unicodeScalars.allSatisfy({ $0.value >= 0x20 && $0.value < 0x7f }) else { return }
         let bytes = text.unicodeScalars.map { UInt8($0.value) }
-        guard variable.stringCells.isEmpty else { return pokeGeneve(variable.stringCells, bytes) }
+        guard variable.stringCells.isEmpty else { return pokePhysical(variable.stringCells, bytes) }
         poke(address, bytes)
     }
 
@@ -264,19 +267,19 @@ final class BasicViewModel: RefreshableViewModel {
             vram(sprite.colors) { $0 & 0xf0 | UInt8(value - 1) }
         case \.rowVelocity, \.columnVelocity:
             guard (-128...127).contains(value), let motion = sprite.motion, let moving = sprite.moving, let board = MemoryBus.shared.geneve else { return }
-            pokeGeneve([motion + (field == \.columnVelocity ? 1 : 0)], [UInt8(bitPattern: Int8(value))])
+            pokePhysical([motion + (field == \.columnVelocity ? 1 : 0)], [UInt8(bitPattern: Int8(value))])
             // MDOS moves the sprites up to the last one with a velocity
             if (value != 0 && board.physicalByte(moving) == 0 && Int(board.physicalByte(moving + 1)) <= number) {
-                pokeGeneve([moving + 1], [UInt8(number + 1)])
+                pokePhysical([moving + 1], [UInt8(number + 1)])
             }
         default:
             break
         }
     }
 
-    private func pokeGeneve(_ cells: [Int], _ bytes: [UInt8]) {
+    private func pokePhysical(_ cells: [Int], _ bytes: [UInt8]) {
         cpu.lock.withLock {
-            guard !cpu.isRunning, let board = MemoryBus.shared.geneve else { return }
+            guard !cpu.isRunning, let board = MemoryBus.shared.board else { return }
             for (cell, byte) in zip(cells, bytes) {
                 board.setPhysicalByte(cell, byte)
             }

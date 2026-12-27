@@ -548,7 +548,8 @@ final class TMS9900CPU: InstructionCPU, @unchecked Sendable {
         }
         guard step.hasLeftLineStart else { return false }
         if let top = step.valueStackTop {
-            return memory.readWord(BasicDialect.tiBasic.valueStackTop, ignoreSideEffects: true) <= top  // the same in XB
+            let now = memory.readWord(BasicDialect.tiBasic.valueStackTop, ignoreSideEffects: true)     // the same in XB
+            return memory.ti998 != nil ? now >= top : now <= top    // BASIC II's grows down
         }
         return true
     }
