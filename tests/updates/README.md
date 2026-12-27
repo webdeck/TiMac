@@ -24,3 +24,5 @@ TiMac > Check for Updates… with Include beta versions off. Expected: "You're u
 Turn Include beta versions off (it's saved in the shared container), quit, stop the server. Delete `~/Applications/TiMacUpdateTest` when done.
 
 Last run 2026-12-05: 1.0 (1) to 1.0.1b1 (2), all as expected.
+
+Run 2026-12-26 by hand, from the public feed: 2.0b2 (13) to 2.0b3 (14), worked.

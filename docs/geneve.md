@@ -17,6 +17,7 @@ Settings > Emulator > Console: Geneve 9640 (`ConsoleModel.geneve`). Needs `genev
 - The V9938 is required (`requiredVDP`). The Cartridges and Tapes menus, E/A programs and the settings a Geneve has no use for are disabled (`notOnGeneve()`).
 - `MemoryBus.fit` keeps cards other than the RS232 cards, the Horizon, the IDE card and the SCSI card off its bus.
 - Boot ROM 0.98 (default), 1.00 or 2.00, or a PFM 512 or 512A: `GeneveBoard.BootROM`, saved as `GeneveBootROM`.
+- **Crash on an Intel Mac, gone in 2.0b3, cause unknown.** In 2.0b1 and 2.0b2 a user's app closed on switching to the Geneve, and at every launch after that. They reported on 2026-12-26 that 2.0b3 doesn't crash. No crash report ever arrived, and an Intel build of 2.0b2 under Rosetta didn't crash, so no commit is known to be the fix. If it comes back, get the `.ips` file (Report a Bug includes it since 2.0b3); `open -a TiMac --args -ConsoleModel ti99_4a` starts as a TI-99/4A for one launch.
 
 ## Memory
 
