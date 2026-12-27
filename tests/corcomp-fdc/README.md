@@ -29,5 +29,13 @@ The CorComp cards (`docs/disks.md`). Launch with `-MCPServer YES -AutomationMenu
 3. Part 1's step 2 on DSK1. Expected: `GOT LINE  20`.
 4. `CALL RUN("DSK3.TIREX-A")`, which uses the code the two builds differ in. Expected: TI-REX's title within 18 s.
 
+## 6. The 1984 DSR, on both cards
+
+1. Put its two files in the ROMs folder (`docs/roms.md`). Insert a copy of `TOOLS/DISK/CC-DiskMan23.dsk` in DSK1 and a blank disk copy in DSK2. For each card, launch with its own `-DiskController` and pick "CorComp, 1984, menu screen" in Settings > Disks. Expected: a "9900 DISK CONTROLLER" menu; Space shows color bars.
+2. Press 1. Expected: after about 10 s, Disk Manager V 2.3. 2, 4 (Initialize), drive 2: its configuration allows single-sided disks only. Expected: "DISK INITIALIZATION COMPLETED", and the image is 90K.
+3. Part 1's steps 1 and 2, starting Extended BASIC from the menu. Expected: `GOT LINE  20` on every drive.
+4. `10 CALL INIT :: DELETE "LD-CMDS"`, `20 CALL LINK("MPOKE")(12288,0,77)`, `30 CALL LINK("MPEEK")(12288,0,A)`, `40 PRINT A`. Expected: 77.
+
 Run 2026-12-18 (TiMac Test build, MCP tools): parts 1–4 passed (Rev A through the alert only).
 Run 2026-12-27 (TiMac Test build, MCP tools): part 5 passed with all four DSRs; the choice also survived a relaunch and a saved state, and with its file missing MAME's DSR ran and that choice was disabled.
+Run 2026-12-27 (TiMac Test build, MCP tools): part 6 passed; step 2 on the original card only. The choice survived a relaunch and, on the original card, a saved state; on Rev A, with one of the two files missing, MAME's DSR ran and the choice was disabled.

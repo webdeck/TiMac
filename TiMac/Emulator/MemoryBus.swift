@@ -696,7 +696,8 @@ class MemoryBus {
         tiFDC.resetCard()
         corcomp.resetCard()
         corcompRevA.resetCard()
-        corcompRevA.loadDSR()   // Settings > Disks picks its DSR
+        corcomp.loadDSR()       // Settings > Disks picks the CorComp cards' DSRs
+        corcompRevA.loadDSR()
         bwg.resetCard()
         myarcDDCC.resetCard()
         hfdc.isEnabled = (controller == .hfdc)

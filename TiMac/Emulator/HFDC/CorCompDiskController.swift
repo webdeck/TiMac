@@ -34,18 +34,32 @@ final class CorCompDiskController: DSRMemoryPool {
     static let defaultHeadStep = 0xaa       // 6 ms on every drive, as MAME
     static let headStepTitles = ["15 ms", "10 ms", "6 ms", "3 ms"]
 
-    /// Rev A's first EPROM: two Millers Graphics builds of October 1986, each also patched to leave the
-    /// TI title screen alone (tools/make-corcomp-title-rom.py). The second EPROM is the same for all.
-    static let revADSRKey = "CorCompRevADSR"
-    static let revADSRs: [(name: String, title: String, rom: BIOSStore.ROM)] = [
-        ("oct23", "Millers Graphics, Oct 23, 1986", .corcompRevADSRLow),
-        ("oct23-title", "Millers Graphics, Oct 23, 1986, TI title screen", .corcompRevATitleDSRLow),
-        ("oct11", "Millers Graphics, Oct 11, 1986", .corcompRevAOct11DSRLow),
-        ("oct11-title", "Millers Graphics, Oct 11, 1986, TI title screen", .corcompRevAOct11TitleDSRLow)]
+    typealias DSR = (name: String, title: String, roms: [BIOSStore.ROM])
 
-    /// The DSR `loadDSR` uses for a choice: MAME's when the file for it is missing
-    static func loadedRevADSR(_ preferred: String?) -> (name: String, title: String, rom: BIOSStore.ROM) {
-        revADSRs.first { $0.name == preferred && BIOSStore.shared.data($0.rom) != nil } ?? revADSRs[0]
+    /// The DSR choices, MAME's first. Rev A's two Millers Graphics builds of October 1986 are each also
+    /// patched to leave the TI title screen alone (tools/make-corcomp-title-rom.py) and share the second
+    /// EPROM. CorComp's 1984 DSR, with its own menu screen, runs on both cards.
+    static func dsrs(revA: Bool) -> [DSR] {
+        let dsr1984: DSR = ("1984", "CorComp, 1984, menu screen", [.corcomp1984DSRLow, .corcomp1984DSRHigh])
+        guard revA else {
+            return [("v89", "CorComp v8.9", [.corcompDSRLow, .corcompDSRHigh]), dsr1984]
+        }
+        return [
+            ("oct23", "Millers Graphics, Oct 23, 1986", [.corcompRevADSRLow, .corcompRevADSRHigh]),
+            ("oct23-title", "Millers Graphics, Oct 23, 1986, TI title screen", [.corcompRevATitleDSRLow, .corcompRevADSRHigh]),
+            ("oct11", "Millers Graphics, Oct 11, 1986", [.corcompRevAOct11DSRLow, .corcompRevADSRHigh]),
+            ("oct11-title", "Millers Graphics, Oct 11, 1986, TI title screen", [.corcompRevAOct11TitleDSRLow, .corcompRevADSRHigh]),
+            dsr1984]
+    }
+
+    static func dsrKey(revA: Bool) -> String { revA ? "CorCompRevADSR" : "CorCompDSR" }
+
+    static func hasROMs(_ dsr: DSR) -> Bool { dsr.roms.allSatisfy { BIOSStore.shared.data($0) != nil } }
+
+    /// The DSR `loadDSR` uses for a choice: MAME's when a file for it is missing
+    static func loadedDSR(_ preferred: String?, revA: Bool) -> DSR {
+        let all = dsrs(revA: revA)
+        return all.first { $0.name == preferred && hasROMs($0) } ?? all[0]
     }
 
     let isRevA: Bool
@@ -115,9 +129,7 @@ final class CorCompDiskController: DSRMemoryPool {
     /// DSR on the card.
     func loadDSR() {
         dsrROM.initialize(repeating: 0xff, count: Self.romSize)
-        let roms: [BIOSStore.ROM] = isRevA
-            ? [Self.loadedRevADSR(UserDefaults.standard.string(forKey: Self.revADSRKey)).rom, .corcompRevADSRHigh]
-            : [.corcompDSRLow, .corcompDSRHigh]
+        let roms = Self.loadedDSR(UserDefaults.standard.string(forKey: Self.dsrKey(revA: isRevA)), revA: isRevA).roms
         for (index, rom) in roms.enumerated() {
             if let data = BIOSStore.shared.data(rom) {
                 data.copyBytes(to: dsrROM + index * 0x2000, count: min(data.count, 0x2000))

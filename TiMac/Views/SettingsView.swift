@@ -1407,7 +1407,7 @@ struct BIOSSettingsView: View {
                         chooseFolder()
                     }
                 }
-                Text("MAME's ROM set zips. ti99_4a.zip is required; ti99_speech.zip, ti99_fdc.zip, ti99_ccdcc.zip, ti99_ccfdc.zip, ti99_ddcc1.zip, ti99_hfdc.zip, ti99_tipi.zip, ti99_gkracker.zip, ti99_myarcmem.zip, ti99_pcode.zip, ti99_rs232.zip, ti99_thermal.zip and ti99_whtscsi.zip add the speech synthesizer, the TI Disk Controller, the two CorComp cards, the Myarc Disk Controller, the HFDC, the TIPI, the GRAM Kracker loader, the Myarc memory card, the P-Code card, the RS232/PIO card, the Thermal Printer and the Western Horizon SCSI card. They can also come from ti99_complete.zip, which holds them all. The CorComp Memory Plus DSR isn't in MAME: put its 16K .bin (v3.1 or v2.42) in the folder, under any name. The SCSI card's 64K DSR 1.6b and the CorComp Rev A's other 8K DSRs (ccfdc_v89mg_title.bin, cc_mgbank1.bin, cc_mgbank1_title.bin) go there the same way. Each ROM is checked by its SHA1. Choosing a folder resets the console.")
+                Text("MAME's ROM set zips. ti99_4a.zip is required; ti99_speech.zip, ti99_fdc.zip, ti99_ccdcc.zip, ti99_ccfdc.zip, ti99_ddcc1.zip, ti99_hfdc.zip, ti99_tipi.zip, ti99_gkracker.zip, ti99_myarcmem.zip, ti99_pcode.zip, ti99_rs232.zip, ti99_thermal.zip and ti99_whtscsi.zip add the speech synthesizer, the TI Disk Controller, the two CorComp cards, the Myarc Disk Controller, the HFDC, the TIPI, the GRAM Kracker loader, the Myarc memory card, the P-Code card, the RS232/PIO card, the Thermal Printer and the Western Horizon SCSI card. They can also come from ti99_complete.zip, which holds them all. The CorComp Memory Plus DSR isn't in MAME: put its 16K .bin (v3.1 or v2.42) in the folder, under any name. The SCSI card's 64K DSR 1.6b and the CorComp Rev A's other 8K DSRs (ccfdc_v89mg_title.bin, cc_mgbank1.bin, cc_mgbank1_title.bin) go there the same way, and so does CorComp's 1984 DSR for either card (two 8K .bin files). Each ROM is checked by its SHA1. Choosing a folder resets the console.")
                     .foregroundColor(.gray)
                     .fixedSize(horizontal: false, vertical: true)
 
@@ -2070,7 +2070,8 @@ struct DiskSettingsView: View {
     @AppStorage(DiskController.defaultsKey) var diskController = DiskController.saved
     @AppStorage(SettingsModel.tipiCRUAddress) var tipiCRUAddress = Int(SettingsModel.getTIPICRUAddress())
     @AppStorage(CorCompDiskController.headStepKey) var corcompHeadStep = CorCompDiskController.defaultHeadStep
-    @AppStorage(CorCompDiskController.revADSRKey) var corcompRevADSR = CorCompDiskController.revADSRs[0].name
+    @AppStorage(CorCompDiskController.dsrKey(revA: false)) var corcompDSR = ""
+    @AppStorage(CorCompDiskController.dsrKey(revA: true)) var corcompRevADSR = ""
     @AppStorage(MyarcDiskController.chipKey) var myarcWD1772 = false
     @AppStorage(MyarcDiskController.turboKey) var myarcTurbo = false
     @AppStorage(MyarcDiskController.headStepKey) var myarcHeadStep = 0
@@ -2087,12 +2088,14 @@ struct DiskSettingsView: View {
 
     /// The console starts a DSR at power-up, so a change asks to reset it
     private var corcompDSRSelection: Binding<String> {
-        Binding(get: { CorCompDiskController.loadedRevADSR(corcompRevADSR).name }, set: { newValue in
-            guard newValue != CorCompDiskController.loadedRevADSR(corcompRevADSR).name else { return }
+        let revA = (diskController == .corcompRevA)
+        let current = CorCompDiskController.loadedDSR(revA ? corcompRevADSR : corcompDSR, revA: revA).name
+        return Binding(get: { current }, set: { newValue in
+            guard newValue != current else { return }
             DispatchQueue.main.async {
-                guard SettingsModel.confirmReset("Use the DSR “\(CorCompDiskController.loadedRevADSR(newValue).title)”?") else { return }
-                corcompRevADSR = newValue
-                SettingsModel.setDiskController(.corcompRevA)
+                guard SettingsModel.confirmReset("Use the DSR “\(CorCompDiskController.loadedDSR(newValue, revA: revA).title)”?") else { return }
+                if (revA) { corcompRevADSR = newValue } else { corcompDSR = newValue }
+                SettingsModel.setDiskController(revA ? .corcompRevA : .corcomp)
             }
         })
     }
@@ -2144,22 +2147,21 @@ struct DiskSettingsView: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
-                if (diskController == .corcompRevA) {
+                if (diskController == .corcomp || diskController == .corcompRevA) {
+                    let dsrs = CorCompDiskController.dsrs(revA: diskController == .corcompRevA)
                     Picker("DSR:", selection: corcompDSRSelection) {
-                        ForEach(CorCompDiskController.revADSRs, id: \.name) { dsr in
+                        ForEach(dsrs, id: \.name) { dsr in
                             Text(dsr.title).tag(dsr.name)
-                                .selectionDisabled(BIOSStore.shared.data(dsr.rom) == nil)
+                                .selectionDisabled(!CorCompDiskController.hasROMs(dsr))
                         }
                     }
                     .automationPickerStyle()
                     .fixedSize()
-                    if (CorCompDiskController.revADSRs.contains { BIOSStore.shared.data($0.rom) == nil }) {
-                        Text("The first DSR is MAME's. The others need ccfdc_v89mg_title.bin, cc_mgbank1.bin and cc_mgbank1_title.bin in the ROMs folder.")
+                    if (!dsrs.allSatisfy(CorCompDiskController.hasROMs)) {
+                        Text("The first DSR is MAME's. The others need their .bin files in the ROMs folder (see Settings > ROMs).")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
-                }
-                if (diskController == .corcomp || diskController == .corcompRevA) {
                     ForEach(0..<CorCompDiskController.driveCount, id: \.self) { drive in
                         Picker("DSK\(drive + 1) head step:", selection: corcompHeadStep(drive)) {
                             ForEach(0..<4, id: \.self) { Text(CorCompDiskController.headStepTitles[$0]).tag($0) }
