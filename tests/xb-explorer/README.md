@@ -56,4 +56,4 @@ Last run: 2026-12-18. steps 0–10 passed; step 11 passed 2026-12-25 on `main` (
 
 16. Stack tab, with and without 32K, in 1.10 and 1.00: `10 FOR I=1 TO 9 STEP 2::FOR J=8 TO -5 STEP -1.5`, `20 A=1::GOSUB 50::A=2`, `30 NEXT J::NEXT I`, `40 GOTO 10`, `50 CALL S(A)`, `60 RETURN`, `70 SUB S(X)`, `80 X=X+1`, `90 SUBEND`; break at 80. Expected, top first: `CALL S, returns to line 50`, `return to line 20`, `J TO -5 STEP -1.5, line 10`, `I TO 9 STEP 2, line 10`.
 
-Run 2026-12-26 (TiMac Test build, MCP tools): steps 12–15 passed, step 7 without 32K only; also RXB 2000, 2012, 2020 and XB 2.5.
+Run 2026-12-26 (TiMac Test build, MCP tools): steps 12–15 passed, step 7 without 32K only; also RXB 2000, 2012, 2020 and XB 2.5. Step 16 passed in 1.10 and 1.00; with 32K only also in 2.5, 2.8 GEM, Extended BASIC Plus, Mechatronic, Triton Super XB and RXB 2.4, 2000, 2012, 2020 and 2026.

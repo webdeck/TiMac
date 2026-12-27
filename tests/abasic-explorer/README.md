@@ -2,7 +2,7 @@
 
 Covers the BASIC Explorer on a Geneve running ABASIC: listing, variables, stack, Step Line, Step Over, Step Statement, both breakpoint kinds, edits, sprites, files, links, Status, saved programs, and a second MDOS task (`docs/basic-explorer.md`, **ABASIC**).
 
-Last run: 2026-12-23, passed: all steps on 4.09 (MDOS 7.46), step 12 on 4.08 and 4.06. Not run: two ABASICs at once (no way found to start a second).
+Last run: 2026-12-23, passed: all steps on 4.09 (MDOS 7.46), step 12 on 4.08 and 4.06. Not run: two ABASICs at once (no way found to start a second). The edits of steps 6 and 9 again on 2026-12-26 (4.09, sprites in `(1,1)` only): passed, but one edit of J (1 to 299) was lost, once in about 160; repeating the same steps didn't show it again, and the cause wasn't found.
 
 ## Setup
 
