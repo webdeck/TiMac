@@ -1,6 +1,6 @@
 # WHT SCSI card
 
-Covers the SCSI card with DSR 1.5 and 1.6b (`docs/scsi.md`). Use the test build and the MCP server (`CLAUDE.md`, **Debugging the running app**). Needs both DSRs in the ROMs folder, `extended_basic.rpk` and `editor_assembler.rpk` in `carts/`, and the git-ignored `CD-CMD14.dsk` and `CD-MGR.dsk` in `disks/`. Make the images in `disks/COLLECT/scsi/`.
+Covers the SCSI card with DSR 1.5 and 1.6b (`docs/scsi.md`). Use the test build and the MCP server (`docs/debugging.md`). Needs both DSRs in the ROMs folder, `extended_basic.rpk` and `editor_assembler.rpk` in `carts/`, and the git-ignored `CD-CMD14.dsk` and `CD-MGR.dsk` in `disks/`. Make the images in `disks/COLLECT/scsi/`.
 
 1. `tools/scsi-check/run.sh`. Expected: `ok`.
 

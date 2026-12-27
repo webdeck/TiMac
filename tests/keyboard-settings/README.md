@@ -4,7 +4,7 @@ Settings > Keyboard (the key map and ALPHA LOCK), the Cartridges and Memory tabs
 
 Last run: 2026-12-21, in TiMac Test with the MCP server and a temporary MCP tool that posted `NSEvent` key events (since removed). All steps passed; the real controller (step 5) and Caps Lock in another app (step 7) were checked by hand.
 
-Key events must be real ones: `type` pastes, and pasting ignores the map. Press the keys by hand, or post events from a temporary hook (**Debugging the running app** in `CLAUDE.md`). Turn Grommy2 off before choosing the TI-99/4: it holds a 99/4A's GROMs, and the 99/4 hangs at the title screen.
+Key events must be real ones: `type` pastes, and pasting ignores the map. Press the keys by hand, or post events from a temporary hook (**Fallbacks** in `docs/debugging.md`). Turn Grommy2 off before choosing the TI-99/4: it holds a 99/4A's GROMs, and the 99/4 hangs at the title screen.
 
 Key program, in Extended BASIC (`KEY(0,…)` on the 99/4):
 

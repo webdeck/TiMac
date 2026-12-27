@@ -1,6 +1,6 @@
 # Keyboard, pasting, joysticks and mouse
 
-Testing with `open -g -a` and `app_type` is in CLAUDE.md (**Debugging the running app**).
+Testing with `open -g -a` and `app_type` is in `docs/debugging.md` (**Fallbacks**).
 
 ## Pasting text
 

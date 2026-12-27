@@ -1,6 +1,6 @@
 # Nouspikel IDE card
 
-Covers the IDE card with Fred Kaal's IDE DSR v18 and Du2k (`docs/ide.md`). Use the test build and the MCP server (`CLAUDE.md`, **Debugging the running app**). Needs the git-ignored disks in `disks/COLLECT/ide/` (`IDEDSR18.dsk`, `DU2K31.dsk`) and `editor_assembler.rpk`, `extended_basic.rpk` in `carts/`. The loader reads its own keys: send menu keys with `type` and `key_ms` 100.
+Covers the IDE card with Fred Kaal's IDE DSR v18 and Du2k (`docs/ide.md`). Use the test build and the MCP server (`docs/debugging.md`). Needs the git-ignored disks in `disks/COLLECT/ide/` (`IDEDSR18.dsk`, `DU2K31.dsk`) and `editor_assembler.rpk`, `extended_basic.rpk` in `carts/`. The loader reads its own keys: send menu keys with `type` and `key_ms` 100.
 
 ## Setup
 
