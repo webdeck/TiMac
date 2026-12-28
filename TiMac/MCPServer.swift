@@ -1639,7 +1639,7 @@ struct MCPTools {
             expansion (none, 32k, a SuperAMS, the Myarc, CorComp or Foundation card with its CRU base and page) and the Horizon 4000B \
             (fitted or not, CRU base, size, bank and page, ROS on, RAMBO). set changes any of: memory (none, 32k, \
             sams1, sams2, sams4, sams8, sams16, sams32, myarc128, myarc512, corcomp256, corcomp512, foundation), myarc_cru (>1000 or >1900), myarc_keep (keep its RAM in a file), \
-            corcomp_cru (>1000 or >1400), corcomp_version (3.1 or 2.42), corcomp_keep, horizon (true/false), horizon_cru, \
+            corcomp_cru (>1000 or >1400), corcomp_version (3.1 or 2.42), corcomp_keep, foundation_dsr (dskx, mem96 or myarc), horizon (true/false), horizon_cru, \
             chip_size (128 or 512, K per chip), chip_count (0-32 in fours), ros_32k, card_32k, rambo, split (single, dual, phoenix), phoenix_cru (>1400 or >1600), \
             hide (its hide switch: on its own it works at once, without a reset); CRU bases as \
             ">1900". It refuses a CRU conflict, and resets the console without asking. clear erases the Horizon's RAM and ROS, \
@@ -1656,6 +1656,7 @@ struct MCPTools {
                 "myarc_keep": ["type": "boolean", "description": "set: keep the Myarc card's RAM in a file (the later card powered by its own external supply)"],
                 "corcomp_cru": ["type": "string", "description": "set: the CorComp card's CRU base, >1000 or >1400 (the second card, DSK6)"],
                 "corcomp_version": ["type": "string", "enum": ["3.1", "2.42"], "description": "set: the CorComp DSR version to load"],
+                "foundation_dsr": ["type": "string", "enum": FoundationMemory.versions.map(\.name), "description": "set: the Foundation card's DSR to load"],
                 "corcomp_keep": ["type": "boolean", "description": "set: keep the CorComp card's RAM in a file (its power pack)"],
                 "card": ["type": "string", "enum": ["horizon", "myarc", "corcomp"], "description": "clear: which card's RAM (default horizon)"],
                 "horizon": ["type": "boolean", "description": "set: fit (true) or remove (false) the Horizon"],
@@ -1723,6 +1724,11 @@ struct MCPTools {
                     reply(text("corcomp_version must be 3.1 or 2.42"), true)
                     return
                 }
+                if let version = arguments["foundation_dsr"] as? String,
+                   !FoundationMemory.versions.contains(where: { $0.name == version }) {
+                    reply(text("foundation_dsr must be dskx, mem96 or myarc"), true)
+                    return
+                }
                 if let value = arguments["horizon_cru"] {
                     guard let base = cruBase(value), SettingsModel.tipiCRUChoices.contains(base) else {
                         reply(text("horizon_cru must be >1000->1F00"), true)
@@ -1778,6 +1784,7 @@ struct MCPTools {
                 if let version = arguments["corcomp_version"] as? String { defaults.set(version, forKey: SettingsModel.corcompMemVersion) }
                 if let keep = arguments["corcomp_keep"] as? Bool { defaults.set(keep, forKey: SettingsModel.corcompMemKeepRAM) }
                 defaults.set(foundation, forKey: SettingsModel.foundationMemEnabled)
+                if let version = arguments["foundation_dsr"] as? String { defaults.set(version, forKey: SettingsModel.foundationMemVersion) }
                 config.save()
                 TMS9900CPU.shared.resetSystem {
                     SettingsModel.setMemory32kEnabled(has32k)
@@ -1839,7 +1846,7 @@ struct MCPTools {
                                      + (m.keepsRAM ? ", RAM kept in a file" : "") + (m.version.map { ", DSR v\($0)" } ?? " (no DSR ROM)"))
                     } else if (bus.foundationMemory.isEnabled) {
                         let m = bus.foundationMemory
-                        lines.append("Memory expansion: Foundation 128K at CRU >1E00, bank \(m.bank)" + (m.hasROM ? "" : " (no DSR ROM)"))
+                        lines.append("Memory expansion: Foundation 128K at CRU >1E00, bank \(m.bank)" + (m.version.map { ", DSR \($0)" } ?? " (no DSR ROM)"))
                     } else {
                         lines.append("Memory expansion: " + (bus.horizon.isEnabled && bus.horizon.has32K ? "the Horizon's 32K"
                                                               : (bus.has32kExpansion ? "32k" : "none")))

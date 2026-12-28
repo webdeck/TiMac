@@ -766,7 +766,7 @@ class MemoryBus {
         fit(corcompMemory, corcompSize != nil)
         if (corcompMemory.isEnabled) { corcompMemory.loadFileIfNeeded() }
 
-        foundationMemory.loadDSR()
+        foundationMemory.loadDSR(preferred: SettingsModel.getFoundationMemVersion())
         foundationMemory.resetCard()
         fit(foundationMemory, SettingsModel.getFoundationMemEnabled())
 
@@ -920,7 +920,7 @@ class MemoryBus {
         myarcDDCC.loadDSR()
         myarcMemory.loadDSR()
         corcompMemory.loadDSR(preferred: SettingsModel.getCorCompMemVersion())
-        foundationMemory.loadDSR()
+        foundationMemory.loadDSR(preferred: SettingsModel.getFoundationMemVersion())
         fitMemoryCards()   // the P-Code card is fitted only with its ROMs
         TMS5220Speech.shared.loadROM()
         JoystickPortDevice.plugIn()

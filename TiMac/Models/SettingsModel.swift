@@ -21,6 +21,7 @@ class SettingsModel {
     static let corcompMemVersion = "CorCompMemVersion"
     static let corcompMemKeepRAM = "CorCompMemKeepRAM"
     static let foundationMemEnabled = "FoundationMemEnabled"
+    static let foundationMemVersion = "FoundationMemVersion"
     static let cpuSpeed = "CPUSpeed"
     static let pauseWhenInactive = "PauseWhenInactive"
     static let speechEnabled = "SpeechEnabled"
@@ -114,6 +115,10 @@ class SettingsModel {
 
     /// Whether the Foundation 128K card is the memory expansion.
     static func getFoundationMemEnabled() -> Bool { UserDefaults.standard.bool(forKey: Self.foundationMemEnabled) }
+    /// The DSR to load, one of `FoundationMemory.versions`; another is used when it's missing.
+    static func getFoundationMemVersion() -> String {
+        UserDefaults.standard.string(forKey: Self.foundationMemVersion) ?? FoundationMemory.versions[0].name
+    }
 
     static func setSAMSSize(_ newValue: Int) {
         if (!Console.current.isSGCPU) { MemoryBus.shared.sams.sizeInMB = newValue }

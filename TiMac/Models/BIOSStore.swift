@@ -51,7 +51,7 @@ final class BIOSStore {
             case .gkracker: return "ti99_gkracker.zip"
             case .myarcMem: return "ti99_myarcmem.zip"
             case .corcompMem: return "CorComp Memory Plus .bin"
-            case .foundationMem: return "Foundation 128K DSR .bin"
+            case .foundationMem: return "Foundation 128K DSR .bin or .rom"
             case .pcode:   return "ti99_pcode.zip"
             case .mbx:     return "MBX .bin"
             case .rs232:   return "ti99_rs232.zip"
@@ -149,7 +149,7 @@ final class BIOSStore {
         case gkrackerLoader
         case myarcMemDSR
         case corcompMemDSR31, corcompMemDSR242
-        case foundationMemDiskDSR, foundationMemDSR
+        case foundationMemDiskDSR, foundationMemDSR, foundationMemMyarcDSR
         case pcodeROM0, pcodeROM1
         case pcodeGROM0, pcodeGROM1, pcodeGROM2, pcodeGROM3, pcodeGROM4, pcodeGROM5, pcodeGROM6, pcodeGROM7
         case mbxROM
@@ -191,7 +191,7 @@ final class BIOSStore {
             case .gkrackerLoader: return .gkracker
             case .myarcMemDSR: return .myarcMem
             case .corcompMemDSR31, .corcompMemDSR242: return .corcompMem
-            case .foundationMemDiskDSR, .foundationMemDSR: return .foundationMem
+            case .foundationMemDiskDSR, .foundationMemDSR, .foundationMemMyarcDSR: return .foundationMem
             case .pcodeROM0, .pcodeROM1: return .pcode
             case .pcodeGROM0, .pcodeGROM1, .pcodeGROM2, .pcodeGROM3, .pcodeGROM4, .pcodeGROM5, .pcodeGROM6, .pcodeGROM7: return .pcode
             case .mbxROM: return .mbx
@@ -281,6 +281,7 @@ final class BIOSStore {
             case .corcompMemDSR242: return "CorComp 256-512K v2.42 PEB firmware.bin"
             case .foundationMemDiskDSR: return "foundation_dskx.bin"
             case .foundationMemDSR: return "foundation.bin"
+            case .foundationMemMyarcDSR: return "F-XB212.ROM"
             case .pcodeROM0: return "pcode_rom0.u1"
             case .pcodeROM1: return "pcode_rom1.u18"
             case .pcodeGROM0: return "pcode_grom0.u11"
@@ -377,6 +378,7 @@ final class BIOSStore {
             case .corcompMemDSR242: return ["19d84f8fa1c62c3da490726a46dced0593b77ed8"]
             case .foundationMemDiskDSR: return ["8dc555c17a51dafd6ad7d74d1ca3319453c845a0"]   // a 4K EPROM twice, not in MAME
             case .foundationMemDSR: return ["97625ba3b1993c654245e2e7bdcca545c5ad80be"]   // not in MAME
+            case .foundationMemMyarcDSR: return ["c5c82acdff72f6f973870a7d73f3fa33dc759793"]   // not in MAME
             case .pcodeROM0: return ["a60e0468bb15ff72f97cf6e80979ca8c11ed0426"]
             case .pcodeROM1: return ["24e2608179921aef312cdee6f455e3f46deb30d0"]
             case .pcodeGROM0: return ["66911fba7599c64981180f8a673581f4b05941ff"]
@@ -415,6 +417,8 @@ final class BIOSStore {
             case .corcompMemDSR31: return "v3.1"
             case .corcompMemDSR242: return "v2.42"
             case .foundationMemDiskDSR: return "with DSKX"
+            case .foundationMemDSR: return "MEM96 only"
+            case .foundationMemMyarcDSR: return "Myarc RAM disk"
             case .myarcRS232DijitDSR: return "DIJIT's"
             case .myarcRS232DSR: return "Myarc's"
             case .scsiDSR15: return "v1.5"
@@ -643,9 +647,9 @@ final class BIOSStore {
         return name.lowercased().hasPrefix("firmware-") && name.lowercased().hasSuffix(".bin")
     }
 
-    /// A `.bin` or `.epr` in the folder, unless it's bigger than any loose ROM (128K).
+    /// A `.bin`, `.epr` or `.rom` in the folder, unless it's bigger than any loose ROM (128K).
     private static func looseFile(_ name: String, in url: URL) -> Data? {
-        guard [".bin", ".epr"].contains(where: name.lowercased().hasSuffix) else { return nil }
+        guard [".bin", ".epr", ".rom"].contains(where: name.lowercased().hasSuffix) else { return nil }
         let fileURL = url.appendingPathComponent(name)
         guard let size = (try? fileURL.resourceValues(forKeys: [.fileSizeKey]))?.fileSize, size <= 0x20000 else { return nil }
         return try? Data(contentsOf: fileURL)

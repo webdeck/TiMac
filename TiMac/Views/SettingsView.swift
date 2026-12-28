@@ -1418,7 +1418,7 @@ struct BIOSSettingsView: View {
                         chooseFolder()
                     }
                 }
-                Text("MAME's ROM set zips. ti99_4a.zip is required; ti99_speech.zip, ti99_fdc.zip, ti99_ccdcc.zip, ti99_ccfdc.zip, ti99_ddcc1.zip, ti99_hfdc.zip, ti99_tipi.zip, ti99_gkracker.zip, ti99_myarcmem.zip, ti99_pcode.zip, ti99_rs232.zip, ti99_thermal.zip and ti99_whtscsi.zip add the speech synthesizer, the TI Disk Controller, the two CorComp cards, the Myarc Disk Controller, the HFDC, the TIPI, the GRAM Kracker loader, the Myarc memory card, the P-Code card, the RS232/PIO card, the Thermal Printer and the Western Horizon SCSI card. They can also come from ti99_complete.zip, which holds them all. The CorComp Memory Plus DSR isn't in MAME: put its 16K .bin (v3.1 or v2.42) in the folder, under any name. The SCSI card's 64K DSR 1.6b and the CorComp Rev A's other 8K DSRs (ccfdc_v89mg_title.bin, cc_mgbank1.bin, cc_mgbank1_title.bin) go there the same way, and so does CorComp's 1984 DSR for either card (two 8K .bin files, or one of 16K without its menu) and the Foundation 128K card's 8K DSR (either of two), the CorComp RS232 card's 4K DSR of 1985 and the Myarc's (either of two, .epr or .bin). Each ROM is checked by its SHA1. Choosing a folder resets the console.")
+                Text("MAME's ROM set zips. ti99_4a.zip is required; ti99_speech.zip, ti99_fdc.zip, ti99_ccdcc.zip, ti99_ccfdc.zip, ti99_ddcc1.zip, ti99_hfdc.zip, ti99_tipi.zip, ti99_gkracker.zip, ti99_myarcmem.zip, ti99_pcode.zip, ti99_rs232.zip, ti99_thermal.zip and ti99_whtscsi.zip add the speech synthesizer, the TI Disk Controller, the two CorComp cards, the Myarc Disk Controller, the HFDC, the TIPI, the GRAM Kracker loader, the Myarc memory card, the P-Code card, the RS232/PIO card, the Thermal Printer and the Western Horizon SCSI card. They can also come from ti99_complete.zip, which holds them all. The CorComp Memory Plus DSR isn't in MAME: put its 16K .bin (v3.1 or v2.42) in the folder, under any name. The SCSI card's 64K DSR 1.6b and the CorComp Rev A's other 8K DSRs (ccfdc_v89mg_title.bin, cc_mgbank1.bin, cc_mgbank1_title.bin) go there the same way, and so does CorComp's 1984 DSR for either card (two 8K .bin files, or one of 16K without its menu) and the Foundation 128K card's 8K DSR (any of three, .bin or .rom), the CorComp RS232 card's 4K DSR of 1985 and the Myarc's (either of two, .epr or .bin). Each ROM is checked by its SHA1. Choosing a folder resets the console.")
                     .foregroundColor(.gray)
                     .fixedSize(horizontal: false, vertical: true)
 
@@ -2587,6 +2587,7 @@ struct MemoryExpansionSettingsView: View {
     @AppStorage(SettingsModel.corcompMemVersion) var corcompMemVersion = CorCompMemory.versions[0].name
     @AppStorage(SettingsModel.corcompMemKeepRAM) var corcompMemKeepRAM = false
     @AppStorage(SettingsModel.foundationMemEnabled) var foundationMemEnabled = false
+    @AppStorage(SettingsModel.foundationMemVersion) var foundationMemVersion = FoundationMemory.versions[0].name
     @AppStorage(HorizonRAMDisk.enabledKey) var horizonEnabled = false
     @AppStorage(HorizonRAMDisk.cruBaseKey) var horizonCRUBase = Int(HorizonRAMDisk.defaultCRUBase)
     @AppStorage(HorizonRAMDisk.chipSizeKey) var horizonChipSize = 128
@@ -2633,7 +2634,7 @@ struct MemoryExpansionSettingsView: View {
         return found.contains(preferred) ? preferred : found.first ?? preferred
     }
 
-    private static var hasFoundationROM: Bool { FoundationMemory.dsr != nil }
+    private static var hasFoundationROM: Bool { FoundationMemory.available(preferred: "") != nil }
     private static var hasCorCompROM: Bool { CorCompMemory.versions.contains { BIOSStore.shared.data($0.rom) != nil } }
 
     /// The expansion the settings describe now.
@@ -2728,7 +2729,7 @@ struct MemoryExpansionSettingsView: View {
                 .automationPickerStyle()
                 .fixedSize()
                 .notOnGeneve(norSGCPU: true)
-                .help("The SuperAMS and the Myarc, CorComp and Foundation cards replace the 32k expansion; the Myarc and CorComp cards' DSRs add a RAM disk, and the Foundation's DSR makes files of the RAM past 32K (MEM96, and DSKX with the later DSR)")
+                .help("The SuperAMS and the Myarc, CorComp and Foundation cards replace the 32k expansion; the Myarc and CorComp cards' DSRs add a RAM disk, and the Foundation's DSR makes files of the RAM past 32K (MEM96 or DSKX) or a RAM disk of it (RD), depending on the DSR")
                 NotOnGeneveCaption(what: "It has its own 512K, and 64K of faster RAM.",
                                    sgcpu: "It has its own mapper and 1 MB.", ti998: "It has its own mapper and 64K.")
                 if !Self.hasMyarcROM {
@@ -2783,9 +2784,22 @@ struct MemoryExpansionSettingsView: View {
                 }
 
                 if !Self.hasFoundationROM {
-                    Text("The Foundation card needs its DSR (an 8K .bin file) in the ROMs folder.")
+                    Text("The Foundation card needs its DSR (an 8K .bin or .rom file) in the ROMs folder.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
+                }
+                if foundationMemEnabled {
+                    Picker("Foundation DSR:", selection: resetting(Binding(get: { FoundationMemory.available(preferred: foundationMemVersion) ?? foundationMemVersion },
+                                                                           set: { foundationMemVersion = $0 }),
+                                                                   { name in "Use the Foundation DSR \(FoundationMemory.versions.first { $0.name == name }?.title ?? name)?" })) {
+                        ForEach(FoundationMemory.versions, id: \.name) { version in
+                            Text(version.title).tag(version.name)
+                                .selectionDisabled(BIOSStore.shared.data(version.rom) == nil)
+                        }
+                    }
+                    .automationPickerStyle()
+                    .fixedSize()
+                    .help("What the card's ROM makes of the RAM past 32K: files of records (MEM96), a RAM disk of three files (DSKX), or Myarc's RAM disk (RD), which also loads Myarc Extended BASIC II. Each lays out the RAM its own way.")
                 }
 
                 Divider()

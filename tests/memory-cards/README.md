@@ -30,16 +30,22 @@ Needs `ti99_myarcmem.zip` in the ROMs folder, and for the CorComp its two DSR `.
 
 ## Foundation
 
-1. Put `foundation_dskx.bin` in the ROMs folder. Settings > Memory: Foundation 128K. Expected: `ramdisk state` says "Foundation 128K at CRU >1E00, bank 0", and Extended BASIC's `SIZE` says 24488 BYTES OF PROGRAM SPACE FREE.
+1. Put `foundation_dskx.bin` in the ROMs folder. Settings > Memory: Foundation 128K. Expected: `ramdisk state` says "Foundation 128K at CRU >1E00, bank 0, DSR dskx", and Extended BASIC's `SIZE` says 24488 BYTES OF PROGRAM SPACE FREE.
 2. `DELETE "MEMINIT"`, then `10 OPEN #1:"MEM96",FIXED 255,INTERNAL,RELATIVE :: P$=RPT$("*",200)`, `20 FOR I=0 TO 351 :: PRINT #1,REC I:STR$(I)&P$ :: NEXT I`, `30 FOR I=351 TO 0 STEP -1 :: INPUT #1,REC I:A$ :: IF A$<>(STR$(I)&P$)THEN B=B+1`, `40 NEXT I :: PRINT "BAD";B`. About 2 minutes. Expected: `BAD 0`.
 3. `MEM96A`, `B` and `C` with `FIXED 128`: write and read records 0 and 255 (191 on `C`). Expected: each reads back its own. Record 256 of `MEM96A` gives I/O ERROR 35. So does record 192 of `C`; with `foundation.bin` don't try that, the DSR overwrites itself (`docs/memory-cards.md`).
 4. `DELETE "MEMINIT"`, then save three programs as `DSKX.TEST`, `DSKX.SECOND`, `DSKX.THIRD`. Expected: each loads with `OLD` and `RUN "DSKX.TEST"` works from a program; a fourth gives I/O ERROR 64.
    - `DELETE "MMM"`: `screenshot` shows the Memory Map with the three files. `D`, `3`, Enter deletes the third; `R`, `2`, Enter, `FILE2`, Enter renames; `I`, `Y`, Enter deletes all. FCTN-9 returns to BASIC with its screen intact.
    - Write 100 records to `DSKX.SEQ` (`DISPLAY,VARIABLE 80`) and read them until `EOF(1)`: about 20 seconds, 100 records, all right.
-   - With only `foundation.bin` in the folder: `SAVE DSKX.TEST` gives I/O ERROR 63, and `MEM96A` works.
+   - With Foundation DSR set to Memory files: `SAVE DSKX.TEST` gives I/O ERROR 63, and `MEM96A` works.
 5. `cru set` >1E02 and >1E04 to pick each bank, `poke` >2000 and >FFFE differently in each. Expected: each bank reads back its own; `reset` returns to bank 0.
 6. `save_state`, change the RAM, `load_state`. Expected: bank and RAM as saved.
 7. `ramdisk set horizon=true horizon_cru=>1E00`. Expected: refused, naming both cards.
+8. Put `F-XB212.ROM` in the ROMs folder too. Settings > ROMs lists it as "Myarc RAM disk". Settings > Memory > Foundation DSR: Myarc RAM disk. Expected: after the reset `ramdisk state` ends "DSR myarc".
+   - In Extended BASIC, `CALL PART(32,64,32)`, then step 2's program with `RD.BIG`, `FIXED 254` and records 0–199. Expected: `BAD 0`, and `CALL RDDIR` lists BIG as 201 sectors, I/F 254.
+   - `SAVE RD.PROG`, `reset`, `OLD RD.PROG`. Expected: it loads. `CALL PART(32,64,0)` gives SYNTAX ERROR.
+   - `CALL RDTEST` (about 30 seconds at Maximum speed). Expected: GOOD RAM BANK 0 to 3.
+   - `carts/LANGUAGE/ASM/supersp2myxbii.rpk`, `XBII212.DSK` in DSK1, choice 3. Expected: MYARC BASIC V2.12. `save_state` there, change the DSR, `load_state`: back in it, with DSR myarc.
+9. Quit, take `F-XB212.ROM` out of the folder, launch. Expected: DSR dskx, and Myarc RAM disk greyed out in the picker.
 
 ## Horizon
 

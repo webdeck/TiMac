@@ -58,7 +58,7 @@ No schematic, emulator or published map exists. The model comes from the user's 
 
 ## Foundation 128K
 
-From the manual (`manuals/HARDWARE/MEMORY/foundation 128k card doc.pdf`) and two DSR dumps, `foundation_dskx.bin` and `foundation.bin` (`docs/roms.md`; `FoundationMemory.dsr` prefers the first); MAME has no such card.
+From the manual (`manuals/HARDWARE/MEMORY/foundation 128k card doc.pdf`) and three DSRs, `foundation_dskx.bin`, `foundation.bin` and `F-XB212.ROM` (`docs/roms.md`). `FoundationMemory.versions` lists them; Settings > Memory's Foundation DSR picker (`FoundationMemVersion`: `dskx`, `mem96` or `myarc`) chooses, and the first one found is used when that one is missing; MAME has no such card.
 
 - Chosen in the Memory Expansion picker (Foundation 128K, `FoundationMemEnabled`), exclusive with the others. The DSR has CRU >1E00 built in, so there is no address choice, and it clashes with anything else there.
 - **CRU:** bit 0 the DSR ROM, bits 1 (worth 1) and 2 (worth 2) the bank. The DSR's `LDCR R3,2` at >43EE, base >1E02, has the same order. A reset selects bank 0.
@@ -68,7 +68,11 @@ From the manual (`manuals/HARDWARE/MEMORY/foundation 128k card doc.pdf`) and two
   - Its own code and data are at >E000–FFFF in bank 3, copied there when >E100 isn't >AA55; `MEMINIT` clears that word.
   - It checks record numbers against 32K for `MEM96C`, though that has 24K, and against 90112 bytes for `MEM96`. So a record past the end can overwrite the DSR's code and crash the console (`MEM96C`, 128-byte record 192). That is the ROM.
   - `DSKX` is in its device list but has no working code: `LOAD` and `SAVE` go to the error exit at >4474, and its size table entry is missing.
-  - >5080–58A3 is similar to code in Myarc's 512K DSR, and nothing in the headers points to it.
+  - >5080–58A3 is a leftover: byte for byte the same as `F-XB212.ROM` there, and nothing in the headers points to it.
+- **DSR `F-XB212.ROM`:** Myarc's 512K DSR changed for this card: CRU >1E00, two bank bits, 96K past the console's 32K. `manuals/HARDWARE/MEMORY/F-XB212.asm` assembles to it (`xas99.py -R -b`, then pad with >FF to 8K).
+  - `CALL PART(os,rd,ps)`: `os` is 32 or 128, and `os` past its first 32K, `rd` and `ps` must add up to 96 (`CALL PART(32,64,32)`); other totals give SYNTAX ERROR. Then `RD.name` is a RAM disk with programs and data files, and `CALL RDDIR` lists it. Files survive a reset. `CALL RDTEST` tests all four banks and erases them.
+  - The spooler's names (`SP`, `SPPIO`) are in the ROM but not linked into its device list, so its share of the RAM does nothing. `EMDK` and `ABSP` are untested, and so is whether `VOL` renames the disk.
+  - Myarc Extended BASIC II 2.12 (`XBII212.DSK`) runs from it: a SuperSpace cartridge (`supersp2myxbii.rpk`) adds "128K BYTE O.S." to the menu. Once loaded it stays in the card's RAM over a reset. 2.11 is untested.
 - `foundation_M21.bin`, found with it, is Myarc's `myarc512k_xb2_dsr.bin`.
 
 ## Horizon RAMdisk 4000B
