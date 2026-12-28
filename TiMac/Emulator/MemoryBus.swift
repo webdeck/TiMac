@@ -1337,6 +1337,19 @@ class MemoryBus {
         }
     }
     
+    /// How long the console's GROMs hold a TMS9900 with READY: until the `clocks`th tick of their own clock
+    /// (3.579545 MHz / 8) after they're selected, as in MAME's tmc0430.cpp. The bus's four wait states, already
+    /// counted, overlap the last two cycles.
+    /// shortcut: the access is placed as if the other operand were a register, so an instruction using two GROM
+    /// ports (CB @>9800,@>9800) is a few cycles off; pass the operand's position if one ever matters.
+    private func gromWaitCycles(_ instruction: TMS9900Instruction, isRead: Bool, clocks: Int = 4) -> Int {
+        // The two clocks line up again every 24,000,000 CPU cycles
+        let now = Int(CassettePort.shared.cycles % 24_000_000)
+        let selected = now + instruction.cycles - 4 - (isRead ? 10 : 2)
+        let tick = selected * 3_579_545 / 24_000_000 + clocks
+        return (tick * 24_000_000 + 3_579_544) / 3_579_545 - selected - 2
+    }
+
     private func readGROM(_ address: UInt16, instruction: TMS9900Instruction? = nil) -> UInt8 {
         if (UndoLog.shared.isOn) { logGROMState() }
         gromAddressChanging = false // Reading resets address setting
@@ -1351,7 +1364,7 @@ class MemoryBus {
             // Destroys the current GROM address in the process
             gromAddress = UInt16(gromAddress << 8) | UInt16(gromAddress & UInt16(0x00ff))
             if let instr = instruction {
-                instr.cycles += 13
+                instr.cycles += gromWaitCycles(instr, isRead: true)
             }
             return gromCardRead(address) ?? result
         }
@@ -1385,7 +1398,7 @@ class MemoryBus {
             gromCurrentByteAddress = gromAddress
             advanceGromAddress()
             if let instr = instruction {
-                instr.cycles += 19
+                instr.cycles += gromWaitCycles(instr, isRead: true)
             }
             return result
         }
@@ -1624,11 +1637,11 @@ class MemoryBus {
                 gromCurrentByteAddress = gromAddress
                 advanceGromAddress()
                 if let instr = instruction {
-                    instr.cycles += 21  // second write is more expensive
+                    instr.cycles += gromWaitCycles(instr, isRead: false, clocks: 3)
                 }
             }
             else if let instr = instruction {
-                instr.cycles += 15  // first write is less expensive
+                instr.cycles += gromWaitCycles(instr, isRead: false)
             }
             gromAddressChanging = !gromAddressChanging
         }
@@ -1636,7 +1649,7 @@ class MemoryBus {
             // Write GROM data
             gromAddressChanging = false
             if let instr = instruction {
-                instr.cycles += 22
+                instr.cycles += gromWaitCycles(instr, isRead: false)
             }
             // The address register runs one byte ahead (prefetch), so the write goes to the byte
             // behind it: right after the address is set, that's the address itself (GRAM, MAME gromemu)
