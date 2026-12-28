@@ -5,7 +5,7 @@
 //  Cartridge boards whose >6000->7FFF decode is more than address-latched ROM paging:
 //  cartridge RAM, banks latched from the written data or through the CRU, and split ROM windows.
 //  Each follows the matching board in MAME's ti99 gromport cartridges.cpp (Michael Zapf), except
-//  BinRAMBoard, which follows the FinalGROM 99.
+//  BinRAMBoard, which follows the FinalGROM 99, and MiniwriterBoard, worked out from its ROM.
 //
 
 import Foundation
@@ -696,6 +696,48 @@ final class BinRAMBoard: CartridgeBoard {
             rows.append(ModuleInfoRow(label: "RAM bank", value: "\(ramPage) of \(romBankCount)"))
         }
         return rows
+    }
+}
+
+
+/// DataBioTics' Miniwriter: an 8K ROM and, on the III+, a parallel port to a printer. The Miniwriter II has the
+/// same software without the port, which it notices by reading the ROM's >FAFA at >7FFC. So the port shows
+/// only while it's connected to something; otherwise this is a Miniwriter II. Not in MAME (docs/cartridges.md).
+final class MiniwriterBoard: CartridgeBoard {
+    /// MOV @>7FFC,R0 / CI R0,>FAFA: the software's test for the port, in every version
+    private static let portTest = Data([0xc0, 0x20, 0x7f, 0xfc, 0x02, 0x80, 0xfa, 0xfa])
+    private static let statusOffset = 0x1ffc
+    private static let dataOffset = 0x1ffe
+
+    private var lastByte: UInt8?
+    private var hasPort: Bool { SerialPorts.miniwriter.isConnected }
+
+    /// nil for any other cartridge
+    init?(image: Data) {
+        guard image.count == Module.bankSize, image.range(of: Self.portTest) != nil else { return nil }
+        super.init(rom: image, ram: nil, bankSize: Module.bankSize, maxBanks: 1)
+    }
+
+    override func readByte(_ offset: Int) -> UInt8 {
+        // Bit 7 (the lowest) is the printer's busy line; the other bits aren't known. Bytes queue on the Mac, so it's never busy
+        return offset == Self.statusOffset && hasPort ? 0 : romByte(offset)
+    }
+
+    override func writeByte(_ offset: Int, _ value: UInt8) {
+        if (offset == Self.dataOffset && hasPort) {
+            lastByte = value
+            SerialPorts.miniwriter.transmit(value)
+        }
+    }
+
+    /// Call with the CPU lock held.
+    var portRows: [ModuleInfoRow] {
+        return [ModuleInfoRow(label: "Parallel port", value: hasPort ? "connected, status >\(readByte(Self.statusOffset).hex()) at >7FFC" : "not connected"),
+                ModuleInfoRow(label: "Last byte sent", value: lastByte.map { ">\($0.hex())" } ?? "none")]
+    }
+
+    override func inspectionStateRows() -> [ModuleInfoRow] {
+        return portRows
     }
 }
 

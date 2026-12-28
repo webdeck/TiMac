@@ -222,7 +222,9 @@ private struct SerialTerminalTab: View {
                     typed = ""
                 }
             }
-            Text("Shows what the TI sent; what you type goes to the TI as if from the other end of the line.")
+            .disabled(model.port.card == nil)
+            Text(model.port.card == nil ? "Shows what the TI sent; the Miniwriter III+'s port only sends."
+                 : "Shows what the TI sent; what you type goes to the TI as if from the other end of the line.")
                 .font(.caption).foregroundStyle(.secondary)
         }
     }
@@ -233,7 +235,7 @@ private struct SerialRegistersTab: View {
 
     var body: some View {
         if model.registerRows.isEmpty {
-            Text("Card \(model.port.card + 1) isn't fitted (Settings > Emulator).").foregroundStyle(.secondary)
+            Text(model.port.card.map { "Card \($0 + 1) isn't fitted (Settings > Emulator)." } ?? "The Miniwriter III+ isn't inserted.").foregroundStyle(.secondary)
         } else {
             Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 16, verticalSpacing: 6) {
                 ForEach(model.registerRows) { row in

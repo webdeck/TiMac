@@ -89,6 +89,12 @@ TiMac also supports these extended .rpk formats:
 
 TiMac also includes a Quick Look extension for the Finder.  If you select a cartridge image in the Finder and press the space bar, it will show the details of the cartridge board and its contents.
 
+### Miniwriter III+
+
+DataBioTics' Miniwriter III+ is a word processor cartridge with a parallel printer port of its own, so it prints without an RS232/PIO card.  Open its 8K ROM image (`.bin` or `.rpk`), then connect **Miniwriter PIO** in **Window** > **Serial Explorer**, for example to the emulated printer (see **RS232/PIO Cards** for the choices).  Press `CTRL 3` to print the text through the port.
+
+The Miniwriter II has the same software without the port, and TiMac can't tell their images apart.  With nothing connected to **Miniwriter PIO**, the title says MINIWRITER II and `CTRL 3` does nothing; connect the port before starting the cartridge to see MINIWRITER III.  The port only sends.
+
 ### FinalGROM99
 
 Alternatively, TiMac includes support to emulate the popular **FinalGROM99** cartridge.
@@ -821,7 +827,7 @@ If the SuperAMS, the Myarc card, the CorComp card, the Foundation card or the Ho
 
 ### Serial Explorer
 
-**Window** > **Serial Explorer** (`⌥⇧⌘R`) shows one port of the RS232/PIO cards at a time; pick it with **Port**.  The top shows what the port is connected to, how many bytes have gone each way, and the format the TI set (for example `9615 7O1`: the TMS9902's nearest rate to 9600, 7 data bits, odd parity, 1 stop bit).  **Connect to** changes the connection (see **RS232/PIO Cards**): choose the kind and its files, device, host or printer, then click **Connect**.  **Disconnect** frees the port; a null modem's other port is freed too.
+**Window** > **Serial Explorer** (`⌥⇧⌘R`) shows one port of the RS232/PIO cards, or the Miniwriter III+ cartridge's (**Miniwriter PIO**), at a time; pick it with **Port**.  The top shows what the port is connected to, how many bytes have gone each way, and the format the TI set (for example `9615 7O1`: the TMS9902's nearest rate to 9600, 7 data bits, odd parity, 1 stop bit).  **Connect to** changes the connection (see **RS232/PIO Cards**): choose the kind and its files, device, host or printer, then click **Connect**.  **Disconnect** frees the port; a null modem's other port is freed too.
 - **Log**: the last 4,096 bytes, as hex and text.  **TX** is from the TI, **RX** is to the TI.  The TI's RS232 DSR echoes what it receives, so input shows up both ways.  **Pause**, **Clear**, and **Export…** (the last 64K bytes, as text).
 - **Terminal**: what the TI sent, as a terminal would show it.  Type a line and press Return to send it to the TI, ending with a carriage return.
 - **Registers**: the port's TMS9902 (control, rates, interval, buffers, error flags, RTS/CTS/DSR, interrupts, which register the next CRU write loads) or the PIO's latches and handshake lines.

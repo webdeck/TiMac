@@ -7,6 +7,7 @@ In-app tests, run by hand or with the computer-use tools against a built TiMac (
 | `9901-mask-writes/` | 9901 writes to CRU bits 1–15 set masks only, never the shared P pins (`docs/interrupts.md`) |
 | `ti-acid/` | The TI-ACID cartridge's 194 CPU, 9901, GROM, VDP, SAMS and speech checks, with the failures expected on each VDP (`docs/interrupts.md`, `docs/console-vdp.md`) |
 | `bin-cartridges/` | `.bin` cartridges: C/D/G sets, bank order, cartridge RAM kept, folder access, headerless files (`docs/cartridges.md`) |
+| `miniwriter/` | Miniwriter III+ cartridge's parallel port: II or III title, printing from every version, PDF, null modem, saved state (`docs/cartridges.md`) |
 | `bug-report/` | Help > Report a Bug…: required fields, zip contents, SHA-1, home folder redacted, state reloads (`docs/bug-reports.md`) |
 | `breakpoints-export-import/` | Breakpoints window Export… and Import…: round trip, replace, bad file (`docs/breakpoints.md`) |
 | `gpl-disassembly/` | GPL disassembly in the GROM Explorer and the Module Explorer's GROM banks; TMS9900 for ROM banks; the disassembly arrows (`docs/ui.md`) |

@@ -44,7 +44,7 @@ struct SerialConnection: Codable, Equatable {
     var handshake: Bool? = nil
     var host: String? = nil
     var port: Int? = nil
-    /// Null modem: the other port's index (0-5)
+    /// Null modem: the other port's index (0-6)
     var peer: Int? = nil
     /// Printer: a Mac printer's name, or nil to save PDFs
     var printerName: String? = nil
@@ -85,7 +85,7 @@ enum SerialConnections {
     private static func key(_ index: Int) -> String { "\(defaultsPrefix)\(index)" }
 
     /// The last error per port, for the explorer
-    private(set) static var errors: [String?] = Array(repeating: nil, count: 6)
+    private(set) static var errors: [String?] = Array(repeating: nil, count: SerialPorts.all.count)
     /// Bumped on every change, so views refresh
     private(set) static var generation = 0
 
@@ -105,7 +105,7 @@ enum SerialConnections {
 
     /// At launch: reopens every saved connection; failures are shown in the explorer.
     static func restoreAll() {
-        for index in 0..<6 where saved(index).kind != .none {
+        for index in SerialPorts.all.indices where saved(index).kind != .none {
             // A null modem's other end opens with it
             if (saved(index).kind == .nullModem), let peer = saved(index).peer, peer < index { continue }
             _ = try? connect(index, saved(index))
@@ -196,7 +196,7 @@ enum SerialConnections {
             guard let p = c.port else { throw SerialConnectionError.message("Enter a port to listen on.") }
             return TCPEndpoint(listenPort: p)
         case .nullModem:
-            guard let peer = c.peer, peer != port.index, (0..<6).contains(peer) else {
+            guard let peer = c.peer, peer != port.index, SerialPorts.all.indices.contains(peer) else {
                 throw SerialConnectionError.message("Choose another port.")
             }
             guard SerialPorts.all[peer].isParallel == port.isParallel else {

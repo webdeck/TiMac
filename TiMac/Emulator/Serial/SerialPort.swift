@@ -2,8 +2,8 @@
 //  SerialPort.swift
 //  TiMac
 //
-//  One of the six ports of the two RS232/PIO cards (RS232/1-4, PIO/1-2) and what it's connected to
-//  on the Mac. The card calls it on the CPU thread; endpoints call it on their own queues.
+//  One of the six ports of the two RS232/PIO cards (RS232/1-4, PIO/1-2), or the Miniwriter III+
+//  cartridge's, and what it's connected to on the Mac. The card calls it on the CPU thread; endpoints call it on their own queues.
 //
 
 import Foundation
@@ -53,17 +53,18 @@ extension SerialEndpoint {
 }
 
 final class SerialPort {
-    /// 0-5: card 1's RS232/1, RS232/2, PIO/1, then card 2's RS232/3, RS232/4, PIO/2
+    /// 0-5: card 1's RS232/1, RS232/2, PIO/1, then card 2's RS232/3, RS232/4, PIO/2; 6: the Miniwriter III+'s
     let index: Int
     /// What the TI calls it. The DSR numbers ports by the order it finds the cards, so with card 1
     /// not fitted, card 2's ports are RS232/1, RS232/2 and PIO/1 (docs/rs232.md)
     var name: String {
+        guard let card else { return "Miniwriter PIO" }
         let n = (card == 1 && !SerialPorts.cardFitted[0]) ? index - 3 : index
         return n % 3 == 2 ? "PIO/\(n / 3 + 1)" : "RS232/\(n / 3 * 2 + n % 3 + 1)"
     }
-    var isParallel: Bool { index % 3 == 2 }
-    /// 0 or 1: the card at >1300 or >1500
-    var card: Int { index / 3 }
+    var isParallel: Bool { card == nil || index % 3 == 2 }
+    /// 0 or 1: the card at >1300 or >1500; nil for the Miniwriter III+, whose port only sends
+    var card: Int? { index < 6 ? index / 3 : nil }
 
     static let logCapacity = 65536
 
@@ -163,7 +164,7 @@ final class SerialPort {
 
     /// Bytes for the TI (from an endpoint, the terminal or MCP).
     func receive(_ data: Data) {
-        guard !data.isEmpty else { return }
+        guard !data.isEmpty, card != nil else { return }
         lock.withLock { input.append(contentsOf: data) }
     }
 
@@ -238,9 +239,10 @@ final class SerialPort {
     }
 }
 
-/// The six ports, whether or not their card is fitted.
+/// The cards' six ports and the Miniwriter III+'s, whether or not they're fitted.
 enum SerialPorts {
-    static let all: [SerialPort] = (0..<6).map { SerialPort(index: $0) }
+    static let all: [SerialPort] = (0..<7).map { SerialPort(index: $0) }
+    static var miniwriter: SerialPort { all[6] }
 
     /// Which cards are fitted; set by `MemoryBus.fitMemoryCards()`, read for the ports' names
     static var cardFitted = [false, false]
@@ -248,15 +250,19 @@ enum SerialPorts {
     static var isNanoPEB = false
     /// Why the TI has no such port now, for the port lists; "" for one it has
     static func missingNote(_ port: SerialPort) -> String {
+        guard let card = port.card else {
+            return MemoryBus.shared.module?.board is MiniwriterBoard ? "" : " (cartridge not inserted)"
+        }
         if (isNanoPEB && (1...2).contains(port.index)) { return " (not on the nanoPEB)" }
-        return cardFitted[port.card] ? "" : " (card \(port.card + 1) not fitted)"
+        return cardFitted[card] ? "" : " (card \(card + 1) not fitted)"
     }
 
     /// "RS232/1", "rs232/3", "PIO/2", "PIO" (= PIO/1), "RS232" (= RS232/1), as the TI names them
-    /// (a fitted card's port first), or 1-6 for the ports in card order
+    /// (a fitted card's port first), 1-6 for the ports in card order, or "Miniwriter PIO"
     static func named(_ name: String) -> SerialPort? {
         var key = name.uppercased().replacingOccurrences(of: " ", with: "")
         if let n = Int(key), (1...6).contains(n) { return all[n - 1] }
+        if (key.hasPrefix("MINIWRITER")) { return miniwriter }
         if (key == "RS232") { key = "RS232/1" }
         if (key == "PIO") { key = "PIO/1" }
         return all.first { $0.name == key && missingNote($0).isEmpty } ?? all.first { $0.name == key }

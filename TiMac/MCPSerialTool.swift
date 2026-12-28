@@ -2,7 +2,7 @@
 //  MCPSerialTool.swift
 //  TiMac
 //
-//  The MCP server's `serial` tool: the RS232/PIO cards, their ports' Mac connections, traffic
+//  The MCP server's `serial` tool: the RS232/PIO cards, the Miniwriter III+, their ports' Mac connections, traffic
 //  and the emulated printer.
 //
 
@@ -11,11 +11,15 @@ import AppKit
 extension MCPTools {
     /// One port's lines for `state`
     static func serialPortText(_ port: SerialPort) -> String {
-        let card = MemoryBus.shared.rs232Cards[port.card]
         var lines = ["\(port.name): \(SerialConnections.saved(port.index).summary)"]
         if let status = port.endpointStatus { lines.append("  status: \(status)") }
         if let error = SerialConnections.errors[port.index] { lines.append("  error: \(error)") }
         lines.append("  bytes logged \(port.logSnapshot().total), waiting for the TI \(port.pendingInputCount)")
+        guard let cardIndex = port.card else {
+            let rows = TMS9900CPU.shared.synchronized { (MemoryBus.shared.module?.board as? MiniwriterBoard)?.portRows ?? [] }
+            return (lines + rows.map { "  \($0.label): \($0.value)" }).joined(separator: "\n")
+        }
+        let card = MemoryBus.shared.rs232Cards[cardIndex]
         guard card.isEnabled else { return lines.joined(separator: "\n") }
         let detail: String = TMS9900CPU.shared.synchronized {
             if (port.isParallel) {
@@ -42,6 +46,9 @@ extension MCPTools {
             text.append((card.isNanoPEB ? "nanoPEB serial port" : card.title) + " at \(base): " + (card.isEnabled ? "fitted" + (card.isLEDOn ? ", LED on" : "") : "not fitted"))
             for port in card.ports where !(card.isNanoPEB && port.index > 0) { text.append(serialPortText(port)) }
         }
+        let miniwriter = SerialPorts.miniwriter
+        text.append("Miniwriter III+ cartridge: " + (SerialPorts.missingNote(miniwriter).isEmpty ? "inserted" : "not inserted"))
+        text.append(serialPortText(miniwriter))
         if !RS232Card.hasROM { text.append("\(BIOSStore.ROMSet.rs232.zipName) is not in the ROMs folder") }
         return text.joined(separator: "\n")
     }
@@ -109,7 +116,7 @@ extension MCPTools {
         name: "serial",
         description: """
             The RS232/PIO cards: card 1 at CRU >1300 (ports RS232/1, RS232/2, PIO/1), card 2 at >1500 (RS232/3, RS232/4, \
-            PIO/2). action state (default): which cards are fitted, each port's connection and status, its TMS9902 \
+            PIO/2), and the Miniwriter III+ cartridge's output-only port (Miniwriter PIO). action state (default): which cards are fitted, each port's connection and status, its TMS9902 \
             (baud and format, registers, flags) or PIO latch. set card (1 or 2) enabled, and/or type ti, corcomp or myarc for both cards (resets the console without asking). \
             connect port kind: file (output and/or input; append, default true), pipe (output and/or input FIFO, made if \
             missing), device (path /dev/cu.*; handshake true passes its CTS to the TI), tcp_connect (host, tcp_port), tcp_listen (tcp_port), null_modem (peer port), \
@@ -126,7 +133,7 @@ extension MCPTools {
                 "card": ["type": "integer", "description": "set: 1 (>1300) or 2 (>1500)"],
                 "enabled": ["type": "boolean"],
                 "type": ["type": "string", "enum": RS232Card.Make.allCases.map(\.rawValue), "description": "set: both cards' make"],
-                "port": ["type": "string", "description": "RS232/1-4, PIO/1-2 (or PIO, RS232)"],
+                "port": ["type": "string", "description": "RS232/1-4, PIO/1-2 (or PIO, RS232), Miniwriter PIO"],
                 "kind": ["type": "string", "enum": ["none", "file", "pipe", "device", "tcp_connect", "tcp_listen", "null_modem", "loopback", "printer"]],
                 "output": ["type": "string"], "input": ["type": "string"], "append": ["type": "boolean"],
                 "path": ["type": "string", "description": "device path"],
@@ -181,7 +188,7 @@ extension MCPTools {
                 return
             }
             guard let portName = arguments["port"] as? String, let port = SerialPorts.named(portName) else {
-                reply(text("port must be RS232/1-4 or PIO/1-2"), true)
+                reply(text("port must be RS232/1-4, PIO/1-2 or Miniwriter PIO"), true)
                 return
             }
             let index = port.index
@@ -229,6 +236,10 @@ extension MCPTools {
                 MainActor.assumeIsolated { SerialConnections.disconnect(index) }
                 reply(text("\(port.name) disconnected"), false)
             case "send":
+                guard port.card != nil else {
+                    reply(text("\(port.name) only sends"), true)
+                    return
+                }
                 guard let data = serialBytes(arguments) else {
                     reply(text("send needs text or hex"), true)
                     return

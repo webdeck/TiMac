@@ -68,6 +68,8 @@ class Module {
          board: CartridgeBoard? = nil, displayName: String? = nil) {
         self.baseFilename = baseFilename
         self.sourceURL = sourceURL
+        // No layout says a Miniwriter has a parallel port, so its ROM does
+        let board = board ?? romImage.flatMap { MiniwriterBoard(image: $0) }
         self.board = board
         self.displayName = "\(baseFilename)*"
         

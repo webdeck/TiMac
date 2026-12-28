@@ -157,7 +157,12 @@ final class SerialViewModel: RefreshableViewModel {
     }
 
     private func refreshRegisters() {
-        let card = MemoryBus.shared.rs232Cards[port.card]
+        guard let cardIndex = port.card else {
+            let rows = TMS9900CPU.shared.synchronized { (MemoryBus.shared.module?.board as? MiniwriterBoard)?.portRows ?? [] }
+            update(\.registerRows, to: rows.map { SerialRegisterRow(name: $0.label, value: $0.value) })
+            return
+        }
+        let card = MemoryBus.shared.rs232Cards[cardIndex]
         guard card.isEnabled else {
             update(\.registerRows, to: [])
             return
