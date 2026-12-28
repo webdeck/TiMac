@@ -1424,7 +1424,7 @@ class MemoryBus {
         case let card as CF7Card: return card.adapter.name
         case let card as RS232Card where card.isNanoPEB: return "nanoPEB RS232"
         case is PCodeCard: return "P-Code card"
-        case let card as RS232Card: return "\(card.isCorComp ? "CorComp " : "")RS232/PIO card \(card.cardIndex + 1)"
+        case let card as RS232Card: return card.title
         case is ThermalPrinter: return "Thermal Printer"
         case is HexbusInterface: return "Hexbus Interface"
         case is HostDevicesCard: return "CLIP and CLOCK"

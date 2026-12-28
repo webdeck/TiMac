@@ -5,7 +5,8 @@
 //  The TI RS232/PIO card, ported from MAME's src/devices/bus/ti99/peb/ti_rs232.cpp (LGPL-2.1+,
 //  copyright Michael Zapf). Two cards fit: the first at CRU >1300 (RS232/1, RS232/2, PIO/1), the
 //  second at >1500 (RS232/3, RS232/4, PIO/2); the same DSR ROM names its ports by its CRU base.
-//  CorComp's card (not in MAME) differs in its PIO wiring, worked out from its DSR: docs/rs232.md.
+//  CorComp's and Myarc's cards (not in MAME) differ in their PIO wiring, worked out from their DSRs:
+//  docs/rs232.md.
 //
 
 import Foundation
@@ -16,12 +17,23 @@ final class RS232Card: DSRMemoryPool, TMS9902Host {
     static let cruBases: [UInt16] = [0x1300, 0x1500]
     static let enabledKeys = ["RS232Card1Enabled", "RS232Card2Enabled"]
 
-    /// Both cards are CorComp's instead of TI's
-    static let corcompKey = "RS232CardCorComp"
-    static var hasCorCompROM: Bool { BIOSStore.shared.data(.corcompRS232DSR) != nil }
-    static var hasTIROM: Bool { BIOSStore.shared.data(.rs232DSR) != nil }
+    /// Whose cards they are, both of them
+    enum Make: String, CaseIterable, Identifiable {
+        case ti, corcomp, myarc
+
+        var id: String { rawValue }
+        var name: String { self == .ti ? "TI" : self == .corcomp ? "CorComp" : "Myarc" }
+        /// Its DSR, the first one that's in the ROMs folder
+        var dsr: BIOSStore.ROM? {
+            let roms: [BIOSStore.ROM] = self == .ti ? [.rs232DSR] : self == .corcomp ? [.corcompRS232DSR]
+                                                                 : [.myarcRS232DijitDSR, .myarcRS232DSR]
+            return roms.first { BIOSStore.shared.data($0) != nil }
+        }
+    }
+
+    static let makeKey = "RS232CardType"
     /// The chosen type of card has its DSR
-    static var hasROM: Bool { SettingsModel.getRS232CorComp() || hasTIROM }
+    static var hasROM: Bool { SettingsModel.getRS232Make().dsr != nil }
 
     /// 0 (>1300) or 1 (>1500)
     let cardIndex: Int
@@ -42,12 +54,15 @@ final class RS232Card: DSRMemoryPool, TMS9902Host {
     /// the interrupt and the other latch bits go nowhere (nanoPEB_SIO.vhdl). See docs/cf7.md
     var isNanoPEB = false
 
-    /// CorComp's card: the PIO's output byte is CRU bits 8 (high) to 15 (low) and its handshake in bit 22
-    private(set) var isCorComp = false
+    /// CorComp's: the PIO's output byte is CRU bits 8 (high) to 15 (low) and its handshake in bit 22.
+    /// Myarc's: handshake in is bit 0, out is bit 1, the direction bit 2 and the LED bit 3 (0 = on).
+    private(set) var make = Make.ti
+    /// "CorComp RS232/PIO card 1"; TI's has no maker's name
+    var title: String { (make == .ti ? "" : make.name + " ") + "RS232/PIO card \(cardIndex + 1)" }
 
-    var pioDirectionIn: Bool { latch & 0x02 != 0 }
-    var pioHandshakeOut: Bool { latch & 0x04 != 0 }
-    var isLEDOn: Bool { latch & 0x80 != 0 }
+    var pioDirectionIn: Bool { latch & (make == .myarc ? 0x04 : 0x02) != 0 }
+    var pioHandshakeOut: Bool { latch & (make == .myarc ? 0x02 : 0x04) != 0 }
+    var isLEDOn: Bool { make == .myarc ? latch & 0x08 == 0 : latch & 0x80 != 0 }
 
     init(cardIndex: Int) {
         self.cardIndex = cardIndex
@@ -63,11 +78,11 @@ final class RS232Card: DSRMemoryPool, TMS9902Host {
     }
 
     func loadDSR() {
-        isCorComp = !isNanoPEB && SettingsModel.getRS232CorComp()
+        make = isNanoPEB ? .ti : SettingsModel.getRS232Make()
         if (isNanoPEB) {
             loadBIOSROM(.nanoPEBROM, from: 0x4000, count: 0x1000, fill: 0xff)
         } else {
-            loadBIOSROM(isCorComp ? .corcompRS232DSR : .rs232DSR, count: 0x1000, fill: 0xff)
+            loadBIOSROM(make.dsr ?? .rs232DSR, count: 0x1000, fill: 0xff)
         }
     }
 
@@ -81,7 +96,8 @@ final class RS232Card: DSRMemoryPool, TMS9902Host {
     override func readCRUBit(_ cruAddress: UInt16) -> Bool? {
         let bit = Int(cruAddress & 0x7f)
         if (isNanoPEB && bit & 0x60 != 0x20) { return bit == 0 ? latch & 0x01 != 0 : nil }
-        if (isCorComp && (8..<0x20).contains(bit)) { return bit == 22 ? pollPIOHandshake() : nil }
+        if (make == .corcomp && (8..<0x20).contains(bit)) { return bit == 22 ? pollPIOHandshake() : nil }
+        if (make == .myarc && bit < 0x20) { return bit == 0 ? pollPIOHandshake() : nil }
         switch bit & 0x60 {
         case 0x00:
             switch bit & 7 {
@@ -108,7 +124,8 @@ final class RS232Card: DSRMemoryPool, TMS9902Host {
             if (n == 1) { updateInterrupt() }
             return
         }
-        if (isCorComp && (8..<0x20).contains(n)) {
+        if (make == .myarc && (8..<0x20).contains(n)) { return }
+        if (make == .corcomp && (8..<0x20).contains(n)) {
             guard n < 16 else { return }
             let mask = UInt8(0x80) >> (n - 8)
             pioOutBuffer = bit ? pioOutBuffer | mask : pioOutBuffer & ~mask
@@ -132,6 +149,10 @@ final class RS232Card: DSRMemoryPool, TMS9902Host {
         let old = latch
         if (value) { latch |= UInt8(1) << q } else { latch &= ~(UInt8(1) << q) }
         guard latch != old else { return }
+        if (make == .myarc) {
+            if (q == 1) { pioHandshakeOutChanged() }
+            return
+        }
         switch q {
         // Back to output after reading: the line's idle state is low again
         case 1: if (!pioDirectionIn && pioHandshakeOut) { pioHandshakeIn = false }
@@ -145,12 +166,16 @@ final class RS232Card: DSRMemoryPool, TMS9902Host {
         if (isNanoPEB && !(0x20...0x3f).contains(bit)) {
             return bit == 0 ? "card select (ROM at >4000)" : bit == 1 ? "interrupt enable" : nil
         }
+        if (make == .myarc && bit < 0x20) {
+            return bit < 4 ? ["card select (ROM at >4000, PIO at >5A00; in: PIO handshake in)", "PIO handshake out",
+                              "PIO direction in", "LED (0 = on)"][bit] : nil
+        }
         switch bit {
         case 0: return "card select (ROM at >4000, PIO at >5000)"
         case 1: return "PIO direction in"
-        case 2: return isCorComp ? "PIO handshake out" : "PIO handshake out (in: handshake in)"
-        case 8...15 where isCorComp: return "PIO data bit \(15 - bit) out"
-        case 22 where isCorComp: return "PIO handshake in"
+        case 2: return make == .corcomp ? "PIO handshake out" : "PIO handshake out (in: handshake in)"
+        case 8...15 where make == .corcomp: return "PIO data bit \(15 - bit) out"
+        case 22 where make == .corcomp: return "PIO handshake in"
         case 3: return "PIO spare"
         case 4: return "flag 0"
         case 5: return "CTS out, \(ports[0].name) (0 = asserted)"
@@ -195,7 +220,7 @@ final class RS232Card: DSRMemoryPool, TMS9902Host {
         if (address & 1 == 0) { setWord(address, UInt16(value) << 8) }
     }
 
-    override func isWritable(_ address: UInt16) -> Bool { address & 0x1000 != 0 && !isNanoPEB && !isCorComp }
+    override func isWritable(_ address: UInt16) -> Bool { address & 0x1000 != 0 && !isNanoPEB && make != .corcomp }
 
     override func heatOffset(_ address: UInt16) -> Int? {
         address & 0x1000 == 0 ? Int(address & 0x0fff) : nil
@@ -238,10 +263,14 @@ final class RS232Card: DSRMemoryPool, TMS9902Host {
     /// other end has a byte), but before sending it waits for a low one. With the port idle and input
     /// waiting, polls alternate, so a program can do either.
     private func pollPIOHandshake() -> Bool {
-        if (pioDirectionIn) {
-            if (!pioHandshakeOut && pioHandshakeIn) { takePIOInput() }
-        } else if (pioHandshakeOut) {
-            pioHandshakeIn = !pioHandshakeIn && ports[2].pendingInputCount > 0
+        // Myarc's port idles with the direction in, and its DSR sends without an answer, so with nothing
+        // connected the line stays high (busy)
+        let isIdle = pioHandshakeOut && (make == .myarc || !pioDirectionIn)
+        if (isIdle) {
+            pioHandshakeIn = make == .myarc && !ports[2].isConnected && ports[2].pendingInputCount == 0
+                || !pioHandshakeIn && ports[2].pendingInputCount > 0
+        } else if (pioDirectionIn && !pioHandshakeOut && pioHandshakeIn) {
+            takePIOInput()
         }
         return pioHandshakeIn
     }
@@ -276,7 +305,7 @@ final class RS232Card: DSRMemoryPool, TMS9902Host {
         let u = uarts[i]
         ports[i].setLineSettings(SerialLineSettings(baud: u.receiveBaud, dataBits: u.dataBits, parity: u.parity,
                                                     stopBits: u.stopBits, rts: u.RTSout, isBreak: u.BRKout,
-                                                    ctsOut: latch & (i == 0 ? 0x20 : 0x40) == 0))
+                                                    ctsOut: make == .myarc || latch & (i == 0 ? 0x20 : 0x40) == 0))
     }
 
     func uartInterrupt(_ uart: TMS9902, asserted: Bool) {

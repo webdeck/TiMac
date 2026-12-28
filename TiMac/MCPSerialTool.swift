@@ -39,7 +39,7 @@ extension MCPTools {
         var text: [String] = []
         for card in MemoryBus.shared.rs232Cards {
             let base = String(format: ">%04X", RS232Card.cruBases[card.cardIndex])
-            text.append((card.isNanoPEB ? "nanoPEB serial port" : "\(card.isCorComp ? "CorComp " : "")RS232/PIO card \(card.cardIndex + 1)") + " at \(base): " + (card.isEnabled ? "fitted" + (card.isLEDOn ? ", LED on" : "") : "not fitted"))
+            text.append((card.isNanoPEB ? "nanoPEB serial port" : card.title) + " at \(base): " + (card.isEnabled ? "fitted" + (card.isLEDOn ? ", LED on" : "") : "not fitted"))
             for port in card.ports where !(card.isNanoPEB && port.index > 0) { text.append(serialPortText(port)) }
         }
         if !RS232Card.hasROM { text.append("\(BIOSStore.ROMSet.rs232.zipName) is not in the ROMs folder") }
@@ -110,7 +110,7 @@ extension MCPTools {
         description: """
             The RS232/PIO cards: card 1 at CRU >1300 (ports RS232/1, RS232/2, PIO/1), card 2 at >1500 (RS232/3, RS232/4, \
             PIO/2). action state (default): which cards are fitted, each port's connection and status, its TMS9902 \
-            (baud and format, registers, flags) or PIO latch. set card (1 or 2) enabled, and/or type ti or corcomp for both cards (resets the console without asking). \
+            (baud and format, registers, flags) or PIO latch. set card (1 or 2) enabled, and/or type ti, corcomp or myarc for both cards (resets the console without asking). \
             connect port kind: file (output and/or input; append, default true), pipe (output and/or input FIFO, made if \
             missing), device (path /dev/cu.*; handshake true passes its CTS to the TI), tcp_connect (host, tcp_port), tcp_listen (tcp_port), null_modem (peer port), \
             loopback, printer (printer = a Mac printer name, else pdf_folder; idle_seconds ends a job, default 5). \
@@ -125,7 +125,7 @@ extension MCPTools {
                 "action": ["type": "string", "enum": ["state", "set", "connect", "disconnect", "send", "log", "clear_log", "printer"]],
                 "card": ["type": "integer", "description": "set: 1 (>1300) or 2 (>1500)"],
                 "enabled": ["type": "boolean"],
-                "type": ["type": "string", "enum": ["ti", "corcomp"], "description": "set: both cards' make"],
+                "type": ["type": "string", "enum": RS232Card.Make.allCases.map(\.rawValue), "description": "set: both cards' make"],
                 "port": ["type": "string", "description": "RS232/1-4, PIO/1-2 (or PIO, RS232)"],
                 "kind": ["type": "string", "enum": ["none", "file", "pipe", "device", "tcp_connect", "tcp_listen", "null_modem", "loopback", "printer"]],
                 "output": ["type": "string"], "input": ["type": "string"], "append": ["type": "boolean"],
@@ -148,13 +148,17 @@ extension MCPTools {
             }
             if (action == "set") {
                 if let type = arguments["type"] as? String {
-                    guard ["ti", "corcomp"].contains(type), type == "ti" || RS232Card.hasCorCompROM else {
-                        reply(text(type == "corcomp" ? "The CorComp RS232 card's DSR isn't in the ROMs folder" : "type must be ti or corcomp"), true)
+                    guard let make = RS232Card.Make(rawValue: type) else {
+                        reply(text("type must be ti, corcomp or myarc"), true)
                         return
                     }
-                    SettingsModel.setRS232CorComp(type == "corcomp")
+                    guard make == .ti || make.dsr != nil else {
+                        reply(text("The \(make.name) RS232 card's DSR isn't in the ROMs folder"), true)
+                        return
+                    }
+                    SettingsModel.setRS232Make(make)
                     if arguments["card"] == nil {
-                        reply(text("The cards are \(type == "corcomp" ? "CorComp's" : "TI's"); the console was reset"), false)
+                        reply(text("The cards are \(make.name)'s; the console was reset"), false)
                         return
                     }
                 }

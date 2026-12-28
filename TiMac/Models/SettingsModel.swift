@@ -504,27 +504,28 @@ class SettingsModel {
         TMS9900CPU.shared.resetSystem { MemoryBus.shared.fitMemoryCards() }
     }
 
-    /// CorComp's RS232 cards instead of TI's, for both. Only with their DSR ROM.
-    static func getRS232CorComp() -> Bool {
-        UserDefaults.standard.bool(forKey: RS232Card.corcompKey) && RS232Card.hasCorCompROM
+    /// Whose RS232 cards they are, both of them. TI's unless the other's DSR ROM is there.
+    static func getRS232Make() -> RS232Card.Make {
+        let make = UserDefaults.standard.string(forKey: RS232Card.makeKey).flatMap(RS232Card.Make.init) ?? .ti
+        return make.dsr == nil ? .ti : make
     }
 
     /// Changes the cards' make, which resets the console (its DSR is found at power-up).
-    static func setRS232CorComp(_ newValue: Bool) {
-        UserDefaults.standard.set(newValue, forKey: RS232Card.corcompKey)
+    static func setRS232Make(_ newValue: RS232Card.Make) {
+        UserDefaults.standard.set(newValue.rawValue, forKey: RS232Card.makeKey)
         TMS9900CPU.shared.resetSystem { MemoryBus.shared.fitMemoryCards() }
     }
 
     /// The picker in Settings: asks first when a card is fitted.
-    @MainActor static func switchRS232CorComp(_ newValue: Bool) {
-        guard newValue != getRS232CorComp() else { return }
+    @MainActor static func switchRS232Make(_ newValue: RS232Card.Make) {
+        guard newValue != getRS232Make() else { return }
         guard getRS232CardEnabled(0) || getRS232CardEnabled(1) else {
-            UserDefaults.standard.set(newValue, forKey: RS232Card.corcompKey)
+            UserDefaults.standard.set(newValue.rawValue, forKey: RS232Card.makeKey)
             return
         }
         DispatchQueue.main.async {
-            guard confirmResettingChange("Change the RS232/PIO cards to \(newValue ? "CorComp's" : "TI's")?") else { return }
-            setRS232CorComp(newValue)
+            guard confirmResettingChange("Change the RS232/PIO cards to \(newValue.name)'s?") else { return }
+            setRS232Make(newValue)
         }
     }
 

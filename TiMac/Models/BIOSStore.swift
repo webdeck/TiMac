@@ -23,7 +23,7 @@ final class BIOSStore {
 
     /// A MAME ROM set: one zip.
     enum ROMSet: CaseIterable {
-        case console, console4QI, console4EV, console4P, console4, console8, evpc, geneve, genmod, speech, tiFDC, corcomp, corcompRevA, corcompRevAOther, corcomp1984, corcomp1984Title, myarcDDCC, bwg, hfdc, hx5102, tipi, gkracker, myarcMem, corcompMem, foundationMem, pcode, mbx, rs232, corcompRS232, thermal, cf7, nanoPEB, scsi, scsi16, hexbus
+        case console, console4QI, console4EV, console4P, console4, console8, evpc, geneve, genmod, speech, tiFDC, corcomp, corcompRevA, corcompRevAOther, corcomp1984, corcomp1984Title, myarcDDCC, bwg, hfdc, hx5102, tipi, gkracker, myarcMem, corcompMem, foundationMem, pcode, mbx, rs232, corcompRS232, myarcRS232, thermal, cf7, nanoPEB, scsi, scsi16, hexbus
 
         var zipName: String {
             switch self {
@@ -56,6 +56,7 @@ final class BIOSStore {
             case .mbx:     return "MBX .bin"
             case .rs232:   return "ti99_rs232.zip"
             case .corcompRS232: return "CorComp RS232 DSR .bin"
+            case .myarcRS232: return "Myarc RS232 DSR .epr"
             case .thermal: return "ti99_thermal.zip"
             case .cf7:     return "CF7+ DSR .bin"
             case .nanoPEB: return "nanoPEB EEPROM .bin"
@@ -96,6 +97,7 @@ final class BIOSStore {
             case .mbx:     return "Milton Bradley MBX"
             case .rs232:   return "RS232/PIO card"
             case .corcompRS232: return "CorComp RS232 card"
+            case .myarcRS232: return "Myarc RS232 card"
             case .thermal: return "Thermal Printer"
             case .cf7:     return "CF7+"
             case .nanoPEB: return "nanoPEB"
@@ -108,7 +110,7 @@ final class BIOSStore {
         var isRequired: Bool { self == .console }
 
         /// Not a MAME set: loose files in the folder, any name, matched by SHA1; found when any of its ROMs is (both, for the 1984 CorComp DSR).
-        var isLoose: Bool { [.corcompRevAOther, .corcomp1984, .corcomp1984Title, .corcompMem, .foundationMem, .mbx, .corcompRS232, .cf7, .nanoPEB, .scsi16, .hexbus].contains(self) }
+        var isLoose: Bool { [.corcompRevAOther, .corcomp1984, .corcomp1984Title, .corcompMem, .foundationMem, .mbx, .corcompRS232, .myarcRS232, .cf7, .nanoPEB, .scsi16, .hexbus].contains(self) }
 
         var roms: [ROM] { ROM.allCases.filter { $0.set == self } }
     }
@@ -153,6 +155,7 @@ final class BIOSStore {
         case mbxROM
         case rs232DSR
         case corcompRS232DSR
+        case myarcRS232DijitDSR, myarcRS232DSR
         case thermalDSR
         case cf7DSR
         case nanoPEBROM
@@ -194,6 +197,7 @@ final class BIOSStore {
             case .mbxROM: return .mbx
             case .rs232DSR: return .rs232
             case .corcompRS232DSR: return .corcompRS232
+            case .myarcRS232DijitDSR, .myarcRS232DSR: return .myarcRS232
             case .thermalDSR: return .thermal
             case .cf7DSR: return .cf7
             case .nanoPEBROM: return .nanoPEB
@@ -290,6 +294,8 @@ final class BIOSStore {
             case .mbxROM: return "mbx_MM52664MBX-N_ROM.bin"
             case .rs232DSR: return "rs232pio_dsr.u1"
             case .corcompRS232DSR: return "1985CCRS2322732Epromdiff.BIN"
+            case .myarcRS232DijitDSR: return "MYRS232D.EPR"
+            case .myarcRS232DSR: return "myrs232orig.epr"
             case .thermalDSR: return "thermal.u12"
             case .cf7DSR: return "CF7A+ DSR.bin"
             case .nanoPEBROM: return "NanoPEB EEPROM Dump.bin"
@@ -384,6 +390,8 @@ final class BIOSStore {
             case .mbxROM: return ["c8f21678a77466c5988783df5ae89927f996611c"]   // not in MAME
             case .rs232DSR: return ["ee609a18a21f1a3ddab334e8798d5f2a0fcefa91"]
             case .corcompRS232DSR: return ["ce9e7bbd239e2fc7945215b2f2523c46195da074"]   // 1985, not in MAME
+            case .myarcRS232DijitDSR: return ["f11ab22cdd813e0e44f30e002d8e04e95a9bb5ed"]   // neither in MAME
+            case .myarcRS232DSR: return ["886909617d70de60607c3d1e3509a70ad92dd524"]
             case .thermalDSR: return ["2f923e59a3a52b3645e8d26e11a697f320c6d4cb"]
             case .cf7DSR: return ["4d26e5ef0997ed2f3a56eb8104778bfe719b38f2"]       // ti99sim's cf7a+.bin, not in MAME
             case .nanoPEBROM: return ["e908807af8bf10edcaad70ade6eab0e90ce58b25"]   // version 1 (TMS9902), not in MAME
@@ -407,6 +415,8 @@ final class BIOSStore {
             case .corcompMemDSR31: return "v3.1"
             case .corcompMemDSR242: return "v2.42"
             case .foundationMemDiskDSR: return "with DSKX"
+            case .myarcRS232DijitDSR: return "DIJIT's"
+            case .myarcRS232DSR: return "Myarc's"
             case .scsiDSR15: return "v1.5"
             case .scsiDSR16b: return "v1.6b"
             case .nanoPEBROM: return "v1"
@@ -633,9 +643,9 @@ final class BIOSStore {
         return name.lowercased().hasPrefix("firmware-") && name.lowercased().hasSuffix(".bin")
     }
 
-    /// A `.bin` in the folder, unless it's bigger than any loose ROM (128K).
+    /// A `.bin` or `.epr` in the folder, unless it's bigger than any loose ROM (128K).
     private static func looseFile(_ name: String, in url: URL) -> Data? {
-        guard name.lowercased().hasSuffix(".bin") else { return nil }
+        guard [".bin", ".epr"].contains(where: name.lowercased().hasSuffix) else { return nil }
         let fileURL = url.appendingPathComponent(name)
         guard let size = (try? fileURL.resourceValues(forKeys: [.fileSizeKey]))?.fileSize, size <= 0x20000 else { return nil }
         return try? Data(contentsOf: fileURL)
