@@ -21,6 +21,7 @@ Which source file emulates each component, where it was ported from, and the doc
 | SuperAMS (1, 2, 4, 8, 16 or 32 MB) | `SAMSMemory.swift` | Follows MAME `samsmem.cpp`; CRU >1E00, bit 0 = mapper registers at >4000, bit 1 = mapping mode. Over 1 MB, as Classic99 and js99er: see `docs/settings.md` |
 | Myarc MEXP-1 128K/512K, Horizon RAMdisk 4000B | `MyarcMemory.swift`, `HorizonRAMDisk.swift` | MAME `myarcmem.cpp`, `horizon.cpp` (LGPL-2.1+); see `docs/memory-cards.md` |
 | CorComp Memory Plus 256K/512K | `CorCompMemory.swift` | Not in MAME; inferred from its DSR (v3.1, v2.42) and board; see `docs/memory-cards.md` |
+| Foundation 128K Memory Card | `FoundationMemory.swift` | Not in MAME; from its manual and DSR; see `docs/memory-cards.md` |
 | PGRAM(+), HSGPL | `PGRAMCard.swift`, `HSGPLCard.swift`, `MM58167A.swift`, `AT29C040A.swift` | MAME `pgram.cpp`, `hsgpl.cpp` (LGPL-2.1+), `mm58167.cpp`, `at29x.cpp` (BSD-3-Clause); see `docs/memory-cards.md` |
 | Nouspikel IDE card | `NouspikelIDE.swift`, `ATADrive.swift`, `RTCChips.swift`, `HFDC/IDEVolume.swift` | MAME `tn_ide.cpp` (LGPL-2.1+), `atahle.cpp`, `bq4847.cpp`, `bq48x2.cpp`, `rtc65271.cpp` (BSD-3-Clause); master/slave raw or CHD drives, 512K SRAM file, four clock chips. See `docs/ide.md` |
 | WHT SCSI host adapter | `WHTSCSI.swift`, `NCR5380.swift`, `SCSIDevices.swift`, `CDImage.swift` | MAME `scsicard.cpp` (LGPL-2.1+), `ncr5380.cpp`, `nscsi/hd.cpp`, `cd.cpp` (BSD-3-Clause), plus block mode and EOP from MDOS's driver; hard disks and CD-ROMs (ISO, CUE, audio) at IDs 0–6, DSR 1.5 or 1.6b. See `docs/scsi.md` |

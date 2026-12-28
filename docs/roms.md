@@ -23,6 +23,7 @@
   - `ti99_tipi.zip`: any of three DSRs, preferred in this order: a 2024 build (`roms/ti99_tipi.zip`, as `tipidsr.u2`), MAME's `tipidsr_2023.u2`, MAME's 2021 `tipidsr.u2`.
   - `ti99_myarcmem.zip`: `myarc512k_xb2_dsr.bin`, the Myarc MEXP-1's 8K DSR, patched in memory for the chosen CRU base (`docs/memory-cards.md`). Without it the Myarc choices are disabled.
   - Loose, not in a zip: `CorComp 256-512K v3.1 PEB firmware.bin` and `CorComp 256-512K v2.42 PEB firmware.bin`, the CorComp memory card's 16K DSRs (not in MAME). `ROMSet.corcompMem.isLoose`: `readLooseFiles` hashes every 16K `.bin` in the folder, so any file name works; one version is enough (`docs/memory-cards.md`).
+  - Loose, 8K, any name ending in `.bin` (`ROMSet.foundationMem`), not in MAME: the Foundation 128K card's DSR, either of two: `foundation_dskx.bin` (with `DSKX` and `MMM`), SHA-1 `8dc555c1…`, used when both are there, or `foundation.bin`, SHA-1 `97625ba3…`. The first is the file `FOUNDATION` on WHTech's `W14.DSK` (Barry Harmsen's disks) without its 128-byte TIFILES header: a 4K EPROM stored twice.
   - `ti99_gkracker.zip`: `gkracker.bin`, the GRAM Kracker's 8K loader (`docs/gramkracker.md`). Without it the loader switch is disabled.
   - `ti99_pcode.zip`: `pcode_rom0.u1`, `pcode_rom1.u18` and `pcode_grom0.u11` to `pcode_grom7.u22`, the P-Code card (`docs/pcode-card.md`). Without all ten its switch is disabled.
   - `ti99_rs232.zip`: `rs232pio_dsr.u1`, the RS232/PIO card's 4K DSR, used by both cards (`docs/rs232.md`). Without it their switches are disabled.

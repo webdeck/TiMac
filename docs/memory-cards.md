@@ -1,20 +1,21 @@
 # Memory cards with RAM disks
 
-Three PEB memory cards, besides the TI 32K and the SuperAMS (`SAMSMemory.swift`):
+Four PEB memory cards, besides the TI 32K and the SuperAMS (`SAMSMemory.swift`):
 
 | Card | File | Port of |
 |---|---|---|
 | Myarc MEXP-1, 128K or 512K | `TiMac/Emulator/MyarcMemory.swift` | MAME `myarcmem.cpp` (LGPL-2.1+, Michael Zapf) |
 | Horizon RAMdisk 4000B | `TiMac/Emulator/HorizonRAMDisk.swift` | MAME `horizon.cpp` (LGPL-2.1+, Michael Zapf) |
 | CorComp Memory Plus, 256K or 512K | `TiMac/Emulator/CorCompMemory.swift` | Nothing: inferred from its DSR and board (below) |
+| Foundation 128K | `TiMac/Emulator/FoundationMemory.swift` | Nothing: from its manual and DSR (below) |
 
-All are `DSRMemoryPool`s fitted by `MemoryBus.fitMemoryCards()`. That runs at start-up, after `moveTIPI` and `selectDiskController`, and after any change in Settings > Memory or MCP `ramdisk set`; every change resets the console. `fit` refuses a CRU slot already held by an enabled card or the TIPI, and logs a warning. `SettingsModel.cruConflict` checks the TIPI, the disk controller (>1100), the SuperAMS (>1E00), the Myarc, the CorComp and the Horizon before saving, and says which one to move.
+All are `DSRMemoryPool`s fitted by `MemoryBus.fitMemoryCards()`. That runs at start-up, after `moveTIPI` and `selectDiskController`, and after any change in Settings > Memory or MCP `ramdisk set`; every change resets the console. `fit` refuses a CRU slot already held by an enabled card or the TIPI, and logs a warning. `SettingsModel.cruConflict` checks the TIPI, the disk controller (>1100), the SuperAMS (>1E00), the Myarc, the CorComp, the Foundation (>1E00) and the Horizon before saving, and says which one to move.
 
 ## RAM above the console
 
-`MainMemoryPool.cardRAM` (`ExpansionRAM`) is the card answering >2000–3FFF and >A000–FFFF: the Myarc, the CorComp, or the Horizon's on-card 32K. It is checked after the SuperAMS. The 32K write guard is skipped while one is set.
+`MainMemoryPool.cardRAM` (`ExpansionRAM`) is the card answering >2000–3FFF and >A000–FFFF: the Myarc, the CorComp, the Foundation, or the Horizon's on-card 32K. It is checked after the SuperAMS. The 32K write guard is skipped while one is set.
 
-`PagedCardRAM` (SAMS, Myarc, CorComp, Horizon) gives the Memory Explorer its "<name> Page" views: `cardRAMStatus` (name, mode, page size, page count, blocks and their pages) and `physicalByte`/`setPhysicalByte`. `MemoryBus.pagedCards` lists the enabled ones.
+`PagedCardRAM` (SAMS, Myarc, CorComp, Foundation, Horizon) gives the Memory Explorer its "<name> Page" views: `cardRAMStatus` (name, mode, page size, page count, blocks and their pages) and `physicalByte`/`setPhysicalByte`. `MemoryBus.pagedCards` lists the enabled ones.
 
 ## Myarc MEXP-1
 
@@ -54,6 +55,21 @@ No schematic, emulator or published map exists. The model comes from the user's 
 - **Keep RAM when off** (the card had a power pack): `Application Support/CorComp/corcomp.nvram`, saved 5 s after a write, on removing the card and on quit, loaded once per launch. Clear RAM… erases it (MCP `ramdisk clear` with `card: corcomp`).
 - Not emulated: the write-protect switch, a second card at the same time, the stand-alone unit (SAU) case where another 32K exists, and bit 32.
 - **v2.42 at >1400:** its manager finds the card by `LI R12,>1000` / `SBO 0` / `CI @>4000,>AA03` (bank 2 at >41F6 and >5BE2), so at >1400 it shows "DSK0" (it prints >2017, which only SD.n sets) and Ram Tests (7) stalls in the console's XML >1A. File access as DSK6 works. That is the ROM; v3.1 at >1400 is fine.
+
+## Foundation 128K
+
+From the manual (`manuals/HARDWARE/MEMORY/foundation 128k card doc.pdf`) and two DSR dumps, `foundation_dskx.bin` and `foundation.bin` (`docs/roms.md`; `FoundationMemory.dsr` prefers the first); MAME has no such card.
+
+- Chosen in the Memory Expansion picker (Foundation 128K, `FoundationMemEnabled`), exclusive with the others. The DSR has CRU >1E00 built in, so there is no address choice, and it clashes with anything else there.
+- **CRU:** bit 0 the DSR ROM, bits 1 (worth 1) and 2 (worth 2) the bank. The DSR's `LDCR R3,2` at >43EE, base >1E02, has the same order. A reset selects bank 0.
+- **RAM:** four 32K banks, >2000–3FFF the bank's first 8K, >A000–FFFF the other 24K. Bank 0 is the console's 32K. It isn't kept between launches (the card had no battery); a reset keeps it.
+- **DSR `foundation_dskx.bin`** (the manual's Disk File Emulator): everything below, plus `DSKX.name`, three files in banks 1–3 (the lowest free one is used), and `MMM`, the memory manager. `SAVE`, `OLD`, `RUN`, `DELETE`, sequential and relative files and `EOF` work. A fourth file gives error 4, a missing one 7, reading past the end 5. `DSKX` files and `MEM96A`–`C` are the same RAM. `MMM` draws with its own character offset, so `read_screen` shows dots: use `screenshot`. Its file number needs Enter. It checks `MEM96C`'s 24K properly (I/O ERROR 35 past the end), but `MEM96` record 352 of 255 bytes still lands on its own data and stops the BASIC program with no error.
+- **DSR `foundation.bin`:** `MEM96` (banks 1–3, 88K), `MEM96A`, `MEM96B`, `MEM96C` (one bank each) and `MEMINIT`. Only fixed-length records, by OPEN, CLOSE, READ and WRITE; the other operations give error 3 (I/O ERROR 63 for SAVE).
+  - Its own code and data are at >E000–FFFF in bank 3, copied there when >E100 isn't >AA55; `MEMINIT` clears that word.
+  - It checks record numbers against 32K for `MEM96C`, though that has 24K, and against 90112 bytes for `MEM96`. So a record past the end can overwrite the DSR's code and crash the console (`MEM96C`, 128-byte record 192). That is the ROM.
+  - `DSKX` is in its device list but has no working code: `LOAD` and `SAVE` go to the error exit at >4474, and its size table entry is missing.
+  - >5080–58A3 is similar to code in Myarc's 512K DSR, and nothing in the headers points to it.
+- `foundation_M21.bin`, found with it, is Myarc's `myarc512k_xb2_dsr.bin`.
 
 ## Horizon RAMdisk 4000B
 

@@ -1636,9 +1636,9 @@ struct MCPTools {
         name: "ramdisk",
         description: """
             The memory expansion and the RAM disk cards (Settings > Memory). action state (default): the memory \
-            expansion (none, 32k, a SuperAMS, the Myarc or CorComp card with its CRU base and page) and the Horizon 4000B \
+            expansion (none, 32k, a SuperAMS, the Myarc, CorComp or Foundation card with its CRU base and page) and the Horizon 4000B \
             (fitted or not, CRU base, size, bank and page, ROS on, RAMBO). set changes any of: memory (none, 32k, \
-            sams1, sams2, sams4, sams8, sams16, sams32, myarc128, myarc512, corcomp256, corcomp512), myarc_cru (>1000 or >1900), myarc_keep (keep its RAM in a file), \
+            sams1, sams2, sams4, sams8, sams16, sams32, myarc128, myarc512, corcomp256, corcomp512, foundation), myarc_cru (>1000 or >1900), myarc_keep (keep its RAM in a file), \
             corcomp_cru (>1000 or >1400), corcomp_version (3.1 or 2.42), corcomp_keep, horizon (true/false), horizon_cru, \
             chip_size (128 or 512, K per chip), chip_count (0-32 in fours), ros_32k, card_32k, rambo, split (single, dual, phoenix), phoenix_cru (>1400 or >1600), \
             hide (its hide switch: on its own it works at once, without a reset); CRU bases as \
@@ -1651,7 +1651,7 @@ struct MCPTools {
             "type": "object",
             "properties": [
                 "action": ["type": "string", "enum": ["state", "set", "clear", "save", "restore"]],
-                "memory": ["type": "string", "enum": ["none", "32k", "sams1", "sams2", "sams4", "sams8", "sams16", "sams32", "myarc128", "myarc512", "corcomp256", "corcomp512"]],
+                "memory": ["type": "string", "enum": ["none", "32k", "sams1", "sams2", "sams4", "sams8", "sams16", "sams32", "myarc128", "myarc512", "corcomp256", "corcomp512", "foundation"]],
                 "myarc_cru": ["type": "string", "description": "set: the Myarc card's CRU base, >1000 or >1900"],
                 "myarc_keep": ["type": "boolean", "description": "set: keep the Myarc card's RAM in a file (the later card powered by its own external supply)"],
                 "corcomp_cru": ["type": "string", "description": "set: the CorComp card's CRU base, >1000 or >1400 (the second card, DSK6)"],
@@ -1685,20 +1685,22 @@ struct MCPTools {
                 var samsSize = SettingsModel.getSAMSSize(), myarcSize = SettingsModel.getMyarcMemSize()
                 var myarcBase = SettingsModel.getMyarcMemCRUBase()
                 var corcompSize = SettingsModel.getCorCompMemSize(), corcompBase = SettingsModel.getCorCompMemCRUBase()
+                var foundation = SettingsModel.getFoundationMemEnabled()
                 var config = HorizonRAMDisk.Configuration.saved
                 if let memory = arguments["memory"] as? String {
                     has32k = (memory != "none")
                     sams = memory.hasPrefix("sams")
                     myarcSize = nil
                     corcompSize = nil
+                    foundation = (memory == "foundation")
                     if sams, let size = Int(memory.dropFirst(4)), SAMSMemory.sizesInMB.contains(size) {
                         samsSize = size
                     } else if memory.hasPrefix("myarc"), let size = Int(memory.dropFirst(5)), MyarcMemory.sizesInKB.contains(size) {
                         myarcSize = size
                     } else if memory.hasPrefix("corcomp"), let size = Int(memory.dropFirst(7)), CorCompMemory.sizesInKB.contains(size) {
                         corcompSize = size
-                    } else if (memory != "none" && memory != "32k") {
-                        reply(text("memory must be none, 32k, sams1, sams2, sams4, sams8, sams16, sams32, myarc128, myarc512, corcomp256 or corcomp512"), true)
+                    } else if (memory != "none" && memory != "32k" && !foundation) {
+                        reply(text("memory must be none, 32k, sams1, sams2, sams4, sams8, sams16, sams32, myarc128, myarc512, corcomp256, corcomp512 or foundation"), true)
                         return
                     }
                 }
@@ -1759,7 +1761,7 @@ struct MCPTools {
                 if myarcSize != nil && arguments["myarc_cru"] == nil { myarcBase = SettingsModel.freeMyarcCRU(preferred: myarcBase) }
                 if corcompSize != nil && arguments["corcomp_cru"] == nil { corcompBase = SettingsModel.freeCorCompCRU(preferred: corcompBase) }
                 if let conflict = SettingsModel.cruConflict(samsEnabled: sams, myarcCRU: myarcSize != nil ? myarcBase : nil,
-                                                            corcompCRU: corcompSize != nil ? corcompBase : nil,
+                                                            corcompCRU: corcompSize != nil ? corcompBase : nil, foundation: foundation,
                                                             horizon: config) {
                     reply(text(conflict), true)
                     return
@@ -1775,6 +1777,7 @@ struct MCPTools {
                 defaults.set(Int(corcompBase), forKey: SettingsModel.corcompMemCRUBase)
                 if let version = arguments["corcomp_version"] as? String { defaults.set(version, forKey: SettingsModel.corcompMemVersion) }
                 if let keep = arguments["corcomp_keep"] as? Bool { defaults.set(keep, forKey: SettingsModel.corcompMemKeepRAM) }
+                defaults.set(foundation, forKey: SettingsModel.foundationMemEnabled)
                 config.save()
                 TMS9900CPU.shared.resetSystem {
                     SettingsModel.setMemory32kEnabled(has32k)
@@ -1834,6 +1837,9 @@ struct MCPTools {
                         lines.append("Memory expansion: CorComp \(m.sizeInKB)K at CRU >\(String(format: "%04X", m.cruAddress * 2)), page "
                                      + (m.currentPage.map { String($0) } ?? (m.ramOn ? "none (empty row)" : "none (RAM off)")) + ", ROM bank \(m.romBank + 1)"
                                      + (m.keepsRAM ? ", RAM kept in a file" : "") + (m.version.map { ", DSR v\($0)" } ?? " (no DSR ROM)"))
+                    } else if (bus.foundationMemory.isEnabled) {
+                        let m = bus.foundationMemory
+                        lines.append("Memory expansion: Foundation 128K at CRU >1E00, bank \(m.bank)" + (m.hasROM ? "" : " (no DSR ROM)"))
                     } else {
                         lines.append("Memory expansion: " + (bus.horizon.isEnabled && bus.horizon.has32K ? "the Horizon's 32K"
                                                               : (bus.has32kExpansion ? "32k" : "none")))

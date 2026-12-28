@@ -52,6 +52,7 @@
 		8C1E0B1DA0C0A55A8451CA5A /* GPLView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 31518826E8096926F29F97FA /* GPLView.swift */; };
 		9788C0A37BEB4491960E7D4B /* MBXKeypadView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 589416A44BE74ECB9BF83F52 /* MBXKeypadView.swift */; };
 		994AE1939F9189484B264DCD /* CorCompMemory.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF770B0EF1744DCB12C3C404 /* CorCompMemory.swift */; };
+		F0D128A1F9189484B264DC01 /* FoundationMemory.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0D128B2F1744DCB12C3C402 /* FoundationMemory.swift */; };
 		99B1CC0740564830955B6AA4 /* MBX.swift in Sources */ = {isa = PBXBuildFile; fileRef = 49639CC0CD534E3EAFC43CE3 /* MBX.swift */; };
 		9B34C8F0CC69F1C1E6B3A265 /* SpeechViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 876C686E30586854E4136747 /* SpeechViewModel.swift */; };
 		9BE6BB99DCEC489AB7C11041 /* M6809CPU.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2A2DEE3D95A47D5858D12AC /* M6809CPU.swift */; };
@@ -446,6 +447,7 @@
 		0210ABAF332C59D2ABE3F9A6 /* MDOSView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MDOSView.swift; sourceTree = "<group>"; };
 		C5DDA9CC8263767B8ABFA1B3 /* SerialViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SerialViewModel.swift; sourceTree = "<group>"; };
 		CF770B0EF1744DCB12C3C404 /* CorCompMemory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CorCompMemory.swift; sourceTree = "<group>"; };
+		F0D128B2F1744DCB12C3C402 /* FoundationMemory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FoundationMemory.swift; sourceTree = "<group>"; };
 		D28C1378179E5F6D61E3F01B /* MBXView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MBXView.swift; sourceTree = "<group>"; };
 		E497AA8647935B84CAF72280 /* CRUView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CRUView.swift; sourceTree = "<group>"; };
 		ED65530CD73D8AB2749032C0 /* ThermalPaper.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ThermalPaper.swift; sourceTree = "<group>"; };
@@ -580,6 +582,7 @@
 				B2A2DEE3D95A47D5858D12AC /* M6809CPU.swift */,
 				82F9A89D7358EF915008547E /* MyarcMemory.swift */,
 				CF770B0EF1744DCB12C3C404 /* CorCompMemory.swift */,
+				F0D128B2F1744DCB12C3C402 /* FoundationMemory.swift */,
 				73772640658126849D0F6403 /* CRULog.swift */,
 				88F5F61041A09D7C0107B6F9 /* HostDevices.swift */,
 				0F32FF3953B9A77250A3B3B7 /* DebugOpcodes.swift */,
@@ -1087,6 +1090,7 @@
 				9BE6BB99DCEC489AB7C11041 /* M6809CPU.swift in Sources */,
 				428CA3C8AFE4FCE361530281 /* MyarcMemory.swift in Sources */,
 				994AE1939F9189484B264DCD /* CorCompMemory.swift in Sources */,
+				F0D128A1F9189484B264DC01 /* FoundationMemory.swift in Sources */,
 				ECF76EB40EF458E50879EE3E /* CRULog.swift in Sources */,
 				81C6DFBBD646EC86456E9448 /* HostDevices.swift in Sources */,
 				0F938F59D875E467732189BA /* DebugOpcodes.swift in Sources */,

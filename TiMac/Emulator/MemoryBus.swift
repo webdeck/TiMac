@@ -581,6 +581,7 @@ class MemoryBus {
     /// The two cards that answer the GROM ports, when fitted
     private var gromCards: [GROMPortCard] = []
     let corcompMemory = CorCompMemory()
+    let foundationMemory = FoundationMemory()
     let horizon = HorizonRAMDisk()
     /// The Nouspikel IDE card, at its CRU base
     let ide = NouspikelIDE()
@@ -735,7 +736,7 @@ class MemoryBus {
     /// a system reset's `prepare`: the console finds the DSRs at power-up, and software sizes memory.
     func fitMemoryCards() {
         if let base = horizon.phoenixCRUAddress, dsrMemory[base] === horizon { dsrMemory[base] = nil }
-        for card in [evpc, sgcpu, myarcMemory, corcompMemory, horizon, pgram, hsgpl, ide, scsi, cf7, pcodeCard] + rs232Cards + [thermalPrinter, hexbusInterface, hostDevices] as [DSRMemoryPool] where dsrMemory[card.cruAddress] === card {
+        for card in [evpc, sgcpu, myarcMemory, corcompMemory, foundationMemory, horizon, pgram, hsgpl, ide, scsi, cf7, pcodeCard] + rs232Cards + [thermalPrinter, hexbusInterface, hostDevices] as [DSRMemoryPool] where dsrMemory[card.cruAddress] === card {
             dsrMemory[card.cruAddress] = nil
         }
         // Before the others, as the console doesn't work without it
@@ -764,6 +765,10 @@ class MemoryBus {
         corcompMemory.keepsRAM = SettingsModel.getCorCompMemKeepRAM()
         fit(corcompMemory, corcompSize != nil)
         if (corcompMemory.isEnabled) { corcompMemory.loadFileIfNeeded() }
+
+        foundationMemory.loadDSR()
+        foundationMemory.resetCard()
+        fit(foundationMemory, SettingsModel.getFoundationMemEnabled())
 
         let config = HorizonRAMDisk.Configuration.saved
         horizon.configure(config)
@@ -829,7 +834,8 @@ class MemoryBus {
             fit(hostDevices, UserDefaults.standard.bool(forKey: HostDevicesCard.enabledKey))
         }
 
-        mainMemory.cardRAM = myarcMemory.isEnabled ? myarcMemory : corcompMemory.isEnabled ? corcompMemory : ((horizon.isEnabled && horizon.has32K) ? horizon : nil)
+        mainMemory.cardRAM = myarcMemory.isEnabled ? myarcMemory : corcompMemory.isEnabled ? corcompMemory
+            : foundationMemory.isEnabled ? foundationMemory : ((horizon.isEnabled && horizon.has32K) ? horizon : nil)
         activeDSRMemory = nil
     }
 
@@ -846,7 +852,7 @@ class MemoryBus {
     private func fit(_ card: DSRMemoryPool, _ enable: Bool) {
         // Those that plug into a console's side or replace the SGCPU's own RAM or GROMs don't fit the SGCPU.
         let enable = enable && (board == nil || card is RS232Card || card === horizon || card === ide || card === scsi)
-            && !(Console.current.isSGCPU && [myarcMemory, corcompMemory, pgram, cf7, thermalPrinter].contains { $0 === card })
+            && !(Console.current.isSGCPU && [myarcMemory, corcompMemory, foundationMemory, pgram, cf7, thermalPrinter].contains { $0 === card })
         if enable, let other = dsrMemory[card.cruAddress], other.isEnabled || other is TIPIDSR {
             MemoryBus.logger.warning("MemoryBus: CRU >\((card.cruAddress * 2).hex()) is taken; \(Self.cruDeviceName(card)) not fitted")
             card.isEnabled = false
@@ -865,6 +871,7 @@ class MemoryBus {
         if (sams.isEnabled) { cards.append(sams) }
         if (myarcMemory.isEnabled) { cards.append(myarcMemory) }
         if (corcompMemory.isEnabled) { cards.append(corcompMemory) }
+        if (foundationMemory.isEnabled) { cards.append(foundationMemory) }
         if (horizon.isEnabled) { cards.append(horizon) }
         return cards
     }
@@ -913,6 +920,7 @@ class MemoryBus {
         myarcDDCC.loadDSR()
         myarcMemory.loadDSR()
         corcompMemory.loadDSR(preferred: SettingsModel.getCorCompMemVersion())
+        foundationMemory.loadDSR()
         fitMemoryCards()   // the P-Code card is fitted only with its ROMs
         TMS5220Speech.shared.loadROM()
         JoystickPortDevice.plugIn()
@@ -972,6 +980,7 @@ class MemoryBus {
         sams.scramble()
         if (!myarcMemory.keepsRAM) { myarcMemory.scramble() }
         if (!corcompMemory.keepsRAM) { corcompMemory.scramble() }
+        foundationMemory.scramble()
         for address in 0..<0x4000 {
             VDP.current.pokeVRAM(address, UInt8.random(in: 0...255))
         }
@@ -1406,6 +1415,7 @@ class MemoryBus {
         case is SGCPUBoard: return "SGCPU"
         case let card as MyarcMemory: return "Myarc \(card.sizeInKB)K memory"
         case let card as CorCompMemory: return "CorComp \(card.sizeInKB)K memory"
+        case is FoundationMemory: return "Foundation 128K memory"
         case is HorizonRAMDisk: return "Horizon RAMdisk"
         case is NouspikelIDE: return "IDE card"
         case let card as PGRAMCard: return card.isPlus ? "PGRAM+" : "PGRAM"
@@ -2033,6 +2043,7 @@ extension MemoryBus {
         /// The Myarc memory card's bank and RAM, the Horizon's latches and RAM; nil when not fitted
         var myarcMemory: MyarcMemory.SavedState? = nil
         var corcompMemory: CorCompMemory.SavedState? = nil
+        var foundationMemory: FoundationMemory.SavedState? = nil
         var horizon: HorizonRAMDisk.SavedState? = nil
         /// The PGRAM's RAM, latches and clock, the HSGPL's RAM and latches (its flash stays in its files); nil when not fitted
         var pgram: PGRAMCard.SavedState? = nil
@@ -2081,6 +2092,7 @@ extension MemoryBus {
                    gramKracker: GRAMKracker.shared.isEnabled ? GRAMKracker.shared.savedState : nil,
                    myarcMemory: myarcMemory.isEnabled ? myarcMemory.savedState : nil,
                    corcompMemory: corcompMemory.isEnabled ? corcompMemory.savedState : nil,
+                   foundationMemory: foundationMemory.isEnabled ? foundationMemory.savedState : nil,
                    horizon: horizon.isEnabled ? horizon.savedState : nil,
                    pgram: pgram.isEnabled ? pgram.savedState : nil,
                    hsgpl: hsgpl.isEnabled ? hsgpl.savedState : nil,
@@ -2125,6 +2137,9 @@ extension MemoryBus {
         }
         if let corcomp = state.corcompMemory, corcompMemory.isEnabled {
             corcompMemory.restore(corcomp)
+        }
+        if let foundation = state.foundationMemory, foundationMemory.isEnabled {
+            foundationMemory.restore(foundation)
         }
         if let horizonState = state.horizon, horizon.isEnabled {
             horizon.restore(horizonState)

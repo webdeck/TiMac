@@ -65,6 +65,9 @@ enum SetupSummary {
                     memory.append("\(name) \(size)K")
                 }
             }
+            if (isOn("FoundationMemEnabled")) {
+                memory.append("Foundation 128K")
+            }
             rows.append(("Memory", memory.isEmpty ? "Console only" : memory.joined(separator: ", ")))
         }
         let controller = settings["DiskController"] as? String

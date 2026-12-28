@@ -20,6 +20,7 @@ class SettingsModel {
     static let corcompMemCRUBase = "CorCompMemCRUBase"
     static let corcompMemVersion = "CorCompMemVersion"
     static let corcompMemKeepRAM = "CorCompMemKeepRAM"
+    static let foundationMemEnabled = "FoundationMemEnabled"
     static let cpuSpeed = "CPUSpeed"
     static let pauseWhenInactive = "PauseWhenInactive"
     static let speechEnabled = "SpeechEnabled"
@@ -110,6 +111,9 @@ class SettingsModel {
         return CorCompMemory.versions.contains { $0.name == value } ? value : CorCompMemory.versions[0].name
     }
     static func getCorCompMemKeepRAM() -> Bool { UserDefaults.standard.bool(forKey: Self.corcompMemKeepRAM) }
+
+    /// Whether the Foundation 128K card is the memory expansion.
+    static func getFoundationMemEnabled() -> Bool { UserDefaults.standard.bool(forKey: Self.foundationMemEnabled) }
 
     static func setSAMSSize(_ newValue: Int) {
         if (!Console.current.isSGCPU) { MemoryBus.shared.sams.sizeInMB = newValue }
@@ -303,12 +307,12 @@ class SettingsModel {
     /// The Myarc base to fit at: `preferred`, or the other choice when only that one is free (so a
     /// TIPI at >1000 doesn't block choosing the card before its address can be set).
     static func freeMyarcCRU(preferred: UInt16) -> UInt16 {
-        let free = { (base: UInt16) in cruConflict(samsEnabled: false, myarcCRU: base, corcompCRU: nil) == nil }
+        let free = { (base: UInt16) in cruConflict(samsEnabled: false, myarcCRU: base, corcompCRU: nil, foundation: false) == nil }
         return free(preferred) ? preferred : (MyarcMemory.cruChoices.first(where: free) ?? preferred)
     }
     /// The CorComp base to fit at, as `freeMyarcCRU` does (>1400 when >1000 is taken).
     static func freeCorCompCRU(preferred: UInt16) -> UInt16 {
-        let free = { (base: UInt16) in cruConflict(samsEnabled: false, myarcCRU: nil, corcompCRU: base) == nil }
+        let free = { (base: UInt16) in cruConflict(samsEnabled: false, myarcCRU: nil, corcompCRU: base, foundation: false) == nil }
         return free(preferred) ? preferred : (CorCompMemory.cruChoices.first(where: free) ?? preferred)
     }
     static func savedCorCompCRU() -> UInt16? { getCorCompMemSize() != nil ? getCorCompMemCRUBase() : nil }
@@ -352,7 +356,8 @@ class SettingsModel {
     /// both answer it. The TIPI counts wherever it is set, enabled or not: it holds that slot.
     static func cruConflict(tipiCRU: UInt16 = getTIPICRUAddress(), diskController: DiskController = .saved,
                             samsEnabled: Bool = getSAMSEnabled(), myarcCRU: UInt16? = savedMyarcCRU(),
-                            corcompCRU: UInt16? = savedCorCompCRU(), horizon: HorizonRAMDisk.Configuration = .saved,
+                            corcompCRU: UInt16? = savedCorCompCRU(), foundation: Bool = getFoundationMemEnabled(),
+                            horizon: HorizonRAMDisk.Configuration = .saved,
                             pcodeCard: Bool = getPCodeCardEnabled(),
                             rs232Cards: [Bool] = [getRS232CardEnabled(0), getRS232CardEnabled(1)],
                             thermalPrinter: Bool = getThermalPrinterEnabled(),
@@ -372,6 +377,7 @@ class SettingsModel {
         if (samsEnabled || console.isSGCPU) { cards.append(("SuperAMS", 0x1e00, "Settings > Memory")) }
         if let base = myarcCRU { cards.append(("Myarc memory card", base, "Settings > Memory")) }
         if let base = corcompCRU { cards.append(("CorComp memory card", base, "Settings > Memory")) }
+        if (foundation) { cards.append(("Foundation memory card", FoundationMemory.cruBase, "Settings > Memory")) }
         if (horizon.isEnabled) {
             cards.append(("Horizon RAMdisk", horizon.cardCRUBase, "Settings > Memory"))
             if let base = horizon.secondCRUBase { cards.append(("Horizon's Phoenix half", base, "Settings > Memory")) }
@@ -393,11 +399,11 @@ class SettingsModel {
         if (console.isTI998) { cards.append(("TI-99/8's Hexbus port", 0x1700, "Settings > Emulator")) }
         let hasBoard = console.hasTMS9995
         if (hasBoard) {
-            let unfitted = ["SuperAMS", "Myarc memory card", "CorComp memory card", "P-Code card", "Thermal Printer",
+            let unfitted = ["SuperAMS", "Myarc memory card", "CorComp memory card", "Foundation memory card", "P-Code card", "Thermal Printer",
                             cf7.adapter?.name, "nanoPEB's serial port"]
             cards.removeAll { unfitted.contains($0.name) }
         } else if (console.isSGCPU) {
-            let unfitted = ["Myarc memory card", "CorComp memory card", "PGRAM card", "Thermal Printer", cf7.adapter?.name, "nanoPEB's serial port"]
+            let unfitted = ["Myarc memory card", "CorComp memory card", "Foundation memory card", "PGRAM card", "Thermal Printer", cf7.adapter?.name, "nanoPEB's serial port"]
             cards.removeAll { unfitted.contains($0.name) }
         }
         for (i, a) in cards.enumerated() {
@@ -418,14 +424,15 @@ class SettingsModel {
     /// Shows `cruConflict`'s error, if any, and returns true when there is one.
     @MainActor static func reportCRUConflict(tipiCRU: UInt16 = getTIPICRUAddress(), diskController: DiskController = .saved,
                                              samsEnabled: Bool = getSAMSEnabled(), myarcCRU: UInt16? = savedMyarcCRU(),
-                                             corcompCRU: UInt16? = savedCorCompCRU(), horizon: HorizonRAMDisk.Configuration = .saved,
+                                             corcompCRU: UInt16? = savedCorCompCRU(), foundation: Bool = getFoundationMemEnabled(),
+                            horizon: HorizonRAMDisk.Configuration = .saved,
                             pcodeCard: Bool = getPCodeCardEnabled(),
                             rs232Cards: [Bool] = [getRS232CardEnabled(0), getRS232CardEnabled(1)],
                             thermalPrinter: Bool = getThermalPrinterEnabled(),
                             ideCRU: UInt16? = savedIDECRU(), scsiCRU: UInt16? = savedSCSICRU(),
                             cf7: CF7Card.Configuration = .saved) -> Bool {
         guard let conflict = cruConflict(tipiCRU: tipiCRU, diskController: diskController, samsEnabled: samsEnabled,
-                                         myarcCRU: myarcCRU, corcompCRU: corcompCRU, horizon: horizon,
+                                         myarcCRU: myarcCRU, corcompCRU: corcompCRU, foundation: foundation, horizon: horizon,
                                          pcodeCard: pcodeCard, rs232Cards: rs232Cards, thermalPrinter: thermalPrinter,
                                          ideCRU: ideCRU, scsiCRU: scsiCRU, cf7: cf7) else { return false }
         let alert = NSAlert()

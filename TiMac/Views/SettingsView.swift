@@ -1407,7 +1407,7 @@ struct BIOSSettingsView: View {
                         chooseFolder()
                     }
                 }
-                Text("MAME's ROM set zips. ti99_4a.zip is required; ti99_speech.zip, ti99_fdc.zip, ti99_ccdcc.zip, ti99_ccfdc.zip, ti99_ddcc1.zip, ti99_hfdc.zip, ti99_tipi.zip, ti99_gkracker.zip, ti99_myarcmem.zip, ti99_pcode.zip, ti99_rs232.zip, ti99_thermal.zip and ti99_whtscsi.zip add the speech synthesizer, the TI Disk Controller, the two CorComp cards, the Myarc Disk Controller, the HFDC, the TIPI, the GRAM Kracker loader, the Myarc memory card, the P-Code card, the RS232/PIO card, the Thermal Printer and the Western Horizon SCSI card. They can also come from ti99_complete.zip, which holds them all. The CorComp Memory Plus DSR isn't in MAME: put its 16K .bin (v3.1 or v2.42) in the folder, under any name. The SCSI card's 64K DSR 1.6b and the CorComp Rev A's other 8K DSRs (ccfdc_v89mg_title.bin, cc_mgbank1.bin, cc_mgbank1_title.bin) go there the same way, and so does CorComp's 1984 DSR for either card (two 8K .bin files, or one of 16K without its menu). Each ROM is checked by its SHA1. Choosing a folder resets the console.")
+                Text("MAME's ROM set zips. ti99_4a.zip is required; ti99_speech.zip, ti99_fdc.zip, ti99_ccdcc.zip, ti99_ccfdc.zip, ti99_ddcc1.zip, ti99_hfdc.zip, ti99_tipi.zip, ti99_gkracker.zip, ti99_myarcmem.zip, ti99_pcode.zip, ti99_rs232.zip, ti99_thermal.zip and ti99_whtscsi.zip add the speech synthesizer, the TI Disk Controller, the two CorComp cards, the Myarc Disk Controller, the HFDC, the TIPI, the GRAM Kracker loader, the Myarc memory card, the P-Code card, the RS232/PIO card, the Thermal Printer and the Western Horizon SCSI card. They can also come from ti99_complete.zip, which holds them all. The CorComp Memory Plus DSR isn't in MAME: put its 16K .bin (v3.1 or v2.42) in the folder, under any name. The SCSI card's 64K DSR 1.6b and the CorComp Rev A's other 8K DSRs (ccfdc_v89mg_title.bin, cc_mgbank1.bin, cc_mgbank1_title.bin) go there the same way, and so does CorComp's 1984 DSR for either card (two 8K .bin files, or one of 16K without its menu) and the Foundation 128K card's 8K DSR (either of two). Each ROM is checked by its SHA1. Choosing a folder resets the console.")
                     .foregroundColor(.gray)
                     .fixedSize(horizontal: false, vertical: true)
 
@@ -2575,6 +2575,7 @@ struct MemoryExpansionSettingsView: View {
     @AppStorage(SettingsModel.corcompMemCRUBase) var corcompMemCRUBase = Int(CorCompMemory.defaultCRUBase)
     @AppStorage(SettingsModel.corcompMemVersion) var corcompMemVersion = CorCompMemory.versions[0].name
     @AppStorage(SettingsModel.corcompMemKeepRAM) var corcompMemKeepRAM = false
+    @AppStorage(SettingsModel.foundationMemEnabled) var foundationMemEnabled = false
     @AppStorage(HorizonRAMDisk.enabledKey) var horizonEnabled = false
     @AppStorage(HorizonRAMDisk.cruBaseKey) var horizonCRUBase = Int(HorizonRAMDisk.defaultCRUBase)
     @AppStorage(HorizonRAMDisk.chipSizeKey) var horizonChipSize = 128
@@ -2586,18 +2587,19 @@ struct MemoryExpansionSettingsView: View {
     @AppStorage(HorizonRAMDisk.phoenixCRUBaseKey) var horizonPhoenixCRUBase = Int(HorizonRAMDisk.phoenixCRUChoices[0])
     @AppStorage(HorizonRAMDisk.hiddenKey) var horizonHidden = false
 
-    /// The memory expansion as one choice. The SuperAMS and the Myarc card replace the 32k
+    /// The memory expansion as one choice. The SuperAMS and the other cards replace the 32k
     /// expansion, so with them chosen the 32k setting stays on and is simply unused.
     private enum MemoryExpansion: Hashable, Identifiable {
         case none, memory32k
         case sams(megabytes: Int)
         case myarc(kilobytes: Int)
         case corcomp(kilobytes: Int)
+        case foundation
 
         static let allCases: [MemoryExpansion] =
             [.none, .memory32k] + SAMSMemory.sizesInMB.map { .sams(megabytes: $0) }
             + MyarcMemory.sizesInKB.map { .myarc(kilobytes: $0) }
-            + CorCompMemory.sizesInKB.map { .corcomp(kilobytes: $0) }
+            + CorCompMemory.sizesInKB.map { .corcomp(kilobytes: $0) } + [.foundation]
 
         var id: Self { self }
 
@@ -2608,6 +2610,7 @@ struct MemoryExpansionSettingsView: View {
             case .sams(let megabytes):   return "\(megabytes)MB SuperAMS"
             case .myarc(let kilobytes):  return "Myarc \(kilobytes)K"
             case .corcomp(let kilobytes): return "CorComp \(kilobytes)K"
+            case .foundation:            return "Foundation 128K"
             }
         }
     }
@@ -2619,12 +2622,14 @@ struct MemoryExpansionSettingsView: View {
         return found.contains(preferred) ? preferred : found.first ?? preferred
     }
 
+    private static var hasFoundationROM: Bool { FoundationMemory.dsr != nil }
     private static var hasCorCompROM: Bool { CorCompMemory.versions.contains { BIOSStore.shared.data($0.rom) != nil } }
 
     /// The expansion the settings describe now.
     private var currentMemoryExpansion: MemoryExpansion {
         if MyarcMemory.sizesInKB.contains(myarcMemSize) { return .myarc(kilobytes: myarcMemSize) }
         if CorCompMemory.sizesInKB.contains(corcompMemSize) { return .corcomp(kilobytes: corcompMemSize) }
+        if foundationMemEnabled { return .foundation }
         if samsEnabled { return .sams(megabytes: SAMSMemory.sizesInMB.contains(samsSize) ? samsSize : 1) }
         return memory32kEnabled ? .memory32k : .none
     }
@@ -2644,7 +2649,8 @@ struct MemoryExpansionSettingsView: View {
                     let corcompBase = SettingsModel.freeCorCompCRU(preferred: UInt16(corcompMemCRUBase))
                     if SettingsModel.reportCRUConflict(samsEnabled: sams,
                                                        myarcCRU: myarcSize.map { _ in myarcBase },
-                                                       corcompCRU: corcompSize.map { _ in corcompBase }) { return }
+                                                       corcompCRU: corcompSize.map { _ in corcompBase },
+                                                       foundation: expansion == .foundation) { return }
                     let movesMyarc = myarcSize != nil && Int(myarcBase) != myarcMemCRUBase
                     let movesCorComp = corcompSize != nil && Int(corcompBase) != corcompMemCRUBase
                     let drops32K = horizon32K && expansion != .none
@@ -2659,6 +2665,7 @@ struct MemoryExpansionSettingsView: View {
                     samsEnabled = sams
                     myarcMemSize = myarcSize ?? 0
                     corcompMemSize = corcompSize ?? 0
+                    foundationMemEnabled = (expansion == .foundation)
                     if drops32K { horizon32K = false }
                     let has32k = memory32kEnabled, size = samsSize
                     TMS9900CPU.shared.resetSystem {
@@ -2699,6 +2706,9 @@ struct MemoryExpansionSettingsView: View {
                         } else if case .corcomp = expansion {
                             Text(expansion.title).tag(expansion)
                                 .selectionDisabled(!Self.hasCorCompROM)
+                        } else if case .foundation = expansion {
+                            Text(expansion.title).tag(expansion)
+                                .selectionDisabled(!Self.hasFoundationROM)
                         } else {
                             Text(expansion.title).tag(expansion)
                         }
@@ -2707,7 +2717,7 @@ struct MemoryExpansionSettingsView: View {
                 .automationPickerStyle()
                 .fixedSize()
                 .notOnGeneve(norSGCPU: true)
-                .help("The SuperAMS and the Myarc and CorComp cards replace the 32k expansion; the Myarc and CorComp cards' DSRs add a RAM disk")
+                .help("The SuperAMS and the Myarc, CorComp and Foundation cards replace the 32k expansion; the Myarc and CorComp cards' DSRs add a RAM disk, and the Foundation's DSR makes files of the RAM past 32K (MEM96, and DSKX with the later DSR)")
                 NotOnGeneveCaption(what: "It has its own 512K, and 64K of faster RAM.",
                                    sgcpu: "It has its own mapper and 1 MB.", ti998: "It has its own mapper and 64K.")
                 if !Self.hasMyarcROM {
@@ -2759,6 +2769,12 @@ struct MemoryExpansionSettingsView: View {
                             .help("The card's power pack kept its RAM disk with the console off. TiMac saves the RAM to a file and loads it at launch.")
                         Button("Clear RAM…") { clearCorCompRAM() }
                     }
+                }
+
+                if !Self.hasFoundationROM {
+                    Text("The Foundation card needs its DSR (an 8K .bin file) in the ROMs folder.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                 }
 
                 Divider()
