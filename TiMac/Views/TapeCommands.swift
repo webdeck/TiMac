@@ -49,7 +49,7 @@ struct TapeCommands: Commands {
                     Button("Insert Tape…") {
                         tapes.chooseTape(index)
                     }
-                    RecentFilesMenu(title: "Insert Recent", kind: .tape) { url in
+                    RecentFilesMenu(title: "Insert Recent", kind: .tape, accepts: { TapeDecksModel.canInsert($0, in: index) }) { url in
                         tapes.insertTape(index, url: url, showErrors: true)
                     }
                     Button("Insert Blank Tape…") {
@@ -230,7 +230,7 @@ final class TapeMenuLights: NSObject, NSMenuDelegate {
                 NSApp.activate(ignoringOtherApps: true)
                 tapes.chooseTape(index)
             }
-            menu.addItem(RecentFiles.shared.menuItem("Insert Recent", kind: .tape) {
+            menu.addItem(RecentFiles.shared.menuItem("Insert Recent", kind: .tape, accepts: { TapeDecksModel.canInsert($0, in: index) }) {
                 tapes.insertTape(index, url: $0, showErrors: true)
             })
             add("Insert Blank Tape…", enabled: true) {

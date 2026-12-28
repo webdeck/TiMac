@@ -172,7 +172,7 @@ Double-clicking a disk image in the Finder will automatically launch TiMac and a
 
 ## Cassette Tapes
 
-You can insert or eject a cassette tape `WAV` file using the **Tapes** menu or the cassette icons in the emulator window's title bar (see **Menus**).  You can also play, stop, record, rewind and fast forward with either one, and scrub through the tape with the cassette icons' slider.  The `WAV` file can also be in a `ZIP` file (one `WAV` file in each); a zipped tape is read-only, so unzip it to record on it.  **Cassette tape WAV files are not included with TiMac and must be provided by you.**  You can create and insert a new blank tape using the **Tapes** menu.
+You can insert or eject a cassette tape `WAV` file using the **Tapes** menu or the cassette icons in the emulator window's title bar (see **Menus**).  You can also play, stop, record, rewind and fast forward with either one, and scrub through the tape with the cassette icons' slider.  The `WAV` file can also be in a `ZIP` file (one `WAV` file in each); a zipped tape is read-only, so it only goes in **CS1**; unzip it to record on it.  **Cassette tape WAV files are not included with TiMac and must be provided by you.**  You can create and insert a new blank tape using the **Tapes** menu.
 
 ## TIPI
 
@@ -578,7 +578,7 @@ A list of every menu item.  Items that need a paused emulator, a cartridge, a di
 - **CS1** and **CS2 (record only)**: each submenu shows the tape in that deck and its position, with:
   - **Play** (CS1 only), **Record** and **Stop**.  These work like the deck's buttons: the TI starts and stops the motor when it reads or writes the tape.  **Record** is greyed out for a read-only file or a zipped tape.
   - **Rewind to Start**, **Rewind 30 Seconds** and **Fast Forward 30 Seconds**.
-  - **Insert Tape…** (a `WAV` file, or a `ZIP` file with one in it), **Insert Recent** (the last 20 tapes inserted in either deck, and **Clear Menu**), **Insert Blank Tape…** (creates a new empty `WAV` file), **Eject** and **Show in Finder**.
+  - **Insert Tape…** (a `WAV` file, or for **CS1** a `ZIP` file with one in it), **Insert Recent** (the last 20 tapes inserted in either deck, without zipped ones for **CS2**, and **Clear Menu**), **Insert Blank Tape…** (creates a new empty `WAV` file), **Eject** and **Show in Finder**.
 
 **Window**
 - **TI-99/4A** (`⌘E`): the emulator window.

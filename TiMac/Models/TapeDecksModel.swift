@@ -157,7 +157,7 @@ final class TapeDecksModel {
         let panel = NSOpenPanel()
         panel.title = "Insert Tape in \(Self.deckNames[index])"
         panel.prompt = "Insert"
-        panel.allowedContentTypes = [Self.wavType, .zip]
+        panel.allowedContentTypes = index == 0 ? [Self.wavType, .zip] : [Self.wavType]
         panel.allowsMultipleSelection = false
         panel.canChooseDirectories = false
         guard let url = Automation.run(panel).first else {
@@ -193,6 +193,12 @@ final class TapeDecksModel {
     /// A file already in the other deck is ejected from it first.
     @discardableResult
     func insertTape(_ index: Int, url: URL, showErrors: Bool) -> Bool {
+        guard Self.canInsert(url, in: index) else {
+            if (showErrors) {
+                Self.showError("Unable to insert tape", "\(url.lastPathComponent): \(Self.deckNames[index]) can only record, and a zipped tape is read-only.")
+            }
+            return false
+        }
         for other in 0..<CassettePort.driveCount where other != index && urls[other]?.standardizedFileURL == url.standardizedFileURL {
             // Ejected here and now, so its recording is on disk before the read below
             let drive = port.drives[other]
@@ -269,18 +275,19 @@ final class TapeDecksModel {
         UserDefaults.standard.removeObject(forKey: Self.bookmarkKey(index))
     }
 
-    /// A .wav or .zip handed to the app (Finder, `open -a TiMac tape.wav`): asks which deck gets it.
-    /// Under automation it goes to CS1, or CS2 when CS1 is full.
+    /// A .wav or .zip handed to the app (Finder, `open -a TiMac tape.wav`): asks which deck gets it (a .zip: CS1 only).
+    /// Under automation it goes to CS1, or a .wav to CS2 when CS1 is full.
     func openTapeURL(_ url: URL) {
         NSApp.performWhenNoModal { [self] in
-            let contents = decks.enumerated()
+            let count = Self.canInsert(url, in: 1) ? 2 : 1
+            let contents = decks.prefix(count).enumerated()
                 .map { "\(Self.deckNames[$0.offset]): \($0.element.name ?? "empty")" }
                 .joined(separator: "\n")
             guard let index = DiskDrivesModel.askDrive(message: "Insert \(url.lastPathComponent)?",
-                                                       detail: contents + "\n\nCS2 can only record.",
-                                                       drives: Self.deckNames,
+                                                       detail: contents + (count == 2 ? "\n\nCS2 can only record." : ""),
+                                                       drives: Array(Self.deckNames.prefix(count)),
                                                        noDefault: true,
-                                                       automationChoice: decks[0].name == nil ? 0 : 1) else {
+                                                       automationChoice: decks[0].name == nil ? 0 : count - 1) else {
                 return
             }
             insertTape(index, url: url, showErrors: true)
@@ -289,6 +296,11 @@ final class TapeDecksModel {
 
     static func isTape(_ url: URL) -> Bool {
         return url.isFileURL && (url.pathExtension.lowercased() == "wav" || isZip(url))
+    }
+
+    /// CS2 only records, and a zipped tape is read-only.
+    static func canInsert(_ url: URL, in index: Int) -> Bool {
+        return index == 0 || !isZip(url)
     }
 
     private static func isZip(_ url: URL) -> Bool {

@@ -37,7 +37,7 @@ Insert state: every tape starts Stopped at 0:00, as in a real deck; press Play o
 
 ## Zipped tapes
 
-`TapeDecksModel.readTape` also takes a `.zip` with one `.wav` in it, in any folder (`ZipArchive`; the Finder's `__MACOSX/._*.wav` entries are skipped). None, or more than one, is an error. The deck shows the zip's name and is read-only, so nothing is ever written to the zip. Every `.zip` opened from Finder or the MCP server's `open` is taken as a tape, since the app opens no other zips that way.
+`TapeDecksModel.readTape` also takes a `.zip` with one `.wav` in it, in any folder (`ZipArchive`; the Finder's `__MACOSX/._*.wav` entries are skipped). None, or more than one, is an error. The deck shows the zip's name and is read-only, so nothing is ever written to the zip. CS2 only records, so it takes no zips (`canInsert`): its Insert Tape… panel, Insert Recent and the question for an opened file leave them out, and `insertTape` refuses one (a bookmark from a setup saved before this). Every `.zip` opened from Finder or the MCP server's `open` is taken as a tape, since the app opens no other zips that way.
 
 ## Saving
 
@@ -62,7 +62,7 @@ The tape is mixed into the sound chip's SDL device, sampled at its rate of about
   - the reels turn while the tape moves;
   - its menu has the same controls, plus a position slider per deck. Dragging the slider seeks and plays scrubbed audio. While the menu is open, a timer in the common run-loop modes keeps the slider and status line current.
 - Tapes are remembered with security-scoped bookmarks (`CassetteBookmark1`/`2`) and restored at launch, stopped like any inserted tape. A file already in the other deck is ejected from it (and a recording written back) before it is read.
-- A `.wav` or `.zip` opened from Finder or with `open -a TiMac tape.wav` asks for CS1 or CS2. Under automation it goes to CS1, or to CS2 when CS1 is full. `Info.plist` declares WAV and ZIP with rank Alternate.
+- A `.wav` or `.zip` opened from Finder or with `open -a TiMac tape.wav` asks for CS1 or CS2 (a `.zip`: CS1 only). Under automation it goes to CS1, or a `.wav` to CS2 when CS1 is full. `Info.plist` declares WAV and ZIP with rank Alternate.
 - The Automation State panel shows both decks.
 
 ## TIPI

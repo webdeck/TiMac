@@ -455,7 +455,7 @@ struct MCPTools {
         name: "open",
         description: """
             Opens a cartridge (.rpk or .bin, resets the console), disk image (first empty drive, else DSK1), \
-            tape (.wav, or a .zip of one, CS1 or CS2), saved state (.tistate, paused only) or E/A program (see load_object), as opening it from Finder does. Needs the app launched with \
+            tape (.wav in CS1 or CS2, .zip of one in CS1), saved state (.tistate, paused only) or E/A program (see load_object), as opening it from Finder does. Needs the app launched with \
             -AutomationMenu YES too, and the file inside the automation folder (a folder opened with \
             `open -a TiMac <folder>`, which grants the sandbox access); a relative path is taken from \
             that folder. With drive, path is a folder in it, inserted as a disk.

@@ -172,12 +172,15 @@ struct RecentFilesMenu: View {
     let kind: RecentFiles.Kind
     /// A submenu in the menu bar ignores an enclosing .disabled, so it's passed in
     var isEnabled = true
+    /// Which of the files to list
+    var accepts: (URL) -> Bool = { _ in true }
     let open: (URL) -> Void
     private let recents = RecentFiles.shared
 
     var body: some View {
+        let entries = recents.entries(kind).filter { accepts(URL(fileURLWithPath: $0.path)) }
         Menu(title) {
-            ForEach(recents.entries(kind), id: \.path) { entry in
+            ForEach(entries, id: \.path) { entry in
                 Button(entry.name) {
                     if let url = recents.resolve(entry, kind: kind) {
                         open(url)
@@ -188,7 +191,7 @@ struct RecentFilesMenu: View {
             Button("Clear Menu") {
                 recents.clear(kind)
             }
-            .disabled(recents.entries(kind).isEmpty)
+            .disabled(entries.isEmpty)
         }
         .disabled(!isEnabled)
     }
@@ -196,12 +199,14 @@ struct RecentFilesMenu: View {
 
 /// The same submenu for the title bar's AppKit menus.
 extension RecentFiles {
-    func menuItem(_ title: String, kind: Kind, enabled: Bool = true, open: @escaping (URL) -> Void) -> NSMenuItem {
+    func menuItem(_ title: String, kind: Kind, enabled: Bool = true, accepts: (URL) -> Bool = { _ in true },
+                  open: @escaping (URL) -> Void) -> NSMenuItem {
         let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
         item.isEnabled = enabled
         let submenu = NSMenu()
         submenu.autoenablesItems = false
-        for entry in entries(kind) {
+        let entries = entries(kind).filter { accepts(URL(fileURLWithPath: $0.path)) }
+        for entry in entries {
             submenu.addItem(ClosureMenuItem(entry.name) { [self] in
                 NSApp.activate(ignoringOtherApps: true)
                 if let url = resolve(entry, kind: kind) {
@@ -211,7 +216,7 @@ extension RecentFiles {
         }
         submenu.addItem(.separator())
         let clear = ClosureMenuItem("Clear Menu") { [self] in clear(kind) }
-        clear.isEnabled = !entries(kind).isEmpty
+        clear.isEnabled = !entries.isEmpty
         submenu.addItem(clear)
         item.submenu = submenu
         return item
