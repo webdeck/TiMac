@@ -12,9 +12,9 @@ The same on the TI-99/4, 4A and 4QI (MAME's `psi_input_4` and `psi_input_4a` bot
 | P7 | 23 | CS2 motor |
 | P8 | 24 | Audio gate: does nothing, as in MAME |
 | P9 | 25 | Tape output, to both decks |
-| INT11/P11 | 27 (and 11) | CS1 input: `level > 0` (MAME `input() > 0`). Read-only; the tape never raises INT11, as on the hardware |
+| INT11/P11 | 27 (and 11) | CS1 input: `level > 0` (MAME `input() > 0`). The tape never raises INT11, as on the hardware |
 
-- `TMS9901CRU.writeConsoleBit` passes bits 22–25 to `CassettePort.cruWrite`; `readConsoleBit` answers bit 27 from CS1, so a CPU write to bit 27 no longer changes what it reads.
+- `TMS9901CRU.writeConsoleBit` passes bits 22–25 to `CassettePort.cruWrite`; `readConsoleBit` answers bit 27 from CS1, unless a program has written bit 27, which makes P11 an output until a reset, as in MAME (`docs/interrupts.md`).
 - GROM's power-up code writes 1 to bits 22 and 23 (a GPL I/O instruction; the ROM executes the LDCR at >0606), so both motors are on from power-up until the first cassette operation, as on the hardware (MAME's motor also starts enabled). The DSR turns the motor off at its first prompt.
 - A system reset turns both motors off.
 - Emulated time: `MemoryBus.advancePeripherals` calls `CassettePort.advance(cycles:)`; seconds = cycles / 3 000 000. Every ~10 000 cycles the count is published under a lock for the audio thread and the UI (`CassettePort.now`).

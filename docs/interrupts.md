@@ -15,6 +15,8 @@ These match MAME (`tms9901.cpp`, `ti99_4x.cpp`, `tms9928a.cpp`).
   - While the clock register is nonzero, the timer replaces INT3 for interrupts. CRU bit 3 still reads the keyboard.
   - Any write to mask bit 3 clears a pending timer interrupt.
 - **Shared pins (INT7–INT15 = P15–P7).** Reads of bits 7–15 and 26, 28–31 go through the mirrored-bit remap, since they read one pin. Writes don't, as in MAME `write_bit`: bits 1–15 set only the interrupt mask, and bits 16–31 only the P pin. So `SBO 15` arms INT15 and leaves P7 (CS2 motor) alone. Test: `tests/9901-mask-writes/`.
+- **RSET** clears the CPU's interrupt mask, on the TMS9900 as on the TMS9995. MAME's TMS9900 leaves it alone; the ti-acid test's author reports that a real console clears it. Test: `tests/ti-acid/`.
+- **P pins (bits 16–31).** As in MAME `read_bit`: a pin that was written (`wasWritten`) is an output until a reset or RST2*, and reads back its value, through bits 7–15 too. One nothing has written reads its input, or 1 if it has none (P0–P10 on the 4A). Bits 12 and 26 read INT12's line. Which pins are outputs is saved in states and undone by Step Back. Test: `tests/ti-acid/`.
 - **Clock mode (bit 0 = 1).**
   - Bits 1–14 write the clock register (each write reloads the decrementer) and read the value latched on entering clock mode.
   - Bit 15 reads INTREQ* (active low). Writing 0 to it is the soft reset (RST2*): masks cleared, pins 16–31 back to power-on values, clock untouched.

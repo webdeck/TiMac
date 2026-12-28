@@ -114,7 +114,7 @@ On a Geneve only the checks that don't depend on the TI's memory map, ports and 
   - a plain one-bank cartridge (`Module.isUnbankedROM`).
   - Bank-switched cartridges and boards are skipped: their ROM writes switch banks.
   - DSR ROM at >4000–>5FFF, unless the SAMS mapper is visible: each card's `DSRMemoryPool.isWritable(offset)` says which bytes take writes. The default is none. TIPI: the odd bytes of its >5FF8–>5FFF ports. TI disk controller: the FD1771 write ports (`(offset & >1FF9) == >1FF8`). HFDC: tape, HDC write, clock and its RAM (>5000–>5FFF).
-- **Unsupported instruction:** RSET, CKON, CKOF and LREX. They're valid TMS9900 opcodes, but the console has no hardware for them.
+- **Unsupported instruction:** RSET, CKON, CKOF and LREX. They're valid TMS9900 opcodes, but the console has no hardware for them. RSET still clears the CPU's own interrupt mask.
 - **Write to read-only GROM:** a GROM data write anywhere the module isn't GRAM (`CartridgeBoard.isGRAM`; FinalGROM 99 in GRAM mode).
 - **Write to input-only CRU:** only console pins 16–31 in input mode. Writes to bits 1–15 set 9901 interrupt masks, so they're legal.
 - **Duplicated CRU bit:**
