@@ -49,5 +49,6 @@ In-app tests, run by hand or with the computer-use tools against a built TiMac (
 | `clip-clock/` | `CLIP` and `CLOCK` devices (`docs/settings.md`) |
 | `speak-screen/` | Speak Screen and Speak Screen Changes (`docs/ui.md`) |
 | `favorites/` | Favorites menu, window and `.tifavorite` files (`docs/favorites.md`) |
+| `zipped-tapes/` | Tapes in `.zip` files: good and bad zips, read-only, `OLD CS1`, relaunch (`docs/cassette.md`) |
 
 The built-in TIPI's scripts stay in `tools/` (`test-tipi-web.sh`, `test-tipi-xb.sh`; see `docs/tipi.md`).

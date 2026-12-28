@@ -455,7 +455,7 @@ struct MCPTools {
         name: "open",
         description: """
             Opens a cartridge (.rpk or .bin, resets the console), disk image (first empty drive, else DSK1), \
-            tape (.wav, CS1 or CS2), saved state (.tistate, paused only) or E/A program (see load_object), as opening it from Finder does. Needs the app launched with \
+            tape (.wav, or a .zip of one, CS1 or CS2), saved state (.tistate, paused only) or E/A program (see load_object), as opening it from Finder does. Needs the app launched with \
             -AutomationMenu YES too, and the file inside the automation folder (a folder opened with \
             `open -a TiMac <folder>`, which grants the sandbox access); a relative path is taken from \
             that folder. With drive, path is a folder in it, inserted as a disk.
@@ -493,7 +493,7 @@ struct MCPTools {
                 AppDelegate.isKnownType(url) || ObjectFileModel.isObjectFile(url)
             }
             guard isKnown else {
-                reply(text("\(url.lastPathComponent) isn't a cartridge (.rpk or .bin), disk image, tape (.wav), saved state (.tistate) or E/A program"), true)
+                reply(text("\(url.lastPathComponent) isn't a cartridge (.rpk or .bin), disk image, tape (.wav or .zip), saved state (.tistate) or E/A program"), true)
                 return
             }
             let message = Automation.lastMessage

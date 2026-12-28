@@ -157,7 +157,7 @@ final class TapeDecksModel {
         let panel = NSOpenPanel()
         panel.title = "Insert Tape in \(Self.deckNames[index])"
         panel.prompt = "Insert"
-        panel.allowedContentTypes = [Self.wavType]
+        panel.allowedContentTypes = [Self.wavType, .zip]
         panel.allowsMultipleSelection = false
         panel.canChooseDirectories = false
         guard let url = Automation.run(panel).first else {
@@ -208,7 +208,7 @@ final class TapeDecksModel {
         let accessing = url.startAccessingSecurityScopedResource()
         let tape: TapeWaveform
         do {
-            tape = try WAVFile.decode(try Data(contentsOf: url))
+            tape = try Self.readTape(url)
         } catch {
             if (accessing) {
                 url.stopAccessingSecurityScopedResource()
@@ -220,7 +220,8 @@ final class TapeDecksModel {
             }
             return false
         }
-        let readOnly = !FileManager.default.isWritableFile(atPath: url.path)
+        // A recording can't be written back into a zip
+        let readOnly = Self.isZip(url) || !FileManager.default.isWritableFile(atPath: url.path)
 
         let oldURL = urls[index]
         let drive = port.drives[index]
@@ -268,7 +269,7 @@ final class TapeDecksModel {
         UserDefaults.standard.removeObject(forKey: Self.bookmarkKey(index))
     }
 
-    /// A .wav handed to the app (Finder, `open -a TiMac tape.wav`): asks which deck gets it.
+    /// A .wav or .zip handed to the app (Finder, `open -a TiMac tape.wav`): asks which deck gets it.
     /// Under automation it goes to CS1, or CS2 when CS1 is full.
     func openTapeURL(_ url: URL) {
         NSApp.performWhenNoModal { [self] in
@@ -287,7 +288,32 @@ final class TapeDecksModel {
     }
 
     static func isTape(_ url: URL) -> Bool {
-        return url.isFileURL && url.pathExtension.lowercased() == "wav"
+        return url.isFileURL && (url.pathExtension.lowercased() == "wav" || isZip(url))
+    }
+
+    private static func isZip(_ url: URL) -> Bool {
+        return url.pathExtension.lowercased() == "zip"
+    }
+
+    /// Reads a .wav, or the only .wav in a .zip.
+    private static func readTape(_ url: URL) throws -> TapeWaveform {
+        let data = try Data(contentsOf: url)
+        guard isZip(url) else {
+            return try WAVFile.decode(data)
+        }
+        let archive = try ZipArchive(data: data)
+        // The Finder's zips hold a "__MACOSX/._name.wav" with each file's attributes
+        let tapes = archive.entries.filter {
+            let name = ($0.name as NSString).lastPathComponent.lowercased()
+            return name.hasSuffix(".wav") && !name.hasPrefix("._")
+        }
+        guard let entry = tapes.first else {
+            throw WAVFile.FormatError("The ZIP archive has no WAV file.")
+        }
+        guard tapes.count == 1 else {
+            throw WAVFile.FormatError("The ZIP archive has \(tapes.count) WAV files. Unzip it and insert the one you want.")
+        }
+        return try WAVFile.decode(try archive.contents(of: entry))
     }
 
 

@@ -2,7 +2,7 @@
 //  ZipArchive.swift
 //  TiMac
 //
-//  A minimal read-only ZIP reader, enough for .rpk cartridge files.
+//  A minimal read-only ZIP reader, enough for .rpk cartridge files, ROM sets and zipped tapes.
 //  Supports stored and deflated entries; ZIP64 and encryption are not supported.
 //
 
