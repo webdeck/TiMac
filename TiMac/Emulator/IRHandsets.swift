@@ -87,7 +87,7 @@ final class IRHandsets {
 
     /// Whether the key belongs to a handset, which then has it instead of the console's keyboard
     func hasKey(_ keyCode: CGKeyCode) -> Bool {
-        isActive && (UserDefaults.standard.object(forKey: Self.keyboardKey) as? Bool ?? true) && (Self.macKeys[keyCode] != nil)
+        isActive && (UserDefaults.standard.savedBool(Self.keyboardKey) ?? true) && (Self.macKeys[keyCode] != nil)
     }
 
     func applyKeyEvent(_ keyCode: CGKeyCode, isPressed: Bool) -> Bool {

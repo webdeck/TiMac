@@ -102,7 +102,7 @@ final class NouspikelIDE: DSRMemoryPool, RAMBOCard {
             c.isEnabled = defaults.bool(forKey: enabledKey)
             let base = UInt16(truncatingIfNeeded: defaults.integer(forKey: cruBaseKey))
             c.cruBase = SettingsModel.tipiCRUChoices.contains(base) ? base : NouspikelIDE.defaultCRUBase
-            if let raw = defaults.object(forKey: clockKey) as? Int, let chip = ClockChip(rawValue: raw) {
+            if let raw = defaults.savedInt(clockKey), let chip = ClockChip(rawValue: raw) {
                 c.clockChip = chip
             }
             return c

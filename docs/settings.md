@@ -38,6 +38,8 @@ The window reopens on the last tab shown (`@AppStorage` `SettingsTab`, tagged by
 
 ## Debug flag
 
+**Settings as launch arguments.** Any number, on/off or text setting can be given for one launch by its key, without changing the saved value: `--args -MasterVolume 0 -CPUSpeed 4 -SpeechEnabled NO`. They arrive as strings, which `object(forKey:) as? Int` turns down, so the default was used with no warning. Read a setting whose default isn't 0 or false with `UserDefaults.savedInt`, `savedDouble` or `savedBool` (end of `SettingsModel.swift`), which return nil only when it was never set.
+
 Launched with `--args -Debug YES` (`SettingsModel.isDebugEnabled`), the app shows the Debugging tab, the CPU and VDP Explorers' Debug Output checkboxes, and the Timing Stats and Slow Opcode Stats windows (at the bottom of the Window menu, with no shortcuts). Without it:
 - nothing goes to stdout: a module-level `print` in `SettingsModel.swift` shadows `Swift.print` and drops everything (stderr, used by the MCP server and Automation menu, is unaffected);
 - the debug getters (`SettingsModel.getDebug…`) return false, so saved debug logging doesn't run with no UI to turn it off;

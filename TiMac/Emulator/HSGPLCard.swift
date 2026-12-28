@@ -19,7 +19,7 @@ final class HSGPLCard: DSRMemoryPool, RAMBOCard, GROMPortCard {
     static let chipNames = ["u9_dsr", "u4_grom", "u1_grom", "u6_rom6"]
     private static let dsr = 0, gromB = 1, gromA = 2, rom6 = 3
 
-    static var isInFlashMode: Bool { UserDefaults.standard.object(forKey: flashModeKey) as? Bool ?? true }
+    static var isInFlashMode: Bool { UserDefaults.standard.savedBool(flashModeKey) ?? true }
 
     private let chips = chipNames.map { _ in AT29C040A() }
     private var gram = [UInt8](repeating: 0, count: 0x20000)

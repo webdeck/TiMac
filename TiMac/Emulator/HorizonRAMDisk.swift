@@ -125,7 +125,7 @@ final class HorizonRAMDisk: DSRMemoryPool, ExpansionRAM, PagedCardRAM, RAMBOCard
             c.cruBase = SettingsModel.tipiCRUChoices.contains(base) ? base : HorizonRAMDisk.defaultCRUBase
             let chipSize = defaults.integer(forKey: chipSizeKey)
             c.chipSizeInKB = HorizonRAMDisk.chipSizesInKB.contains(chipSize) ? chipSize : 128
-            let count = defaults.object(forKey: chipCountKey) as? Int ?? HorizonRAMDisk.defaultChipCount
+            let count = defaults.savedInt(chipCountKey) ?? HorizonRAMDisk.defaultChipCount
             c.chipCount = HorizonRAMDisk.chipCounts.contains(count) ? count : HorizonRAMDisk.defaultChipCount
             c.dsr32K = defaults.bool(forKey: dsr32KKey)
             c.opt32K = defaults.bool(forKey: opt32KKey)

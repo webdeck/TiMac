@@ -1,6 +1,6 @@
 # Debugging the running app
 
-**Use the MCP server first, in the test build.** `tools/build-test-app.sh` builds "TiMac Test" (bundle ID `com.webdeck.TiMac.Test`, its own sandbox container, so test settings never touch the user's) into `build/test` and prints its path; test with that app, not the user's. Launch with `open -g -a <test TiMac.app> --args -MCPServer YES -AutomationMenu YES` (the automation flag lets `open` load files without confirmation alerts), then `open -g -a <test TiMac.app> carts` (or `disks`) once to grant the sandbox that folder. The repo's `.mcp.json` connects Claude Code; a headless run uses `claude -p '…' --mcp-config .mcp.json --strict-mcp-config --allowedTools mcp__timac`. Tools and details: `docs/mcp.md`.
+**Use the MCP server first, in the test build.** `tools/build-test-app.sh` builds "TiMac Test" (bundle ID `com.webdeck.TiMac.Test`, its own sandbox container, so test settings never touch the user's) into `build/test` and prints its path; test with that app, not the user's. Launch with `open -g -a <test TiMac.app> --args -MCPServer YES -AutomationMenu YES` (the automation flag lets `open` load files without confirmation alerts), then `open -g -a <test TiMac.app> carts` (or `disks`) once to grant the sandbox that folder. Add `-MasterVolume 0` to run it silently; other settings work the same way (`docs/settings.md`). The repo's `.mcp.json` connects Claude Code; a headless run uses `claude -p '…' --mcp-config .mcp.json --strict-mcp-config --allowedTools mcp__timac`. Tools and details: `docs/mcp.md`.
 
 ## Which tool to use
 

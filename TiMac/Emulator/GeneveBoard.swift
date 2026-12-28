@@ -98,8 +98,8 @@ final class GeneveBoard: ComputerBoard {
     /// Pages >00->3F are the board's DRAM, which the gate array needs for GROMs, rather than the MEMEX
     private(set) var isTIMode = true
 
-    static var savedTurbo: Bool { UserDefaults.standard.object(forKey: turboKey) as? Bool ?? true }
-    static var savedTIMode: Bool { UserDefaults.standard.object(forKey: tiModeKey) as? Bool ?? true }
+    static var savedTurbo: Bool { UserDefaults.standard.savedBool(turboKey) ?? true }
+    static var savedTIMode: Bool { UserDefaults.standard.savedBool(tiModeKey) ?? true }
 
     /// What each 8K of the CPU's space reaches when no device answers there.
     private struct Page {

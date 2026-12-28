@@ -60,7 +60,7 @@ class SettingsModel {
     
     /// Defaults to enabled when the setting has never been changed, matching the Settings toggle.
     static func getMemory32kEnabled() -> Bool {
-        return UserDefaults.standard.object(forKey: Self.memory32kEnabled) as? Bool ?? true
+        return UserDefaults.standard.savedBool(Self.memory32kEnabled) ?? true
     }
     static func setMemory32kEnabled(_ newValue: Bool) {
         MemoryBus.shared.has32kExpansion = newValue
@@ -120,7 +120,7 @@ class SettingsModel {
     }
     
     static func getCPUSpeed() -> CPUSpeed {
-        if let saved = UserDefaults.standard.object(forKey: Self.cpuSpeed) as? Int {
+        if let saved = UserDefaults.standard.savedInt(Self.cpuSpeed) {
             return CPUSpeed(rawValue: saved) ?? .normal
         }
         // Saved before there were speeds, when it was Turbo Mode on or off
@@ -135,7 +135,7 @@ class SettingsModel {
     
     /// 0.0 (muted) to 1.0 (full); defaults to full volume when never changed.
     static func getMasterVolume() -> Double {
-        return UserDefaults.standard.object(forKey: Self.masterVolume) as? Double ?? 1.0
+        return UserDefaults.standard.savedDouble(Self.masterVolume) ?? 1.0
     }
     static func setMasterVolume(_ newValue: Double) {
         TMS9919Sound.shared.setMasterVolume(volume: Float(newValue))
@@ -146,7 +146,7 @@ class SettingsModel {
     
     /// Defaults to enabled when the setting has never been changed.
     static func getSpeechEnabled() -> Bool {
-        return UserDefaults.standard.object(forKey: Self.speechEnabled) as? Bool ?? true
+        return UserDefaults.standard.savedBool(Self.speechEnabled) ?? true
     }
     static func setSpeechEnabled(_ newValue: Bool) {
         TMS5220Speech.shared.isEnabled = newValue
@@ -154,7 +154,7 @@ class SettingsModel {
 
     /// The tape's sound while it plays or records; on unless turned off.
     static func getCassetteAudioEnabled() -> Bool {
-        return UserDefaults.standard.object(forKey: Self.cassetteAudioEnabled) as? Bool ?? true
+        return UserDefaults.standard.savedBool(Self.cassetteAudioEnabled) ?? true
     }
     static func setCassetteAudioEnabled(_ newValue: Bool) {
         CassettePort.shared.isAudioEnabled = newValue
@@ -623,7 +623,7 @@ class SettingsModel {
     /// Whether the TIPI is the app's built-in one (TIPILocalServer) instead of one at an address.
     /// Built-in unless the user chose a remote TIPI.
     static func getTIPIBuiltIn() -> Bool {
-        return TIPILocalServer.isAvailable && (UserDefaults.standard.object(forKey: Self.tipiBuiltIn) as? Bool ?? true)
+        return TIPILocalServer.isAvailable && (UserDefaults.standard.savedBool(Self.tipiBuiltIn) ?? true)
     }
     static func setTIPIBuiltIn(_ newValue: Bool) {
         TIPILocalServer.shared.update()
@@ -666,7 +666,7 @@ class SettingsModel {
     /// The HFDC's on/off setting from before the disk controller choice; read only to migrate it.
     /// Defaults to enabled when the setting has never been changed.
     static func getHFDCEnabled() -> Bool {
-        return UserDefaults.standard.object(forKey: Self.hfdcEnabled) as? Bool ?? true
+        return UserDefaults.standard.savedBool(Self.hfdcEnabled) ?? true
     }
 
     /// Asks before changing the disk controller, which resets the console. Returns true to go ahead.
@@ -1039,4 +1039,12 @@ enum DiskController: String, CaseIterable, Identifiable {
 func print(_ items: Any..., separator: String = " ", terminator: String = "\n") {
     guard SettingsModel.isDebugEnabled else { return }
     Swift.print(items.map { String(describing: $0) }.joined(separator: separator), terminator: terminator)
+}
+
+extension UserDefaults {
+    // nil if never set. Unlike `object(forKey:) as? Int`, these read launch arguments too
+    // (`-CPUSpeed 4`, `-SpeechEnabled NO`), which arrive as strings.
+    func savedBool(_ key: String) -> Bool? { object(forKey: key) == nil ? nil : bool(forKey: key) }
+    func savedInt(_ key: String) -> Int? { object(forKey: key) == nil ? nil : integer(forKey: key) }
+    func savedDouble(_ key: String) -> Double? { object(forKey: key) == nil ? nil : double(forKey: key) }
 }
