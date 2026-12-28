@@ -5,6 +5,7 @@
 //  The TI RS232/PIO card, ported from MAME's src/devices/bus/ti99/peb/ti_rs232.cpp (LGPL-2.1+,
 //  copyright Michael Zapf). Two cards fit: the first at CRU >1300 (RS232/1, RS232/2, PIO/1), the
 //  second at >1500 (RS232/3, RS232/4, PIO/2); the same DSR ROM names its ports by its CRU base.
+//  CorComp's card (not in MAME) differs in its PIO wiring, worked out from its DSR: docs/rs232.md.
 //
 
 import Foundation
@@ -15,7 +16,12 @@ final class RS232Card: DSRMemoryPool, TMS9902Host {
     static let cruBases: [UInt16] = [0x1300, 0x1500]
     static let enabledKeys = ["RS232Card1Enabled", "RS232Card2Enabled"]
 
-    static var hasROM: Bool { BIOSStore.shared.data(.rs232DSR) != nil }
+    /// Both cards are CorComp's instead of TI's
+    static let corcompKey = "RS232CardCorComp"
+    static var hasCorCompROM: Bool { BIOSStore.shared.data(.corcompRS232DSR) != nil }
+    static var hasTIROM: Bool { BIOSStore.shared.data(.rs232DSR) != nil }
+    /// The chosen type of card has its DSR
+    static var hasROM: Bool { SettingsModel.getRS232CorComp() || hasTIROM }
 
     /// 0 (>1300) or 1 (>1500)
     let cardIndex: Int
@@ -36,6 +42,9 @@ final class RS232Card: DSRMemoryPool, TMS9902Host {
     /// the interrupt and the other latch bits go nowhere (nanoPEB_SIO.vhdl). See docs/cf7.md
     var isNanoPEB = false
 
+    /// CorComp's card: the PIO's output byte is CRU bits 8 (high) to 15 (low) and its handshake in bit 22
+    private(set) var isCorComp = false
+
     var pioDirectionIn: Bool { latch & 0x02 != 0 }
     var pioHandshakeOut: Bool { latch & 0x04 != 0 }
     var isLEDOn: Bool { latch & 0x80 != 0 }
@@ -54,10 +63,11 @@ final class RS232Card: DSRMemoryPool, TMS9902Host {
     }
 
     func loadDSR() {
+        isCorComp = !isNanoPEB && SettingsModel.getRS232CorComp()
         if (isNanoPEB) {
             loadBIOSROM(.nanoPEBROM, from: 0x4000, count: 0x1000, fill: 0xff)
         } else {
-            loadBIOSROM(.rs232DSR, count: 0x1000, fill: 0xff)
+            loadBIOSROM(isCorComp ? .corcompRS232DSR : .rs232DSR, count: 0x1000, fill: 0xff)
         }
     }
 
@@ -71,6 +81,7 @@ final class RS232Card: DSRMemoryPool, TMS9902Host {
     override func readCRUBit(_ cruAddress: UInt16) -> Bool? {
         let bit = Int(cruAddress & 0x7f)
         if (isNanoPEB && bit & 0x60 != 0x20) { return bit == 0 ? latch & 0x01 != 0 : nil }
+        if (isCorComp && (8..<0x20).contains(bit)) { return bit == 22 ? pioHandshakeIn : nil }
         switch bit & 0x60 {
         case 0x00:
             switch bit & 7 {
@@ -95,6 +106,12 @@ final class RS232Card: DSRMemoryPool, TMS9902Host {
             guard n < 2 else { return }
             latch = bit ? latch | UInt8(1) << n : latch & ~(UInt8(1) << n)
             if (n == 1) { updateInterrupt() }
+            return
+        }
+        if (isCorComp && (8..<0x20).contains(n)) {
+            guard n < 16 else { return }
+            let mask = UInt8(0x80) >> (n - 8)
+            pioOutBuffer = bit ? pioOutBuffer | mask : pioOutBuffer & ~mask
             return
         }
         switch n & 0x60 {
@@ -129,7 +146,9 @@ final class RS232Card: DSRMemoryPool, TMS9902Host {
         switch bit {
         case 0: return "card select (ROM at >4000, PIO at >5000)"
         case 1: return "PIO direction in"
-        case 2: return "PIO handshake out (in: handshake in)"
+        case 2: return isCorComp ? "PIO handshake out" : "PIO handshake out (in: handshake in)"
+        case 8...15 where isCorComp: return "PIO data bit \(15 - bit) out"
+        case 22 where isCorComp: return "PIO handshake in"
         case 3: return "PIO spare"
         case 4: return "flag 0"
         case 5: return "CTS out, \(ports[0].name) (0 = asserted)"
@@ -166,7 +185,7 @@ final class RS232Card: DSRMemoryPool, TMS9902Host {
 
     override func setWord(_ address: UInt16, _ value: UInt16) {
         // Only the even byte reaches the latch (MAME: (offset & 0x1001) == 0x1000)
-        if (address & 0x1000 != 0 && !isNanoPEB) { pioOutBuffer = UInt8(value >> 8) }
+        if (isWritable(address)) { pioOutBuffer = UInt8(value >> 8) }
     }
 
     /// The Geneve writes bytes
@@ -174,7 +193,7 @@ final class RS232Card: DSRMemoryPool, TMS9902Host {
         if (address & 1 == 0) { setWord(address, UInt16(value) << 8) }
     }
 
-    override func isWritable(_ address: UInt16) -> Bool { address & 0x1000 != 0 && !isNanoPEB }
+    override func isWritable(_ address: UInt16) -> Bool { address & 0x1000 != 0 && !isNanoPEB && !isCorComp }
 
     override func heatOffset(_ address: UInt16) -> Int? {
         address & 0x1000 == 0 ? Int(address & 0x0fff) : nil

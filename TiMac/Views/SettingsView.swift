@@ -224,6 +224,7 @@ struct EmulatorSettingsView: View {
     @AppStorage(PCodeCard.enabledKey) private var pcodeCardEnabled = false
     @AppStorage(RS232Card.enabledKeys[0]) private var rs232Card1Enabled = false
     @AppStorage(RS232Card.enabledKeys[1]) private var rs232Card2Enabled = false
+    @AppStorage(RS232Card.corcompKey) private var rs232CorComp = false
     @AppStorage(ThermalPrinter.enabledKey) private var thermalPrinterEnabled = false
     @AppStorage(HostDevicesCard.enabledKey) private var hostDevicesEnabled = false
     @AppStorage(SIDMaster99.enabledKey) private var sidMasterEnabled = false
@@ -426,8 +427,17 @@ struct EmulatorSettingsView: View {
                                                                      set: { SettingsModel.switchRS232Card(1, $0) }))
                 }
                 .disabled(!RS232Card.hasROM)
-                .help("TI RS232/PIO interface cards: card 1 has RS232/1, RS232/2 and PIO/1; card 2 has RS232/3, RS232/4 and PIO/2")
-                Text(RS232Card.hasROM ? "Connect their ports to files, pipes, serial devices, TCP or a printer in Window > Serial Explorer."
+                .help("RS232/PIO interface cards: card 1 has RS232/1, RS232/2 and PIO/1; card 2 has RS232/3, RS232/4 and PIO/2")
+                Picker("RS232/PIO card type:", selection: Binding(get: { rs232CorComp && RS232Card.hasCorCompROM },
+                                                                  set: { SettingsModel.switchRS232CorComp($0) })) {
+                    Text("TI").tag(false)
+                    Text("CorComp").tag(true)
+                        .selectionDisabled(!RS232Card.hasCorCompROM)
+                }
+                .automationPickerStyle()
+                .fixedSize()
+                .help("Both cards' make. CorComp's card has the same ports, but its parallel port is wired differently")
+                Text(RS232Card.hasROM ? "Connect their ports to files, pipes, serial devices, TCP or a printer in Window > Serial Explorer.\(RS232Card.hasCorCompROM ? "" : " The CorComp card needs its DSR (a 4K .bin file) in the ROMs folder.")"
                                       : "The RS232/PIO card needs \(BIOSStore.ROMSet.rs232.zipName) in the ROMs folder.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -1407,7 +1417,7 @@ struct BIOSSettingsView: View {
                         chooseFolder()
                     }
                 }
-                Text("MAME's ROM set zips. ti99_4a.zip is required; ti99_speech.zip, ti99_fdc.zip, ti99_ccdcc.zip, ti99_ccfdc.zip, ti99_ddcc1.zip, ti99_hfdc.zip, ti99_tipi.zip, ti99_gkracker.zip, ti99_myarcmem.zip, ti99_pcode.zip, ti99_rs232.zip, ti99_thermal.zip and ti99_whtscsi.zip add the speech synthesizer, the TI Disk Controller, the two CorComp cards, the Myarc Disk Controller, the HFDC, the TIPI, the GRAM Kracker loader, the Myarc memory card, the P-Code card, the RS232/PIO card, the Thermal Printer and the Western Horizon SCSI card. They can also come from ti99_complete.zip, which holds them all. The CorComp Memory Plus DSR isn't in MAME: put its 16K .bin (v3.1 or v2.42) in the folder, under any name. The SCSI card's 64K DSR 1.6b and the CorComp Rev A's other 8K DSRs (ccfdc_v89mg_title.bin, cc_mgbank1.bin, cc_mgbank1_title.bin) go there the same way, and so does CorComp's 1984 DSR for either card (two 8K .bin files, or one of 16K without its menu) and the Foundation 128K card's 8K DSR (either of two). Each ROM is checked by its SHA1. Choosing a folder resets the console.")
+                Text("MAME's ROM set zips. ti99_4a.zip is required; ti99_speech.zip, ti99_fdc.zip, ti99_ccdcc.zip, ti99_ccfdc.zip, ti99_ddcc1.zip, ti99_hfdc.zip, ti99_tipi.zip, ti99_gkracker.zip, ti99_myarcmem.zip, ti99_pcode.zip, ti99_rs232.zip, ti99_thermal.zip and ti99_whtscsi.zip add the speech synthesizer, the TI Disk Controller, the two CorComp cards, the Myarc Disk Controller, the HFDC, the TIPI, the GRAM Kracker loader, the Myarc memory card, the P-Code card, the RS232/PIO card, the Thermal Printer and the Western Horizon SCSI card. They can also come from ti99_complete.zip, which holds them all. The CorComp Memory Plus DSR isn't in MAME: put its 16K .bin (v3.1 or v2.42) in the folder, under any name. The SCSI card's 64K DSR 1.6b and the CorComp Rev A's other 8K DSRs (ccfdc_v89mg_title.bin, cc_mgbank1.bin, cc_mgbank1_title.bin) go there the same way, and so does CorComp's 1984 DSR for either card (two 8K .bin files, or one of 16K without its menu) and the Foundation 128K card's 8K DSR (either of two), and the CorComp RS232 card's 4K DSR of 1985. Each ROM is checked by its SHA1. Choosing a folder resets the console.")
                     .foregroundColor(.gray)
                     .fixedSize(horizontal: false, vertical: true)
 

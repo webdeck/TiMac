@@ -89,7 +89,7 @@ enum SetupSummary {
         }
         let serialCards = [isOn("RS232Card1Enabled"), isOn("RS232Card2Enabled")].filter { $0 }.count
         if (serialCards > 0) {
-            cards.append(serialCards == 2 ? "two RS232/PIO" : "RS232/PIO")
+            cards.append((serialCards == 2 ? "two " : "") + (isOn("RS232CardCorComp") ? "CorComp " : "") + "RS232/PIO")
         }
         if (!cards.isEmpty) {
             rows.append(("Cards", cards.joined(separator: ", ")))

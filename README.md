@@ -216,7 +216,7 @@ TiMac supports the following peripherals, configured in the **Settings** window 
 - TI P-Code card, which runs the UCSD p-System (see **P-Code Card**)
 - SID Master 99, a MOS 6581 or 8580 SID sound chip card (see **SID Master 99**)
 - FORTi sound card, four more TMS9919 sound chips in stereo (see **FORTi**)
-- Up to two TI RS232/PIO cards, with their serial and parallel ports connected to files, pipes, serial devices, TCP or an emulated Epson FX-80 printer (see **RS232/PIO Cards**)
+- Up to two TI or CorComp RS232/PIO cards, with their serial and parallel ports connected to files, pipes, serial devices, TCP or an emulated Epson FX-80 printer (see **RS232/PIO Cards**)
 - The TI Thermal Printer, printing to a Mac printer or PDFs (see **Thermal Printer**)
 - `CLIP` and `CLOCK` devices, as in Classic99: the Mac clipboard and the date and time from BASIC (see **Clipboard and Clock Devices**)
 - Disk Controllers:
@@ -257,7 +257,7 @@ The Disk Explorer and Quick Look list the files on p-System disks.  The Disk Exp
 
 ### RS232/PIO Cards
 
-Two TI RS232/PIO interface cards can be fitted, in the **Emulator** tab of **Settings**: card 1 at CRU >1300 has `RS232/1`, `RS232/2` and `PIO/1` (also called `RS232` and `PIO`); card 2 at >1500 has `RS232/3`, `RS232/4` and `PIO/2`.  They need `ti99_rs232.zip` in your ROMs folder.  The card's software numbers ports by the order it finds the cards, so with card 2 alone the TI calls its ports `RS232/1`, `RS232/2` and `PIO/1`, and so does TiMac.  TiMac asks first, then resets the console.
+Two RS232/PIO interface cards, TI's or CorComp's, can be fitted, in the **Emulator** tab of **Settings**: card 1 at CRU >1300 has `RS232/1`, `RS232/2` and `PIO/1` (also called `RS232` and `PIO`); card 2 at >1500 has `RS232/3`, `RS232/4` and `PIO/2`.  TI's need `ti99_rs232.zip` in your ROMs folder.  **RS232/PIO card type** makes both of them CorComp cards instead, which need CorComp's 1985 DSR in the ROMs folder: a 4K `.bin` file, any name, not in MAME.  They have the same ports and options, but the parallel port is wired differently, so a program that drives the TI card's parallel port itself needs the TI cards.  The card's software numbers ports by the order it finds the cards, so with card 2 alone the TI calls its ports `RS232/1`, `RS232/2` and `PIO/1`, and so does TiMac.  TiMac asks first, then resets the console.
 
 Each port is connected to something on the Mac in **Window** > **Serial Explorer**.  Connections are remembered when TiMac quits, but aren't part of saved states.
 - **File**: what the TI sends is written to a file (appended to it, or replacing it when you connect).  An input file is read once, when you connect, and the TI receives it.
@@ -410,7 +410,7 @@ The **Settings** window (`⌘,`) has these tabs:
   - **Grommy2**: fits the Grommy2 board, with its firmware version, wires and switches (see **Grommy2 and TePhOS 9t9**).
   - **Single-step debugger board** (off by default): acts like the single-step hardware people added to their consoles.  While it's on, the Editor/Assembler's DEBUG program's `S` command steps one instruction, even in the console ROM; `E` still runs freely.  DEBUG turns the board on for one step through CRU >13C0, and the board sends LOAD after that instruction.  It does nothing for programs that don't use that CRU bit.  See **Editor/Assembler DEBUG**.
   - **Classic99 debug opcodes** (off by default): lets a program control TiMac with the same extra opcodes as Classic99: `>0110` sets normal speed, `>0111` and `>0112` maximum speed, `>0113` pauses as a breakpoint does, and `>0114` quits TiMac.  `>012r` prints register *r* to the CPU Explorer's **Debug Log**: follow it with `>1001` (a `JMP` over the next word) and the address of a zero-terminated `printf` format, using `%d`, `%u`, `%x`, `%X` or `%c`.  A real TMS9900 does nothing for all of these.
-  - **RS232/PIO card 1 (>1300)** and **RS232/PIO card 2 (>1500)**: fit the RS232/PIO cards (see **RS232/PIO Cards**).
+  - **RS232/PIO card 1 (>1300)** and **RS232/PIO card 2 (>1500)**: fit the RS232/PIO cards (see **RS232/PIO Cards**).  **RS232/PIO card type**: **TI** (the default) or **CorComp**, for both.
   - **Thermal Printer (>1800)**: attaches the TI Thermal Printer (see **Thermal Printer**).
   - **Clipboard and clock devices (CLIP, CLOCK)** (off by default): see **Clipboard and Clock Devices**.
   - **P-Code card**: fits the P-Code card (see **P-Code Card**).

@@ -26,7 +26,8 @@
   - Loose, 8K, any name ending in `.bin` (`ROMSet.foundationMem`), not in MAME: the Foundation 128K card's DSR, either of two: `foundation_dskx.bin` (with `DSKX` and `MMM`), SHA-1 `8dc555c1…`, used when both are there, or `foundation.bin`, SHA-1 `97625ba3…`. The first is the file `FOUNDATION` on WHTech's `W14.DSK` (Barry Harmsen's disks) without its 128-byte TIFILES header: a 4K EPROM stored twice.
   - `ti99_gkracker.zip`: `gkracker.bin`, the GRAM Kracker's 8K loader (`docs/gramkracker.md`). Without it the loader switch is disabled.
   - `ti99_pcode.zip`: `pcode_rom0.u1`, `pcode_rom1.u18` and `pcode_grom0.u11` to `pcode_grom7.u22`, the P-Code card (`docs/pcode-card.md`). Without all ten its switch is disabled.
-  - `ti99_rs232.zip`: `rs232pio_dsr.u1`, the RS232/PIO card's 4K DSR, used by both cards (`docs/rs232.md`). Without it their switches are disabled.
+  - `ti99_rs232.zip`: `rs232pio_dsr.u1`, the RS232/PIO card's 4K DSR, used by both cards (`docs/rs232.md`). Without it their switches are disabled (unless the CorComp type is chosen).
+  - Loose, 4K, any name ending in `.bin` (`ROMSet.corcompRS232`), not in MAME: the CorComp RS232 card's DSR of 1985, found as `1985CCRS2322732Epromdiff.BIN`. SHA-1 `ce9e7bbd…`. `1984CCRS2322732EpromOldStyle.BIN` (also seen as `…promOldStyleDiff.BIN`), SHA-1 `683e89c4…`, is a bad read with bit 1 stuck on and isn't accepted: it hangs the console.
   - `ti99_thermal.zip`: `thermal.u12`, the Thermal Printer's 4K DSR (`docs/thermal-printer.md`). Without it its switch is disabled.
   - `ti99_whtscsi.zip`: `scsidsr150.u6`, the WHT SCSI card's 64K DSR 1.5. DSR 1.6b isn't in MAME: it's a loose 64K `.bin` under any name (`ROMSet.scsi16`, found by size and SHA-1). Either is enough; with neither, the card's switch is disabled (`docs/scsi.md`).
   - Loose, not in a zip: `mbx_MM52664MBX-N_ROM.bin`, the Milton Bradley MBX's 8K firmware (not in MAME; `docs/mbx.md`). Without it the Joystick Port picker doesn't list the MBX.

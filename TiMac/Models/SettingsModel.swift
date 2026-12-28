@@ -504,6 +504,30 @@ class SettingsModel {
         TMS9900CPU.shared.resetSystem { MemoryBus.shared.fitMemoryCards() }
     }
 
+    /// CorComp's RS232 cards instead of TI's, for both. Only with their DSR ROM.
+    static func getRS232CorComp() -> Bool {
+        UserDefaults.standard.bool(forKey: RS232Card.corcompKey) && RS232Card.hasCorCompROM
+    }
+
+    /// Changes the cards' make, which resets the console (its DSR is found at power-up).
+    static func setRS232CorComp(_ newValue: Bool) {
+        UserDefaults.standard.set(newValue, forKey: RS232Card.corcompKey)
+        TMS9900CPU.shared.resetSystem { MemoryBus.shared.fitMemoryCards() }
+    }
+
+    /// The picker in Settings: asks first when a card is fitted.
+    @MainActor static func switchRS232CorComp(_ newValue: Bool) {
+        guard newValue != getRS232CorComp() else { return }
+        guard getRS232CardEnabled(0) || getRS232CardEnabled(1) else {
+            UserDefaults.standard.set(newValue, forKey: RS232Card.corcompKey)
+            return
+        }
+        DispatchQueue.main.async {
+            guard confirmResettingChange("Change the RS232/PIO cards to \(newValue ? "CorComp's" : "TI's")?") else { return }
+            setRS232CorComp(newValue)
+        }
+    }
+
     /// The switch in Settings: refuses a CRU conflict, then asks.
     @MainActor static func switchRS232Card(_ card: Int, _ newValue: Bool) {
         DispatchQueue.main.async {
