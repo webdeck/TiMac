@@ -23,6 +23,7 @@ Last run: 2026-12-27 (test build, TI-99/4A), as below.
 
 - MAME's TMS9900 doesn't clear the interrupt mask on `RSET` (`docs/interrupts.md`).
 - pico9918-core sets the sprite number only with a fifth sprite (`docs/console-vdp.md`).
+- The scores are with a 1 MB SAMS. Above 1 MB `SAMS REG READS BOTH BYTES` also fails (`1100 1111`, seen at 32 MB), as intended: the registers read back the whole page number, low byte first, as in js99er and Classic99. The test expects the 1 MB card's 8-bit registers, which give the same byte twice; MAME does that at 4 MB too.
 - MAME takes `JH` when L> and EQ are both set, which no compare produces.
 - F18A: it shows more than four sprites on a line by default, so a fifth one collides.
 - V9938: the cartridge hangs at `IDLE WAITS FOR INTERRUPT` on page 3, in MAME too, with a garbled screen. `VDP PORT MIRRORS` writes to >8FFE, the V9938's indirect register port, which turns VDP interrupts off (register 1 gets >5F). To run the rest, rebuild it with >8FFE, >8FFC and >8BFC in `acidtest.asm` changed to >8FF2, >8FF0 and >8BF8, mirrors that reach the usual ports there. Its register numbers have six bits, so `REGISTER NUMBER IS 3 BITS` fails by design.
