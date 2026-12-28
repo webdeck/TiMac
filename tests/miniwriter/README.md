@@ -1,6 +1,6 @@
 # Miniwriter III+
 
-Needs the test build, the MCP server, and in a scratch folder such as `build/miniwriter` (git-ignored): the V1.3 dump (`miniwriterIII.bin`, SHA-1 `b99099bc5a6c85d9ae9b2869aea222d44518c08f`) and `db_miniwriter_2_10.rpk`, `_14` and `_16` from `carts/BUSINESS/WRITING`.
+Needs the test build, the MCP server, and in a scratch folder such as `build/miniwriter` (git-ignored): the V1.3 dump (`miniwriterIII.bin`, SHA-1 `b99099bc5a6c85d9ae9b2869aea222d44518c08f`) and `db_miniwriter_2_10.rpk`, `_14` and `_16` from `library/carts/BUSINESS/WRITING`.
 
 Launch with `-MCPServer YES -AutomationMenu YES`, then `open -g -a <app> build/miniwriter`. Use absolute paths. Start each cartridge with `open`, a space, `2`, and wait 1.5 s after `EOF V` shows: keys typed sooner are lost. Give `type` a `key_ms` of 100 or more, or the editor misses ENTER.
 

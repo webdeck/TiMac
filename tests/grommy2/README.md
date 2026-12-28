@@ -6,8 +6,8 @@ Last run: 2026-12-18. steps 1–11 passed (TePhOS flashed from a stock bank 0).
 
 ## Setup
 
-- `FinalGROM99/TOOLS/TEPHOS/`: the release's `FinalGrom99/TEPHOS9T9-8.bin` and `TEPHOS9T9-G.bin`. They load under their own names (the FinalGROM99 takes image types from Mac names).
-- `disks/TOOLS/SYSTEM/TEPHOSV181.dsk` from `Diskettes/`.
+- `library/FinalGROM99/TOOLS/TEPHOS/`: the release's `FinalGrom99/TEPHOS9T9-8.bin` and `TEPHOS9T9-G.bin`. They load under their own names (the FinalGROM99 takes image types from Mac names).
+- `library/disks/TOOLS/SYSTEM/TEPHOSV181.dsk` from `Diskettes/`.
 - A fresh flash (no `Application Support/Grommy2/flash.bin`), or press Restore Stock GROMs to Bank 0 (banks 1–3 keep what they had).
 - Memory expansion 32k or SuperAMS.
 

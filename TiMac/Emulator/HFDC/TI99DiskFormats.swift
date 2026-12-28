@@ -670,6 +670,28 @@ final class TI99SectorDumpFormat: TI99FloppyFormat, @unchecked Sendable {
 final class TI99TrackDumpFormat: TI99FloppyFormat, @unchecked Sendable {
     override var name: String { return "tdf" }
 
+    /// Every sector in V9T9's order, or nil unless each track has all of its sectors once. It gives what
+    /// writing the tracks to a drive and reading them back does, about 100 times as fast.
+    func sectors(_ io: ImageBytes) -> [UInt8]? {
+        let (_, sectorCount, heads, tracks) = determineSizes(io)
+        guard (1...18).contains(sectorCount) else { return nil }
+        var data = [UInt8](repeating: 0, count: 36 * Self.sectorSize)
+        var numbers = [Int](repeating: 0, count: 36), offsets = numbers
+        var result = [UInt8](repeating: 0, count: heads * tracks * sectorCount * Self.sectorSize)
+        for head in 0..<heads {
+            for track in 0..<tracks {
+                loadTrack(io, &data, &numbers, &offsets, head: head, track: track, sectorCount: sectorCount, trackCount: tracks)
+                guard Set(numbers.prefix(sectorCount)) == Set(0..<sectorCount) else { return nil }
+                let start = (head == 0 ? track : 2 * tracks - 1 - track) * sectorCount * Self.sectorSize
+                for i in 0..<sectorCount {
+                    let to = start + numbers[i] * Self.sectorSize
+                    result.replaceSubrange(to..<(to + Self.sectorSize), with: data[(i * Self.sectorSize)..<((i + 1) * Self.sectorSize)])
+                }
+            }
+        }
+        return result
+    }
+
     // This format only supports double-sided images
     override func minHeads() -> Int { return 2 }
 

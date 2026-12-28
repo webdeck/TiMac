@@ -38,11 +38,11 @@ final class CartridgeModel {
     private(set) var loadedModule: Module? = nil
     
     // Security-scoped bookmark for the inserted .rpk file
-    private static let loadedModuleBookmarkKey = "loadedModuleBookmark"
+    static let loadedModuleBookmarkKey = "loadedModuleBookmark"
     // Set instead of the bookmark while the app's own FinalGROM99.rpk is inserted (the bundle moves with updates)
-    private static let loadedModuleIsBundledFinalGROM99Key = "LoadedModuleIsBundledFinalGROM99"
+    static let loadedModuleIsBundledFinalGROM99Key = "LoadedModuleIsBundledFinalGROM99"
     // Set while the StrangeCart is inserted (its images come from the ROMs folder and Settings)
-    private static let loadedModuleIsStrangeCartKey = "LoadedModuleIsStrangeCart"
+    static let loadedModuleIsStrangeCartKey = "LoadedModuleIsStrangeCart"
 
     /// The FinalGROM 99 cartridge's .rpk, built into the app.
     static var bundledFinalGROM99URL: URL? {
@@ -75,11 +75,15 @@ final class CartridgeModel {
         Self.isInitialized = true
     }
 
+    /// The next `reloadFromDefaults` starts the FinalGROM 99 in the image the settings name (the library's Open)
+    var startsFinalGROM99Image = false
+
     /// Inserts the cartridge the settings name (or none), after a saved state replaced them. A
     /// FinalGROM 99 starts in its browser: the state puts back the image it was running.
     func reloadFromDefaults() {
+        defer { startsFinalGROM99Image = false }
         if UserDefaults.standard.bool(forKey: Self.loadedModuleIsBundledFinalGROM99Key) {
-            restoreBundledFinalGROM99(restoresLastSelection: false)
+            restoreBundledFinalGROM99(restoresLastSelection: startsFinalGROM99Image)
         } else if UserDefaults.standard.bool(forKey: Self.loadedModuleIsStrangeCartKey) {
             restoreStrangeCart()
         } else if let bookmark = UserDefaults.standard.data(forKey: Self.loadedModuleBookmarkKey) {

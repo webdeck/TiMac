@@ -289,6 +289,20 @@ A favorite keeps a whole setup: every setting, and the cartridge, disks, drives 
 
 A favorite points to your cartridge, disk and tape files; it doesn't copy them.  If one is gone, TiMac says so and sets up the rest.  On another Mac the settings apply, but macOS won't let TiMac find the files, so insert them yourself and update the favorite.  Your ROMs folder, keyboard and joystick controls, breakpoints, window size and recent files aren't part of a favorite.
 
+### Library
+
+**Window** > **Library** (`⇧⌘L`) keeps your cartridges, FinalGROM 99 images, disks, tapes, manuals and ROMs in one folder that you can search, and opens them with the hardware they need.  Choose a folder with subfolders named `carts`, `FinalGROM99`, `disks`, `tapes`, `manuals` and `roms`, or an empty one to start with.
+
+- **Add** files, folders and zip archives by dragging them onto the window.  TiMac works out what each one is and where it belongs, and shows you before it copies anything.  Files you already have are left out.  When a title is there in another version, choose to keep both, replace it, or skip it.
+- **Categories** are the folders inside: moving an item to another category moves its file.  Add your own by typing a new name, and add any number of tags.
+- **Search** looks in names, notes, the files on each disk, and the text of manuals.  TiMac reads your manuals in the background, scanned ones too, which can take hours the first time; **Pause Reading** stops it until you choose **Library** > **Go On Reading Manuals**.
+- **Sets** keep a cartridge, its manual and its disks together.  TiMac suggests sets for you to accept or reject, or select items and choose **Link as Set…**.
+- **Open** (or double-click) sets TiMac up for an item or a set: it turns on the hardware it needs, puts in the cartridge, disks and tape, opens the manual, and resets the console.  It says what it turned on, and what is only a guess: confirm or reject those in the item's details.  **Return to Previous Setup** brings back what you had.  **Insert** only puts the item in, and leaves the rest alone.
+- **Pictures** of the box, label or screen can be dropped on an item's details.  While something from the library is running, **View** > **Attach Screenshot to Library Item** (`⌃⌘P`) adds the screen to it.
+- **Library** > **Export Catalog…** at the bottom of the window writes the whole list as a CSV file for a spreadsheet.
+
+Files you replace or remove go to the Trash.  An inserted disk, tape or cartridge has to be ejected before it can be moved, replaced or removed.  Everything TiMac knows about your library is in `Library.sqlite` in its folder, so back that file up with the rest.
+
 ### Clipboard and Clock Devices
 
 Turn on **Clipboard and clock devices** in the **Emulator** tab of **Settings** (TiMac asks first, then resets the console).  They work as Classic99's do:

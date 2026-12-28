@@ -44,7 +44,7 @@ Needs `ti99_myarcmem.zip` in the ROMs folder, and for the CorComp its two DSR `.
    - In Extended BASIC, `CALL PART(32,64,32)`, then step 2's program with `RD.BIG`, `FIXED 254` and records 0–199. Expected: `BAD 0`, and `CALL RDDIR` lists BIG as 201 sectors, I/F 254.
    - `SAVE RD.PROG`, `reset`, `OLD RD.PROG`. Expected: it loads. `CALL PART(32,64,0)` gives SYNTAX ERROR.
    - `CALL RDTEST` (about 30 seconds at Maximum speed). Expected: GOOD RAM BANK 0 to 3.
-   - `carts/LANGUAGE/ASM/supersp2myxbii.rpk`, `XBII212.DSK` in DSK1, choice 3. Expected: MYARC BASIC V2.12. `save_state` there, change the DSR, `load_state`: back in it, with DSR myarc.
+   - `library/carts/LANGUAGE/ASM/supersp2myxbii.rpk`, `XBII212.DSK` in DSK1, choice 3. Expected: MYARC BASIC V2.12. `save_state` there, change the DSR, `load_state`: back in it, with DSR myarc.
 9. Quit, take `F-XB212.ROM` out of the folder, launch. Expected: DSR dskx, and Myarc RAM disk greyed out in the picker.
 
 ## Horizon
@@ -62,7 +62,7 @@ Needs `ti99_myarcmem.zip` in the ROMs folder, and for the CorComp its two DSR `.
 10. Memory Explorer, Myarc Page view: screenshots paused and running are pixel-identical.
 11. Conflict: `ramdisk set horizon=true horizon_cru=>1100` with the HFDC at >1100 is refused ("The Myarc HFDC and the Horizon RAMdisk would both be at CRU >1100…"); clicking >1100 in Settings shows the same alert and keeps the old base.
 12. CRU Explorer / `cru state names=true` lists the Horizon's bits (ROS and page, page bits, chip bank bits, ROS bank, RAMBO).
-13. ROS 8.42c (`disks/TOOLS/DISK/ros842c_20200327.dsk`, docs: github.com/horizonramdisk/Horizon-Ramdisk-ti994a/wiki/CFG): Horizon at >1200, XB, `RUN "DSK1.LOAD"`, 1 (CONFIG). CFG detects the RAM size and the TIPI and HFDC. `L`, `DSK1.ROS842CC`: "Success! ROS loaded/CRC OK". `D`: drive 5, a name, size. In XB write and read `DSK5.TEST`, `SAVE DSK5.PROG`; `quit`, relaunch, `OLD DSK5.PROG` and `RUN` work.
+13. ROS 8.42c (`library/disks/TOOLS/DISK/ros842c_20200327.dsk`, docs: github.com/horizonramdisk/Horizon-Ramdisk-ti994a/wiki/CFG): Horizon at >1200, XB, `RUN "DSK1.LOAD"`, 1 (CONFIG). CFG detects the RAM size and the TIPI and HFDC. `L`, `DSK1.ROS842CC`: "Success! ROS loaded/CRC OK". `D`: drive 5, a name, size. In XB write and read `DSK5.TEST`, `SAVE DSK5.PROG`; `quit`, relaunch, `OLD DSK5.PROG` and `RUN` work.
     - Sizes checked: 16×128K (CFG says 2048K, drive 5 at 1600 sectors), 16×512K (8192K, drives 5–8 at 3200 sectors; DRIVE7 sits 2.35 MB into the file), 4×128K with ROS 32K (512K, 1000 sectors).
     - With "Powerup On? Y" the ROS starts the cartridge's first program at power-up. Wait for its menu, then `{WAIT 2000}{FCTN+4}` and check for BREAKPOINT before typing.
     - Settings Save RAM… writes the file (557,056 bytes for 512K + 32K ROS); Restore RAM… (File names field set) brings drive 5 back.

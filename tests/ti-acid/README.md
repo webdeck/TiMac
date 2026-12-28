@@ -1,6 +1,6 @@
 # TI-ACID
 
-Wavemotion's emulator test cartridge, version 0.6 (github.com/wavemotion-dave/ti-acid, commit 5af3f05): `carts/TOOLS/TEST/ti-acid.rpk`, or `FinalGROM99/TOOLS/TEST/TI-ACID8.bin` from the FinalGROM 99's browser. Its README explains each check. Not committed; to rebuild it, run its `build.py` with the folder holding `xas99.py`.
+Wavemotion's emulator test cartridge, version 0.6 (github.com/wavemotion-dave/ti-acid, commit 5af3f05): `library/carts/TOOLS/TEST/ti-acid.rpk`, or `library/FinalGROM99/TOOLS/TEST/TI-ACID8.bin` from the FinalGROM 99's browser. Its README explains each check. Not committed; to rebuild it, run its `build.py` with the folder holding `xas99.py`.
 
 Last run: 2026-12-27 (test build, TI-99/4A), as below.
 

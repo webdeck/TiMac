@@ -6,7 +6,7 @@ Last run: 2026-12-18, all steps passed.
 
 ## Steps
 
-1. Launch the test app with `-MCPServer YES -AutomationMenu YES`; `open -g -a <test app> carts`; `open` `extended_basic.rpk`; `type` `" 2{READY}"`.
+1. Launch the test app with `-MCPServer YES -AutomationMenu YES`; `open -g -a <test app> library/carts`; `open` `extended_basic.rpk`; `type` `" 2{READY}"`.
 2. `menu` with no arguments, then `{"path":"Edit"}`.
    - Expected: the top-level menus with `>`; Edit's items with shortcuts (Paste ASCII `⌥⌘V`).
 3. `type` `{"text":"PRINT \"ABCDEFGHIJKLMNOPQRSTUVWXYZ\"","key_ms":100,"wait":false}`; after 1.5 s, `menu` `{"path":"Edit"}`, then `{"action":"choose","path":"Edit > Stop Pasting"}`.

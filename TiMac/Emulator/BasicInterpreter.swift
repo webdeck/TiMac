@@ -3,7 +3,7 @@
 //  TiMac
 //
 //  Reads a running BASIC program out of memory: the line table, the symbol table, the value
-//  stack and the PAB list, through the scratchpad pointers (manuals/LANGUAGE/GPL/TI Intern - Heiner Martin.pdf p.132-135).
+//  stack and the PAB list, through the scratchpad pointers (library/manuals/LANGUAGE/GPL/TI Intern - Heiner Martin.pdf p.132-135).
 //  Pure: everything comes through a `BasicMemory`, so it reads live memory or a test image.
 //  Used by the TI BASIC Explorer and the BASIC breakpoints. See docs/basic-explorer.md.
 //

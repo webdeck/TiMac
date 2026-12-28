@@ -53,6 +53,7 @@ Details per area live in `docs/`. Read the file before working in that area, and
 | BASIC Explorer: TI BASIC, Extended BASIC, the TI-99/8's Extended BASIC II, the Geneve's ABASIC (memory layouts, line-start hooks, Step Line/Over/Statement, BASIC line and variable write breakpoints) | `docs/basic-explorer.md` |
 | Saved states (`.tistate`, what's exact, media, PICO9918 limits) | `docs/save-state.md` |
 | Favorites (contents, switching, `.tifavorite` files) | `docs/favorites.md` |
+| Library window (folder and index, scan, hardware rules, sets, opening, adding, pictures, manuals' text) | `docs/library.md` |
 | Automation launch flag (background-clickable pickers, Automation menu) | `docs/automation.md` |
 | MCP server: every tool's arguments and replies, transport, adding a tool | `docs/mcp.md` |
 | Licenses of ported code, packages and bundled tools; what a release needs | `docs/licensing.md` |
@@ -62,7 +63,7 @@ Details per area live in `docs/`. Read the file before working in that area, and
 
 ## Rules that apply everywhere
 
-- ROMs, cartridge images and disk images must never be committed (`roms/` and `FinalGROM99/` are git-ignored; ROMs and images were expunged from the history).
+- ROMs, cartridge images, disk images and `Library.sqlite` (it holds manuals' text) must never be committed (they live in `library/`, which is git-ignored; ROMs and images were expunged from the history).
 - `HFDC/` is compiled into the `TIFilePreview` extension too, except `CorCompDiskController`, `HDC9234`, `MFMHardDisk`, `MM58274C`, `MyarcDiskController`, `MyarcHFDC`, `TIDiskController` and `WDFDC`, so app-only code that uses the card goes outside that folder.
 - Keep HFDC scheduler times whole nanoseconds (`MFMHardDisk` counts 100 ns cells by division).
 - Explorer values editable only while paused must keep the same row size while running: follow the recipe under **Values editable while paused** in `docs/ui.md` (`HiddenTextFieldSizer`), and compare row frames paused and running. Tables and lists stay when empty (no placeholder swap).
@@ -94,7 +95,7 @@ Details per area live in `docs/`. Read the file before working in that area, and
 
 Read `docs/debugging.md` before testing in the app: it says which MCP tool does what, and what doesn't work. The essentials:
 
-- **Use the MCP server, in the test build,** not the user's app. `tools/build-test-app.sh` builds "TiMac Test" (its own sandbox container and settings) and prints its path. Launch it with `open -g -a <test TiMac.app> --args -MCPServer YES -AutomationMenu YES`, then `open -g -a <test TiMac.app> carts` (or `disks`) once to grant the sandbox that folder.
-- **Find media by genre.** `carts`, `disks`, `tapes` and `FinalGROM99` are sorted by genre and `manuals` by subject; look up a bare name in the folder's `INDEX.tsv`.
+- **Use the MCP server, in the test build,** not the user's app. `tools/build-test-app.sh` builds "TiMac Test" (its own sandbox container and settings) and prints its path. Launch it with `open -g -a <test TiMac.app> --args -MCPServer YES -AutomationMenu YES`, then `open -g -a <test TiMac.app> library/carts` (or `disks`) once to grant the sandbox that folder.
+- **Find media by genre.** In `library/`, `carts`, `disks`, `tapes` and `FinalGROM99` are sorted by genre and `manuals` by subject; look up a bare name, title or old path with `tools/library-find.sh <words>`.
 - **Use Extended BASIC** (`LANGUAGE/BASIC/extended_basic.rpk`), which is much faster than TI BASIC. Its search for `DSK1.LOAD` leaves the screen blank for up to 17 s after the menu choice: put `{READY}` after it, and give `wait_for_text` a `timeout` of 30.
 - **Quit with the `quit` tool;** the app ignores SIGTERM.

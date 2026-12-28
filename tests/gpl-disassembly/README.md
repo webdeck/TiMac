@@ -4,7 +4,7 @@ Checks `GPLDisassembler` in the GROM Explorer and the Module Explorer, and TMS99
 
 ## Standalone (fastest, for decoder changes)
 
-1. Unzip `ti99_4a.zip` (inside `roms/ti99_complete.zip`) to a scratch folder.
+1. Unzip `ti99_4a.zip` (inside `library/roms/ti99_complete.zip`) to a scratch folder.
 2. In another scratch folder, write a `main.swift` that loads `994a_grom0.u500`–`994a_grom2.u502` at >0000, >2000, >4000 into a 24K array and prints `GPLDisassembler.disassemble(from:count:read:)` for an address given on the command line.
 3. `swiftc -O -o gpldis main.swift <repo>/TiMac/Emulator/GPLDisassembler.swift`
 4. Compare with the expected lines below. TI's 1982 console GROM listings (not in the repo) match line for line, apart from symbols and decimal constants.

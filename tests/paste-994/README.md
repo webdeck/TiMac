@@ -16,7 +16,7 @@ Last run: 2026-12-18 (test build, MCP `type`), all steps passed on the 99/4; ste
    ```
    Expected: `TI BASIC READY`.
 3. Emulator > Reset Console, then ` 2{READY}`. Expected: the Equation Calculator.
-4. With a cartridge inserted (`open -g -a <built TiMac.app> carts/LANGUAGE/BASIC/extended_basic.rpk`), Reset Console, then ` 3{READY}`. Expected: Extended BASIC's `* READY *`.
+4. With a cartridge inserted (`open -g -a <built TiMac.app> library/carts/LANGUAGE/BASIC/extended_basic.rpk`), Reset Console, then ` 3{READY}`. Expected: Extended BASIC's `* READY *`.
 5. Quit, relaunch as in step 1, and type in one go:
    ```
     110 CALL CLEAR

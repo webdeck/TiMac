@@ -190,7 +190,7 @@ struct MCPTools {
     /// Replies with a content block (`text(_:)`, or an image) and whether it's an error
     let run: (_ arguments: [String: Any], _ reply: @escaping ([String: Any], Bool) -> Void) -> Void
 
-    static let all: [MCPTools] = [typeText, readScreen, state, peek, poke, open, loadObject, saveState, loadState, openWindow, closeWindow, cru, sound, heatMap, speech, grommy2, gramKracker, gromCards, handsets, pcode, mdos, serial, thermal, ide, scsi, cf7, ramDisk, strangeCart, removeCartridge, reset, pause, resume, step, stepBack, loadInterrupt, cycles, debugLog, screenshot, quit, waitForText, breakpoints, joystick, mouse, mbx, menu, pasteboard, alert, ui, speakScreen, favorites]
+    static let all: [MCPTools] = [typeText, readScreen, state, peek, poke, open, loadObject, saveState, loadState, openWindow, closeWindow, cru, sound, heatMap, speech, grommy2, gramKracker, gromCards, handsets, pcode, mdos, serial, thermal, ide, scsi, cf7, ramDisk, strangeCart, removeCartridge, reset, pause, resume, step, stepBack, loadInterrupt, cycles, debugLog, screenshot, quit, waitForText, breakpoints, joystick, mouse, mbx, menu, pasteboard, alert, ui, speakScreen, favorites, library]
 
     static func text(_ text: String) -> [String: Any] { ["type": "text", "text": text] }
 
@@ -694,7 +694,7 @@ struct MCPTools {
         description: """
             Opens (or brings forward) an app window, as the Window menu does: main (the emulator), \
             cpuExplorer, cruExplorer, gplExplorer, pcodeExplorer, mdosExplorer, mbxExplorer, basicExplorer, vdpExplorer, memoryExplorer, gromExplorer, diskExplorer, moduleExplorer, soundExplorer, speechExplorer, heatMap, \
-            breakpoints, mbxKeypad, about, settings; timingStats and slowOpcodeStats only with -Debug YES (else they close again). \
+            breakpoints, mbxKeypad, favorites, library, about, settings; timingStats and slowOpcodeStats only with -Debug YES (else they close again). \
             tab picks a tab: Settings' (Emulator, Keyboard, Joysticks, Video, Memory, Disks, TIPI, Cartridges, Updates, ROMs; Debugging with -Debug YES), the VDP Explorer's (Registers, Command, Enhanced, Palette, Status, GPU, Tables, Sprites, \
             VRAM, Memory, Config; F18A tabs only while unlocked, Config only on a PICO9918, Command only on a V9938), the Disk \
             Explorer's (Catalog, Sectors, Track, Log; IDE and Clock while the IDE card is on), the CRU Explorer's (9901, Bits, Log) or the \

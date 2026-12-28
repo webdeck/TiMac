@@ -1,6 +1,6 @@
 # BASIC Explorer (TI BASIC, Extended BASIC, Extended BASIC II and the Geneve's ABASIC)
 
-The TI BASIC Explorer (`⌥⇧⌘B`, `BasicView`, `BasicViewModel`) shows a running TI BASIC program: its listing beside its variables, value stack, scratchpad pointers and open files. TI BASIC's memory layout is described in `manuals/LANGUAGE/GPL/TI Intern - Heiner Martin.pdf` p.132–135; the facts below were also checked on the running machine.
+The TI BASIC Explorer (`⌥⇧⌘B`, `BasicView`, `BasicViewModel`) shows a running TI BASIC program: its listing beside its variables, value stack, scratchpad pointers and open files. TI BASIC's memory layout is described in `library/manuals/LANGUAGE/GPL/TI Intern - Heiner Martin.pdf` p.132–135; the facts below were also checked on the running machine.
 
 ## The reader
 
@@ -104,7 +104,7 @@ The TI-99/8's own BASIC, in its ROM 1 and GROMs. It keeps Extended BASIC's token
 
 ## ABASIC (Geneve)
 
-ABASIC is an MDOS program. `ABasicReader` (`Emulator/ABasic.swift`) reads it from physical memory, through a byte closure like `MDOSReader`'s. Names below are the labels of its source (github.com/BeeryMiller/ABasic, a copy of 4.09 in `manuals/HARDWARE/GENEVE/Geneve/Source`). Everything in this section works by physical address, apart from the TI's BASICs, and only while the Geneve is in native mode; in TI mode the rest of this file applies.
+ABASIC is an MDOS program. `ABasicReader` (`Emulator/ABasic.swift`) reads it from physical memory, through a byte closure like `MDOSReader`'s. Names below are the labels of its source (github.com/BeeryMiller/ABasic, a copy of 4.09 in `library/manuals/HARDWARE/GENEVE/Geneve/Source`). Everything in this section works by physical address, apart from the TI's BASICs, and only while the Geneve is in native mode; in TI mode the rest of this file applies.
 
 - **Finding it:** no version numbers. `ABasicLoop` looks for the line loop's code in a task's header page, and takes `MEMTBL` from `GETPGM`'s operand (>FB00 in 4.09). It's ABASIC only if `MEMTBL` starts with the task's own pages, so a fork that holds a copy of the code isn't. 4.06, 4.08 and 4.09 have been run; some older copies (those with 3316PLUS and 3350PLUS) end the loop with other jumps and aren't recognized, and the window says there's no ABASIC.
 - **Hooks,** by the bytes at the PC with WP >F000: line start (`EXEC10`), statement (`EXEC16`, `MOV R12,@SMTSRT`), line done (`EXRTN4`). `GOTO` goes to line start; `RETURN` and a `CALL` of a SUB enter in the middle of a line. Every hook also needs `PFLAG` >C000, a running program.

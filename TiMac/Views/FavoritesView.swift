@@ -8,6 +8,7 @@ import SwiftUI
 /// The Favorites menu.
 struct FavoritesCommands: Commands {
     private let model = FavoritesModel.shared
+    private let library = LibraryModel.shared
     @Environment(\.openWindow) private var openWindow
 
     var body: some Commands {
@@ -23,6 +24,9 @@ struct FavoritesCommands: Commands {
             if (!model.favorites.isEmpty) {
                 Divider()
             }
+            Button("Return to Previous Setup") { library.returnToPreviousSetup() }
+                .disabled(!library.hasPreviousSetup)
+            Divider()
             Button("Add Current Setup…") { model.addWithPrompt() }
             if let current = model.current {
                 Button("Update “\(current.name)”…") { model.updateWithPrompt(current) }

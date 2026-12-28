@@ -1,6 +1,6 @@
 # Debugging the running app
 
-**Use the MCP server first, in the test build.** `tools/build-test-app.sh` builds "TiMac Test" (bundle ID `com.webdeck.TiMac.Test`, its own sandbox container, so test settings never touch the user's) into `build/test` and prints its path; test with that app, not the user's. Launch with `open -g -a <test TiMac.app> --args -MCPServer YES -AutomationMenu YES` (the automation flag lets `open` load files without confirmation alerts), then `open -g -a <test TiMac.app> carts` (or `disks`) once to grant the sandbox that folder. Add `-MasterVolume 0` to run it silently; other settings work the same way (`docs/settings.md`). The repo's `.mcp.json` connects Claude Code; a headless run uses `claude -p '…' --mcp-config .mcp.json --strict-mcp-config --allowedTools mcp__timac`. Tools and details: `docs/mcp.md`.
+**Use the MCP server first, in the test build.** `tools/build-test-app.sh` builds "TiMac Test" (bundle ID `com.webdeck.TiMac.Test`, its own sandbox container, so test settings never touch the user's) into `build/test` and prints its path; test with that app, not the user's. Launch with `open -g -a <test TiMac.app> --args -MCPServer YES -AutomationMenu YES` (the automation flag lets `open` load files without confirmation alerts), then `open -g -a <test TiMac.app> library/carts` (or `disks`) once to grant the sandbox that folder. Add `-MasterVolume 0` to run it silently; other settings work the same way (`docs/settings.md`). The repo's `.mcp.json` connects Claude Code; a headless run uses `claude -p '…' --mcp-config .mcp.json --strict-mcp-config --allowedTools mcp__timac`. Tools and details: `docs/mcp.md`.
 
 ## Which tool to use
 
@@ -11,7 +11,7 @@
 | Read the TI screen | `read_screen`; `screenshot` for bitmap screens, sprites and colours | `app_screenshot` |
 | Read registers, >8379, VDP state, scans per second | `state` | the Automation State panel, `onAppear` print hooks |
 | Read or patch memory, VRAM, GROM, the Geneve's physical pages | `peek`; `poke` while paused | Memory/VRAM Explorer, hooks |
-| Insert a cartridge, disk or tape | `open` (a path in the granted folder, such as `LANGUAGE/BASIC/extended_basic.rpk`; `carts`, `disks`, `tapes` and `FinalGROM99` are sorted by genre, so look up a bare name from a doc or test in the folder's `INDEX.tsv`; with `drive`, a folder as a disk) | `open -g -a <app> file` |
+| Insert a cartridge, disk or tape | `open` (a path in the granted folder, such as `LANGUAGE/BASIC/extended_basic.rpk`; `carts`, `disks`, `tapes` and `FinalGROM99` are sorted by genre, so look up a bare name or old path from a doc or test with `tools/library-find.sh` (`docs/library.md`); with `drive`, a folder as a disk) | `open -g -a <app> file` |
 | Load an assembled `.obj` or an option 5 program and run it | `load_object` (`files`, `start`, `run`) | the Editor/Assembler's menus |
 | Remove the cartridge | `remove_cartridge` | Cartridges > Remove Cartridge |
 | Open, close an explorer or Settings, or pick its tab | `open_window` (with `tab`), `close_window` | the Window menu, tab clicks |
@@ -83,7 +83,7 @@ To check interrupt delivery, read >8379 (`state` shows it, or `peek` it) a secon
 
 ## F18A testing
 
-GLASSWORK unlocks an F18A-class chip (F18A, PICO9918, PICO9918 PRO in Settings > Video) and leaves it unlocked, for the VDP Explorer's Enhanced, Palette, Status, GPU and Memory tabs. Cartridges > Insert FinalGROM99, then `type` `" 2{READY}"`, `B{READY}` (DEMOS), `B{READY}` (F18A) and `K` (GLASSWORK) in the browser; `read_screen` shows each list. The image is `FinalGROM99/DEMOS/F18A/glasswork-v4-8.bin`. If FinalGROM99 is already inserted, Insert is disabled. After a console reset the TI menu doesn't list GLASSWORK (its ROM has no `>AA` header). Either way, Cartridges > Reset FinalGROM99 brings back the browser; wait for `PRESS ANY KEY` (`wait_for_text`, or `{WAIT 3000}`) before typing `" 2"`, or the keys go in before the reset.
+GLASSWORK unlocks an F18A-class chip (F18A, PICO9918, PICO9918 PRO in Settings > Video) and leaves it unlocked, for the VDP Explorer's Enhanced, Palette, Status, GPU and Memory tabs. Cartridges > Insert FinalGROM99, then `type` `" 2{READY}"`, `B{READY}` (DEMOS), `B{READY}` (F18A) and `K` (GLASSWORK) in the browser; `read_screen` shows each list. The image is `library/FinalGROM99/DEMOS/F18A/glasswork-v4-8.bin`. If FinalGROM99 is already inserted, Insert is disabled. After a console reset the TI menu doesn't list GLASSWORK (its ROM has no `>AA` header). Either way, Cartridges > Reset FinalGROM99 brings back the browser; wait for `PRESS ANY KEY` (`wait_for_text`, or `{WAIT 3000}`) before typing `" 2"`, or the keys go in before the reset.
 
 ## Parsec start sequence
 

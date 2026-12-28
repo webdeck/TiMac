@@ -4,8 +4,8 @@
 The Millers Graphics DSR writes "DOS (C) 1986 MILLERS GRAPHICS" over the top of the TI title screen as it powers up. This
 puts a JMP over the two loops that do it, as https://jedimatt42.com/4a/ccmgrom/ describes. The source is MAME's ROM
 (October 23, 1986), in ti99_ccfdc.zip or ti99_complete.zip, which holds it, or that page's older one (October 11), a .bin.
-  tools/make-corcomp-title-rom.py roms/ti99_complete.zip roms/ccfdc_v89mg_title.bin
-  tools/make-corcomp-title-rom.py roms/cc_mgbank1.bin roms/cc_mgbank1_title.bin
+  tools/make-corcomp-title-rom.py library/roms/ti99_complete.zip library/roms/ccfdc_v89mg_title.bin
+  tools/make-corcomp-title-rom.py library/roms/cc_mgbank1.bin library/roms/cc_mgbank1_title.bin
 """
 import hashlib
 import io

@@ -492,9 +492,7 @@ final class FinalGROM99Board: CartridgeBoard {
     /// if there's none, or if its folder or file has gone.
     private func restoreLastSelection() -> Bool {
         guard let folders = UserDefaults.standard.stringArray(forKey: Self.lastSelectionFoldersKey),
-              let fileName = UserDefaults.standard.string(forKey: Self.lastSelectionFileKey),
-              let saved = UserDefaults.standard.data(forKey: Self.lastSelectionKey),
-              (saved.count == Self.selectionLength) else {
+              let fileName = UserDefaults.standard.string(forKey: Self.lastSelectionFileKey) else {
             return false
         }
         for name in folders {
@@ -504,7 +502,9 @@ final class FinalGROM99Board: CartridgeBoard {
             }
             folderStack.append(folder)
         }
-        guard let item = currentListing().first(where: { !$0.isDirectory && $0.name == fileName }) else {
+        guard let item = currentListing().first(where: { !$0.isDirectory && $0.name == fileName }),
+              let saved = UserDefaults.standard.data(forKey: Self.lastSelectionKey) ?? firstSelection(of: item),
+              (saved.count == Self.selectionLength) else {
             folderStack = []
             return false
         }
@@ -528,6 +528,26 @@ final class FinalGROM99Board: CartridgeBoard {
             UserDefaults.standard.set(name, forKey: Self.lastSelectionNameKey)
         }
         return true
+    }
+
+    /// The file running, for the library
+    var loadedFileURL: URL? { loadedFileNames.first.flatMap { currentFolderURL?.appendingPathComponent($0) } }
+
+    /// The settings that start the board in an image rather than its browser (`CartridgeModel.startsFinalGROM99Image`),
+    /// as if its first program had been chosen. `folders` lead to it from the card's root.
+    static func startSettings(folders: [String], fileName: String) -> [String: Any] {
+        [lastSelectionFoldersKey: folders, lastSelectionFileKey: fileName]
+    }
+    static let selectionKeys = [lastSelectionFoldersKey, lastSelectionFileKey, lastSelectionKey, lastSelectionNameKey]
+
+    /// What the browser sends for an image's first program. Writes its entries over the menu, before an image loads there.
+    private func firstSelection(of item: FolderItem) -> Data? {
+        totalEntries = 0
+        subprograms = 0
+        entryNames = [:]
+        entryOffset = 0
+        guard addProgramEntries(item) > 0 else { return nil }
+        return Data((0..<Self.selectionLength).map { sram.bytes[$0] })
     }
 
     /// Remembers the image just loaded, for `restoreLastSelection()` at the next launch.

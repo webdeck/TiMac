@@ -2,7 +2,7 @@
 
 The grommy2 (Erik Piehl) replaces the console's three system GROMs with one board: an STM32G070 that answers GROM >0000–>5FFF from flash or RAM. TePhOS 9t9 (OPA Phoenix Technologies) is a 96K GPL operating system that its installer flashes into the grommy2's four banks. `Grommy2.swift` models the board's documented behavior in Swift (high-level emulation); it doesn't run the firmware. Running the real firmware is a follow-up.
 
-Sources: the grommy2 README (0.7.21, github.com/Speccery/StrangeCart-Doc `grommy2/`), the "grommy 2 boards" presentation and QuickGuide PDFs (in git-ignored `manuals/HARDWARE/GRAM/Grommy2/`), and the config utility's source `config.gpl` (github.com/Speccery/1bpp2basic, GPL-3.0, read as protocol documentation only). The firmware images (`grommy2-0.7.91.bin`, `grommy2-1.0.20.bin`) were read only for their build dates.
+Sources: the grommy2 README (0.7.21, github.com/Speccery/StrangeCart-Doc `grommy2/`), the "grommy 2 boards" presentation and QuickGuide PDFs (in git-ignored `library/manuals/HARDWARE/GRAM/Grommy2/`), and the config utility's source `config.gpl` (github.com/Speccery/1bpp2basic, GPL-3.0, read as protocol documentation only). The firmware images (`grommy2-0.7.91.bin`, `grommy2-1.0.20.bin`) were read only for their build dates.
 
 ## Settings (Settings > Emulator, Grommy2 group)
 

@@ -1,6 +1,6 @@
 # GPL Explorer
 
-The GPL Explorer (`⌥⇧⌘E`, `GPLView`, `GPLViewModel`) shows the console ROM's GPL interpreter the way the CPU Explorer shows the CPU. GPL itself is described in `manuals/LANGUAGE/GPL/gpl_programmers_guide-OCRed.pdf`.
+The GPL Explorer (`⌥⇧⌘E`, `GPLView`, `GPLViewModel`) shows the console ROM's GPL interpreter the way the CPU Explorer shows the CPU. GPL itself is described in `library/manuals/LANGUAGE/GPL/gpl_programmers_guide-OCRed.pdf`.
 
 ## The fetch hook
 

@@ -206,7 +206,7 @@ final class FavoritesModel {
         remove(favorite.id)
     }
 
-    private static func askName(_ message: String, _ detail: String, _ name: String, button: String) -> String? {
+    static func askName(_ message: String, _ detail: String, _ name: String, button: String) -> String? {
         let alert = NSAlert()
         alert.messageText = message
         alert.informativeText = detail
@@ -221,7 +221,7 @@ final class FavoritesModel {
         return text.isEmpty ? nil : text
     }
 
-    private static func confirm(_ message: String, _ detail: String, button: String) -> Bool {
+    static func confirm(_ message: String, _ detail: String, button: String) -> Bool {
         guard !Automation.isEnabled else { return true }  // automation launch: no confirmation
         guard !NSApp.isShowingModal else { return false }
         let alert = NSAlert()

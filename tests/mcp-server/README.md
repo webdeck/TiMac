@@ -26,7 +26,7 @@ call(){ curl -s -m 120 -X POST localhost:9950/mcp -d "$1" | python3 -c 'import j
 8. With the flag again, from the repo: `claude -p '<ask it to read_screen, type " 2{READY}PRINT 6*7\n{READY}", and read_screen again>' --mcp-config .mcp.json --strict-mcp-config --allowedTools 'mcp__timac__read_screen,mcp__timac__type'`
    - Expected: it quotes the title screen, then reports that the TI printed 42.
 
-9. Launch with `-MCPServer YES -AutomationMenu YES`, then `open -g -a <built TiMac.app> carts`. `open` with `{"path":"extended_basic.rpk"}`, then `type` `" 2{READY}"`.
+9. Launch with `-MCPServer YES -AutomationMenu YES`, then `open -g -a <built TiMac.app> library/carts`. `open` with `{"path":"extended_basic.rpk"}`, then `type` `" 2{READY}"`.
    - Expected: `Opened extended_basic.rpk`; `read_screen` ends with `* READY *` and ` >_`. `{"path":"/etc/hosts"}` gets "isn't a cartridge…", `{"path":"nope.rpk"}` gets "Can't read …" naming the folder; without `-AutomationMenu`, any `open` gets "Launch with -AutomationMenu YES as well".
 10. `peek` `{"address":"8300","length":40}`, `{"space":"grom","address":"0000","length":16}`, `{"space":"vram","address":"0000","length":32}`
     - Expected: 3, 1 and 2 dump lines; GROM starts `AA`, VRAM (XB screen) is `80`s. `{"space":"vram","address":"FFFF"}` is an error.

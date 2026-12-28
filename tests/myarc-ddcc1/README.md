@@ -1,6 +1,6 @@
 # Myarc Disk Controller (DDCC-1)
 
-The Myarc DDCC-1 (`docs/disks.md`). Launch with `-MCPServer YES -AutomationMenu YES -DiskController myarcDDCC -TIPIEnabled NO` and grant the repo folder. Use copies of blank images in a git-ignored folder (for example `disks/COLLECT/fdctest/`), never your own disks: eject every drive first (Disks > DSKn > Eject).
+The Myarc DDCC-1 (`docs/disks.md`). Launch with `-MCPServer YES -AutomationMenu YES -DiskController myarcDDCC -TIPIEnabled NO` and grant the repo folder. Use copies of blank images in a git-ignored folder (for example `library/disks/COLLECT/fdctest/`), never your own disks: eject every drive first (Disks > DSKn > Eject).
 
 ## 1. Every format (WD1770)
 

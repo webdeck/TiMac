@@ -83,6 +83,9 @@ struct EmulatorCommands: Commands {
                 ScreenCapture.saveWithPanel()
             }
             .keyboardShortcut("p", modifiers: [.command, .option])
+            Button("Attach Screenshot to Library Item") { LibraryModel.shared.attachScreenshot() }
+                .keyboardShortcut("p", modifiers: [.command, .control])
+                .disabled(LibraryModel.shared.runningItem == nil)
             Button(recorder.isRecording ? "Stop Recording" : "Record Movie…") {
                 if (recorder.isRecording) { recorder.stop() } else { recorder.startWithPanel() }
             }

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Builds a Myarc HFDC hard disk image (MAME CHD) that mirrors a TIPI folder.
 
-    python3 tools/tipi-to-chd.py disks/COLLECT/tipi_disk disks/HARDDISK/tipi.chd [--dsk-dir disks/COLLECT/tipi_dsk]
+    python3 tools/tipi-to-chd.py library/disks/COLLECT/tipi_disk library/disks/HARDDISK/tipi.chd [--dsk-dir library/disks/COLLECT/tipi_dsk]
 
 Every file in the folder goes into the CHD, in the same directory tree:
 

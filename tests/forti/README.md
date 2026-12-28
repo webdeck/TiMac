@@ -1,10 +1,10 @@
 # FORTi sound card
 
-Checks the FORTi card's decoding, stereo chips, Sound Explorer tab, breakpoint, MCP tool and saved states. Needs `CHARIOTS.dsk` (a TI Forth FORTi music disk) in `disks/` and `editor_assembler.rpk` in `carts/`.
+Checks the FORTi card's decoding, stereo chips, Sound Explorer tab, breakpoint, MCP tool and saved states. Needs `CHARIOTS.dsk` (a TI Forth FORTi music disk) in `library/disks/` and `editor_assembler.rpk` in `library/carts/`.
 
 ## Setup
 
-1. Launch with `-MCPServer YES -AutomationMenu YES`; `open -g -a <app> disks`.
+1. Launch with `-MCPServer YES -AutomationMenu YES`; `open -g -a <app> library/disks`.
 2. Settings > TIPI: turn the TIPI off (or set it above >1100). With it at >1000 its DSR answers TI Forth's level-2 sector reads with "no drive mapped", and Forth boots to a `?` with `BLOAD` undefined.
 3. `sound` `forti` `enabled: true`: the reply lists four chips, all off.
 

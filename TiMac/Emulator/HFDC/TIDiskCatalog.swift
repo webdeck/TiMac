@@ -51,6 +51,9 @@ struct TISectorDump: TISectorReader {
         if (format is TI99SectorDumpFormat) {
             return TISectorDump(bytes: bytes)
         }
+        if let sectors = (format as? TI99TrackDumpFormat)?.sectors(io) {
+            return TISectorDump(bytes: sectors)
+        }
         let driveType = DiskImageFormats.driveType(for: io, format: format)
         guard let image = FloppyDrive.loadImage(io, format: format, driveType: driveType) else {
             return nil

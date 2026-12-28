@@ -3,7 +3,7 @@
 
 P1700R0.ROM isn't a dump: someone retyped TI's DSR listing (September 19, 1983) and assembled it for >A000. This drops its
 6-byte header, moves its addresses to >4000 and corrects the slips. docs/hx5102.md has the evidence for them.
-  tools/make-hexbus-rom.py P1700R0.ROM roms/hexbus-4a-dsr.bin
+  tools/make-hexbus-rom.py P1700R0.ROM library/roms/hexbus-4a-dsr.bin
 """
 import base64
 import hashlib

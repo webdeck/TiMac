@@ -6,7 +6,7 @@ Last run: 2026-12-18. steps 2–10 passed; the sound itself not checked by ear.
 
 ## Steps
 
-1. Build the `TiMac` scheme and launch it with `-MCPServer YES -AutomationMenu YES`; `open -g -a <built TiMac.app> carts` once.
+1. Build the `TiMac` scheme and launch it with `-MCPServer YES -AutomationMenu YES`; `open -g -a <built TiMac.app> library/carts` once.
 2. `open` `extended_basic.rpk`, then `type` ` 2{READY}10 CALL SOUND(-4000,440,0,660,10,-5,4){ENTER}20 GOTO 10{ENTER}RUN{ENTER}`.
 3. `sound`: tone 1 `>0FE (440.4 Hz, A4 +2¢)` at 0 dB, tone 2 `>0A9 (661.9 Hz, E5 +7¢)` at -10 dB, noise `>4 (white, 6991 Hz)` at -4 dB; scope peaks 1.00, 0.32, 0.00 and 0.63.
 4. `open_window` `soundExplorer`. Level bars match. The Scope tab shows 4 cycles of tone 1 and 6 of tone 2, standing still, white noise and the mix. The columns don't shift as the latch marker (`◀`) moves.

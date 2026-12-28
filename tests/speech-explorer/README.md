@@ -6,7 +6,7 @@ Last run: 2026-12-18. steps 2–10 passed; mute not checked by ear.
 
 ## Steps
 
-1. Build the `TiMac` scheme and launch it with `-MCPServer YES -AutomationMenu YES`; `open -g -a <built TiMac.app> carts` once.
+1. Build the `TiMac` scheme and launch it with `-MCPServer YES -AutomationMenu YES`; `open -g -a <built TiMac.app> library/carts` once.
 2. `open` `extended_basic.rpk`, `type` ` 2{READY}`. `speech` `words` with `filter` `HELLO`: `1 of 373 words`, `>351A  87 HELLO`.
 3. `speech` `record`, `type` `CALL SAY("HELLO"){ENTER}`, then `speech`: `Talk Status 1 … Speak`, `last Speak at >351A (HELLO)`. After `{READY}`, `Idle`.
 4. `speech` `log`: XB's Read Byte walk of the word tree, the five Load Address nibbles A 1 5 3 0, `Speak at VSM >351A (HELLO)` (PC >025C), then frames about 25 ms apart: silence, unvoiced, voiced, repeat, ending in `Frame stop`.

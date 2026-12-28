@@ -41,6 +41,13 @@ enum DiskPreviewFolders {
             }
         }
         UserDefaults.standard.set(fresh, forKey: bookmarksKey)
+        // The library too: a .bin inserted from it may have others beside it
+        var isStale = false
+        if let bookmark = UserDefaults.standard.data(forKey: LibraryModel.folderBookmarkKey),
+           let url = try? URL(resolvingBookmarkData: bookmark, options: [.withSecurityScope], relativeTo: nil, bookmarkDataIsStale: &isStale),
+           url.startAccessingSecurityScopedResource() {
+            accessedURLs.append(url)
+        }
     }
 
     /// Asks for read access to a folder; true when it was granted.

@@ -290,6 +290,15 @@ struct TiMacApp: App {
         }
         .keyboardShortcut("h", modifiers: [.command, .shift])
 
+        Window("Library", id: AppWindowId.library.rawValue) {
+            LibraryView()
+                .frame(minWidth: 960, minHeight: 480)
+                .onAppear {
+                    handleWindowOnAppear(.library)
+                }
+        }
+        .keyboardShortcut("l", modifiers: [.command, .shift])
+
         Window("MBX Explorer", id: AppWindowId.mbxExplorer.rawValue) {
             MBXView()
                 .fixedWindowContentSize(width: 900, height: 680)

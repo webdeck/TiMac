@@ -147,7 +147,7 @@ enum ScreenCapture {
 
     nonisolated static let size = CGSize(width: EmulatorWindowScale.baseWidth * 2, height: EmulatorWindowScale.baseHeight * 2)
 
-    private static func png() -> Data? {
+    static func png() -> Data? {
         guard let frame = VDP.current.latestFrame(ifNewerThan: -1) else { return nil }
         let settings = DisplayFilterSettings.saved
         if settings.isActive, UserDefaults.standard.bool(forKey: DisplayFilterSettings.screenshotsKey),

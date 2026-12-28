@@ -7,7 +7,7 @@ Settings > Emulator > Console: Geneve 9640 (`ConsoleModel.geneve`). Needs `genev
 | `Emulator/GeneveBoard.swift` | Mapper, DRAM, SRAM, boot ROM, GROM simulation, cartridge pages, clock, CRU flags and 9901 pins. From MAME `ti/geneve.cpp`, `bus/ti99/internal/genboard.cpp` |
 | `Emulator/PFM512.swift` | The flash memory in place of the boot ROM. From MAME `at29x.cpp` |
 | `Emulator/GeneveKeyboard.swift` | The 101-key keyboard and the board's shift register. From MAME `genkbd.cpp`, `genboard.cpp` |
-| `Emulator/TMS9995.swift` | What a TMS9995 has that a TMS9900 doesn't. From MAME `tms9995.cpp` and the data manual (`manuals/HARDWARE/CPU/TMS9995.pdf`) |
+| `Emulator/TMS9995.swift` | What a TMS9995 has that a TMS9900 doesn't. From MAME `tms9995.cpp` and the data manual (`library/manuals/HARDWARE/CPU/TMS9995.pdf`) |
 
 ## How it fits in
 
@@ -50,7 +50,7 @@ A 512K Atmel AT29C040 (PFM 512, 512-byte sectors) or AT29C040A (PFM 512A, 256-by
 
 ## GenMod and MEMEX
 
-`ConsoleModel.genmod`: a daughterboard on the gate array brings out the upper two page bits, so a MEMEX card fills the physical space, and a box holds two switches. From MAME `genboard.cpp` (`genmod_decoder_device`), `memex.cpp` and `manuals/HARDWARE/GENEVE/Geneve/GENMOD.pdf`. `GeneveBoard.applySettings` fits it (`hasGenMod`); it has boot ROMs of its own, 1.00 and 2.00, and PFM files of its own.
+`ConsoleModel.genmod`: a daughterboard on the gate array brings out the upper two page bits, so a MEMEX card fills the physical space, and a box holds two switches. From MAME `genboard.cpp` (`genmod_decoder_device`), `memex.cpp` and `library/manuals/HARDWARE/GENEVE/Geneve/GENMOD.pdf`. `GeneveBoard.applySettings` fits it (`hasGenMod`); it has boot ROMs of its own, 1.00 and 2.00, and PFM files of its own.
 
 | Pages | |
 |---|---|
@@ -99,7 +99,7 @@ The TMS9900's cycle counts and waits don't apply. `TMS9995.now` counts cycles of
 ## MDOS
 
 - ROMs 0.98 and 1.00 boot MDOS up to 6.70 from `SYSTEM/SYS`, with `LOAD/SYS` on the disk for the HFDC. ROM 2.00 boots 7.30 and later from `SYSTEM-SYS` (a dash), with `LOAD-MFM` for the HFDC; those files come with MDOS 7.46. With the wrong files they say "CAN NOT READ FROM FLOPPY DISK". The prompt comes after about 42 s, as in MAME.
-- Tested on the HFDC: 6.50 (360K; ROMs 0.98 and 1.00), 6.70 (720K; 0.98) and 7.46 (360K; 2.00). On the CorComp, CorComp Rev A and Myarc DDCC-1: 7.46 (2.00); on the TI controller too, from a single-density disk (DSSD), without `LOAD-MFM`. `disks/COLLECT/mess_disks/mdos650.dsk` boots in neither MAME nor TiMac.
+- Tested on the HFDC: 6.50 (360K; ROMs 0.98 and 1.00), 6.70 (720K; 0.98) and 7.46 (360K; 2.00). On the CorComp, CorComp Rev A and Myarc DDCC-1: 7.46 (2.00); on the TI controller too, from a single-density disk (DSSD), without `LOAD-MFM`. `library/disks/COLLECT/mess_disks/mdos650.dsk` boots in neither MAME nor TiMac.
 - Text comes from MDOS in 40 and 80 columns, so `read_screen` works. `VER` clears the screen first.
 - MDOS's `COPY` within one drive asks for a key twice, which eats the next two pasted keys.
 

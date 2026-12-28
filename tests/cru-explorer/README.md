@@ -6,7 +6,7 @@ Last run: 2026-12-18. passed. A 10,000-row log made the app unresponsive for abo
 
 ## Steps
 
-1. Build the `TiMac` scheme and launch it with `-MCPServer YES -AutomationMenu YES`; `open -g -a <built TiMac.app> carts` once. Default settings: TIPI at >1000, Myarc HFDC at >1100, SuperAMS on.
+1. Build the `TiMac` scheme and launch it with `-MCPServer YES -AutomationMenu YES`; `open -g -a <built TiMac.app> library/carts` once. Default settings: TIPI at >1000, Myarc HFDC at >1100, SuperAMS on.
 2. `open` `extended_basic.rpk`, then `open_window` `cruExplorer` with `tab` `9901`. The window shows Interrupt mode and INT1 and INT2 masked on (Mask row 1 1 0 …).
 3. `cru` `record` with `hideConsole` true, then `type` ` 2{READY}PRINT 6*7{ENTER}` and `wait_for_text` ` 42`. Typing works with the window open.
 4. `cru` `log`: entries from the HFDC's DSK1.LOAD search (for example `LDCR R12 >111C` and `SBZ R12 >1100`), none below R12 >0800.
