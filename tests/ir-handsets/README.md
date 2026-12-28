@@ -1,6 +1,6 @@
 # IR handsets (TI-99/4)
 
-Last run: 2026-12-24, passed. MAME 0.289 can't be the reference: its handset never finishes the console's handshake (`docs/input.md`).
+Last run: 2026-12-24, passed; steps 1 to 7 again on 2026-12-27, after the 9901 change that made output pins read back. MAME 0.289 can't be the reference: its handset never finishes the console's handshake (`docs/input.md`).
 
 Setup: TiMac Test with `-MCPServer YES -AutomationMenu YES`, Settings > Emulator > Console TI-99/4, no cartridge, `handsets` `set` `connected` true.
 
