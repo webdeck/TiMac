@@ -110,7 +110,7 @@ final class CorCompDiskController: DSRMemoryPool {
     }
 
     static var headSteps: Int {
-        let value = UserDefaults.standard.object(forKey: headStepKey) as? Int
+        let value = UserDefaults.standard.savedInt(headStepKey)
         return (value ?? defaultHeadStep) & 0xff
     }
 

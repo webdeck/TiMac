@@ -57,7 +57,7 @@ struct DisplayFilterSettings: Equatable {
         let defaults = UserDefaults.standard
         return DisplayFilterSettings(filter: defaults.string(forKey: filterKey).flatMap(DisplayFilter.init) ?? .sharp,
                                      scanlines: defaults.bool(forKey: scanlinesKey),
-                                     darkness: defaults.object(forKey: darknessKey) as? Double ?? defaultDarkness)
+                                     darkness: defaults.savedDouble(darknessKey) ?? defaultDarkness)
     }
 }
 

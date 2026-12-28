@@ -47,7 +47,7 @@ final class GRAMKracker {
             }
         }
         var defaultValue: Int { self == .loader ? 0 : 1 }
-        var storedValue: Int { UserDefaults.standard.object(forKey: key) as? Int ?? defaultValue }
+        var storedValue: Int { UserDefaults.standard.savedInt(key) ?? defaultValue }
         func label(_ value: Int) -> String { options.first { $0.0 == value }?.1 ?? "\(value)" }
     }
 

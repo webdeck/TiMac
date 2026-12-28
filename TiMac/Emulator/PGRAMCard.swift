@@ -57,7 +57,7 @@ final class PGRAMCard: DSRMemoryPool, RAMBOCard, GROMPortCard {
     /// Inside a system reset's `prepare`
     func configure() {
         isPlus = Self.savedSize == 192
-        isActive = UserDefaults.standard.object(forKey: Self.activeKey) as? Bool ?? true
+        isActive = UserDefaults.standard.savedBool(Self.activeKey) ?? true
         cruAddress = Self.savedCRUBase / 2
         file.loadOnce { [self] in load($0) }
     }

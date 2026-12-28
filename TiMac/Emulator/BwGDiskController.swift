@@ -157,7 +157,7 @@ final class BwGDiskController: DSRMemoryPool {
 
     override func readCRUBit(_ cruAddress: UInt16) -> Bool? {
         let defaults = UserDefaults.standard
-        let drives = (defaults.object(forKey: Self.drivesKey) as? Int ?? Self.driveCount) - 1
+        let drives = (defaults.savedInt(Self.drivesKey) ?? Self.driveCount) - 1
         // A switch that's on reads 0; all four drives are connected
         switch cruAddress & 0x7f {
         case 0...3: return true
