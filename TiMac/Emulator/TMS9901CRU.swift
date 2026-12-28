@@ -34,7 +34,7 @@ enum ConsoleCRUBit: UInt16 {
     case cs2Motor
     case audioGate
     case csMicrophoneOutput
-    case remapTo18
+    case remapTo12
     case csMicrophontInput
     case remapTo10
     case remapTo9
@@ -62,7 +62,7 @@ class TMS9901CRU {
         ConsoleCRUBit.remapTo25.rawValue:   25,
         ConsoleCRUBit.remapTo24.rawValue:   24,
         ConsoleCRUBit.remapTo23.rawValue:   23,
-        ConsoleCRUBit.remapTo18.rawValue:   18,
+        ConsoleCRUBit.remapTo12.rawValue:   12,
         ConsoleCRUBit.remapTo9.rawValue:    9,
         ConsoleCRUBit.remapTo8.rawValue:    8,
         ConsoleCRUBit.remapTo7.rawValue:    7
@@ -94,7 +94,7 @@ class TMS9901CRU {
         ConsoleCRUBit.cs2Motor.rawValue:            .output,
         ConsoleCRUBit.audioGate.rawValue:           .output,
         ConsoleCRUBit.csMicrophoneOutput.rawValue:  .output,
-        ConsoleCRUBit.remapTo18.rawValue:           .mirrored,
+        ConsoleCRUBit.remapTo12.rawValue:           .mirrored,
         ConsoleCRUBit.csMicrophontInput.rawValue:   .input,
         ConsoleCRUBit.remapTo10.rawValue:           .mirrored,
         ConsoleCRUBit.remapTo9.rawValue:            .mirrored,
@@ -106,7 +106,8 @@ class TMS9901CRU {
     /// The last value each bit (by effective address) gave the CPU, or `neverRead`, for the CRU Explorer
     static let neverRead: UInt8 = 0xff
     private(set) var lastRead = [UInt8](repeating: TMS9901CRU.neverRead, count: TMS9901CRU.cruBitsSize)
-    /// Whether each bit (by effective address) was written since reset: `cruBits` starts every bit at 1
+    /// Whether each bit (by effective address) was written since reset: `cruBits` starts every bit at 1.
+    /// A P pin (16-31) that was written is an output until a reset or RST2*, and reads back what it drives.
     private(set) var wasWritten = [Bool](repeating: false, count: TMS9901CRU.cruBitsSize)
     private(set) var isTimerMode = false
 
@@ -189,13 +190,21 @@ class TMS9901CRU {
             return readClockModeBit(consoleAddr)
         }
 
-        // The TI-99/4's INT12/P10 pin (bits 12 and 26) is the IR handset's interrupt. Its ISR
-        // tests bit 26 and runs the handset handshake on a 0, which then waits forever on P1.
-        // As in MAME, the pin reads the line level (active low): high without a handset. The
-        // 4A's mapping sends bit 26 to bit 18, an output.
-        if (Console.current.hasFortyKeyKeyboard), let consoleAddr = getConsoleAddress(cruAddress),
-           (consoleAddr == 12) || (consoleAddr == 26) {
-            return !isInterruptLineAsserted(12)
+        if let consoleAddr = getConsoleAddress(cruAddress) {
+            // As in MAME, a P pin that was written reads back its output, also through the INT
+            // bit that shares the pin (INT7-INT15 = P15-P7)
+            let pin = (consoleAddr >= 7 && consoleAddr <= 15) ? 38 - consoleAddr : consoleAddr
+            if (pin >= 16 && wasWritten[Int(pin)]) {
+                return getRawBit(pin)
+            }
+
+            // The TI-99/4's INT12/P10 pin (bits 12 and 26) is the IR handset's interrupt. Its ISR
+            // tests bit 26 and runs the handset handshake on a 0, which then waits forever on P1.
+            // As in MAME, the pin reads the line level (active low): high without a handset, and
+            // always on the 4A, which only pulls it up.
+            if (consoleAddr == 12 || consoleAddr == 26) {
+                return !isInterruptLineAsserted(12)
+            }
         }
 
         let cruAddr = getEffectiveAddress(cruAddress)
@@ -252,7 +261,10 @@ class TMS9901CRU {
             log.touched(.cassette)
         }
         guard log.needs(.cruState) else { return }
-        log.add(.cruOutputs, 0, (0..<ConsoleCRUBit.count.rawValue).reduce(UInt64(0)) { $0 | (getRawBit($1) ? 1 << UInt64($1) : 0) })
+        // The bits, then which were written
+        log.add(.cruOutputs, 0, (0..<ConsoleCRUBit.count.rawValue).reduce(UInt64(0)) {
+            $0 | (getRawBit($1) ? 1 << UInt64($1) : 0) | (wasWritten[Int($1)] ? 1 << UInt64($1 + 32) : 0)
+        })
         log.add(.cruState, 0, UInt64(interruptMask) | UInt64(clockRegister) << 16 | UInt64(clockReadRegister) << 32
                 | (isTimerMode ? 1 << 48 : 0) | (isTimerInterruptPending ? 1 << 49 : 0))
     }
@@ -264,7 +276,10 @@ class TMS9901CRU {
         case .cruBit:
             setRawBit(change.address, value != 0)
         case .cruOutputs:
-            for bit in 0..<ConsoleCRUBit.count.rawValue { setRawBit(bit, (value >> UInt64(bit)) & 1 != 0) }
+            for bit in 0..<ConsoleCRUBit.count.rawValue {
+                setRawBit(bit, (value >> UInt64(bit)) & 1 != 0)
+                wasWritten[Int(bit)] = (value >> UInt64(bit + 32)) & 1 != 0
+            }
             selectJoystickPortLines()
         default:
             interruptLock.withLock {
@@ -345,7 +360,7 @@ class TMS9901CRU {
                      "INT12", "INT13 (reads bit 25)", "INT14 (reads bit 24)", "INT15 (reads bit 23)",
                      "P0", "P1", "P2 key column (1)", "P3 key column (2)",
                      "P4 key column (4)", "P5 Alpha Lock select", "P6 CS1 motor", "P7 CS2 motor",
-                     "P8 audio gate", "P9 cassette out", "P10 (reads bit 18)", "P11 cassette in",
+                     "P8 audio gate", "P9 cassette out", "P10 (reads bit 12)", "P11 cassette in",
                      "P12", "P13 (reads bit 9)", "P14 (reads bit 8)", "P15 (reads bit 7)"]
         return (consoleBit < names.count) ? names[Int(consoleBit)] : ""
     }
@@ -460,10 +475,8 @@ class TMS9901CRU {
 
         if let mode = Self.cruConsoleBitMode[effectiveCruAddress] {
             if ((mode != .input) && (mode != .inputOutput) && (mode != .interrupt)) {
-                if (isDebug) {
-                    print("CRU: Ignoring read of non-input bit \(effectiveCruAddress.hex())")
-                }
-                return false
+                // An output pin nothing has written yet is still an input, with nothing on it (MAME: 1)
+                return true
             }
         }
         
@@ -552,6 +565,7 @@ class TMS9901CRU {
         }
         for bit in UInt16(16)..<ConsoleCRUBit.count.rawValue {
             setRawBit(bit, !Self.cruBitsToInitializeToZero.contains(bit))
+            wasWritten[Int(bit)] = false
         }
         selectJoystickPortLines()
     }
@@ -768,6 +782,8 @@ extension TMS9901CRU {
         var clockReadRegister: UInt16
         var isTimerInterruptPending: Bool
         var decrementerCycles: Int
+        /// Bit n set = Pn was written, so it's an output. Missing in older states.
+        var outputPins: UInt16?
     }
 
     var savedState: SavedState {
@@ -775,7 +791,8 @@ extension TMS9901CRU {
             SavedState(cruBits: Data(UnsafeBufferPointer(cruBits.bytes)), isTimerMode: isTimerMode,
                        interruptLines: interruptLines, interruptMask: interruptMask,
                        clockRegister: clockRegister, decrementer: decrementer, clockReadRegister: clockReadRegister,
-                       isTimerInterruptPending: isTimerInterruptPending, decrementerCycles: decrementerCycles)
+                       isTimerInterruptPending: isTimerInterruptPending, decrementerCycles: decrementerCycles,
+                       outputPins: (0..<16).reduce(UInt16(0)) { $0 | (wasWritten[16 + $1] ? 1 << UInt16($1) : 0) })
         }
     }
 
@@ -786,6 +803,7 @@ extension TMS9901CRU {
         // Not saved: the CRU Explorer starts over
         lastRead = [UInt8](repeating: Self.neverRead, count: Self.cruBitsSize)
         wasWritten = [Bool](repeating: false, count: Self.cruBitsSize)
+        for pin in 0..<16 { wasWritten[16 + pin] = ((state.outputPins ?? 0) >> UInt16(pin)) & 1 != 0 }
         isTimerMode = state.isTimerMode
         clockRegister = state.clockRegister
         decrementer = state.decrementer

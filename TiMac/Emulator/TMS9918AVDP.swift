@@ -643,7 +643,8 @@ final class TMS9918AVDP: VideoDisplayProcessor {
     // MARK: - Render sprites
     
     private func renderSpritesOnLine(_ renderLine: Int) {
-        guard (mode.hasSprites()) else {
+        // A blanked screen processes no sprites, so reports no coincidence (as MAME)
+        guard (mode.hasSprites() && (registers[1] & reg1FlagScreenEnabled) != 0) else {
             return
         }
         
@@ -656,10 +657,12 @@ final class TMS9918AVDP: VideoDisplayProcessor {
         var spritesOnRenderLine: [SpriteAttributes] = Array()
         var addr = spriteAttributeBaseAddr
         var numSpritesOnRenderLine = 0
+        var lastSpriteNum = numSprites - 1
         for spriteNum in 0..<numSprites {
             let row = memory.getByte(addr)
             if (row == 0xd0) {
                 numActiveSprites = spriteNum
+                lastSpriteNum = spriteNum
                 break
             }
             
@@ -700,7 +703,7 @@ final class TMS9918AVDP: VideoDisplayProcessor {
         }
 
         // https://forums.atariage.com/topic/361475-ds994a-v18-released-emulator-for-the-dsdsixlll/?do=findComment&comment=5414550
-        // If fifth sprite flag is not set, then status register shows the last sprite rendered each line, but once it is set, it latches until read
+        // If fifth sprite flag is not set, then status register shows where the scan of the list stopped each line (the >D0 entry, or 31; as MAME), but once it is set, it latches until read
         statusRegisterLock.withLock() {
             if (coinc) {
                 statusRegister |= statusFlagCoincidence
@@ -714,9 +717,7 @@ final class TMS9918AVDP: VideoDisplayProcessor {
                 }
             }
             else if ((statusRegister & statusFlag5Sprites) == 0) {
-                // no fifth sprite number latched, so set status to highest sprite number on this line
-                let highestSpriteNum = (numSpritesOnRenderLine > 0) ? spritesOnRenderLine[numSpritesOnRenderLine - 1].spriteNum : 0
-                statusRegister = (statusRegister & statusFlagFifthSpriteNumMask) | UInt8(highestSpriteNum & 0x1f)
+                statusRegister = (statusRegister & statusFlagFifthSpriteNumMask) | UInt8(lastSpriteNum & 0x1f)
             }
         }
     }

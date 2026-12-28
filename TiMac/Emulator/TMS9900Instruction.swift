@@ -1189,8 +1189,10 @@ class TMS9900Instruction: CustomStringConvertible, NSCopying {
                 if (Breakpoints.shared.isArmed) {
                     Breakpoints.shared.unsupportedInstruction()
                 }
+                // The CPU clears its mask itself (MAME's TMS9900 doesn't); the console ignores the signal it sends out
+                instr.stAfter.setInterruptMask(0)
                 if (instr.cpu.debugInstructions) {
-                    TMS9900Instruction.logger.warning("Ignoring illegal RSET instruction at 0x\(instr.address.hex())")
+                    TMS9900Instruction.logger.warning("RSET instruction clears only the interrupt mask at 0x\(instr.address.hex())")
                 }
             }
         }
