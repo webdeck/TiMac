@@ -180,6 +180,9 @@ final class CassetteDrive {
 
     var isMoving: Bool { return tape != nil && transport != .stopped && isMotorOn }
 
+    /// Whether the TI is recording on the tape now, for code outside the lock
+    var isRecording: Bool { return lock.withLock { isMoving && transport == .record } }
+
 
     // MARK: Tape
 

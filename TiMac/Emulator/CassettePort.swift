@@ -28,6 +28,12 @@ final class CassettePort {
     private var publishedCycles: UInt64 = 0
     private let clockLock = NSLock()
 
+    /// A deck is recording, which holds the CPU at normal speed (`SettingsModel.setCPUSpeed`): the console times
+    /// the silence before the data by VDP interrupts, which keep real time. Changes on the main thread.
+    private(set) var isRecording = false
+    /// `isRecording` as the CPU thread last saw it
+    private var wasRecording = false
+
     private var mixBuffer: [Float] = []
 
     /// Silences the tape while the emulator is paused
@@ -54,6 +60,14 @@ final class CassettePort {
             let value = cycles
             clockLock.withLock { publishedCycles = value }
             nextPublish = value + 10_000
+            let recording = drives.contains { $0.isRecording }
+            if (recording != wasRecording) {
+                wasRecording = recording
+                DispatchQueue.main.async {
+                    self.isRecording = recording
+                    SettingsModel.setCPUSpeed()
+                }
+            }
         }
     }
 

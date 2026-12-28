@@ -126,9 +126,11 @@ class SettingsModel {
         // Saved before there were speeds, when it was Turbo Mode on or off
         return UserDefaults.standard.bool(forKey: "CPUTurboMode") ? .maximum : .normal
     }
-    static func setCPUSpeed(_ newValue: CPUSpeed) {
-        TMS9900CPU.shared.setClockRate(newValue)
-        TMS9900CPU.shared.turboMode = newValue == .maximum || TextPaster.isTurboNeeded
+    /// Applies a speed, or the saved one again. A tape being recorded holds it at normal.
+    static func setCPUSpeed(_ newValue: CPUSpeed = getCPUSpeed()) {
+        let isRecording = CassettePort.shared.isRecording
+        TMS9900CPU.shared.setClockRate(isRecording ? .normal : newValue)
+        TMS9900CPU.shared.turboMode = !isRecording && (newValue == .maximum || TextPaster.isTurboNeeded)
     }
     
     /// 0.0 (muted) to 1.0 (full); defaults to full volume when never changed.

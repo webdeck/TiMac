@@ -29,7 +29,7 @@ import Observation
 
     private func setTurbo(_ isOn: Bool) {
         Self.isTurboNeeded = isOn && usesTurbo
-        TMS9900CPU.shared.turboMode = Self.isTurboNeeded || SettingsModel.getCPUSpeed() == .maximum
+        SettingsModel.setCPUSpeed()
     }
 
     // Real-time pacing, in milliseconds: the last key's hold once turbo is off (in case nothing
