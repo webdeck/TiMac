@@ -754,12 +754,13 @@ final class DiskDrivesModel {
             try RawATAImage.create(url: url, sectors: sectors)
             let image = try RawATAImage(url: url)
             defer { image.close() }
+            var isWritten = true
             IDEVolumeFormat.format(name: volumeName, tiSectors: sectors * 2) { sector, bytes in
                 var data = image.read(sector / 2) ?? [UInt8](repeating: 0, count: 512)
                 data.replaceSubrange((sector & 1) * 256..<(sector & 1) * 256 + 256, with: bytes)
-                image.write(sector / 2, data)
+                if !image.write(sector / 2, data) { isWritten = false }
             }
-            return nil
+            return isWritten ? nil : "The volume could not be written. The disk may be full."
         } catch {
             return error.localizedDescription
         }
