@@ -32,6 +32,11 @@ uint8_t* timac_v9938_vram(pico9918_t* tms9918);
 /// Status register `reg`, without the side effects of reading it
 uint8_t timac_v9938_status(pico9918_t* tms9918, uint8_t reg);
 
+/// The bit of S#2 that says the beam is outside the picture (VR), for the virtual line just rendered.
+/// The core's own never comes on with IL and EO: it compares a line number of 8 bits with 384 or 424.
+/// shortcut: drop this when pico9918-core fixes it (tools/v9938-check says so)
+uint8_t timac_v9938_retrace(pico9918_t* tms9918, uint16_t line);
+
 /// Sets R#0-R#23 as a program's write does; stores R#32-R#46 without feeding or starting a command
 void timac_v9938_set_register(pico9918_t* tms9918, uint8_t reg, uint8_t value);
 

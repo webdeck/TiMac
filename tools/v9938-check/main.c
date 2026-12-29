@@ -41,6 +41,23 @@ static void frame(pico9918_t* v)
   rows = display.vVirtualPixels;
 }
 
+/** \brief a frame's lines with VR on, by the core's S#2 or by TiMac's */
+static int retrace_lines(pico9918_t* v, bool core)
+{
+  static uint16_t line[552];
+  pico9918_scanline_params_t scan = {552, rows, false, 0};
+  int count = 0;
+  frame(v); // twice: the geometry follows a register a frame later
+  frame(v);
+  scan.vVirtualPixels = rows;
+  for (uint16_t y = 0; y < rows; ++y)
+  {
+    pico9918_frame_scanline(v, y, &scan, line);
+    count += ((core ? timac_v9938_status(v, 2) : timac_v9938_retrace(v, y)) & 0x40) != 0;
+  }
+  return count;
+}
+
 int main(void)
 {
   pico9918_t* const v = pico9918_new();
@@ -128,6 +145,13 @@ int main(void)
   reg(v, 9, 0x8C);
   frame(v);
   CHECK("double rows", 480, rows);
+  // Frees TiMac of timac_v9938_retrace when it fails: the core's own VR works then
+  CHECK("core's VR still missing with double rows", false, retrace_lines(v, true) > 0);
+  CHECK("retrace lines with double rows", 480 - 424, retrace_lines(v, false));
+  reg(v, 9, 0x80);
+  frame(v);
+  CHECK("retrace lines", 240 - 212, retrace_lines(v, false));
+  CHECK("core's VR", 240 - 212, retrace_lines(v, true));
 
   // Any other chip drops the V9938
   pico9918_set_chip(v, PICO9918_CHIP_TMS9918A);

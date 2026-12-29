@@ -66,6 +66,12 @@ uint8_t timac_v9938_status(pico9918_t* tms9918, uint8_t reg)
   return pico9918_v9938_status_peek(tms9918, reg);
 }
 
+uint8_t timac_v9938_retrace(pico9918_t* tms9918, uint16_t line)
+{
+  const uint32_t top = pico9918_v_border_impl(tms9918);
+  return line < top || line >= top + (uint32_t)pico9918_v_pixels_impl(tms9918) ? PICO9918_V9938_S2_VR : 0;
+}
+
 void timac_v9938_set_register(pico9918_t* tms9918, uint8_t reg, uint8_t value)
 {
   if (reg >= 47 || (reg >= 24 && reg < 32)) return;
