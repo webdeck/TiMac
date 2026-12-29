@@ -373,7 +373,12 @@ enum BasicReader {
         let pointer = mem.cpuWord(d.currentLine)
         let start = mem.cpuWord(d.lineTableStart), end = mem.cpuWord(d.lineTableEnd)
         guard pointer >= start &+ 2 && pointer <= end else { return nil }
-        return Int(mem.word(pointer &- 2, cpu: d.programInCPU(mem)))
+        return number(ofEntry: pointer &- 2, d, mem)
+    }
+
+    /// BREAK sets the top bit of its lines' numbers.
+    private static func number(ofEntry entry: UInt16, _ d: BasicDialect, _ mem: BasicMemory) -> Int {
+        return Int(mem.word(entry, cpu: d.programInCPU(mem)) & 0x7fff)
     }
 
     /// A program is running: the run flag is set and the ROM's line loop is under way. The CPU is in
@@ -406,7 +411,7 @@ enum BasicReader {
         guard currentLineNumber(d, mem) != nil else { return nil }
         let pointer = mem.cpuWord(d.currentLine) &- 4
         guard pointer >= mem.cpuWord(d.lineTableStart) &+ 2 else { return nil }
-        return Int(mem.word(pointer &- 2, cpu: d.programInCPU(mem)))
+        return number(ofEntry: pointer &- 2, d, mem)
     }
 
     /// The listing, in line number order (the table runs from the highest number down).
@@ -416,9 +421,9 @@ enum BasicReader {
         let inCPU = d.programInCPU(mem)
         var parsed: [(number: Int, entry: UInt16, tokens: [UInt8])] = []
         for entry in stride(from: start, through: end - 3, by: 4) {
-            let number = Int(mem.word(UInt16(entry), cpu: inCPU))
+            let number = number(ofEntry: UInt16(entry), d, mem)
             let pointer = mem.word(UInt16(entry + 2), cpu: inCPU)
-            guard number > 0, number <= 32767, pointer > 0, inCPU || pointer < 0x4000 else { continue }
+            guard number > 0, pointer > 0, inCPU || pointer < 0x4000 else { continue }
             var tokens = mem.bytes(pointer, Int(mem.byte(pointer &- 1, cpu: inCPU)), cpu: inCPU)
             if (tokens.last == 0) {
                 tokens.removeLast()
@@ -618,40 +623,50 @@ enum BasicReader {
 
     /// 8-byte entries from base + 8 up to the top, latest last. A FOR is three: the limit, the
     /// step, then (symbol, >6700, value pointer, line). GOSUB is (line, >6600). Listed top first.
+    /// Extended BASIC can return into a line, so its entries differ: a FOR has (line, text pointer) before the
+    /// symbol's, a GOSUB is (0, >6600, text pointer, line), a DEF (text pointer, >6800, ...).
     static func stack(_ d: BasicDialect, _ mem: BasicMemory, variables: [BasicVariable]) -> [BasicStackEntry] {
         let base = mem.cpuWord(d.valueStackBase), top = mem.cpuWord(d.valueStackTop)
         guard top >= base, Int(top - base) / 8 <= maxStackEntries else { return [] }
         let names = Dictionary(variables.map { ($0.entry, $0.name) }, uniquingKeysWith: { first, _ in first })
         func symbol(_ entry: UInt16) -> String { names[entry] ?? ">\(entry.hex())" }
-        func line(_ pointer: UInt16) -> String { pointer < 2 ? "?" : "\(mem.word(pointer &- 2))" }
+        // Extended BASIC's line table is in CPU memory with 32K
+        func line(_ pointer: UInt16) -> String { pointer < 2 ? "?" : "\(self.number(ofEntry: pointer &- 2, d, mem))" }
         func number(_ address: UInt16) -> String { TISectorDecoder.radix100(mem.bytes(address, 8)) ?? "?" }
 
         var result: [BasicStackEntry] = []
         var address = top
         while (address > base && address &- base >= 8) {
             let w0 = mem.word(address), w1 = mem.word(address &+ 2), w2 = mem.word(address &+ 4), w3 = mem.word(address &+ 6)
-            if (w1 == 0x6700 && address &- base >= 24) {
+            if (w1 == 0x6700 && d.isExtended && address &- base >= 32) {
+                result.append(BasicStackEntry(address: address, kind: "FOR",
+                                              detail: "\(symbol(w0)) TO \(number(address &- 24)) STEP \(number(address &- 16)), line \(line(mem.word(address &- 8)))"))
+                address = address &- 32
+                continue
+            }
+            if (w1 == 0x6700 && !d.isExtended && address &- base >= 24) {
                 result.append(BasicStackEntry(address: address, kind: "FOR",
                                               detail: "\(symbol(w0)) TO \(number(address &- 16)) STEP \(number(address &- 8)), line \(line(w3))"))
                 address = address &- 24
                 continue
             }
             if (w1 == 0x6a00 && address &- base >= 16) {
-                // Extended BASIC's CALL of a SUB: this entry and the one below, which starts with the caller's text pointer
+                // Extended BASIC's CALL of a SUB: this entry and the one below, which starts with the caller's text pointer and line
                 let sub = subprograms(mem).first { $0.entry == w0 }?.name ?? ">\(w0.hex())"
                 result.append(BasicStackEntry(address: address, kind: "SUB",
-                                              detail: "CALL \(sub), returns to the caller's text at >\(mem.word(address &- 8).hex())"))
+                                              detail: "CALL \(sub), returns to line \(line(mem.word(address &- 6)))"))
                 address = address &- 16
                 continue
             }
             switch (w1 >> 8) {
             case 0x66:
-                result.append(BasicStackEntry(address: address, kind: "GOSUB", detail: "return to line \(line(w0))"))
+                result.append(BasicStackEntry(address: address, kind: "GOSUB", detail: "return to line \(line(d.isExtended ? w3 : w0))"))
             case 0x65:
                 let what = w0 == 0x001c ? "string" : "string variable \(symbol(w0))"
                 result.append(BasicStackEntry(address: address, kind: "String", detail: "\(what), >\(w2.hex()), length \(w3)"))
             case 0x68:
-                result.append(BasicStackEntry(address: address, kind: "DEF", detail: "line \(line(w0))"))
+                result.append(BasicStackEntry(address: address, kind: "DEF",
+                                              detail: d.isExtended ? "returns to the text at >\(w0.hex())" : "line \(line(w0))"))
             case 0x00 where names[w0] != nil:
                 result.append(BasicStackEntry(address: address, kind: "Variable", detail: "\(symbol(w0)), value at >\(w2.hex())"))
             default:

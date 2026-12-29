@@ -173,5 +173,25 @@ for (i, (bp, value, wanted)) in cases.enumerated() {
 }
 expect(cond(.range, low: 3, high: 6, li: true).basicConditionText, "3 <= x < 6", "range text")
 
+// Extended BASIC's value stack without 32K, dumped from TiMac in SUB S: 20 FOR I=1 TO 9 STEP 2::FOR J=8 TO -5 STEP -1.5
+// 30 A=1::GOSUB 60 / 60 CALL S(A) / 80 SUB S(X)
+var pad3 = [UInt8](repeating: 0, count: 0x10000), vram3 = [UInt8](repeating: 0, count: 0x4000)
+for (address, word) in [(0x8324, 0x0958), (0x836e, 0x09b0), (0x8330, 0x3740), (0x8332, 0x3767)] {
+    pad3[address] = UInt8(word >> 8); pad3[address + 1] = UInt8(word & 0xff)
+}
+load(&vram3, 0x0960, "40 09 00 00 00 00 00 00 40 02 00 00 00 00 00 00 37 62 37 B7 00 00 00 00 37 2A 67 00 37 30 00 0B")
+load(&vram3, 0x0980, "BF FB 00 00 00 00 00 00 BF FF 32 00 00 00 00 00 37 62 37 CA 00 00 00 00 37 1C 67 00 37 22 00 0B")
+load(&vram3, 0x09a0, "00 00 66 00 37 A1 37 5E 37 89 37 52 37 0E 37 0E 36 FE 6A 00 37 0E 00 00")
+load(&vram3, 0x3740, "00 64 37 69 00 5A 37 6C 00 50 37 75 00 46 37 7E 00 3C 37 81 00 32 37 8A 00 28 37 90 00 1E 37 97")
+load(&vram3, 0x3760, "00 14 37 A9 00 0A 37 CC")
+let memory3 = BasicMemory(cpuByte: { pad3[Int($0)] }, byte: { vram3[Int($0 & 0x3fff)] })
+let xbStart = BasicDialect.lineStartInstruction, xbDone: [UInt8] = [0xd0, 0x20, 0x83, 0x44]
+let d3 = BasicDialect.atHook(0x6516) { a in
+    a >= 0x65ae && a < 0x65b2 ? xbDone[Int(a - 0x65ae)] : a >= 0x6516 && a < 0x651c ? xbStart[Int(a - 0x6516)] : 0
+}!
+expect(BasicReader.stack(d3, memory3, variables: []).map { "\($0.kind) \($0.detail)" },
+       ["SUB CALL >36FE, returns to line 60", "GOSUB return to line 30", "FOR >371C TO -5 STEP -1.5, line 20",
+        "FOR >372A TO 9 STEP 2, line 20"], "XB stack")
+
 print(failures == 0 ? "All checks passed" : "\(failures) failed")
 exit(failures == 0 ? 0 : 1)

@@ -46,3 +46,10 @@ Last run: 2026-12-18. steps 0–10 passed; step 11 passed 2026-12-25 on `main` (
 ## TI BASIC
 
 10. Choose TI BASIC from the XB menu and run a TI BASIC program with a variable breakpoint. Expected: `BASIC (TI BASIC)`, the hit at >19CC. Also with no cartridge.
+
+## Stack and BREAK
+
+12. Stack tab, with and without 32K: `10 FOR I=1 TO 9 STEP 2::FOR J=8 TO -5 STEP -1.5`, `20 A=1::GOSUB 50::A=2`, `30 NEXT J::NEXT I`, `40 GOTO 10`, `50 CALL S(A)`, `60 RETURN`, `70 SUB S(X)`, `80 X=X+1`, `90 SUBEND`; break at 80. Expected, top first: `CALL S, returns to line 50`, `return to line 20`, `J TO -5 STEP -1.5, line 10`, `I TO 9 STEP 2, line 10`.
+13. `BREAK 30` in that program. Expected: line 30 stays in the listing.
+
+Steps 12 and 13 passed 2026-12-28 on `main`.
