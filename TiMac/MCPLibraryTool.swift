@@ -18,12 +18,12 @@ extension MCPTools {
             catalog as CSV), open (item, or set, an id: \
             opens it as a favorite not in the list and says what was inserted and turned on), return (back to the \
             setup before), insert (item, with the machine as it is), sets (state: suggested, accepted or rejected), \
-            link (items, name: makes a set), answer (set, state), hardware (item, hardware, state: detected, \
+            link (items, and name: makes a set, or set: adds them to that one), answer (set, state), hardware (item, hardware, state: detected, \
             confirmed, rejected or none), finalgrom (item, enabled: run a .bin on the FinalGROM 99), \
             attach_screenshot (to the item running), add_image (item, path, name: its kind), move_image (item, image, \
             offset), remove_image (item, image), \
             add (paths, as a drop on the window: replies with the review sheet, numbered), review (number with any of \
-            category, state: keepBoth, replace (item: which, when several have the title) or skip, enabled; changes one line), add_reviewed, cancel_review, \
+            category, state: keepBoth, replace (item: which, when several have the title) or skip, enabled; changes one line; without number, category is for all of them, name is the set's, and enabled links them as that set, or adds them to the one there with that name), add_reviewed, cancel_review, \
             move (item, category: moves its file), rename_category (category, name: its new last part), rename_collection (collection, name), move_category (category, name: the one to put it in, or empty for the top level), tag (item, name), trash (item, without asking), read and pause_reading (the manuals' text). use and export need -AutomationMenu YES and the folder granted.
             """,
         inputSchema: [
@@ -129,6 +129,11 @@ extension MCPTools {
                         reply(text((["\(sets.count) sets"] + lines).joined(separator: "\n")), false)
                     case "link":
                         let items = (arguments["items"] as? [Int] ?? []).compactMap { model.item(Int64($0)) }
+                        if (arguments["set"] != nil) {
+                            guard !items.isEmpty else { throw LibraryError("link needs items") }
+                            model.add(items, to: try set())
+                            return reply(text(model.status), false)
+                        }
                         guard items.count > 1, !string("name").isEmpty else { throw LibraryError("link needs items (two or more) and name") }
                         model.link(items, name: string("name"))
                         reply(text("Linked"), false)
@@ -155,6 +160,11 @@ extension MCPTools {
                         let urls = try (arguments["paths"] as? [String] ?? []).map { try file($0) }
                         guard !urls.isEmpty, model.folder != nil, !model.isAdding, model.review == nil else { throw LibraryError("paths is required, and no review may be open") }
                         model.review(urls) { reply(text(model.describeReview()), false) }
+                    case "review" where arguments["number"] == nil && model.review != nil:
+                        if (!category().isEmpty) { try model.setReviewCategory(category()) }
+                        if (!string("name").isEmpty) { model.review?.setName = string("name") }
+                        if let enabled = arguments["enabled"] as? Bool { model.review?.isLinked = enabled }
+                        reply(text(model.describeReview()), false)
                     case "review":
                         guard let number = arguments["number"] as? Int, model.review?.additions.indices.contains(number) == true else { throw LibraryError("number isn’t a line of the review") }
                         if (!category().isEmpty) {
@@ -170,6 +180,7 @@ extension MCPTools {
                         reply(text(model.describeReview()), false)
                     case "add_reviewed":
                         guard model.review != nil else { throw LibraryError("There is no review") }
+                        guard !model.isReviewSetMissing else { throw LibraryError("There is no set with that name") }
                         let result = model.addReviewed()
                         reply(text(([result.summary] + result.problems).joined(separator: "\n")), false)
                     case "cancel_review":
@@ -221,7 +232,8 @@ extension LibraryModel {
             return "\(number)  \(addition.item.title)  [\(place)]  \(addition.origin)" + (addition.isUnsure ? "  unsure" : "")
                 + (addition.existing.flatMap(item).map { "  same title as \($0.path): \(addition.choice.rawValue)" } ?? "") + (addition.isIncluded ? "" : "  off")
         }
-        return (["\(review.addedCount) to add"] + lines + review.identical.map { "identical: " + $0 } + review.leftOut.map { "left out: " + $0 }).joined(separator: "\n")
+        let set = review.linkedCount > 0 ? ["set of \(review.linkedCount)  \(review.setName)" + (self.set(named: review.setName).map { "  there: \($0.id)" } ?? "") + (review.isLinked ? "" : "  off")] : []
+        return (["\(review.addedCount) to add"] + set + lines + review.identical.map { "identical: " + $0 } + review.leftOut.map { "left out: " + $0 }).joined(separator: "\n")
     }
 
     /// With what was recognized in it in braces

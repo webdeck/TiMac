@@ -376,6 +376,7 @@ extension LibraryModel {
         open(items(of: set).filter { !$0.isMissing }, name: set.name, completion: completion)
     }
 
+    var acceptedSets: [LibrarySet] { sets.filter { $0.state == .accepted } }
     var suggestedSets: [LibrarySet] { sets.filter { $0.state == .suggested } }
 
     func showSet(_ set: LibrarySet) { show(.set(set.id)) }
@@ -405,14 +406,44 @@ extension LibraryModel {
 
     /// Asks for a name and links the items, cartridge first, then disks, tapes and manuals.
     func link(_ items: [LibraryItem]) {
-        let order: [LibraryKind] = [.cartridge, .finalGROM, .disk, .tape, .manual, .package]
-        let sorted = items.sorted { a, b in
-            let (x, y) = (order.firstIndex(of: a.kind)!, order.firstIndex(of: b.kind)!)
-            return x != y ? x < y : a.path.localizedStandardCompare(b.path) == .orderedAscending
-        }
+        let sorted = Self.setOrder(items)
         guard !NSApp.isShowingModal, let name = FavoritesModel.askName("Link \(items.count) items as a set", "Opening the set inserts its cartridge, disks and tape, and opens its manual.",
                                                                        sorted.first?.title ?? "", button: "Link") else { return }
         link(sorted, name: name)
+    }
+
+    /// As a set opens them: the cartridge, then the disks by name
+    nonisolated static func setOrder(_ items: [LibraryItem]) -> [LibraryItem] {
+        let order: [LibraryKind] = [.cartridge, .finalGROM, .disk, .tape, .manual, .package]
+        return items.sorted { a, b in
+            let (x, y) = (order.firstIndex(of: a.kind)!, order.firstIndex(of: b.kind)!)
+            return x != y ? x < y : a.path.localizedStandardCompare(b.path) == .orderedAscending
+        }
+    }
+
+    var setNames: [String] { acceptedSets.map(\.name) }
+
+    // shortcut: of sets with the same name, the first; choose by id if people have such sets
+    func set(named name: String) -> LibrarySet? {
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        return acceptedSets.first { $0.name.caseInsensitiveCompare(name) == .orderedSame }
+    }
+
+    func addToSetWithPrompt(_ items: [LibraryItem]) {
+        guard !items.isEmpty, !NSApp.isShowingModal,
+              let name = askChoice(items.count == 1 ? "Add “\(items[0].title)” to a set" : "Add \(items.count) items to a set", "Type the start of its name, or choose it.",
+                                   "", from: setNames, button: "Add") else { return }
+        guard let set = set(named: name) else { return Self.showError("There is no set named “\(name)”", "To make a new one, select two or more items and choose Link as Set….") }
+        add(items, to: set)
+    }
+
+    /// After those in it, whose order stays: the first disk goes in DSK1.
+    func add(_ items: [LibraryItem], to set: LibrarySet) {
+        let new = items.filter { !set.items.contains($0.id) }
+        var changed = set
+        changed.items += Self.setOrder(new).map(\.id)
+        guard new.isEmpty || change({ try $0.save(changed) }) else { return }
+        report(new.isEmpty ? "Already in \(set.name)" : "Added \(new.count) to \(set.name)")
     }
 
     func link(_ items: [LibraryItem], name: String) { save(LibrarySet(name: name, items: items.map(\.id))) }

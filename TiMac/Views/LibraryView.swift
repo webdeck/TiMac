@@ -100,6 +100,7 @@ struct LibraryView: View {
                 } else if (items.count > 1) {
                     Button("Link as Set…") { model.link(items) }
                 }
+                if (!model.acceptedSets.isEmpty) { Button("Add to Set…") { model.addToSetWithPrompt(items) } }
                 Button("Show in Finder") { model.showInFinder(items) }
                 Divider()
                 Button("Move to Category…") { model.moveWithPrompt(items) }
@@ -159,7 +160,7 @@ private struct LibrarySidebar: View {
     @Bindable var model: LibraryModel
     /// The category or collection whose name is being typed
     @State private var renaming: LibraryFilter?
-    /// The category a dragged one is over, or "" for the heading, which moves it to the top level
+    /// The category or set something dragged is over, or "" for the heading, which moves a category to the top level
     @State private var dropTarget: String?
 
     var body: some View {
@@ -175,11 +176,14 @@ private struct LibrarySidebar: View {
                 let missing = model.items.count(where: \.isMissing)
                 if (missing > 0) { row("Missing", "exclamationmark.triangle", missing, .missing) }
             }
-            let sets = model.sets.filter { $0.state == .accepted }, suggested = model.suggestedSets.count
+            let sets = model.acceptedSets, suggested = model.suggestedSets.count
             if (!sets.isEmpty || suggested > 0) {
                 Section("Sets") {
                     if (suggested > 0) { row("Suggestions", "lightbulb", suggested, .suggestions) }
-                    ForEach(sets) { row($0.name, "link", $0.items.count, .set($0.id)) }
+                    ForEach(sets) { set in
+                        // No category starts with a slash
+                        dropArea(row(set.name, "link", set.items.count, .set(set.id)), "/set \(set.id)") { model.add($0, to: set) }
+                    }
                 }
             }
             Section {
@@ -248,13 +252,19 @@ private struct LibrarySidebar: View {
     /// What a dragged item carries: not its file, which the window would take for one to add
     static func dragged(_ item: LibraryItem) -> String { itemPrefix + String(item.id) }
 
-    private func dropArea(_ content: some View, _ target: String) -> some View {
+    /// `take` gets the items dropped, for a target that isn't a category.
+    private func dropArea(_ content: some View, _ target: String, take: (([LibraryItem]) -> Void)? = nil) -> some View {
         content
             .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(Rectangle())
             .background { if (dropTarget == target) { RoundedRectangle(cornerRadius: 5).fill(Color.accentColor.opacity(0.35)) } }
             .dropDestination(for: String.self) { names, _ in
                 let items = names.compactMap { $0.hasPrefix(Self.itemPrefix) ? Int64($0.dropFirst(Self.itemPrefix.count)).flatMap(model.item) : nil }
+                if let take {
+                    guard !items.isEmpty else { return false }
+                    DispatchQueue.main.async { take(items) }
+                    return true
+                }
                 if (!items.isEmpty) {
                     guard !target.isEmpty else { return false }
                     DispatchQueue.main.async { model.move(items, toCategory: target) }
@@ -325,6 +335,7 @@ private struct LibraryDetail: View {
                     VStack(spacing: 10) {
                         Text("\(model.selection.count) items selected").foregroundStyle(.secondary)
                         Button("Link as Set…") { model.link(model.selectedItems) }
+                        if (!model.acceptedSets.isEmpty) { Button("Add to Set…") { model.addToSetWithPrompt(model.selectedItems) } }
                         Button("Move to Category…") { model.moveWithPrompt(model.selectedItems) }
                         Button("Add Tag…") { model.addTagWithPrompt(model.selectedItems) }
                     }
@@ -390,7 +401,7 @@ private struct LibraryField: View {
 }
 
 /// Completes what is typed from its list in any capitals; NSComboBox's own completion wants them to match.
-final class CategoryComboBox: NSComboBox {
+final class CompletingComboBox: NSComboBox {
     private final class Cell: NSComboBoxCell {
         override func completedString(_ typed: String) -> String? {
             (objectValues as? [String])?.first { $0.range(of: typed, options: [.anchored, .caseInsensitive]) != nil }
@@ -410,18 +421,19 @@ final class CategoryComboBox: NSComboBox {
     }
 }
 
-/// A category to type, completed from the ones there are, or to choose from their list
-private struct LibraryCategoryField: NSViewRepresentable {
-    let category: String
+/// A category or set to type, completed from the ones there are, or to choose from their list
+private struct LibraryComboField: NSViewRepresentable {
+    var label = "Category"
+    let value: String
     let names: [String]
     let save: (String) -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
     func makeNSView(context: Context) -> NSComboBox {
-        let box = CategoryComboBox(names: names)
-        box.placeholderString = "Category"
-        box.setAccessibilityLabel("Category")
+        let box = CompletingComboBox(names: names)
+        box.placeholderString = label
+        box.setAccessibilityLabel(label)
         box.delegate = context.coordinator
         box.setContentHuggingPriority(.defaultLow, for: .horizontal)
         box.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
@@ -430,16 +442,17 @@ private struct LibraryCategoryField: NSViewRepresentable {
 
     func updateNSView(_ box: NSComboBox, context: Context) {
         context.coordinator.field = self
+        box.isEnabled = context.environment.isEnabled
         if (box.objectValues as? [String] != names) {
             box.removeAllItems()
             box.addItems(withObjectValues: names)
         }
-        if (box.currentEditor() == nil && box.stringValue != category) { box.stringValue = category }
+        if (box.currentEditor() == nil && box.stringValue != value) { box.stringValue = value }
     }
 
     @MainActor final class Coordinator: NSObject, NSComboBoxDelegate {
-        var field: LibraryCategoryField
-        init(_ field: LibraryCategoryField) { self.field = field }
+        var field: LibraryComboField
+        init(_ field: LibraryComboField) { self.field = field }
 
         // Saved while typing, as a click on Add doesn't end the editing. The completion comes after this call.
         func controlTextDidChange(_ note: Notification) {
@@ -455,8 +468,8 @@ private struct LibraryCategoryField: NSViewRepresentable {
         // One that can't be a category wasn't saved
         func controlTextDidEndEditing(_ note: Notification) {
             guard let box = note.object as? NSComboBox else { return }
-            if (box.stringValue != field.category) { field.save(box.stringValue) }
-            DispatchQueue.main.async { [self] in box.stringValue = field.category }
+            if (box.stringValue != field.value) { field.save(box.stringValue) }
+            DispatchQueue.main.async { [self] in box.stringValue = field.value }
         }
     }
 }
@@ -814,7 +827,22 @@ private struct LibraryReviewSheet: View {
                     Section("Left out") { ForEach(review.leftOut, id: \.self) { Text($0).font(.caption) } }
                 }
             }
+            if (review.addedCount > 0 && (review.linkedCount > 1 || (review.linkedCount == 1 && !model.acceptedSets.isEmpty))) {
+                HStack {
+                    Toggle(review.linkedCount > 1 ? "Link all \(review.linkedCount) in the set" : "Add it to the set", isOn: Binding(get: { model.review?.isLinked ?? false }, set: { model.review?.isLinked = $0 }))
+                        .fixedSize()
+                    LibraryComboField(label: "Set", value: review.setName, names: model.setNames) { model.review?.setName = $0 }
+                        .disabled(!review.isLinked)
+                    Text(model.set(named: review.setName) != nil ? "Adds to that set" : review.linkedCount > 1 ? "New set" : "No such set")
+                        .foregroundStyle(model.isReviewSetMissing ? .orange : .secondary)
+                        .frame(width: 110, alignment: .leading)
+                        .opacity(review.isLinked ? 1 : 0)
+                }
+            }
             HStack {
+                if (review.additions.count { !$0.isImage } > 1) {
+                    Button("Category for All…") { model.setReviewCategoryWithPrompt() }
+                }
                 if (review.additions.contains { $0.existing != nil }) {
                     Menu("Same Titles") {
                         ForEach(LibraryAddition.Choice.allCases) { choice in
@@ -832,7 +860,7 @@ private struct LibraryReviewSheet: View {
                     if (!problems.isEmpty) { LibraryModel.showError("Not everything was added", problems.prefix(12).joined(separator: "\n")) }
                 }
                 .keyboardShortcut(.defaultAction)
-                .disabled(review.addedCount == 0)
+                .disabled(review.addedCount == 0 || model.isReviewSetMissing)
             }
         }
         .padding()
@@ -883,7 +911,7 @@ private struct LibraryAdditionRow: View {
                     .foregroundStyle(addition.isUnsure ? .orange : .secondary)
             } else {
                 VStack(alignment: .leading, spacing: 2) {
-                    LibraryCategoryField(category: addition.item.category, names: categoryNames, save: setCategory)
+                    LibraryComboField(value: addition.item.category, names: categoryNames, save: setCategory)
                         .frame(width: 190)
                     if (addition.isUnsure) { Text("Not sure where it goes").font(.caption).foregroundStyle(.orange) }
                 }

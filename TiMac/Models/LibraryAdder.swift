@@ -51,10 +51,17 @@ struct LibraryReview {
     var additions: [LibraryAddition] = []
     /// Files already in the library, byte for byte
     var identical: [String] = []
+    /// The items those are
+    var identicalItems: [Int64] = []
     /// Files that couldn't be read or aren't for the library, and why
     var leftOut: [String] = []
+    /// Whether what is dropped goes in a set, and its name: one there is, or a new one
+    var isLinked = false
+    var setName = ""
 
     var addedCount: Int { additions.count(where: \.isAdded) }
+    /// How many items a set of them would have, with those already in the library
+    var linkedCount: Int { additions.count { $0.isAdded && !$0.isImage } + identicalItems.count }
 }
 
 /// Finds what is in dropped files, off the main thread
@@ -104,6 +111,10 @@ final class LibraryCollector {
             func rank(_ addition: LibraryAddition) -> Int { addition.isUnsure ? 0 : addition.existing != nil ? 1 : 2 }
             return rank(a) != rank(b) ? rank(a) < rank(b) : a.item.title.localizedStandardCompare(b.item.title) == .orderedAscending
         }
+        // The zip's or folder's name, else the cartridge's
+        let items = review.additions.filter { !$0.isImage }.map(\.item) + known.filter { review.identicalItems.contains($0.id) }
+        let title = urls.count == 1 ? LibraryRules.title(fileName: urls[0].lastPathComponent) : ""
+        review.setName = items.count == 1 ? "" : title.isEmpty ? LibraryModel.setOrder(items).first?.title ?? "" : title
         return review
     }
 
@@ -209,6 +220,7 @@ final class LibraryCollector {
         }
         if let same = hashes[item.sha256] {
             review.identical.append("\(origin) is \(same)")
+            if let id = known.first(where: { $0.path == same })?.id, !review.identicalItems.contains(id) { review.identicalItems.append(id) }
             return
         }
         hashes[item.sha256] = origin
@@ -308,7 +320,19 @@ extension LibraryModel {
                 problems.append("\(addition.origin): \(error.localizedDescription)")
             }
         }
-        do { try index.transaction { try index.updateSuggestions() } } catch { problems.append(error.localizedDescription) }
+        do {
+            try index.transaction {
+                if (review.isLinked) {
+                    let items = LibraryModel.setOrder(try (review.identicalItems + addedIDs.values).compactMap(index.item))
+                    let name = review.setName.trimmingCharacters(in: .whitespacesAndNewlines)
+                    if var set = set(named: name) {
+                        set.items += items.map(\.id).filter { !set.items.contains($0) }
+                        try index.save(set)
+                    } else if (items.count > 1) { try index.save(LibrarySet(name: name.isEmpty ? items[0].title : name, items: items.map(\.id))) }
+                }
+                try index.updateSuggestions()
+            }
+        } catch { problems.append(error.localizedDescription) }
         cancelReview()
         reload()
         let parts = [(added, "added"), (replaced, "replaced"), (pictures, pictures == 1 ? "picture" : "pictures"), (review.identical.count, "already here"), (problems.count, "failed")]
@@ -482,18 +506,45 @@ extension LibraryModel {
     }
 
     func moveWithPrompt(_ items: [LibraryItem]) {
-        guard let first = items.first, !NSApp.isShowingModal else { return }
+        guard let first = items.first, !NSApp.isShowingModal,
+              let category = askCategory(items.count == 1 ? "Move “\(first.title)” to a category" : "Move \(items.count) items to a category",
+                                         "The file moves to that folder.", first.category, button: "Move") else { return }
+        move(items, toCategory: category)
+    }
+
+    private func askCategory(_ message: String, _ detail: String, _ category: String, button: String) -> String? {
+        askChoice(message, "Choose one or type a new one, such as GAMES or GAMES/MAZE. " + detail, category, from: categoryNames, button: button)
+    }
+
+    func askChoice(_ message: String, _ detail: String, _ value: String, from names: [String], button: String) -> String? {
         let alert = NSAlert()
-        alert.messageText = items.count == 1 ? "Move “\(first.title)” to a category" : "Move \(items.count) items to a category"
-        alert.informativeText = "Choose one or type a new one, such as GAMES or GAMES/MAZE. The file moves to that folder."
-        let box = CategoryComboBox(names: categoryNames)
-        box.stringValue = first.category
+        alert.messageText = message
+        alert.informativeText = detail
+        let box = CompletingComboBox(names: names)
+        box.stringValue = value
         alert.accessoryView = box
-        alert.addButton(withTitle: "Move")
+        alert.addButton(withTitle: button)
         alert.addButton(withTitle: "Cancel")
         alert.window.initialFirstResponder = box
-        guard alert.runModal() == .alertFirstButtonReturn else { return }
-        move(items, toCategory: box.stringValue)
+        return alert.runModal() == .alertFirstButtonReturn ? box.stringValue : nil
+    }
+
+    /// One item to go in a set that isn't there: one alone doesn't make a set
+    var isReviewSetMissing: Bool { review.map { $0.isLinked && $0.linkedCount == 1 && set(named: $0.setName) == nil } ?? false }
+
+    /// One category for everything in the review sheet
+    func setReviewCategoryWithPrompt() {
+        guard let review, let first = review.additions.first(where: { !$0.isImage }),
+              let category = askCategory("Set the category of all the files", "You can still change each one.", first.item.category, button: "Set") else { return }
+        do { try setReviewCategory(category) } catch { Self.showError("Unable to set the category", error.localizedDescription) }
+    }
+
+    func setReviewCategory(_ text: String) throws {
+        let name = try categoryName(text)
+        for index in (review?.additions ?? []).indices where review?.additions[index].isImage == false {
+            review?.additions[index].item.category = name
+            review?.additions[index].item.needsReview = false
+        }
     }
 
     /// Renames a category's folder below each kind's, with all that is in it. `name` replaces the last part: RPG in GAMES/RPG.
