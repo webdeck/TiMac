@@ -237,7 +237,7 @@ The Disk Explorer and Quick Look list the files on p-System disks.  The Disk Exp
 
 ### RS232/PIO Cards
 
-Two TI RS232/PIO interface cards can be fitted, in the **Emulator** tab of **Settings**: card 1 at CRU >1300 has `RS232/1`, `RS232/2` and `PIO/1` (also called `RS232` and `PIO`); card 2 at >1500 has `RS232/3`, `RS232/4` and `PIO/2`.  They need `ti99_rs232.zip` in your ROMs folder.  The card's software numbers ports by the order it finds the cards, so with card 2 alone the TI calls its ports `RS232/1`, `RS232/2` and `PIO/1`, and so does TiMac.  TiMac asks first, then resets the console.
+Two TI RS232/PIO interface cards can be fitted, in the **Emulator** tab of **Settings**: card 1 at CRU >1300 has `RS232/1`, `RS232/2` and `PIO/1` (also called `RS232` and `PIO`); card 2 at >1500 has `RS232/3`, `RS232/4` and `PIO/2`.  They need `ti99_rs232.zip` in your ROMs folder.  A program can read from `PIO` too: open it as `PIO.EC`, or the card sends back what it reads.  The card's software numbers ports by the order it finds the cards, so with card 2 alone the TI calls its ports `RS232/1`, `RS232/2` and `PIO/1`, and so does TiMac.  TiMac asks first, then resets the console.
 
 Each port is connected to something on the Mac in **Window** > **Serial Explorer**.  Connections are remembered when TiMac quits, but aren't part of saved states.
 - **File**: what the TI sends is written to a file (appended to it, or replacing it when you connect).  An input file is read once, when you connect, and the TI receives it.

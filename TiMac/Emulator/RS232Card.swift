@@ -75,7 +75,7 @@ final class RS232Card: DSRMemoryPool, TMS9902Host {
         case 0x00:
             switch bit & 7 {
             case 1: return pioDirectionIn
-            case 2: return pioHandshakeIn
+            case 2: return pollPIOHandshake()
             case 3: return false   // PIO spare in: nothing drives it
             case 4: return latch & 0x10 != 0
             case 5: return latch & 0x20 == 0    // CTS line asserted when the latch bit is 0
@@ -116,6 +116,8 @@ final class RS232Card: DSRMemoryPool, TMS9902Host {
         if (value) { latch |= UInt8(1) << q } else { latch &= ~(UInt8(1) << q) }
         guard latch != old else { return }
         switch q {
+        // Back to output after reading: the line's idle state is low again
+        case 1: if (!pioDirectionIn && pioHandshakeOut) { pioHandshakeIn = false }
         case 2: pioHandshakeOutChanged()
         case 5, 6: sendLineSettings(q - 5)
         default: break
@@ -194,14 +196,30 @@ final class RS232Card: DSRMemoryPool, TMS9902Host {
             }
         } else {
             if (!pioHandshakeOut) {
-                if let byte = pio.takeInputByte() {
-                    pioInBuffer = byte
-                }
-                pioHandshakeIn = false
+                takePIOInput()
             } else {
                 pioHandshakeIn = true
             }
         }
+    }
+
+    /// Answers the TI's request with the next byte; without one the line stays high and the TI waits.
+    private func takePIOInput() {
+        guard let byte = ports[2].takeInputByte() else { return }
+        pioInBuffer = byte
+        pioHandshakeIn = false
+    }
+
+    /// The CPU reads handshake in. Before the DSR turns the port to input it waits for a high line (the
+    /// other end has a byte), but before sending it waits for a low one. With the port idle and input
+    /// waiting, polls alternate, so a program can do either.
+    private func pollPIOHandshake() -> Bool {
+        if (pioDirectionIn) {
+            if (!pioHandshakeOut && pioHandshakeIn) { takePIOInput() }
+        } else if (pioHandshakeOut) {
+            pioHandshakeIn = !pioHandshakeIn && ports[2].pendingInputCount > 0
+        }
+        return pioHandshakeIn
     }
 
     // MARK: Serial
