@@ -97,5 +97,5 @@ Read `docs/debugging.md` before testing in the app: it says which MCP tool does 
 
 - **Use the MCP server, in the test build,** not the user's app. `tools/build-test-app.sh` builds "TiMac Test" (its own sandbox container and settings) and prints its path. Launch it with `open -g -a <test TiMac.app> --args -MCPServer YES -AutomationMenu YES`, then `open -g -a <test TiMac.app> library/carts` (or `disks`) once to grant the sandbox that folder.
 - **Find media by genre.** In `library/`, `carts`, `disks`, `tapes` and `FinalGROM99` are sorted by genre and `manuals` by subject; look up a bare name, title or old path with `tools/library-find.sh <words>`.
-- **Use Extended BASIC** (`LANGUAGE/BASIC/extended_basic.rpk`), which is much faster than TI BASIC. Its search for `DSK1.LOAD` leaves the screen blank for up to 17 s after the menu choice: put `{READY}` after it, and give `wait_for_text` a `timeout` of 30.
+- **Use Extended BASIC without the `DSK1.LOAD` search** (`LANGUAGE/BASIC/extended_basic_noload.rpk`), which is much faster than TI BASIC and is at its prompt in 2 s, also where a test's steps say `extended_basic.rpk`. Put `{READY}` after the menu choice. When to use the original, and how to make the file again: `docs/debugging.md`.
 - **Quit with the `quit` tool;** the app ignores SIGTERM.
