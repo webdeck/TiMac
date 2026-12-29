@@ -3,6 +3,82 @@
     <channel>
         <title>TiMac</title>
         <item>
+            <title>2.0b4</title>
+            <pubDate>Mon, 28 Dec 2026 20:00:49 -0800</pubDate>
+            <link>https://github.com/webdeck/TiMac</link>
+            <sparkle:channel>beta</sparkle:channel>
+            <sparkle:version>15</sparkle:version>
+            <sparkle:shortVersionString>2.0b4</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>14.6</sparkle:minimumSystemVersion>
+            <description sparkle:format="markdown"><![CDATA[# TiMac 2.0 beta 4
+
+This is a beta, so expect some bugs. Please report them with **Help > Report a Bug**. To stay on the regular releases, leave **Include beta versions** off in **Settings > Updates**.
+
+New since beta 3:
+
+## Library
+
+**Window > Library** (`⇧⌘L`) keeps your cartridges, FinalGROM 99 images, disks, tapes and manuals in one folder, and opens them with the hardware they need.
+
+- **Add** files, folders and zip archives by dragging them onto the window. TiMac shows where each one will go before it copies anything, and leaves out files you already have.
+- **Search** covers names, notes, the files on each disk, the text of your manuals, and your pictures. TiMac reads manuals in the background, scanned ones too. The first time can take hours, and you can pause it.
+- **Open** turns on the hardware an item needs, inserts it, opens its manual and resets the console. **Return to Previous Setup** brings back what you had.
+- **Sets** keep a cartridge, its manual and its disks together. TiMac suggests some for you to accept or reject.
+- **Organize** with categories, tags, notes and pictures. Categories are folders on your Mac, so moving an item to another category moves its file.
+
+Files you replace or remove go to the Trash. TiMac keeps your tags, notes and sets in `Library.sqlite`, inside the library folder, so back it up with the rest.
+
+## More hardware
+
+**The ROMs for these are not included with TiMac.** The files each one needs are listed below.
+
+- **Foundation 128K Memory Card**, in **Settings > Memory**, with a choice of three DSRs (the card's built-in software): memory files, a small RAM disk, or Myarc's RAM disk.
+- **CorComp and Myarc RS232/PIO cards:** choose **RS232/PIO card type** in **Settings > Emulator**.
+- **More DSRs for the CorComp disk controllers**, in **Settings > Disks**: CorComp's 1984 version with its own menu, an older Millers Graphics version for Rev A, and versions of both that keep the TI title screen.
+- **Miniwriter III+:** this word processor cartridge can print through its own parallel port. Connect **Miniwriter PIO** in the **Serial Explorer** before you start the cartridge.
+
+## BASIC Explorer
+
+- **TI-99/8:** it now works with the built-in Extended BASIC II.
+- **TI-99/4A:** it now works with Extended BASIC 1.0 as well as 1.1.
+
+## Also new
+
+- **Zipped tapes:** **CS1** can play a `.zip` file with one `.wav` in it. Unzip it to record on it.
+- **Manage Favorites…:** drag a favorite by its handle to reorder the list. The handles replace the arrow buttons. With VoiceOver, use the **Move Up** and **Move Down** actions.
+
+## Fixed
+
+- **RS232/PIO:** TI programs can now read from the `PIO` port.
+- **Cassette tapes** recorded with **Emulator > Speed** above Normal couldn't be read back. TiMac now runs at normal speed while a tape is recording.
+- **New IDE and SCSI images:** if your Mac's disk fills up while TiMac creates one, it now tells you instead of reporting success.
+- **Opening several files at once** no longer leaves the TI paused.
+- **BASIC Explorer:** lines with a `BREAK` set no longer vanish from the listing, and the **Stack** tab shows Extended BASIC's `FOR`, `GOSUB`, `SUB` and `DEF` entries correctly.
+- **Favorites and saved states:** the description, in TiMac and in Quick Look, now lists every console, video chip, card and memory expansion, and leaves out disks in the drives of cards that are off. The built-in TIPI is no longer called **Network**.
+- **Quick Look** no longer shows an 80-column screen twice as wide as it should be.
+
+## Closer to the real hardware (thanks to ti-acid by wavemotion)
+
+- **Timing:** on the TI-99/4A, the CPU's divide instruction and reads from GROM now take different amounts of time, as they do on the TI, instead of a fixed time.
+- **Input and output chip (TMS9901):** output pins read back the value a program wrote to them.
+- **`RSET` instruction:** it now clears the TMS9900's interrupt mask.
+- **Built-in TMS9918A:** the status register gives the right sprite number when no line has too many sprites, and reports no sprite collisions while the screen is blanked.
+- **Geneve:** writing to the CPU's internal memory now also changes the RAM behind it, as on the real TMS9995.
+
+## ROMs for the new hardware
+
+Put these in your ROMs folder (**Settings > ROMs**). None of them come with MAME.
+
+- **Foundation 128K:** its DSR, an 8K `.bin` or `.rom` file.
+- **CorComp RS232/PIO:** its 1985 DSR, a 4K `.bin` or `.epr` file.
+- **Myarc RS232/PIO:** its original DSR or DIJIT's corrected one, a 4K `.bin` or `.epr` file.
+- **CorComp disk controllers:** the 1984 DSR is two 8K `.bin` files, or one 16K `.bin` for the version that keeps the TI title screen. The README lists the Millers Graphics files.
+
+New to the Geneve? The setup steps are in the [beta 1 notes](https://github.com/webdeck/TiMac/releases/tag/v2.0b1).
+]]></description>
+            <enclosure url="https://github.com/webdeck/TiMac/releases/download/v2.0b4/TiMac-2.0b4.dmg" length="72309407" type="application/octet-stream" sparkle:edSignature="oHoXzmNByN8Z8ApovPVSYbgqPOA9SOZ/7JoR9OYMdAE83k6vk8Yz+IuRip7/6jaMMcztVSXPadGQCjSg1vSLBw=="/>
+        </item>
+        <item>
             <title>2.0b3</title>
             <pubDate>Fri, 25 Dec 2026 15:30:56 -0800</pubDate>
             <link>https://github.com/webdeck/TiMac</link>
@@ -146,62 +222,6 @@ The BASIC Explorer now works with the Geneve's Advanced BASIC. Tested with ABASI
 New to the Geneve? The setup steps are in the [beta 1 notes](https://github.com/webdeck/TiMac/releases/tag/v2.0b1).
 ]]></description>
             <enclosure url="https://github.com/webdeck/TiMac/releases/download/v2.0b2/TiMac-2.0b2.dmg" length="69255860" type="application/octet-stream" sparkle:edSignature="nWnzkwDdmSwWm2BuUmsHvGySKojFZWf77wAO1B/r8Qq2DpncDpYV2Sp/6qcoVAMYjVgtZ6I4qrat+f6oAQSACg=="/>
-        </item>
-        <item>
-            <title>2.0b1</title>
-            <pubDate>Wed, 23 Dec 2026 14:12:14 -0800</pubDate>
-            <link>https://github.com/webdeck/TiMac</link>
-            <sparkle:channel>beta</sparkle:channel>
-            <sparkle:version>12</sparkle:version>
-            <sparkle:shortVersionString>2.0b1</sparkle:shortVersionString>
-            <sparkle:minimumSystemVersion>14.6</sparkle:minimumSystemVersion>
-            <description sparkle:format="markdown"><![CDATA[# TiMac 2.0 beta 1
-
-This is a beta, so expect some bugs. Please report them with **Help > Report a Bug**. To stay on the regular releases, leave **Include beta versions** off in **Settings > Updates**.
-
-## Geneve 9640
-
-TiMac now emulates Myarc's Geneve 9640, a computer on a card for the Peripheral Expansion Box, with a 12 MHz TMS9995, 512K of RAM and a V9938. **Its boot ROMs and MDOS are not included with TiMac.** Setup is below.
-
-- **MDOS** starts from a floppy, a hard disk on the Myarc HFDC, the TIPI, the Horizon RAMdisk or the IDE card.
-- **TI-99/4A software** runs from disk in GPL mode, with joysticks, speech and the Mechatronics Mouse.
-- **GenMod:** a Geneve with a MEMEX card's 2 MB, and its **Turbo** and **TI mode** switches.
-- **PFM 512 and PFM 512A:** flash memory in place of the boot ROM. MDOS starts from it in a few seconds, without a disk.
-- **Cards:** all the disk controllers, RS232/PIO, TIPI, Horizon RAMdisk, IDE, Speech Synthesizer, SID Master 99 and FORTi.
-- **Keyboard:** the full 101-key keyboard, with its own remappable keys in **Settings > Keyboard**.
-- **Geneve Mouse:** a three-button mouse, in **Settings > Joysticks**.
-- **Saved states** hold the whole Geneve.
-
-## V9938 from `pico9918-core` v2.0.0-alpha2
-
-- **Settings > Video** offers the V9938, on the TI-99/4A too, for software written for 80-column cards that use it. It has 80-column text, 256-color bitmap modes and 128K of video RAM.
-
-## Horizon RAMdisk
-
-- **Split** (in **Settings > Memory**) makes it two RAMdisks at two CRU addresses, or puts it in the Phoenix mode for old Geneve software. Current MDOS needs Split at **None**.
-- **Hide switch** takes it off the bus at once and keeps its RAM, so you can start the TI when its ROS is damaged.
-
-## For programmers
-
-- **Geneve:** the CPU, CRU and GPL Explorers, breakpoints, Memory Explorer and Heat Map work on it. The Memory Explorer and Heat Map also show its 2 MB of physical memory.
-- **V9938:** the VDP Explorer shows its registers, drawing commands, palette, status, sprites, bitmap pages and all its video RAM. There are new breakpoints for its palette writes and drawing commands.
-
-## Setting up the Geneve
-
-1. Put `geneve.zip` in your ROMs folder (**Settings > ROMs**). It holds the three boot ROMs: `genbt098.bin`, `genbt100.bin` and `genbt200.bin`. For the GenMod, add `genmod.zip`.
-2. In **Settings > Emulator**, set **Console** to **Geneve 9640**.
-3. Set **Boot ROM** to **2.00** for MDOS 7.30 and later, or to **0.98** or **1.00** for MDOS 6.70 and earlier. With the wrong one, the Geneve can say it can't read the floppy disk.
-4. Choose a disk controller in **Settings > Disks**, then insert an MDOS disk in **DSK1** or a hard disk in **WDS1**. A floppy takes about 40 seconds to start.
-5. To use the **Geneve Mouse** in MDOS, load its driver first: `BUSMOUSE`, in the `MOUSE\BUS` folder of MDOS 7.46.
-
-Notes:
-
-- MDOS needs the TIPI at CRU `>1800` and the IDE card at `>1900`. The Horizon RAMdisk was tested at `>1400`.
-- To start from the IDE card, use `LOAD-IDE` v3.05. The one in the MDOS 7.46 distribution doesn't work.
-- Cartridges, tapes, TI memory expansion cards, the MBX and the CF7+ and nanoPEB need a TI-99 console, so they're disabled on a Geneve.
-- For TI-99/4A software on a GenMod, leave **TI mode** on.
-]]></description>
-            <enclosure url="https://github.com/webdeck/TiMac/releases/download/v2.0b1/TiMac-2.0b1.dmg" length="68593385" type="application/octet-stream" sparkle:edSignature="r9oEsO3qxUBFatCV+cM6DOF11+MVuRejCGFOpsjbaoPfkA528l3/oKE9ofw8mb1uyxr5Egv/v+441/IfKWcyBQ=="/>
         </item>
         <item>
             <title>1.8.1</title>
