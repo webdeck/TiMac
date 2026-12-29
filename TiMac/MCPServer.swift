@@ -3030,12 +3030,16 @@ extension MCPTools {
             var children = ((ax(object, "accessibilityChildren") as? [Any]) ?? []).compactMap { $0 as? NSObject }
             // Tables give their rows separately. SwiftUI's node for a Table has no children: the rows
             // are the AppKit table's with the same frame.
-            if role.hasPrefix("Outline") || role.hasPrefix("Table"),
-               !children.contains(where: { describe(ax($0, "accessibilityRole")) == "AXRow" }) {
-                var rows = (ax(object, "accessibilityRows") as? [Any]) ?? []
+            if role.hasPrefix("Outline") || role.hasPrefix("Table") {
+                let isRow = children.map { describe(ax($0, "accessibilityRole")) == "AXRow" }
+                var rows: [Any] = zip(children, isRow).filter(\.1).map(\.0)
+                children = zip(children, isRow).filter { !$0.1 }.map(\.0)
+                if rows.isEmpty { rows = (ax(object, "accessibilityRows") as? [Any]) ?? [] }
                 if rows.isEmpty {
                     rows = backingView(object, in: window, NSTableView.self)?.accessibilityRows() ?? []
                 }
+                // Reading a row makes its views, which live until this returns, and SwiftUI's time for them
+                // grows with their square: 2,700 rows of the Library froze the app for a minute
                 children += rows.prefix(500).compactMap { $0 as? NSObject }
             }
             for child in children {

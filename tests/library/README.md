@@ -6,7 +6,7 @@ The Library window (`docs/library.md`). Use TiMac Test on a **copy** of a few fi
 
 1. `tools/library-check/run.sh` passes.
 2. Make a folder with `carts`, `FinalGROM99`, `disks`, `tapes` and `manuals`, each file in the same subfolder as in `library/`: Parsec and Tunnels of Doom (cartridge, manual, the MGAMES disks), Extended BASIC and Editor/Assembler cartridges, a C/D pair and a single `.bin`, an F18A demo, a disk with `LOAD`, one with option 5 programs, one with neither, a tape and a scanned manual.
-3. Launch with `-MCPServer YES -AutomationMenu YES`, `open -g -a <app> <folder>`, then `library` with `use` and the folder's path.
+3. Launch with `-MCPServer YES -AutomationMenu YES`, `open -g -a <app> <folder>`, then `library` with `use` and the folder's path. It is refused while the last folder is being scanned: check that `library` shows the copy's path before going on.
 
 ## Steps
 
