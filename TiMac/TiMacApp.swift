@@ -115,8 +115,8 @@ struct TiMacApp: App {
     @Environment(\.dismissWindow) private var dismissWindow
     @Environment(\.openSettings) private var openSettings
     private let model = AppModel.shared
-    // Opening a file (Finder, open -a) makes SwiftUI take this view away and show it again
-    // in the same window, so it resumes only a CPU that was running when the view went away
+    // If SwiftUI takes this view away and shows it again (opening a file did, see body),
+    // resume only a CPU that was running when the view went away
     @State private var resumeOnAppear = true
 
     init() {
@@ -145,6 +145,12 @@ struct TiMacApp: App {
     }
     
     var body: some Scene {
+        // AppDelegate opens files. Without this SwiftUI also closes and reopens a window for each one
+        // (on every scene: with only the emulator's excluded, it opens the BASIC Explorer)
+        windows.handlesExternalEvents(matching: [])
+    }
+
+    @SceneBuilder private var windows: some Scene {
         Window("TI-99/4A", id: AppWindowId.emulator.rawValue) {
             TiMacView(keyboard: KeyboardMatrix.shared)
                 .dropDestination(for: URL.self) { urls, _ in
@@ -170,7 +176,7 @@ struct TiMacApp: App {
                     // Go through the view model so the Emulator menu's enabled state
                     // tracks the CPU even when the CPU Explorer window is closed.
                     if (!resumeOnAppear) {
-                        // Paused when the view went away (opening a file does that): stay paused
+                        // Paused when the view went away: stay paused
                     } else if (BIOSStore.shared.hasRequiredROMs) {
                         model.cpuViewModel.resume()
                     } else {
