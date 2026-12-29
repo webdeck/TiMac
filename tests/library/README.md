@@ -41,6 +41,7 @@ The Library window (`docs/library.md`). Use TiMac Test on a **copy** of a few fi
 | 27 | Add a zip with a cartridge, a disk, a manual and a file already in the library; tick **Link all**; **Category for All…**, type one; Add. Add one file alone | The set has the zip's name and all four, cartridge first, and isn't suggested again; the new files are in that category, the old one stays where it was. One file alone has no **Category for All…** |
 | 28 | Right-click an item, **Add to Set…**, type the start of a set's name; again; a name no set has. Drag two items onto a set in the sidebar. Add one new file with **Add it to the set** and an existing name, then a wrong one | It is last in the set; nothing is added twice; an alert says there is no such set. Both join the set, and move nowhere. The file joins; with the wrong name the sheet says **No such set** and **Add** is off |
 | 29 | Open a disk with only MDOS programs (`GENDEMO.dsk`), and an Infocom one with `INF` | The Geneve, a guess, and it runs from MDOS; the TI. Scanning an index of version 3 re-reads its disks |
+| 30 | With the cartridges' category renamed from LANGUAGE to Language, select a disk, pick a **Cartridge** in its details, then Open | The language cartridges are listed, in any capitals, and no games; the one picked is inserted |
 
 ## Results
 
@@ -61,5 +62,7 @@ Step 12: one disk was dragged from Finder onto the window; the other files went 
 2026-12-28: step 28 passed, with **Add to Set…** pressed in the details of two selected items, as a right-click menu can't be opened in the background; the alert for a wrong name isn't shown in an automation launch, but nothing was added. Also passed: two new files and one already there added to an existing set by typing its name in the sheet.
 
 2026-12-29: step 29 passed. Of 5,514 disks in the real library, 75 with MDOS programs are now guessed to need the Geneve.
+
+2026-12-29: step 30 passed.
 
 The real library, scanned read-only: 9,451 items, a second scan changed nothing, and no media file's size or date changed.

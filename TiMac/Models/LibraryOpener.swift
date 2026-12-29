@@ -383,7 +383,7 @@ extension LibraryModel {
 
     /// The cartridges a disk or tape can be opened with: the languages, and the one chosen
     func languageCartridges(with chosen: Int64?) -> [LibraryItem] {
-        items.filter { $0.id == chosen || ($0.kind == .cartridge && !$0.isMissing && $0.category.hasPrefix("LANGUAGE")) }
+        items.filter { $0.id == chosen || ($0.kind == .cartridge && !$0.isMissing && $0.category.uppercased().hasPrefix("LANGUAGE")) }
     }
 
     /// Drops items whose files are gone.
