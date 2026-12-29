@@ -30,13 +30,14 @@ Window > Library (`⇧⌘L`): the cartridges, FinalGROM 99 images, disks, tapes 
 ## Scanning
 
 - Incremental, by size and date. A file that is gone but whose bytes turn up under another path was moved in Finder and keeps its tags, notes and sets; one that is just gone is listed under Missing.
-- **A changed rule doesn't reach files already read.** To apply one to a whole library, clear what it made (`UPDATE items SET modified = 0`) and scan again: answers and edited titles stay.
+- **A changed rule doesn't reach files already read.** To apply one to a whole library, clear what it made (`UPDATE items SET modified = 0`) and scan again: answers and edited titles stay. Version 4 of the index did this for disks, for their MDOS programs. An older TiMac refuses an index with a newer version.
 - Rules are checked by `tools/library-check/run.sh`.
 
 ## Opening
 
 - Opening is applying a favorite that isn't in the list (`docs/favorites.md`): the setup from before, its media ejected, the item's media and needed hardware put in. The first time, the setup is kept as `Previous Setup.tifavorite` in Application Support, for **Return to Previous Setup**, also after a relaunch. A second item starts from that setup too, so one item's hardware isn't left on for the next.
 - **Hardware** is `detected` (a guess, enabled and reported as such), `confirmed` or `rejected`. Detecting never changes an answer. ROMs that are missing and CRU conflicts (`SettingsModel.cruConflict`) stop the opening before anything changes.
+- **Geneve programs:** a disk with MDOS programs (`TIFileDecoder.mdosHeader`, the checks of MDOS's own loader) and nothing that starts on a TI is guessed to need the Geneve. Infocom disks have both, and stay TI disks.
 - **Disk controller:** kept if it reads every disk (`FloppyCompatibility.problems`), else the first that does; `.chd` goes in WDS1 on an HFDC, `.cf7` in a CF7+ or nanoPEB. IDE and SCSI images aren't opened from here.
 - **A disk by itself** starts with Extended BASIC if it has a `LOAD` program, with Editor/Assembler if it only has option 5 programs, else with the cartridge that was in.
 - **FinalGROM 99 images** go straight in as cartridges (`BinModule`) unless the item says otherwise or they are over its 32 MB limit; then `FinalGROM99Board.startSettings` has the card load the file.

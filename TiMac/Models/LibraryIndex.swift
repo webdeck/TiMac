@@ -94,7 +94,7 @@ struct LibraryImage: Identifiable, Equatable {
 
 final class LibraryIndex {
     static let fileName = "Library.sqlite"
-    private static let currentVersion = 3
+    private static let currentVersion = 4
 
     let folder: URL
     private var database: OpaquePointer?
@@ -123,6 +123,8 @@ final class LibraryIndex {
                     try run("DELETE FROM search WHERE rowid IN (SELECT id FROM items WHERE kind = 'rom')")
                     try run("DELETE FROM items WHERE kind = 'rom'")
                 }
+                // The next scan reads disks again, for their MDOS programs
+                if (version < 4) { try run("UPDATE items SET modified = 0 WHERE kind = 'disk'") }
             }
             if (version < Self.currentVersion) { try run("PRAGMA user_version = \(Self.currentVersion)") }
         }

@@ -6,7 +6,7 @@ The Library window (`docs/library.md`). Use TiMac Test on a **copy** of a few fi
 
 1. `tools/library-check/run.sh` passes.
 2. Make a folder with `carts`, `FinalGROM99`, `disks`, `tapes` and `manuals`, each file in the same subfolder as in `library/`: Parsec and Tunnels of Doom (cartridge, manual, the MGAMES disks), Extended BASIC and Editor/Assembler cartridges, a C/D pair and a single `.bin`, an F18A demo, a disk with `LOAD`, one with option 5 programs, one with neither, a tape and a scanned manual.
-3. Launch with `-MCPServer YES -AutomationMenu YES`, `open -g -a <app> <folder>`, then `library` with `use` and the folder's path. It is refused while the last folder is being scanned: check that `library` shows the copy's path before going on.
+3. Launch with `-MCPServer YES -AutomationMenu YES`, `open -g -a <app> <folder>`, then `library` with `use` and the folder's path. It is refused while the last folder is being scanned: check that `library` shows the copy's path before going on. TiMac Test opens and scans the folder it last used, so end with a copy, not the real library: a build with a newer index version locks the installed app out of it.
 
 ## Steps
 
@@ -40,6 +40,7 @@ The Library window (`docs/library.md`). Use TiMac Test on a **copy** of a few fi
 | 26 | In the review sheet, type the start of a category in small letters; a new one; nothing, then Tab; pick one from the arrow's list; Add without leaving the field | Completed in the category's own capitals; kept as typed; the old one comes back; picked; the file is in the category shown. Every field and arrow fits in the sheet |
 | 27 | Add a zip with a cartridge, a disk, a manual and a file already in the library; tick **Link all**; **Category for All…**, type one; Add. Add one file alone | The set has the zip's name and all four, cartridge first, and isn't suggested again; the new files are in that category, the old one stays where it was. One file alone has no **Category for All…** |
 | 28 | Right-click an item, **Add to Set…**, type the start of a set's name; again; a name no set has. Drag two items onto a set in the sidebar. Add one new file with **Add it to the set** and an existing name, then a wrong one | It is last in the set; nothing is added twice; an alert says there is no such set. Both join the set, and move nowhere. The file joins; with the wrong name the sheet says **No such set** and **Add** is off |
+| 29 | Open a disk with only MDOS programs (`GENDEMO.dsk`), and an Infocom one with `INF` | The Geneve, a guess, and it runs from MDOS; the TI. Scanning an index of version 3 re-reads its disks |
 
 ## Results
 
@@ -58,5 +59,7 @@ Step 12: one disk was dragged from Finder onto the window; the other files went 
 2026-12-28: step 27 passed; also two loose files linked under a typed name in a new category, and a set offer that goes when only one is left ticked.
 
 2026-12-28: step 28 passed, with **Add to Set…** pressed in the details of two selected items, as a right-click menu can't be opened in the background; the alert for a wrong name isn't shown in an automation launch, but nothing was added. Also passed: two new files and one already there added to an existing set by typing its name in the sheet.
+
+2026-12-29: step 29 passed. Of 5,514 disks in the real library, 75 with MDOS programs are now guessed to need the Geneve.
 
 The real library, scanned read-only: 9,451 items, a second scan changed nothing, and no media file's size or date changed.

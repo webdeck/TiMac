@@ -61,6 +61,8 @@ check("games", needs(.disk, "disks/GAMES/MIXED/games.dsk"), [])
 check("inside", needs(.disk, "disks/MUSIC/Jamsession.dsk"), [])
 check("density", needs(.disk, "disks/A/x.dsk", "2 sides, 40 tracks, 18 sectors/track, double density"), [.doubleDensity])
 check("E/A", needs(.disk, "disks/A/x.dsk", "", "Volume X\nGAME  PROGRAM  E/A 5 at >A000"), [.memory32K])
+check("MDOS", needs(.disk, "disks/A/x.dsk", "", "Volume X\nGAME  PROGRAM  MDOS at >0400, more\nGAMF  PROGRAM  MDOS at >4300"), [.geneve])
+check("MDOS and TI", needs(.disk, "disks/A/x.dsk", "", "Volume X\nINF  PROGRAM  MDOS at >0400\nZORK  PROGRAM  E/A 5 at >A000"), [.memory32K])
 check("manual", needs(.manual, "manuals/HARDWARE/VIDEO/F18A.pdf"), [])
 check("starts XB", LibraryStarter.disk(contents: "Volume X\nLOAD  PROGRAM  Extended BASIC\nA  DIS/FIX 80  E/A 3 object"), .extendedBASIC)
 check("starts E/A", LibraryStarter.disk(contents: "Volume X\nA  DIS/FIX 80  E/A 3 object"), .editorAssembler)
@@ -151,7 +153,7 @@ do {
     try FileManager.default.createDirectory(at: old, withIntermediateDirectories: true)
     do {
         let index = try LibraryIndex(folder: old)
-        try index.save(LibraryImage(item: try index.save(LibraryItem(kind: .disk, path: "disks/a.dsk", title: "a")), file: "a.png"))
+        try index.save(LibraryImage(item: try index.save(LibraryItem(kind: .disk, path: "disks/a.dsk", title: "a", modified: 5)), file: "a.png"))
         try index.save(LibraryItem(path: "roms/telco.zip", title: "telco"))
         try index.run("UPDATE items SET kind = 'rom' WHERE title = 'telco'")
         try index.run("ALTER TABLE images DROP COLUMN text")
@@ -159,6 +161,8 @@ do {
     }
     check("version 1", try LibraryIndex(folder: old).nextUnreadImage()?.image.file, "a.png")
     check("version 1 ROMs", try LibraryIndex(folder: old).items().map(\.title), ["a"])
+    // and has its disks read again
+    check("version 1 disks", try LibraryIndex(folder: old).items().map(\.modified), [0])
     check("version 1 ROMs' search", try LibraryIndex(folder: old).search("telco"), [])
     try index.remove(disk)
     check("set after removal", try index.sets().first { $0.id == set }?.items, [item.id])

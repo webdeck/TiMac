@@ -59,6 +59,8 @@ enum LibraryHardware: String, CaseIterable, Identifiable {
                 found.append(.doubleDensity)
             }
             if (item.contents.hasPrefix("p-System")) { found.append(.pcode) }
+            // Infocom disks have an MDOS interpreter beside the TI ones: those start on either
+            if (item.contents.contains("  PROGRAM  MDOS at ") && LibraryStarter.disk(contents: item.contents) == nil) { found.append(.geneve) }
             if (LibraryStarter.disk(contents: item.contents) == .editorAssembler || found.contains(.pcode)) { found.append(.memory32K) }
         }
         return allCases.filter(found.contains)

@@ -166,6 +166,9 @@ enum TIFileDecoder {
             }
             let eof = Int(fdr[0x10])
             let size = (file.dataSectors.count - (eof == 0 ? 0 : 1)) * 256 + eof
+            if let header = mdosHeader(first, size: size) {
+                return mdosKind(header)
+            }
             if let header = memoryImageHeader(first, size: size) {
                 return optionFiveKind(header)
             }
@@ -263,12 +266,32 @@ enum TIFileDecoder {
         }
         let flag = u16(image, 0), length = u16(image, 2), load = u16(image, 4)
         let size = size ?? image.count
-        guard (flag == 0 || flag >> 8 == 0xff)     // SNUG's HSGPL program has >FF00
+        guard mdosHeader(image, size: size) == nil
+                && (flag == 0 || flag >> 8 == 0xff)     // SNUG's HSGPL program has >FF00
                 && length > 6 && length <= size && length + 256 > size
                 && load >= 0x2000 else {
             return nil
         }
         return (flag != 0, length, load)
+    }
+
+    /// A Geneve MDOS program file's header, by the checks of MDOS's loader (L9/LOADFS): a byte that isn't 0
+    /// when another file follows, "G" or "F" (for fast memory), the length without the header, and the
+    /// load address, >0400 or above. `size` is as for `memoryImageHeader`.
+    static func mdosHeader(_ image: [UInt8], size: Int? = nil) -> (more: Bool, length: Int, load: Int)? {
+        guard image.count >= 8, image[1] == 0x47 || image[1] == 0x46 else {
+            return nil
+        }
+        let length = u16(image, 2), load = u16(image, 4)
+        let size = size ?? image.count
+        guard length > 0 && length + 6 <= size && length + 6 + 256 > size && load >= 0x0400 && load + length <= 0xffff else {
+            return nil
+        }
+        return (image[0] != 0, length, load)
+    }
+
+    private static func mdosKind(_ header: (more: Bool, length: Int, load: Int)) -> String {
+        return String(format: "MDOS at >%04X%@", header.load, header.more ? ", more" : "")
     }
 
     /// The name of the file before or after `name` in an option 5 chain: its last character
@@ -367,6 +390,12 @@ enum TIFileDecoder {
                                           isExtended: header.isProtected) {
                 return listing
             }
+        }
+        if let header = mdosHeader(image) {
+            let more = header.more ? "; another file follows (its name ends in the next character)" : ""
+            return TIFileContents(description: String(format: "Geneve MDOS program: %d bytes at >%04X%@", header.length, header.load, more),
+                                  lines: dump(Array(image[6..<(6 + header.length)]), address: header.load),
+                                  kind: mdosKind(header))
         }
         if let header = memoryImageHeader(image) {
             let bytes = MemoryImage(name: "", image: image, header: header).bytes
