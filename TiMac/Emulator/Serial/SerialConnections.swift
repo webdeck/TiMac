@@ -152,7 +152,7 @@ enum SerialConnections {
     }
 
     static func disconnect(_ index: Int) {
-        try? connect(index, SerialConnection())
+        _ = try? connect(index, SerialConnection())
     }
 
     static func resolve(_ bookmark: Data?, _ path: String?) throws -> URL? {

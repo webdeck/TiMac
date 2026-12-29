@@ -63,7 +63,7 @@ final class GeneveMouse {
     /// What a program reads from status register `register` in mouse mode, where the chip has `value`.
     /// Reading a count takes it.
     func status(_ register: UInt8, _ value: UInt8) -> UInt8 {
-        func take(_ count: inout Double) -> UInt8 {
+        @Sendable func take(_ count: inout Double) -> UInt8 {
             let whole = count.rounded(.towardZero)
             count -= whole
             return UInt8(bitPattern: Int8(whole))

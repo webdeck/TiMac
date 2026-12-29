@@ -635,7 +635,7 @@ final class DiskDrivesModel {
 
     // MARK: IDE drives (the Nouspikel IDE card)
 
-    static let ideDriveNames = ["Master", "Slave"]
+    nonisolated static let ideDriveNames = ["Master", "Slave"]
     static let ideExtensions = ["img", "hda", "chd", "ide", "raw"]
 
     func ideURL(_ index: Int) -> URL? { return ideURLs[index] }
@@ -698,7 +698,7 @@ final class DiskDrivesModel {
     }
 
     /// Sizes for New IDE Image, in 512-byte sectors (Du2k's table; 260 MB is the DSR's most)
-    static let ideImageSizes: [(name: String, sectors: Int)] = [
+    nonisolated static let ideImageSizes: [(name: String, sectors: Int)] = [
         ("16 MB", 0x8000), ("32 MB", 0x10000), ("64 MB", 0x20000), ("128 MB", 0x40000), ("260 MB", 0x7c000),
     ]
 
@@ -754,12 +754,13 @@ final class DiskDrivesModel {
             try RawATAImage.create(url: url, sectors: sectors)
             let image = try RawATAImage(url: url)
             defer { image.close() }
+            var isWritten = true
             IDEVolumeFormat.format(name: volumeName, tiSectors: sectors * 2) { sector, bytes in
                 var data = image.read(sector / 2) ?? [UInt8](repeating: 0, count: 512)
                 data.replaceSubrange((sector & 1) * 256..<(sector & 1) * 256 + 256, with: bytes)
-                image.write(sector / 2, data)
+                if !image.write(sector / 2, data) { isWritten = false }
             }
-            return nil
+            return isWritten ? nil : "The volume could not be written. The disk may be full."
         } catch {
             return error.localizedDescription
         }

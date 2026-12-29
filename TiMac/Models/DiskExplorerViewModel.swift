@@ -258,7 +258,7 @@ struct SectorRow: Identifiable, Equatable {
 @Observable
 final class DiskExplorerViewModel: RefreshableViewModel, HexEditable {
     /// Lights stay on this long after an access, in emulated time
-    static let activityHold: EmuTime = .msec(250)
+    nonisolated static let activityHold: EmuTime = .msec(250)
 
     private(set) var statuses: [DriveStatus] = Array(repeating: DriveStatus(), count: DiskExplorerDrive.all.count)
     private(set) var isRunning = false

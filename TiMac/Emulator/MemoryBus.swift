@@ -60,7 +60,7 @@ class MemoryPool {
         area.initialize(repeating: fill)
         guard let data = BIOSStore.shared.data(rom) else { return false }
         guard data.count > from else { return false }
-        data.dropFirst(from).prefix(count).copyBytes(to: area)
+        _ = data.dropFirst(from).prefix(count).copyBytes(to: area)
         return true
     }
 

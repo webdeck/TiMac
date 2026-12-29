@@ -2960,12 +2960,12 @@ extension MCPTools {
             return object.value(forKey: getter.hasPrefix("isA") ? "a" + getter.dropFirst(3) : getter)
         }
         if getter == "isAccessibilityElement" {
-            return object.responds(to: Selector(("accessibilityIsIgnored"))) ? !((object.value(forKey: "accessibilityIsIgnored") as? Bool) ?? true) : nil
+            return object.responds(to: NSSelectorFromString("accessibilityIsIgnored")) ? !((object.value(forKey: "accessibilityIsIgnored") as? Bool) ?? true) : nil
         }
         let attributes = ["accessibilityRole": "AXRole", "accessibilitySubrole": "AXSubrole", "accessibilityLabel": "AXDescription",
                           "accessibilityTitle": "AXTitle", "accessibilityValue": "AXValue", "accessibilityChildren": "AXChildren",
                           "accessibilityRows": "AXRows", "isAccessibilityEnabled": "AXEnabled", "isAccessibilitySelected": "AXSelected"]
-        let legacy = Selector(("accessibilityAttributeValue:"))
+        let legacy = NSSelectorFromString("accessibilityAttributeValue:")
         guard let attribute = attributes[getter], object.responds(to: legacy) else { return nil }
         return object.perform(legacy, with: attribute)?.takeUnretainedValue()
     }
@@ -3084,7 +3084,7 @@ extension MCPTools {
     @MainActor private static func uiFrame(_ element: UIElement, in window: NSWindow) -> String {
         var screen = (ax(element.object, "accessibilityFrame") as? NSValue)?.rectValue
         // AppKit's table rows answer only the older attribute API
-        let legacyGet = Selector(("accessibilityAttributeValue:"))
+        let legacyGet = NSSelectorFromString("accessibilityAttributeValue:")
         if screen == nil, element.object.responds(to: legacyGet),
            let position = (element.object.perform(legacyGet, with: "AXPosition")?.takeUnretainedValue() as? NSValue)?.pointValue,
            let size = (element.object.perform(legacyGet, with: "AXSize")?.takeUnretainedValue() as? NSValue)?.sizeValue {
@@ -3247,7 +3247,7 @@ extension MCPTools {
                 switch action {
                 case "press":
                     let press = #selector(NSAccessibilityProtocol.accessibilityPerformPress)
-                    let legacyPress = Selector(("accessibilityPerformAction:"))
+                    let legacyPress = NSSelectorFromString("accessibilityPerformAction:")
                     guard target.responds(to: press) || target.responds(to: legacyPress) else {
                         reply(text("\(element.role) \"\(element.label)\" can't be pressed"), true)
                         return
@@ -3257,8 +3257,8 @@ extension MCPTools {
                     }
                 case "select":
                     let select = #selector(NSAccessibilityProtocol.setAccessibilitySelected(_:))
-                    let legacySet = Selector(("accessibilitySetValue:forAttribute:"))
-                    let legacyGet = Selector(("accessibilityAttributeValue:"))
+                    let legacySet = NSSelectorFromString("accessibilitySetValue:forAttribute:")
+                    let legacyGet = NSSelectorFromString("accessibilityAttributeValue:")
                     // A table row: select it in its table, as a click does, so the selection binding hears it
                     if element.role.hasPrefix("Row"), target.responds(to: legacyGet),
                        let index = (target.perform(legacyGet, with: "AXIndex")?.takeUnretainedValue() as? NSNumber)?.intValue,
@@ -3275,7 +3275,7 @@ extension MCPTools {
                     }
                     reply(text("Selected \(element.role) \"\(element.label)\""), false)
                 case "expand", "collapse":
-                    let legacyGet = Selector(("accessibilityAttributeValue:"))
+                    let legacyGet = NSSelectorFromString("accessibilityAttributeValue:")
                     guard element.role.hasPrefix("Row"), target.responds(to: legacyGet),
                           let index = (target.perform(legacyGet, with: "AXIndex")?.takeUnretainedValue() as? NSNumber)?.intValue,
                           let outline = target.perform(legacyGet, with: "AXParent")?.takeUnretainedValue() as? NSOutlineView,
