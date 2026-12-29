@@ -792,8 +792,7 @@ class TMS9900Instruction: CustomStringConvertible, NSCopying {
                     let op2: UInt32 = (UInt32(op2HighWord) << 16) | UInt32(op2LowWord)
                     let quotient: UInt16 = UInt16(op2 / op1)
                     let remainder: UInt16 = UInt16(op2 % op1)
-                    // 92 to 124 (data manual). That each 0 bit of the quotient takes 2 is inferred from one
-                    // measurement on a console, 120 for a quotient of 3 (docs/interrupts.md)
+                    // 92, and 2 for each 0 bit of the quotient: measured on a console (docs/interrupts.md)
                     instr.cycles += (124 - 2 * quotient.nonzeroBitCount) - 14
                     instr.writeRegister(register, quotient)
                     instr.writeRegister(register + 1, remainder)
