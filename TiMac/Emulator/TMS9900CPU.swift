@@ -456,7 +456,9 @@ final class TMS9900CPU: @unchecked Sendable {
                     }
                     if (self.resumeAfterStop) {
                         self.resumeAfterStop = false
-                        self.resume()
+                        // Not self.resume(): the refresh above told the view model the CPU is stopped, and
+                        // a second file opened before the next refresh would then leave it paused
+                        AppModel.shared.cpuViewModel.resume()
                     }
                 }
             }
