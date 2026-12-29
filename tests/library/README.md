@@ -5,7 +5,7 @@ The Library window (`docs/library.md`). Use TiMac Test on a **copy** of a few fi
 ## Setup
 
 1. `tools/library-check/run.sh` passes.
-2. Make a folder with `carts`, `FinalGROM99`, `disks`, `tapes`, `manuals` and `roms`, each file in the same subfolder as in `library/`: Parsec and Tunnels of Doom (cartridge, manual, the MGAMES disks), Extended BASIC and Editor/Assembler cartridges, a C/D pair and a single `.bin`, an F18A demo, a disk with `LOAD`, one with option 5 programs, one with neither, a tape, a scanned manual and a ROM.
+2. Make a folder with `carts`, `FinalGROM99`, `disks`, `tapes` and `manuals`, each file in the same subfolder as in `library/`: Parsec and Tunnels of Doom (cartridge, manual, the MGAMES disks), Extended BASIC and Editor/Assembler cartridges, a C/D pair and a single `.bin`, an F18A demo, a disk with `LOAD`, one with option 5 programs, one with neither, a tape and a scanned manual.
 3. Launch with `-MCPServer YES -AutomationMenu YES`, `open -g -a <app> <folder>`, then `library` with `use` and the folder's path.
 
 ## Steps
@@ -26,12 +26,28 @@ The Library window (`docs/library.md`). Use TiMac Test on a **copy** of a few fi
 | 12 | Drag onto the window: files, a folder, a zip in a zip, a zip with a `../` name, an encrypted zip, a copy of a file there, another version of one | Review lists them, unsure ones first; nothing is copied before Add; nothing lands outside the folder |
 | 13 | Add another version with Keep Both, Replace and Skip | A dated or versioned name; the old one in the Trash with its tags on the new one; nothing |
 | 14 | `move`, `trash` and Replace a disk that is in a drive | Refused: Eject it first |
-| 15 | `read` while Parsec plays, with `-Debug YES` and Timing Stats open; `pause_reading`, relaunch | Slow Instructions and Slow Frame Renders as without reading; it goes on from the same page |
+| 15 | Double-click a category in the sidebar, type a name, Return; again with Escape; by right-click; `scan` | Renamed below every kind's folder, subcategories, tags and sets kept, still selected; Escape changes nothing; the scan says nothing changed |
+| 16 | `rename_category` to a name in use, a subcategory to `A-L`, to `COLLECT`, in capitals only, and one with an inserted disk | Refused, except for the capitals |
+| 17 | Drag a category without subcategories onto another, onto a subcategory of a third, then onto the Categories heading; one with subcategories onto another; `scan` | Inside, beside, at the top level; refused; nothing changed |
+| 18 | Drag one item, then several selected, onto a category; Move to Category… on a disk | Moved, tags kept; the list has the categories of every kind |
+| 19 | Rename a category to small letters | It stays in alphabetical order |
+| 20 | `read` while Parsec plays, with `-Debug YES` and Timing Stats open; `pause_reading`, relaunch | Slow Instructions and Slow Frame Renders as without reading; it goes on from the same page |
+| 21 | `add_image` a cover with words and a photograph to an item, wait for the reading to end, then `search` for a word on the cover, for what the photograph shows, and for a caption | The item is found each time; its details show what was recognized; after `remove_image` it isn't found by it |
+| 22 | Rename a collection that has folders below two kinds, one of them a package: double-click, and `rename_collection`; to a name in use, to `A`, in capitals only, and with one of its disks inserted; `scan` | Every folder is renamed, tags kept, still selected; the first two and the inserted one are refused; the scan says nothing changed |
+| 23 | `move` all but one item of a collection with an empty subfolder and a `.DS_Store` to a category, then the last; `trash` the last item of another; again with a `.git/config` or a loose `x.c` in the folder; `scan` | The folder and the sidebar's row go with the last item, to the Trash; the folder stays while any file is in it |
+| 24 | `add` a folder of console and card ROMs, one of them renamed to a plain `.bin` | None is offered; each is listed as left out, for the ROMs folder |
+| 25 | Search for the name of a category with subcategories, of a subcategory, a collection and an accepted set; click each in the strip above the table; repeat with another sidebar row selected | Each is listed, the category once; its items are found; a click selects its sidebar row, shows everything in it and clears the search |
 
 ## Results
 
-2026-12-27, macOS 27.3, M4 Max, on a 54-item copy: steps 1–11 and 13–15 passed. Also passed: SuperAMS, V9938, MBX, P-Code, Geneve and double-density items; a 64 MB video on the FinalGROM 99; a SuperAMS item with a Foundation card fitted (refused, nothing changed); a P-Code item with `ti99_pcode.zip` missing (refused); the catalog in Numbers; `tests/favorites` steps 1–4; replacing either of two versions with the same title.
+2026-12-27, macOS 27.3, M4 Max, on a 54-item copy: steps 1–11, 13, 14 and 20 passed. Also passed: SuperAMS, V9938, MBX, P-Code, Geneve and double-density items; a 64 MB video on the FinalGROM 99; a SuperAMS item with a Foundation card fitted (refused, nothing changed); a P-Code item with `ti99_pcode.zip` missing (refused); the catalog in Numbers; `tests/favorites` steps 1–4; replacing either of two versions with the same title.
 
 Step 12: one disk was dragged from Finder onto the window; the other files went through **Add…** and the `add` tool, which share the code after the drop. **Not run:** a drag from Finder onto an item's pictures.
+
+2026-12-28: steps 15 and 16 passed, except that right-clicking, and double-clicking a category that has subcategories, couldn't be done with background clicks (Return on the selected category starts the same editing). On a clone of the real library (9,451 items), renaming GAMES took 1 s and the next scan changed nothing.
+
+2026-12-28: step 23 passed; step 22 passed, with Return on the selected collection in place of a double-click; step 21 passed (its caption only in `tools/library-check`); steps 17–19 passed, with drags in TiMac Test (18 on a clone of the real library); dropping onto a subcategory's row wasn't tried.
+
+2026-12-28: step 25 passed. Step 24 passed; ROMs indexed by an earlier build left the index, their files stayed.
 
 The real library, scanned read-only: 9,451 items, a second scan changed nothing, and no media file's size or date changed.

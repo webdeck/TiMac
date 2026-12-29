@@ -1,6 +1,6 @@
 # Library
 
-Window > Library (`⇧⌘L`): the cartridges, FinalGROM 99 images, disks, tapes, manuals and ROMs of one folder, indexed for searching, linked in sets, and opened with the hardware they need.
+Window > Library (`⇧⌘L`): the cartridges, FinalGROM 99 images, disks, tapes and manuals of one folder, indexed for searching, linked in sets, and opened with the hardware they need.
 
 | File | What it does |
 |---|---|
@@ -8,7 +8,7 @@ Window > Library (`⇧⌘L`): the cartridges, FinalGROM 99 images, disks, tapes,
 | `LibraryHardware.swift` | Hardware rules, the cartridge a disk starts with, set suggestions. No emulator |
 | `LibraryIndex.swift` | The SQLite index. No emulator |
 | `LibraryScanner.swift` | Reads the folder into the index |
-| `LibraryReader.swift` | Manuals' text and OCR. No emulator |
+| `LibraryReader.swift` | Manuals' text and OCR, pictures' text and subjects. No emulator |
 | `LibraryModel.swift` | The window's state, scanning, search, CSV export |
 | `LibraryOpener.swift` | Open, Insert, Return to Previous Setup, sets, hardware answers |
 | `LibraryAdder.swift` | Drops, zips, the review, duplicates, moving, removing |
@@ -17,8 +17,13 @@ Window > Library (`⇧⌘L`): the cartridges, FinalGROM 99 images, disks, tapes,
 
 ## The folder
 
-- **One folder** (this repository's is `library/`, git-ignored) holds `carts`, `FinalGROM99`, `disks`, `tapes`, `manuals`, `roms` and `images`. Its bookmark is `LibraryFolderBookmark`, one of `EmulatorStateModel.localKeys`, so favorites and saved states don't carry it.
-- **The folder is the category:** `disks/GAMES/RPG/x.dsk` is in GAMES/RPG. A letter range below it (`A-L`, `0-B`, or `S` below a two-part category) only splits a large one. `COLLECT/<name>` is a collection. Changing a category moves the file; everything else about an item (tags, notes, title, sets) is only in the index.
+- **One folder** (this repository's is `library/`, git-ignored) holds `carts`, `FinalGROM99`, `disks`, `tapes`, `manuals` and `images`. Other folders in it, such as this one's `roms`, aren't looked at. Its bookmark is `LibraryFolderBookmark`, one of `EmulatorStateModel.localKeys`, so favorites and saved states don't carry it.
+- **The folder is the category:** `disks/GAMES/RPG/x.dsk` is in GAMES/RPG. A letter range below it (`A-L`, `0-B`, or `S` below a two-part category) only splits a large one. `COLLECT/<name>` is a collection, listed under Collections; `COLLECT` itself isn't listed among the categories. Changing a category moves the file; everything else about an item (tags, notes, title, sets) is only in the index.
+- **Renaming a category** (`renameCategory`) renames its folder below every kind's, letter ranges and collections with it, and changes the paths in the index in the same transaction, so nothing is read again. Refused: a name another category has (join them with Move to Category…), anything inserted from it, `COLLECT`, and names a scan would read as something else (`A-L` inside another category). The sidebar edits the name in place: right-click, or double-click through the list's `primaryAction`, which leaves single clicks to the selection.
+- **Renaming a collection** (`renameCollection`) renames every folder of that name that the sidebar's row stands for, in `COLLECT` and in categories, below any kind; packages get the new title too, unless theirs was edited. Refused: a name another collection has in any capitals, a letter or range of letters, and anything inserted from it. It shares `moveFolders` with categories: all the folders move, or none.
+- **An emptied collection:** after items are moved or removed, their collection's folder goes to the Trash if it and its subfolders hold no file but `.DS_Store`, `Icon` and `Thumbs.db` (`trashEmptyCollections`). Files that aren't listed, hidden ones too, keep it.
+- **Dragging a category** onto another (or one of its subcategories) moves it in, onto the Categories heading out to the top level (`moveCategory`, the same steps as renaming). Refused: one with subcategories into another, as categories are two deep, and one out whose packages, collections or single-letter folders would be read as subcategories.
+- **Dragging items** onto a category moves them there. The drag carries the item's number, not its file, which the window would offer to add.
 - **One item, several files:** the FinalGROM 99's C/D/G `.bin` files that differ only in the last letter. A folder of manuals with loose files in it (sources, pictures) is one *package*; PDFs and disks in it are also items of their own.
 - **The index** is `Library.sqlite` in the folder: relative paths, so any copy of TiMac, and `sqlite3`, can read it. **It holds manuals' text, so never commit it.** Deleting it loses tags, notes, sets, answers about hardware, and image captions; a scan only brings back what the files say.
 
@@ -42,13 +47,17 @@ Window > Library (`⇧⌘L`): the cartridges, FinalGROM 99 images, disks, tapes,
 - **Zip entries' names** are made plain file names part by part (`LibraryRules.safeName`), so `../x` stays in the folder. Four levels of nested zips, 1 GB an entry, 4 GB in all. ZIP64 and encrypted entries are listed as left out. `.rpk` files and zips of only `.wav` files stay whole.
 - **Same bytes** as an item: not added, listed. **Same title and kind,** other bytes: Keep Both adds `(v1.2)` or the date to the file name, Replace puts the old file in the Trash and the new one takes over its tags, notes, sets and pictures (and gets the version or date in its name when another version has the plain one).
 - Moving, replacing and removing an inserted file is refused: the drives write back to the path they opened.
-- Known ROMs, by SHA-1 or MAME zip name, go to `roms/` itself. TiMac reads that folder at launch.
+- **Console and card ROMs** aren't library items: Settings > ROMs lists them. A dropped one, known by its SHA-1 or MAME zip name (`isROM`), is listed as left out, as a `.bin` one would otherwise pass for a cartridge. Version 3 of the index drops the ones listed before.
 
 ## Manuals' text
 
 - A page's own text, else Vision's text recognition at 200 dpi, a page at a time, kept in `pages`. A search finds a manual once all its pages are in. It goes on from the same page after Pause Reading or a relaunch.
 - About 4 scanned pages a second on an M4 Max. **The first page can take two minutes** in a newly built or updated app, while macOS prepares the recognition model (`ANECompilerService`). It runs at `.utility` priority: Timing Stats don't change while a game plays, and `.background` took three times as long.
 - `tools/library-read.sh [folder] [minutes]` does the same without the app.
+
+- **Pictures** (`images/`) are read first, by the same reader: the words Vision recognizes, then its subject labels (`VNClassifyImageRequest`, precision 0.9), kept in `images.text`; NULL is unread. A search finds them, and their captions, in the `body` column with the item's manual text (`updateBody`). The labels are made for photographs: for a TI screen they are few and often wrong ("document", "chart"). The `library` tool's item details show what was recognized.
+
+- **Names of categories, collections and sets:** an item is found by its category and collection (the index's `labels`) and by the accepted sets it is in (read from `sets`, so nothing has to be kept up to date). The categories, collections and accepted sets themselves are listed above the table (`rows(named:)`), whatever row is selected in the sidebar; a category stands for its subcategories.
 
 ## From a shell
 

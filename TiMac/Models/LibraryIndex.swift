@@ -85,6 +85,8 @@ struct LibraryImage: Identifiable, Equatable {
     var kind = Kind.other
     var caption = ""
     var position = 0
+    /// What was recognized in it: its words, then what it shows. Nil until it is read
+    var text: String?
 
     /// Relative to the library
     var path: String { "images/\(item)/\(file)" }
@@ -92,7 +94,7 @@ struct LibraryImage: Identifiable, Equatable {
 
 final class LibraryIndex {
     static let fileName = "Library.sqlite"
-    private static let currentVersion = 1
+    private static let currentVersion = 3
 
     let folder: URL
     private var database: OpaquePointer?
@@ -114,8 +116,15 @@ final class LibraryIndex {
             guard version <= Self.currentVersion else { throw LibraryError("The library's index was made by a newer version of TiMac.") }
             if (version == 0) {
                 for statement in Self.schema { try run(statement) }
-                try run("PRAGMA user_version = \(Self.currentVersion)")
+            } else {
+                if (version < 2) { try run("ALTER TABLE images ADD COLUMN text TEXT") }
+                if (version < 3) {
+                    // ROMs were items once
+                    try run("DELETE FROM search WHERE rowid IN (SELECT id FROM items WHERE kind = 'rom')")
+                    try run("DELETE FROM items WHERE kind = 'rom'")
+                }
             }
+            if (version < Self.currentVersion) { try run("PRAGMA user_version = \(Self.currentVersion)") }
         }
     }
 
@@ -144,7 +153,7 @@ final class LibraryIndex {
         // state: suggested, accepted or rejected; match is a suggestion's title key, so a rejected one isn't made again
         "CREATE TABLE sets (id INTEGER PRIMARY KEY, name TEXT NOT NULL, state TEXT NOT NULL, match TEXT UNIQUE)",
         "CREATE TABLE set_items (set_id INTEGER NOT NULL REFERENCES sets(id) ON DELETE CASCADE, item INTEGER NOT NULL REFERENCES items(id) ON DELETE CASCADE, position INTEGER NOT NULL, PRIMARY KEY (set_id, item)) WITHOUT ROWID",
-        "CREATE TABLE images (id INTEGER PRIMARY KEY, item INTEGER NOT NULL REFERENCES items(id) ON DELETE CASCADE, file TEXT NOT NULL, kind TEXT NOT NULL, caption TEXT NOT NULL DEFAULT '', position INTEGER NOT NULL)",
+        "CREATE TABLE images (id INTEGER PRIMARY KEY, item INTEGER NOT NULL REFERENCES items(id) ON DELETE CASCADE, file TEXT NOT NULL, kind TEXT NOT NULL, caption TEXT NOT NULL DEFAULT '', position INTEGER NOT NULL, text TEXT)",
         // A manual's text while it is being read, a page at a time
         "CREATE TABLE pages (item INTEGER NOT NULL REFERENCES items(id) ON DELETE CASCADE, page INTEGER NOT NULL, text TEXT NOT NULL, PRIMARY KEY (item, page)) WITHOUT ROWID",
         "CREATE VIRTUAL TABLE search USING fts5(title, file, contents, labels, notes, body, tokenize = 'unicode61 remove_diacritics 2')",
@@ -316,29 +325,36 @@ final class LibraryIndex {
 
     /// Lets searches find a manual's pages, all of them read
     func finishText(of item: Int64, _ state: TextState) throws {
-        let body = try query("SELECT text FROM pages WHERE item = ? ORDER BY page", [item]) { $0.text(0) }.joined(separator: "\n")
         try transaction {
-            try run("UPDATE search SET body = ? WHERE rowid = ?", [body, item])
+            try updateBody(of: item)
             try run("UPDATE items SET text_state = ? WHERE id = ?", [state.rawValue, item])
         }
     }
 
     func forgetText(of item: Int64) throws {
         try run("DELETE FROM pages WHERE item = ?", [item])
-        try run("UPDATE search SET body = '' WHERE rowid = ?", [item])
+        try updateBody(of: item)
         try run("UPDATE items SET text_state = 0 WHERE id = ?", [item])
     }
 
+    /// What a search finds inside an item: its pages, and its pictures' captions and text
+    private func updateBody(of item: Int64) throws {
+        let pages = try query("SELECT text FROM pages WHERE item = ? ORDER BY page", [item]) { $0.text(0) }
+        let pictures = try query("SELECT caption, IFNULL(text, '') FROM images WHERE item = ? ORDER BY position, id", [item]) { [$0.text(0), $0.text(1)] }
+        try run("UPDATE search SET body = ? WHERE rowid = ?", [(pages + pictures.joined().filter { !$0.isEmpty }).joined(separator: "\n"), item])
+    }
+
     /// A file that isn't there any more, until a scan finds it again
-    func setMissing(_ item: Int64) throws { try run("UPDATE items SET missing = 1 WHERE id = ?", [item]) }
+    /// Not one that was moved to another path meanwhile
+    func setMissing(_ item: Int64, path: String) throws { try run("UPDATE items SET missing = 1 WHERE id = ? AND path = ?", [item, path]) }
 
     // MARK: Images
 
     /// Every item's images, in order
     func images() throws -> [Int64: [LibraryImage]] {
-        Dictionary(grouping: try query("SELECT id, item, file, kind, caption, position FROM images ORDER BY item, position, id") { row in
+        Dictionary(grouping: try query("SELECT id, item, file, kind, caption, position, text FROM images ORDER BY item, position, id") { row in
             LibraryImage(id: row.int(0), item: row.int(1), file: row.text(2), kind: LibraryImage.Kind(rawValue: row.text(3)) ?? .other,
-                         caption: row.text(4), position: Int(row.int(5)))
+                         caption: row.text(4), position: Int(row.int(5)), text: row.isNull(6) ? nil : row.text(6))
         }, by: \.item)
     }
 
@@ -350,10 +366,28 @@ final class LibraryIndex {
             return lastInsertedID
         }
         try run("UPDATE images SET kind = ?, caption = ?, position = ? WHERE id = ?", [image.kind.rawValue, image.caption, image.position, image.id])
+        try updateBody(of: image.item)
         return image.id
     }
 
-    func removeImage(_ id: Int64) throws { try run("DELETE FROM images WHERE id = ?", [id]) }
+    func remove(_ image: LibraryImage) throws {
+        try run("DELETE FROM images WHERE id = ?", [image.id])
+        try updateBody(of: image.item)
+    }
+
+    /// The next picture to recognize, and how many there are
+    func nextUnreadImage() throws -> (image: LibraryImage, remaining: Int)? {
+        let unread = "FROM images WHERE text IS NULL"
+        guard let next = try query("SELECT id, item, file \(unread) ORDER BY id LIMIT 1", [], { LibraryImage(id: $0.int(0), item: $0.int(1), file: $0.text(2)) }).first else { return nil }
+        return (next, try value("SELECT COUNT(*) \(unread)"))
+    }
+
+    func saveText(_ text: String, of image: LibraryImage) throws {
+        try transaction {
+            try run("UPDATE images SET text = ? WHERE id = ?", [text.replacingOccurrences(of: "\0", with: ""), image.id])
+            try updateBody(of: image.item)
+        }
+    }
 
     // MARK: Sets
 
@@ -395,10 +429,12 @@ final class LibraryIndex {
         }
     }
 
-    /// The items a search finds, best first
+    /// The items a search finds, best first, then those of the accepted sets whose name it finds
     func search(_ text: String) throws -> [Int64] {
         guard let match = LibraryRules.searchQuery(text) else { return [] }
-        return try query("SELECT rowid FROM search WHERE search MATCH ? ORDER BY bm25(search, 20, 10, 5, 5, 5, 1)", [match]) { $0.int(0) }
+        let found = try query("SELECT rowid FROM search WHERE search MATCH ? ORDER BY bm25(search, 20, 10, 5, 5, 5, 1)", [match]) { $0.int(0) }
+        var known = Set(found)
+        return found + (try sets().filter { $0.state == .accepted && LibraryRules.isFound($0.name, by: text) }.flatMap(\.items).filter { known.insert($0).inserted })
     }
 
     /// Where a search was found in a manual's text, with the words in brackets

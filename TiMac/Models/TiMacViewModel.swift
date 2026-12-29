@@ -142,6 +142,7 @@ enum ScreenCapture {
         formatter.dateFormat = "yyyy-MM-dd 'at' HH.mm.ss"
         let name = (EmulatorStateModel.cartridgeTitle() ?? "TI-99 4A")
             .replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-")
+            .components(separatedBy: .controlCharacters).joined()    // some cartridges' menu names end in >00
         return "\(name) \(formatter.string(from: Date())).\(pathExtension)"
     }
 

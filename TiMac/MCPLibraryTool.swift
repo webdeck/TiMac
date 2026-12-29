@@ -11,9 +11,9 @@ extension MCPTools {
     static let library = MCPTools(
         name: "library",
         description: """
-            The library (Window > Library): the user's cartridges, disks, tapes, manuals and ROMs, indexed. \
+            The library (Window > Library): the user's cartridges, disks, tapes and manuals, indexed. \
             action: state (default: folder, counts, scan), use (path, the library folder, absolute or in the \
-            automation folder: saves it and scans), scan (waits for the result), search (text, all words; kind, \
+            automation folder: saves it and scans), scan (waits for the result), search (text, all words; also lists the categories, collections and sets with such a name; kind, \
             category and limit narrow it), show (item, an id: everything known about it), export (path, the \
             catalog as CSV), open (item, or set, an id: \
             opens it as a favorite not in the list and says what was inserted and turned on), return (back to the \
@@ -24,15 +24,16 @@ extension MCPTools {
             offset), remove_image (item, image), \
             add (paths, as a drop on the window: replies with the review sheet, numbered), review (number with any of \
             category, state: keepBoth, replace (item: which, when several have the title) or skip, enabled; changes one line), add_reviewed, cancel_review, \
-            move (item, category: moves its file), tag (item, name), trash (item, without asking), read and pause_reading (the manuals' text). use and export need -AutomationMenu YES and the folder granted.
+            move (item, category: moves its file), rename_category (category, name: its new last part), rename_collection (collection, name), move_category (category, name: the one to put it in, or empty for the top level), tag (item, name), trash (item, without asking), read and pause_reading (the manuals' text). use and export need -AutomationMenu YES and the folder granted.
             """,
         inputSchema: [
             "type": "object",
             "properties": [
-                "action": ["type": "string", "enum": ["state", "use", "scan", "search", "show", "export", "open", "return", "insert", "sets", "link", "answer", "hardware", "finalgrom", "attach_screenshot", "add_image", "move_image", "remove_image", "add", "review", "add_reviewed", "cancel_review", "move", "tag", "trash", "read", "pause_reading"]],
+                "action": ["type": "string", "enum": ["state", "use", "scan", "search", "show", "export", "open", "return", "insert", "sets", "link", "answer", "hardware", "finalgrom", "attach_screenshot", "add_image", "move_image", "remove_image", "add", "review", "add_reviewed", "cancel_review", "move", "rename_category", "rename_collection", "move_category", "tag", "trash", "read", "pause_reading"]],
                 "text": ["type": "string"],
                 "kind": ["type": "string", "enum": LibraryKind.allCases.map(\.rawValue)],
                 "category": ["type": "string"],
+                "collection": ["type": "string"],
                 "item": ["type": "integer"],
                 "limit": ["type": "integer", "description": "search: items to return (default 50)"],
                 "path": ["type": "string"],
@@ -87,7 +88,7 @@ extension MCPTools {
                     case "", "state":
                         let kinds = LibraryKind.allCases.map { kind in "\(kind.title): \(model.items.count { $0.kind == kind && !$0.isMissing })" }
                         reply(text(([model.folder?.path ?? "No library folder is chosen", model.status,
-                                          model.reading.map { "Reading \($0.item), page \($0.page) of \($0.pageCount), \($0.remaining) manuals left" }
+                                          model.reading.map { "Reading \($0.item), page \($0.page) of \($0.pageCount), \($0.remaining) left" }
                                               ?? (model.readsManuals ? "Not reading" : "Reading is paused")] + kinds).joined(separator: "\n")), false)
                     case "use":
                         try model.use(file())
@@ -102,7 +103,14 @@ extension MCPTools {
                                 && (category.isEmpty || item.category == category || item.category.hasPrefix(category + "/"))
                         }
                         let lines = matching.prefix(arguments["limit"] as? Int ?? 50).map { "\($0.id)  \($0.title)  [\($0.kind.rawValue)]  \($0.path)" }
-                        reply(text((["\(matching.count) found"] + lines).joined(separator: "\n")), false)
+                        let rows = model.rows(named: query).map { row in
+                            switch row.filter {
+                            case .set(let id): return "set \(id)  \(row.title)"
+                            case .collection: return "collection  \(row.title)"
+                            default: return "category  \(row.title)"
+                            }
+                        }
+                        reply(text((["\(matching.count) found"] + rows + lines).joined(separator: "\n")), false)
                     case "show": reply(text(model.describe(try item())), false)
                     case "open":
                         if (arguments["set"] != nil) { model.open(try set(), completion: finish) } else { model.open([try item()], name: try item().title, completion: finish) }
@@ -171,6 +179,15 @@ extension MCPTools {
                         Automation.lastMessage = ""
                         model.move([try item()], toCategory: category())
                         reply(text(Automation.lastMessage.isEmpty ? model.describe(try item()) : Automation.lastMessage), false)
+                    case "rename_category":
+                        try model.renameCategory(category(), to: string("name"))
+                        reply(text(model.status), false)
+                    case "rename_collection":
+                        try model.renameCollection(string("collection"), to: string("name"))
+                        reply(text(model.status), false)
+                    case "move_category":
+                        try model.moveCategory(category(), into: string("name").isEmpty ? nil : string("name"))
+                        reply(text(model.status), false)
                     case "tag":
                         model.addTag(string("name"), to: [try item()])
                         reply(text(model.describe(try item())), false)
@@ -207,13 +224,19 @@ extension LibraryModel {
         return (["\(review.addedCount) to add"] + lines + review.identical.map { "identical: " + $0 } + review.leftOut.map { "left out: " + $0 }).joined(separator: "\n")
     }
 
+    /// With what was recognized in it in braces
+    private static func describe(_ image: LibraryImage) -> String {
+        let text = image.text.map { "{\($0.replacingOccurrences(of: "\n", with: " | "))}" } ?? "(not read yet)"
+        return "\(image.id) \(image.file) [\(image.kind.rawValue)] \(image.caption) \(text)"
+    }
+
     /// An item as the tool shows it
     func describe(_ item: LibraryItem) -> String {
         [("Title", item.title), ("Kind", item.kind.rawValue), ("Category", item.category), ("Collection", item.collection),
          ("Tags", item.tags.joined(separator: ", ")), ("Version", item.version), ("Date", item.date), ("Year", item.year),
          ("Publisher", item.publisher), ("Format", item.format), ("Hardware", item.hardware.sorted { $0.key.rawValue < $1.key.rawValue }.map { "\($0.key.rawValue) (\($0.value.rawValue))" }.joined(separator: ", ")),
          ("Runs on", runsOnFinalGROM(item) ? "FinalGROM 99" : ""), ("Sets", sets(with: item).map { "\($0.id) \($0.name)" }.joined(separator: ", ")),
-         ("Images", (images[item.id] ?? []).map { "\($0.id) \($0.file) [\($0.kind.rawValue)] \($0.caption)" }.joined(separator: "; ")), ("Path", item.path), ("With", item.companions.joined(separator: ", ")),
+         ("Images", (images[item.id] ?? []).map(Self.describe).joined(separator: "; ")), ("Path", item.path), ("With", item.companions.joined(separator: ", ")),
          ("Size", String(item.size)), ("SHA-256", item.sha256), ("Copied from", item.source), ("Notes", item.notes),
          ("Missing", item.isMissing ? "yes" : ""), ("Contents", item.contents.replacingOccurrences(of: "\n", with: "; "))]
             .filter { !$0.1.isEmpty }.map { "\($0.0): \($0.1)" }.joined(separator: "\n")

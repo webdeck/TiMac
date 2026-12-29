@@ -15,7 +15,6 @@ check("package", place("manuals/GAMES/TEXTADV/Infocom/Zork/a.pdf"), ["manuals", 
 check("collect", place("disks/COLLECT/tipi_disk/UTIL/a.dsk"), ["disks", "COLLECT", "tipi_disk", "disks/COLLECT/tipi_disk"])
 check("root", place("disks/a.dsk"), ["disks", "", "", ""])
 check("C", place("manuals/BOOKS/C/a.pdf"), ["manuals", "BOOKS/C", "", ""])
-check("roms", place("roms/a.bin"), ["roms", "", "", ""])
 
 // Kinds
 check("dsk in manuals", LibraryRules.kind(fileName: "a.DSK", folder: "manuals"), .disk)
@@ -78,6 +77,11 @@ check("versions", ["sabrewulf-v9938-2.rpk", "SAMS-Board-FRAM-V1_2025-08-27.pdf",
 // Adding
 check("escape", ["../x", "..", "/etc", "a:b", ".hidden", "ok.dsk"].map(LibraryRules.safeName), ["-x", "file", "-etc", "a-b", "hidden", "ok.dsk"])
 check("long", LibraryRules.safeName(String(repeating: "é", count: 300) + ".dsk").utf8.count <= 200, true)
+check("collection names", ["My Disks ", "A-L", "S", "", "a/b", ".x", "blank"].map(LibraryRules.collectionName), ["My Disks", nil, nil, nil, nil, nil, "blank"])
+check("renamed categories", [("GAMES", "PLAY"), ("GAMES/RPG", " Role "), ("GAMES/RPG", "A/B"), ("GAMES/RPG", "A-L"), ("GAMES", ""), ("GAMES", ".x"), ("COLLECT", "X"), ("GAMES", "Collect"), ("GAMES/RPG", "COLLECT")]
+    .map { LibraryRules.renamedCategory($0.0, to: $0.1) }, ["PLAY", "GAMES/Role", nil, nil, nil, nil, nil, nil, "GAMES/COLLECT"])
+check("moved categories", [("MUSIC", "GAMES"), ("GAMES/RPG", nil), ("GAMES/RPG", "EDU"), ("GAMES/RPG", "GAMES"), ("GAMES/RPG", "COLLECT"), ("COLLECT", "GAMES"), ("A-L", "GAMES"), ("X/COLLECT", nil), ("X", "A/B")]
+    .map { LibraryRules.movedCategory($0.0, into: $0.1) }, ["GAMES/MUSIC", "RPG", "EDU/RPG", "GAMES/RPG", nil, nil, nil, nil, nil])
 check("categories", ["GAMES", "GAMES/MAZE", " Mine / Two ", "", "A/B/C", "../x", "GAMES/A-L", "BOOKS/C"].map(LibraryRules.categoryName), ["GAMES", "GAMES/MAZE", "Mine/Two", nil, nil, nil, nil, "BOOKS/C"])
 check("letters", ["dragon.bin", "S1.bin", "4aflyer.bin", "zed.bin"].map { LibraryRules.letterFolder(for: $0, in: ["0-B", "C-K", "S", "T-Z", "old"]) }, ["C-K", "S", "0-B", "T-Z"])
 let existing: Set<String> = ["GAMES/MAZE", "GAMES/SHOOTER", "TOOLS/DISK", "MISC"]
@@ -119,10 +123,43 @@ do {
     try? index.transaction { try index.remove(disk); throw LibraryError("stop") }
     check("rolled back", try index.items().count, 2)
     let set = try index.save(LibrarySet(name: "Pair", items: [disk, item.id]))
+    check("set's name", try index.search("PAI"), [disk, item.id])
+    try index.save(LibrarySet(id: set, name: "Pair", state: .suggested, items: [disk, item.id]))
+    check("suggested set's name", try index.search("pair"), [])
+    try index.save(LibrarySet(id: set, name: "Pair", items: [disk, item.id]))
+    check("name", ["shoot games", "shooters", "", "ame"].map { LibraryRules.isFound("GAMES/Shooter", by: $0) }, [true, false, false, false])
+    check("name's accents", LibraryRules.isFound("Café", by: "cafe"), true)
     check("set order", try index.sets().map(\.items), [[disk, item.id]])
     item.hardware = [.f18a: .rejected]
     try index.save(item)
     check("hardware", try index.item(id: item.id)?.hardware, [.f18a: .rejected])
+    var picture = LibraryImage(item: disk, file: "box.png")
+    picture.id = try index.save(picture)
+    check("unread picture", try index.nextUnreadImage()?.remaining, 1)
+    try index.saveText("Texas Instruments\nspacecraft, blue sky", of: picture)
+    check("picture read", try index.nextUnreadImage() == nil, true)
+    check("picture text", try index.search("spacecraft"), [disk])
+    picture.caption = "front cover"
+    try index.save(picture)
+    check("caption", try index.search("front cover spacecraft"), [disk])
+    try index.forgetText(of: disk)
+    check("picture text stays", try index.search("spacecraft"), [disk])
+    try index.remove(picture)
+    check("picture removed", try index.search("spacecraft"), [])
+    // An index of version 1 gets the pictures' text column, and loses its ROMs
+    let old = folder.appendingPathComponent("old", isDirectory: true)
+    try FileManager.default.createDirectory(at: old, withIntermediateDirectories: true)
+    do {
+        let index = try LibraryIndex(folder: old)
+        try index.save(LibraryImage(item: try index.save(LibraryItem(kind: .disk, path: "disks/a.dsk", title: "a")), file: "a.png"))
+        try index.save(LibraryItem(path: "roms/telco.zip", title: "telco"))
+        try index.run("UPDATE items SET kind = 'rom' WHERE title = 'telco'")
+        try index.run("ALTER TABLE images DROP COLUMN text")
+        try index.run("PRAGMA user_version = 1")
+    }
+    check("version 1", try LibraryIndex(folder: old).nextUnreadImage()?.image.file, "a.png")
+    check("version 1 ROMs", try LibraryIndex(folder: old).items().map(\.title), ["a"])
+    check("version 1 ROMs' search", try LibraryIndex(folder: old).search("telco"), [])
     try index.remove(disk)
     check("set after removal", try index.sets().first { $0.id == set }?.items, [item.id])
     check("removed", try index.search("telco"), [])

@@ -11,7 +11,8 @@ words=$(printf '%s' "$1" | tr -cs '[:alnum:]' ' ' | sed 's/^ *//; s/ *$//; s/[^ 
 like=$(printf '%s' "$1" | sed "s/'/''/g")
 sqlite3 -readonly -separator '	' "$db" "
     SELECT kind, path, title, source FROM items
-    WHERE missing = 0 AND (instr(lower(path), lower('$like')) OR instr(lower(source), lower('$like')) OR instr(lower(identical), lower('$like')))
+    WHERE missing = 0 AND (instr(lower(path), lower('$like')) OR instr(lower(source), lower('$like')) OR instr(lower(identical), lower('$like'))
+        OR id IN (SELECT item FROM set_items JOIN sets ON sets.id = set_id WHERE state = 'accepted' AND instr(lower(name), lower('$like'))))
     UNION
     SELECT kind, path, title, source FROM (SELECT items.* FROM search JOIN items ON items.id = search.rowid
         WHERE search MATCH '{title file contents labels notes} : ($words*)' AND missing = 0 ORDER BY bm25(search, 20, 10, 5, 5, 5, 1) LIMIT 40)"

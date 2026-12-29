@@ -76,7 +76,7 @@ final class LibraryScanner {
                         try index.save(old)
                         summary.moved += 1
                     } else {
-                        if (item.category.isEmpty && item.kind != .rom) { item.needsReview = true }
+                        if (item.category.isEmpty) { item.needsReview = true }
                         try index.save(item)
                         summary.added += 1
                     }
@@ -151,7 +151,7 @@ final class LibraryScanner {
             let date = values.contentModificationDate?.timeIntervalSince1970 ?? 0
             let isDocumentFolder = values.isDirectory == true && LibraryRules.fileExtension(name) == "rtfd"
             if (values.isDirectory == true && !isDocumentFolder) {
-                if (top != LibraryKind.rom.folder) { try list(itemPath, into: &result) }
+                try list(itemPath, into: &result)
                 continue
             }
             guard values.isRegularFile == true || isDocumentFolder else { continue }     // links aren't followed out of the library
@@ -207,6 +207,9 @@ final class LibraryScanner {
         return item
     }
 
+    /// What a package moved in the Finder is known by
+    static func packageID(_ name: String) -> String { "package " + name }
+
     private static func readContents(_ file: LibraryFile, in folder: URL) -> LibraryItem {
         var item = LibraryItem(kind: file.kind, path: file.path, companions: file.companions, size: file.size, modified: file.modified)
         let place = item.place
@@ -218,7 +221,7 @@ final class LibraryScanner {
         item.version = found.version ?? ""
         item.date = found.date ?? ""
         if (file.kind == .package) {
-            item.sha256 = "package " + item.fileName     // what a package moved in the Finder is known by
+            item.sha256 = Self.packageID(item.fileName)
             item.category = place.category.isEmpty ? LibraryRules.place(path: file.path + "/x").category : place.category
             return item
         }
@@ -259,23 +262,15 @@ final class LibraryScanner {
             }
             item.contents = catalogs.map { contents($0, disk) }.joined(separator: "\n")
             item.format = catalogs.first?.geometry ?? ext.uppercased()
-        case .rom:
-            if (LibraryRules.fileExtension(item.fileName) == "zip"), let data = try? Data(contentsOf: url), let archive = try? ZipArchive(data: data) {
-                item.contents = archive.entries.map(\.name).joined(separator: "\n")
-            } else if let data = try? Data(contentsOf: url) {
-                let sha1 = sha1(data)
-                let names = BIOSStore.ROM.allCases.filter { $0.sha1s.contains(sha1) }
-                item.contents = unique(names.map { "\($0)" }).joined(separator: "\n")
-                item.format = names.first.map { $0.versionName(sha1: sha1) ?? "Recognized" } ?? "Not used by TiMac"
-            }
         case .tape, .manual, .package:
             item.format = LibraryRules.fileExtension(item.fileName).uppercased()
         }
         return item
     }
 
-    private static func sha1(_ data: Data) -> String { Insecure.SHA1.hash(data: data).map { String(format: "%02x", $0) }.joined() }
-    static func sha1(_ url: URL) -> String? { (try? Data(contentsOf: url)).map(sha1) }
+    static func sha1(_ url: URL) -> String? {
+        (try? Data(contentsOf: url)).map { Insecure.SHA1.hash(data: $0).map { String(format: "%02x", $0) }.joined() }
+    }
 
     private static func unique(_ names: [String]) -> [String] {
         names.reduce(into: []) { if (!$0.contains($1) && !$1.isEmpty) { $0.append($1) } }

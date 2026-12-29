@@ -16,7 +16,7 @@ struct LibraryView: View {
                 ContentUnavailableView {
                     Label("No Library", systemImage: "books.vertical")
                 } description: {
-                    Text(model.status.isEmpty ? "Choose the folder that holds your carts, FinalGROM99, disks, tapes, manuals and roms folders. TiMac leaves the files where they are." : model.status)
+                    Text(model.status.isEmpty ? "Choose the folder that holds your carts, FinalGROM99, disks, tapes and manuals folders. TiMac leaves the files where they are." : model.status)
                 } actions: {
                     Button("Choose Library Folder…") { model.chooseFolder() }
                 }
@@ -53,7 +53,7 @@ struct LibraryView: View {
     private var table: some View {
         VStack(spacing: 0) {
             HStack {
-                TextField("Search titles, contents and manuals", text: $model.searchText)
+                TextField("Search titles, sets, contents and manuals", text: $model.searchText)
                     .textFieldStyle(.roundedBorder)
                     .accessibilityLabel("Search")
                 if (!model.searchText.isEmpty) {
@@ -61,7 +61,21 @@ struct LibraryView: View {
                 }
             }
             .padding(8)
-            Table(model.shown, selection: $model.selection, sortOrder: $model.sortOrder) {
+            if (!model.foundRows.isEmpty) {
+                ScrollView(.horizontal) {
+                    LazyHStack {
+                        ForEach(model.foundRows) { row in
+                            Button { model.show(row.filter) } label: { Label("\(row.title) (\(row.count))", systemImage: row.symbol) }
+                                .help("Show all of “\(row.title)”")
+                        }
+                    }
+                    .controlSize(.small)
+                    .padding(.horizontal, 8)
+                }
+                .frame(height: 24)
+                .padding(.bottom, 8)
+            }
+            Table(of: LibraryItem.self, selection: $model.selection, sortOrder: $model.sortOrder) {
                 TableColumn("Title", value: \.title) { item in
                     Text(item.title).help(item.path)
                 }
@@ -74,6 +88,8 @@ struct LibraryView: View {
                     Text(item.version.isEmpty ? item.date : item.version)
                 }
                 .width(min: 50, ideal: 70)
+            } rows: {
+                ForEach(model.shown) { TableRow($0).draggable(LibrarySidebar.dragged($0)) }
             }
             .contextMenu(forSelectionType: Int64.self) { ids in
                 let items = ids.compactMap(model.item)
@@ -101,7 +117,7 @@ struct LibraryView: View {
                 Text("\(model.filter == .suggestions ? model.suggestedSets.count : model.shown.count) shown").fixedSize()
                 if let reading = model.reading, model.status.isEmpty || !model.isScanning {
                     Text("Reading \(reading.item), page \(reading.page) of \(reading.pageCount)").foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
-                        .help("\(reading.remaining) manuals to read, so that searches find what is in them")
+                        .help("\(reading.remaining) left to read, so that searches find what is in your manuals and pictures")
                     Spacer()
                     Button("Pause Reading") { model.setReadsManuals(false) }.controlSize(.small).fixedSize()
                 } else {
@@ -141,6 +157,10 @@ struct LibraryView: View {
 
 private struct LibrarySidebar: View {
     @Bindable var model: LibraryModel
+    /// The category or collection whose name is being typed
+    @State private var renaming: LibraryFilter?
+    /// The category a dragged one is over, or "" for the heading, which moves it to the top level
+    @State private var dropTarget: String?
 
     var body: some View {
         List(selection: Binding(get: { model.filter }, set: { model.filter = $0 ?? .all })) {
@@ -162,10 +182,18 @@ private struct LibrarySidebar: View {
                     ForEach(sets) { row($0.name, "link", $0.items.count, .set($0.id)) }
                 }
             }
-            Section("Categories") {
+            Section {
                 OutlineGroup(model.categories, children: \.children) { category in
-                    row(category.title, "folder", category.count, .category(category.id))
+                    if (renaming == .category(category.id)) {
+                        nameField(category.title, "folder", .category(category.id))
+                    } else {
+                        dropArea(row(category.title, "folder", category.count, .category(category.id)), category.id)
+                            .draggable(category.id)
+                    }
                 }
+            } header: {
+                dropArea(Text("Categories"), "")
+                    .help("Drop a subcategory here to move it to the top level")
             }
             if (!model.tags.isEmpty) {
                 Section("Tags") {
@@ -174,11 +202,95 @@ private struct LibrarySidebar: View {
             }
             if (!model.collections.isEmpty) {
                 Section("Collections") {
-                    ForEach(model.collections, id: \.name) { row($0.name, "shippingbox", $0.count, .collection($0.name)) }
+                    ForEach(model.collections, id: \.name) { collection in
+                        if (renaming == .collection(collection.name)) {
+                            nameField(collection.name, "shippingbox", .collection(collection.name))
+                        } else {
+                            row(collection.name, "shippingbox", collection.count, .collection(collection.name))
+                        }
+                    }
                 }
             }
         }
         .listStyle(.sidebar)
+        // A row that scrolls away under a drag isn't told that the drag left it
+        .task(id: dropTarget) {
+            guard dropTarget != nil else { return }
+            repeat { try? await Task.sleep(for: .milliseconds(200)) } while !Task.isCancelled && NSEvent.pressedMouseButtons != 0
+            if (!Task.isCancelled) { dropTarget = nil }
+        }
+        .contextMenu(forSelectionType: LibraryFilter.self) { rows in
+            if case .collection? = renamable(rows) { Button("Rename Collection") { renaming = rows.first } }
+            if case .category(let name)? = renamable(rows) {
+                Button("Rename Category") { renaming = rows.first }
+                if (name.contains("/")) { Button("Move Out of \(name.prefix { $0 != "/" })") { move(name, onto: "") } }
+            }
+        } primaryAction: { rows in
+            if let row = renamable(rows) { renaming = row }
+        }
+    }
+
+    /// The row clicked, if it is a category or collection
+    private func renamable(_ rows: Set<LibraryFilter>) -> LibraryFilter? {
+        guard rows.count == 1, let row = rows.first else { return nil }
+        switch row {
+        case .category, .collection: return row
+        default: return nil
+        }
+    }
+
+    private func nameField(_ name: String, _ symbol: String, _ row: LibraryFilter) -> some View {
+        Label { LibraryNameField(name: name) { rename(row, from: name, to: $0) } } icon: { Image(systemName: symbol) }
+            .tag(row)
+    }
+
+    private static let itemPrefix = "TiMac library item "
+    /// What a dragged item carries: not its file, which the window would take for one to add
+    static func dragged(_ item: LibraryItem) -> String { itemPrefix + String(item.id) }
+
+    private func dropArea(_ content: some View, _ target: String) -> some View {
+        content
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+            .background { if (dropTarget == target) { RoundedRectangle(cornerRadius: 5).fill(Color.accentColor.opacity(0.35)) } }
+            .dropDestination(for: String.self) { names, _ in
+                let items = names.compactMap { $0.hasPrefix(Self.itemPrefix) ? Int64($0.dropFirst(Self.itemPrefix.count)).flatMap(model.item) : nil }
+                if (!items.isEmpty) {
+                    guard !target.isEmpty else { return false }
+                    DispatchQueue.main.async { model.move(items, toCategory: target) }
+                    return true
+                }
+                // Text dragged from elsewhere isn't a category
+                guard let name = names.first, model.categories.contains(where: { $0.id == name || $0.children?.contains { $0.id == name } == true }) else { return false }
+                // After the drag has ended, as an alert may come up
+                DispatchQueue.main.async { move(name, onto: target) }
+                return true
+            } isTargeted: { isOver in
+                if (isOver) { dropTarget = target } else if (dropTarget == target) { dropTarget = nil }
+            }
+    }
+
+    /// Dropped on a subcategory, it goes beside that one.
+    private func move(_ category: String, onto target: String) {
+        guard category != target else { return }
+        let parent = target.isEmpty ? nil : String(target.prefix { $0 != "/" })
+        do { try model.moveCategory(category, into: parent) } catch { LibraryModel.showError("Unable to move “\(category)”", error.localizedDescription) }
+    }
+
+    /// `name` is nil when Escape was pressed.
+    private func rename(_ row: LibraryFilter, from old: String, to name: String?) {
+        guard renaming == row else { return }
+        renaming = nil
+        guard let name else { return }
+        do {
+            switch row {
+            case .category(let category): try model.renameCategory(category, to: name)
+            case .collection(let collection): try model.renameCollection(collection, to: name)
+            default: break
+            }
+        } catch {
+            LibraryModel.showError("Unable to rename “\(old)”", error.localizedDescription)
+        }
     }
 
     private func row(_ title: String, _ symbol: String, _ count: Int, _ filter: LibraryFilter) -> some View {
@@ -194,7 +306,6 @@ private struct LibrarySidebar: View {
         case .disk: return "opticaldiscdrive"
         case .tape: return "recordingtape"
         case .manual: return "book"
-        case .rom: return "memorychip"
         case .package: return "shippingbox"
         }
     }
@@ -229,6 +340,28 @@ private struct LibraryDetail: View {
             }
             .padding(12)
         }
+    }
+}
+
+/// A name being edited in the sidebar, as in the Finder: Return or a click elsewhere keeps it, Escape doesn't
+private struct LibraryNameField: View {
+    let name: String
+    /// Called once, with nil for Escape
+    let finish: (String?) -> Void
+    @State private var text = ""
+    @FocusState private var isFocused: Bool
+
+    var body: some View {
+        TextField("Name", text: $text)
+            .labelsHidden()
+            .focused($isFocused)
+            .onAppear {
+                text = name
+                DispatchQueue.main.async { isFocused = true }
+            }
+            .onSubmit { finish(text) }
+            .onExitCommand { finish(nil) }
+            .onChange(of: isFocused) { if (!isFocused) { finish(text) } }
     }
 }
 
@@ -333,16 +466,14 @@ private struct LibraryItemDetail: View {
 
     private var information: some View {
         Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 10, verticalSpacing: 4) {
-            if (item.kind != .rom) {
-                GridRow {
-                    Text("Category").foregroundStyle(.secondary)
-                    HStack {
-                        Text(item.category.isEmpty ? "None" : item.category)
-                        if (item.kind != .package) { Button("Move…") { model.moveWithPrompt([item]) } }
-                        if (item.needsReview) { Button("It’s Right") { edit { $0.needsReview = false } }.help("The category was a guess") }
-                    }
-                    .controlSize(.small)
+            GridRow {
+                Text("Category").foregroundStyle(.secondary)
+                HStack {
+                    Text(item.category.isEmpty ? "None" : item.category)
+                    if (item.kind != .package) { Button("Move…") { model.moveWithPrompt([item]) } }
+                    if (item.needsReview) { Button("It’s Right") { edit { $0.needsReview = false } }.help("The category was a guess") }
                 }
+                .controlSize(.small)
             }
             ForEach(rows, id: \.0) { row in
                 GridRow {
@@ -677,13 +808,13 @@ private struct LibraryAdditionRow: View {
             if (addition.isImage) {
                 Text(addition.imageItem.flatMap(model.item).map { "of “\($0.title)”" } ?? (addition.imageAddition == nil ? "Drop it on its item instead" : "of an item added here"))
                     .foregroundStyle(addition.isUnsure ? .orange : .secondary)
-            } else if (addition.item.kind != .rom) {
+            } else {
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 2) {
                         LibraryField(label: "Category", value: addition.item.category) { setCategory($0) }
                             .frame(width: 150)
                         Menu("Categories") {
-                            ForEach(model.categoryNames(kindFolder: addition.item.kind.folder ?? ""), id: \.self) { name in Button(name) { setCategory(name) } }
+                            ForEach(model.categoryNames, id: \.self) { name in Button(name) { setCategory(name) } }
                         }
                         .labelsHidden()
                         .menuStyle(.borderlessButton)

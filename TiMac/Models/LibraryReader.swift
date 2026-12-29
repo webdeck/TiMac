@@ -16,7 +16,7 @@ final class LibraryReader {
         var item = ""
         var page = 0
         var pageCount = 0
-        /// Manuals still to read, this one included
+        /// Manuals (or pictures) still to read, this one included
         var remaining = 0
     }
 
@@ -35,13 +35,14 @@ final class LibraryReader {
         self.isCancelled = isCancelled
     }
 
-    /// Reads every manual not read yet, a page at a time. Stopped, it goes on from the same page the next time.
+    /// Reads every picture and manual not read yet, a page at a time. Stopped, it goes on from the same page the next time.
     func read() throws {
+        try readImages()
         while let next = try index.nextUnread() {
             guard !isCancelled() else { return }
             let url = folder.appendingPathComponent(next.path)
             guard FileManager.default.fileExists(atPath: url.path) else {
-                try index.setMissing(next.id)
+                try index.setMissing(next.id, path: next.path)
                 continue
             }
             let isRead = try autoreleasepool {
@@ -50,7 +51,36 @@ final class LibraryReader {
             // A page may have been left for the next time
             if (isCancelled()) { return }
             try index.finishText(of: next.id, isRead ? .read : .failed)
+            try readImages()
         }
+    }
+
+    /// Before the manuals, as each takes a moment and a manual may take minutes
+    private func readImages() throws {
+        while !isCancelled(), let next = try index.nextUnreadImage() {
+            progress(Progress(item: next.image.file, page: 1, pageCount: 1, remaining: next.remaining))
+            let text = autoreleasepool { Self.recognize(folder.appendingPathComponent(next.image.path)) }
+            try index.saveText(text, of: next.image)
+        }
+    }
+
+    /// The words in a picture, then what Vision sees in it, such as "spacecraft, sky". Empty for one it can't read
+    private static func recognize(_ url: URL) -> String {
+        let words = textRequest(), subjects = VNClassifyImageRequest()
+        guard (try? VNImageRequestHandler(url: url).perform([words, subjects])) != nil else { return "" }
+        let names = (subjects.results ?? []).filter { $0.hasMinimumRecall(0.01, forPrecision: 0.9) }.map { $0.identifier.replacingOccurrences(of: "_", with: " ") }
+        return [text(words), names.joined(separator: ", ")].filter { !$0.isEmpty }.joined(separator: "\n")
+    }
+
+    private static func textRequest() -> VNRecognizeTextRequest {
+        let request = VNRecognizeTextRequest()
+        request.recognitionLevel = .accurate
+        request.usesLanguageCorrection = true
+        return request
+    }
+
+    private static func text(_ request: VNRecognizeTextRequest) -> String {
+        (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }.joined(separator: "\n")
     }
 
     private func readDocument(_ url: URL, _ next: (id: Int64, path: String, remaining: Int)) throws -> Bool {
@@ -106,10 +136,8 @@ final class LibraryReader {
         context.scaleBy(x: scale, y: scale)
         page.draw(with: .mediaBox, to: context)
         guard let image = context.makeImage() else { return "" }
-        let request = VNRecognizeTextRequest()
-        request.recognitionLevel = .accurate
-        request.usesLanguageCorrection = true
+        let request = textRequest()
         guard (try? VNImageRequestHandler(cgImage: image).perform([request])) != nil else { return "" }
-        return (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }.joined(separator: "\n")
+        return text(request)
     }
 }

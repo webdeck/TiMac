@@ -34,6 +34,15 @@ final class LibraryModel {
         var children: [Category]?
     }
 
+    /// A category, collection or set that a search finds by its name
+    struct FoundRow: Identifiable {
+        var title: String
+        var symbol: String
+        var count: Int
+        var filter: LibraryFilter
+        var id: LibraryFilter { filter }
+    }
+
     private(set) var folder: URL?
     private(set) var items: [LibraryItem] = []
     /// Accepted, suggested and rejected
@@ -45,6 +54,7 @@ final class LibraryModel {
     }
     var hasPreviousSetup = FileManager.default.fileExists(atPath: previousSetupURL.path)
     private(set) var shown: [LibraryItem] = []
+    private(set) var foundRows: [FoundRow] = []
     private(set) var categories: [Category] = []
     private(set) var tags: [(name: String, count: Int)] = []
     private(set) var collections: [(name: String, count: Int)] = []
@@ -69,7 +79,7 @@ final class LibraryModel {
     var sortOrder: [KeyPathComparator<LibraryItem>] = [] { didSet { updateShown() } }
 
     @ObservationIgnored private(set) var index: LibraryIndex?
-    @ObservationIgnored private var itemsByID: [Int64: LibraryItem] = [:]
+    private var itemsByID: [Int64: LibraryItem] = [:]
     @ObservationIgnored private var hasOpened = false
     @ObservationIgnored private var scanCancelled = CancelFlag()
     @ObservationIgnored private var readCancelled = CancelFlag()
@@ -134,7 +144,7 @@ final class LibraryModel {
         guard !NSApp.isShowingModal else { return }
         let panel = NSOpenPanel()
         panel.title = "Choose Library Folder"
-        panel.message = "Choose the folder that holds (or will hold) your carts, FinalGROM99, disks, tapes, manuals and roms folders."
+        panel.message = "Choose the folder that holds (or will hold) your carts, FinalGROM99, disks, tapes and manuals folders."
         panel.prompt = "Choose"
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
@@ -197,15 +207,15 @@ final class LibraryModel {
 
     // MARK: Reading manuals
 
-    /// The words around what the search found in a manual's text
+    /// The words around what the search found in an item's manual or pictures
     func passage(in item: LibraryItem) -> String? {
-        guard item.kind == .manual, !searchText.isEmpty else { return nil }
+        guard !searchText.isEmpty else { return nil }
         return (try? index?.excerpt(searchText, item: item.id)).flatMap { $0 }?.replacingOccurrences(of: "\n", with: " ")
     }
 
-    /// Reads the text of manuals not read yet, in the background, unless it was paused.
+    /// Reads the text of manuals and pictures not read yet, in the background, unless it was paused.
     func readManuals() {
-        guard readsManuals, reading == nil, let folder, (try? index?.nextUnread()) != nil else { return }
+        guard readsManuals, reading == nil, let folder, let index, (try? index.nextUnread()) != nil || (try? index.nextUnreadImage()) != nil else { return }
         let cancelled = CancelFlag()
         readCancelled = cancelled
         reading = LibraryReader.Progress()
@@ -219,10 +229,14 @@ final class LibraryModel {
             DispatchQueue.main.async {
                 let model = LibraryModel.shared
                 model.reading = nil
-                if case .failure(let error) = result { model.status = "Reading the manuals stopped: \(error.localizedDescription)" }
+                var hasFailed = false
+                if case .failure(let error) = result {
+                    hasFailed = true
+                    model.status = "Reading the manuals stopped: \(error.localizedDescription)"
+                }
                 model.reload()
-                // Another folder was chosen meanwhile, or reading was resumed before it had stopped
-                if (cancelled.isSet) { model.readManuals() }
+                // Another folder was chosen meanwhile, reading was resumed before it had stopped, or a picture was added at the end
+                if (cancelled.isSet || !hasFailed) { model.readManuals() }
             }
         }
     }
@@ -255,9 +269,10 @@ final class LibraryModel {
             item.tags.forEach { tagCounts[$0, default: 0] += 1 }
             if (!item.collection.isEmpty) { collectionCounts[item.collection, default: 0] += 1 }
         }
-        let byTop = Dictionary(grouping: counts.keys.filter { !$0.isEmpty }) { String($0.prefix { $0 != "/" }) }
-        categories = byTop.keys.sorted().map { top in
-            let names = byTop[top]!.sorted()
+        // COLLECT's folders are listed as collections instead
+        let byTop = Dictionary(grouping: counts.keys.filter { !$0.isEmpty && $0 != "COLLECT" }) { String($0.prefix { $0 != "/" }) }
+        categories = byTop.keys.sorted(using: .localizedStandard).map { top in
+            let names = byTop[top]!.sorted(using: .localizedStandard)
             let children = names.filter { $0 != top }.map { Category(id: $0, title: String($0.dropFirst(top.count + 1)), count: counts[$0]!) }
             return Category(id: top, title: top, count: names.reduce(0) { $0 + counts[$1]! }, children: children.isEmpty ? nil : children)
         }
@@ -309,6 +324,25 @@ final class LibraryModel {
             result.sort { order.firstIndex(of: $0.id)! < order.firstIndex(of: $1.id)! }
         }
         shown = sortOrder.isEmpty ? result : result.sorted(using: sortOrder)
+        foundRows = rows(named: searchText)
+    }
+
+    /// The sidebar's categories, collections and accepted sets that a search finds by their names
+    func rows(named text: String) -> [FoundRow] {
+        guard LibraryRules.searchQuery(text) != nil else { return [] }
+        func isFound(_ name: String) -> Bool { LibraryRules.isFound(name, by: text) }
+        // A found category stands for its subcategories
+        let found = categories.flatMap { isFound($0.id) ? [$0] : ($0.children ?? []).filter { isFound($0.id) } }
+        return found.map { FoundRow(title: $0.id, symbol: "folder", count: $0.count, filter: .category($0.id)) }
+            + collections.filter { isFound($0.name) }.map { FoundRow(title: $0.name, symbol: "shippingbox", count: $0.count, filter: .collection($0.name)) }
+            + sets.filter { $0.state == .accepted && isFound($0.name) }.map { FoundRow(title: $0.name, symbol: "link", count: $0.items.count, filter: .set($0.id)) }
+    }
+
+    /// Shows all of a sidebar row, with no search in it.
+    func show(_ row: LibraryFilter) {
+        selection = []
+        searchText = ""
+        filter = row
     }
 
     func showInFinder(_ items: [LibraryItem]) {

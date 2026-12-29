@@ -10,7 +10,7 @@
 import Foundation
 
 enum LibraryKind: String, CaseIterable, Identifiable {
-    case cartridge, finalGROM, disk, tape, manual, rom
+    case cartridge, finalGROM, disk, tape, manual
     /// A folder kept whole, with files the library doesn't list one by one
     case package
 
@@ -23,7 +23,6 @@ enum LibraryKind: String, CaseIterable, Identifiable {
         case .disk: return "Disks"
         case .tape: return "Tapes"
         case .manual: return "Manuals"
-        case .rom: return "ROMs"
         case .package: return "Packages"
         }
     }
@@ -35,7 +34,6 @@ enum LibraryKind: String, CaseIterable, Identifiable {
         case .disk: return "Disk"
         case .tape: return "Tape"
         case .manual: return "Manual"
-        case .rom: return "ROM"
         case .package: return "Package"
         }
     }
@@ -48,7 +46,6 @@ enum LibraryKind: String, CaseIterable, Identifiable {
         case .disk: return "disks"
         case .tape: return "tapes"
         case .manual: return "manuals"
-        case .rom: return "roms"
         case .package: return nil
         }
     }
@@ -77,7 +74,6 @@ enum LibraryRules {
     /// The kind of a file by its extension and the library folder it's in, or nil for one that isn't
     /// listed by itself. `isInPackage`: below its category, where text files belong to the package.
     static func kind(fileName: String, folder: String, isInPackage: Bool = false) -> LibraryKind? {
-        if (folder == LibraryKind.rom.folder) { return .rom }
         let ext = fileExtension(fileName)
         if (ext == "rpk") { return .cartridge }
         if (floppyExtensions.contains(ext)) { return .disk }
@@ -111,7 +107,6 @@ enum LibraryRules {
         guard parts.count > 1 else { return Place() }
         parts.removeLast()
         var place = Place(folder: parts[0])
-        guard parts[0] != LibraryKind.rom.folder else { return place }
         var depth = 1
         if (parts.count > 1) {
             place.category = parts[1]
@@ -156,7 +151,7 @@ enum LibraryRules {
         return alone.sorted { $0[0] < $1[0] }
     }
 
-    /// The kind of a dropped file by its name alone. (ROMs and zips are told apart by what is in them.)
+    /// The kind of a dropped file by its name alone. (Console and card ROMs, and zips, are told apart by what is in them.)
     static func kind(droppedName name: String) -> LibraryKind? {
         let ext = fileExtension(name)
         if (ext == "gcs") { return .finalGROM }
@@ -188,6 +183,27 @@ enum LibraryRules {
         guard (1...2).contains(parts.count), parts.allSatisfy({ !$0.isEmpty && $0 == safeName($0) }) else { return nil }
         let name = parts.joined(separator: "/")
         return place(path: "disks/\(name)/x").category == name ? name : nil
+    }
+
+    /// A category with the last part of its name changed, or nil when that can't be a folder or is COLLECT, whose folders are collections
+    static func renamedCategory(_ category: String, to name: String) -> String? {
+        let parent = category.contains("/") ? category.prefix { $0 != "/" } + "/" : ""
+        guard !name.contains("/"), let new = categoryName(parent + name), category != "COLLECT", new.uppercased() != "COLLECT" else { return nil }
+        return new
+    }
+
+    /// A collection's name as typed, or nil when a scan wouldn't read its folder back as one
+    static func collectionName(_ text: String) -> String? {
+        let name = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard name == safeName(name), place(path: "disks/COLLECT/\(name)/x").collection == name else { return nil }
+        return name
+    }
+
+    /// A category inside another, or at the top level for nil. Nil when it can't be there: categories are two deep.
+    static func movedCategory(_ category: String, into parent: String?) -> String? {
+        let name = category.split(separator: "/").last.map(String.init) ?? ""
+        guard category != "COLLECT", let new = categoryName(parent.map { $0 + "/" + name } ?? name), new.uppercased() != "COLLECT" else { return nil }
+        return new
     }
 
     /// The letter folder (0-B, C-K, S) a file belongs in, if a category is split that way
@@ -341,5 +357,14 @@ enum LibraryRules {
     static func searchQuery(_ text: String) -> String? {
         let words = text.split { !$0.isLetter && !$0.isNumber }
         return words.isEmpty ? nil : words.map { "\"\($0)\"*" }.joined(separator: " ")
+    }
+
+    /// Whether a search finds a set's, collection's or category's name: every word begins one of the name's, as in the index
+    static func isFound(_ name: String, by text: String) -> Bool {
+        func words(_ text: String) -> [Substring] {
+            text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil).split { !$0.isLetter && !$0.isNumber }
+        }
+        let wanted = words(text), names = words(name)
+        return !wanted.isEmpty && wanted.allSatisfy { word in names.contains { $0.hasPrefix(word) } }
     }
 }

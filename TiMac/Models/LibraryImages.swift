@@ -33,6 +33,7 @@ extension LibraryModel {
         try data.write(to: url, options: .atomic)
         try index.save(LibraryImage(item: item.id, file: url.lastPathComponent, kind: kind))
         reload()
+        readManuals()
     }
 
     func chooseImages(for item: LibraryItem) {
@@ -77,7 +78,7 @@ extension LibraryModel {
     func remove(_ image: LibraryImage) {
         do {
             if let url = url(image), FileManager.default.fileExists(atPath: url.path) { try FileManager.default.trashItem(at: url, resultingItemURL: nil) }
-            change { try $0.removeImage(image.id) }
+            change { try $0.remove(image) }
         } catch {
             Self.showError("Unable to remove the picture", error.localizedDescription)
         }

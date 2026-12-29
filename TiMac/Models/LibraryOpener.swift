@@ -117,7 +117,7 @@ extension LibraryModel {
             case .disk: DiskDrivesModel.shared.openDiskImageURL(url)
             case .tape: TapeDecksModel.shared.openTapeURL(url)
             case .manual: try openManual(url)
-            case .rom, .package: showInFinder([item])
+            case .package: showInFinder([item])
             }
         } catch {
             Self.showError("Unable to insert “\(item.title)”", error.localizedDescription)
@@ -147,7 +147,7 @@ extension LibraryModel {
         let programs = items.filter { $0.kind == .cartridge || $0.kind == .finalGROM }
         let disks = items.filter { $0.kind == .disk }, tapes = items.filter { $0.kind == .tape }
         guard !(programs + disks + tapes).isEmpty else {
-            throw LibraryError(items.contains { $0.kind == .rom } ? "TiMac takes ROMs from the ROMs folder (Settings > ROMs)." : "It has no cartridge, disk or tape. Its files are in the Finder.")
+            throw LibraryError("It has no cartridge, disk or tape. Its files are in the Finder.")
         }
         // The user's setup, not the item running: the F18A of a demo isn't kept for the next game
         let current = hasPreviousSetup && runningItem != nil ? try previousSetup().setup : try EmulatorStateModel.shared.currentSetup()
@@ -345,19 +345,17 @@ extension LibraryModel {
 
     func isInserted(_ item: LibraryItem) -> Bool {
         guard let path = url(item)?.standardizedFileURL.path else { return false }
-        func isSame(_ url: URL?) -> Bool { url?.standardizedFileURL.path == path }
-        switch item.kind {
-        case .cartridge, .finalGROM:
-            let cartridges = CartridgeModel.shared
-            if (cartridges.isFinalGROM99ImageLoaded) { return (cartridges.loadedModule?.board as? FinalGROM99Board)?.loadedFileURL.map(isSame) ?? false }
-            return isSame(cartridges.loadedModule?.getURL())
-        case .disk:
-            let drives = DiskDrivesModel.shared
-            return (0..<MyarcHFDC.floppyCount).contains { isSame(drives.floppyURL($0)) } || (0..<MyarcHFDC.hardDiskCount).contains { isSame(drives.hardDiskURL($0)) }
-                || (0..<WHTSCSI.deviceCount).contains { isSame(drives.scsiURL($0)) } || (0..<2).contains { isSame(drives.ideURL($0)) } || isSame(drives.cfURL)
-        case .tape: return (0..<CassettePort.driveCount).contains { isSame(TapeDecksModel.shared.url($0)) }
-        case .manual, .rom, .package: return false
-        }
+        return insertedPaths.contains(path)
+    }
+
+    /// The files, and folder disks, that the cartridge port, drives and cassette decks have open
+    var insertedPaths: [String] {
+        let cartridges = CartridgeModel.shared, drives = DiskDrivesModel.shared
+        var urls = [cartridges.isFinalGROM99ImageLoaded ? (cartridges.loadedModule?.board as? FinalGROM99Board)?.loadedFileURL : cartridges.loadedModule?.getURL()]
+        urls += (0..<MyarcHFDC.floppyCount).map(drives.floppyURL) + (0..<MyarcHFDC.hardDiskCount).map(drives.hardDiskURL)
+        urls += (0..<WHTSCSI.deviceCount).map(drives.scsiURL) + (0..<2).map(drives.ideURL) + [drives.cfURL]
+        urls += (0..<CassettePort.driveCount).map(TapeDecksModel.shared.url)
+        return urls.compactMap { $0?.standardizedFileURL.path }
     }
 
     // MARK: Hardware and sets
@@ -380,11 +378,7 @@ extension LibraryModel {
 
     var suggestedSets: [LibrarySet] { sets.filter { $0.state == .suggested } }
 
-    func showSet(_ set: LibrarySet) {
-        selection = []
-        searchText = ""
-        filter = .set(set.id)
-    }
+    func showSet(_ set: LibrarySet) { show(.set(set.id)) }
 
     /// The cartridges a disk or tape can be opened with: the languages, and the one chosen
     func languageCartridges(with chosen: Int64?) -> [LibraryItem] {
@@ -411,7 +405,7 @@ extension LibraryModel {
 
     /// Asks for a name and links the items, cartridge first, then disks, tapes and manuals.
     func link(_ items: [LibraryItem]) {
-        let order: [LibraryKind] = [.cartridge, .finalGROM, .disk, .tape, .manual, .package, .rom]
+        let order: [LibraryKind] = [.cartridge, .finalGROM, .disk, .tape, .manual, .package]
         let sorted = items.sorted { a, b in
             let (x, y) = (order.firstIndex(of: a.kind)!, order.firstIndex(of: b.kind)!)
             return x != y ? x < y : a.path.localizedStandardCompare(b.path) == .orderedAscending
