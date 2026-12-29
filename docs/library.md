@@ -43,7 +43,7 @@ Window > Library (`⇧⌘L`): the cartridges, FinalGROM 99 images, disks, tapes 
 
 ## Adding
 
-- `LibraryCollector` works on a background queue and copies nothing into the library: zips are unpacked in a temporary folder, and the review sheet lists what was found, unsure ones first. `addReviewed` then copies each file under a temporary name, compares the hash, and renames it.
+- `LibraryCollector` works on a background queue and copies nothing into the library: zips are unpacked in a temporary folder, and the review sheet lists what was found, unsure ones first. The sheet's category field and Move to Category… are a `CategoryComboBox`, which completes in any capitals (`NSComboBox` alone wants them to match); the sheet's saves while typing, as clicking Add doesn't end the editing. `addReviewed` then copies each file under a temporary name, compares the hash, and renames it.
 - **Zip entries' names** are made plain file names part by part (`LibraryRules.safeName`), so `../x` stays in the folder. Four levels of nested zips, 1 GB an entry, 4 GB in all. ZIP64 and encrypted entries are listed as left out. `.rpk` files and zips of only `.wav` files stay whole.
 - **Same bytes** as an item: not added, listed. **Same title and kind,** other bytes: Keep Both adds `(v1.2)` or the date to the file name, Replace puts the old file in the Trash and the new one takes over its tags, notes, sets and pictures (and gets the version or date in its name when another version has the plain one).
 - Moving, replacing and removing an inserted file is refused: the drives write back to the path they opened.

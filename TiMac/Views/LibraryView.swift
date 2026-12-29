@@ -389,6 +389,78 @@ private struct LibraryField: View {
     }
 }
 
+/// Completes what is typed from its list in any capitals; NSComboBox's own completion wants them to match.
+final class CategoryComboBox: NSComboBox {
+    private final class Cell: NSComboBoxCell {
+        override func completedString(_ typed: String) -> String? {
+            (objectValues as? [String])?.first { $0.range(of: typed, options: [.anchored, .caseInsensitive]) != nil }
+        }
+    }
+
+    override class var cellClass: AnyClass? {
+        get { Cell.self }
+        set { }
+    }
+
+    convenience init(names: [String]) {
+        self.init(frame: NSRect(x: 0, y: 0, width: 260, height: 26))
+        completes = true
+        numberOfVisibleItems = 15
+        addItems(withObjectValues: names)
+    }
+}
+
+/// A category to type, completed from the ones there are, or to choose from their list
+private struct LibraryCategoryField: NSViewRepresentable {
+    let category: String
+    let names: [String]
+    let save: (String) -> Void
+
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+
+    func makeNSView(context: Context) -> NSComboBox {
+        let box = CategoryComboBox(names: names)
+        box.placeholderString = "Category"
+        box.setAccessibilityLabel("Category")
+        box.delegate = context.coordinator
+        box.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        box.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        return box
+    }
+
+    func updateNSView(_ box: NSComboBox, context: Context) {
+        context.coordinator.field = self
+        if (box.objectValues as? [String] != names) {
+            box.removeAllItems()
+            box.addItems(withObjectValues: names)
+        }
+        if (box.currentEditor() == nil && box.stringValue != category) { box.stringValue = category }
+    }
+
+    @MainActor final class Coordinator: NSObject, NSComboBoxDelegate {
+        var field: LibraryCategoryField
+        init(_ field: LibraryCategoryField) { self.field = field }
+
+        // Saved while typing, as a click on Add doesn't end the editing. The completion comes after this call.
+        func controlTextDidChange(_ note: Notification) {
+            guard let box = note.object as? NSComboBox else { return }
+            DispatchQueue.main.async { [self] in field.save(box.currentEditor()?.string ?? box.stringValue) }
+        }
+
+        func comboBoxSelectionDidChange(_ note: Notification) {
+            guard let box = note.object as? NSComboBox, let name = box.objectValueOfSelectedItem as? String else { return }
+            field.save(name)
+        }
+
+        // One that can't be a category wasn't saved
+        func controlTextDidEndEditing(_ note: Notification) {
+            guard let box = note.object as? NSComboBox else { return }
+            if (box.stringValue != field.category) { field.save(box.stringValue) }
+            DispatchQueue.main.async { [self] in box.stringValue = field.category }
+        }
+    }
+}
+
 private struct LibraryItemDetail: View {
     @Bindable var model: LibraryModel
     let item: LibraryItem
@@ -725,7 +797,7 @@ private struct LibraryReviewSheet: View {
     @Bindable var model: LibraryModel
 
     var body: some View {
-        let review = model.review ?? LibraryReview()
+        let review = model.review ?? LibraryReview(), categoryNames = model.categoryNames
         VStack(alignment: .leading, spacing: 10) {
             Text("Add to Library").font(.title2.bold())
             if (review.additions.isEmpty) {
@@ -734,7 +806,7 @@ private struct LibraryReviewSheet: View {
                 Text("Check what TiMac made of them. Nothing has been copied yet.").foregroundStyle(.secondary)
             }
             List {
-                ForEach(Binding(get: { model.review?.additions ?? [] }, set: { model.review?.additions = $0 })) { $addition in LibraryAdditionRow(model: model, addition: $addition) }
+                ForEach(Binding(get: { model.review?.additions ?? [] }, set: { model.review?.additions = $0 })) { $addition in LibraryAdditionRow(model: model, categoryNames: categoryNames, addition: $addition) }
                 if (!review.identical.isEmpty) {
                     Section("Already in the library") { ForEach(review.identical, id: \.self) { Text($0).font(.caption) } }
                 }
@@ -770,6 +842,7 @@ private struct LibraryReviewSheet: View {
 
 private struct LibraryAdditionRow: View {
     let model: LibraryModel
+    let categoryNames: [String]
     @Binding var addition: LibraryAddition
 
     var body: some View {
@@ -810,16 +883,8 @@ private struct LibraryAdditionRow: View {
                     .foregroundStyle(addition.isUnsure ? .orange : .secondary)
             } else {
                 VStack(alignment: .leading, spacing: 2) {
-                    HStack(spacing: 2) {
-                        LibraryField(label: "Category", value: addition.item.category) { setCategory($0) }
-                            .frame(width: 150)
-                        Menu("Categories") {
-                            ForEach(model.categoryNames, id: \.self) { name in Button(name) { setCategory(name) } }
-                        }
-                        .labelsHidden()
-                        .menuStyle(.borderlessButton)
-                        .frame(width: 20)
-                    }
+                    LibraryCategoryField(category: addition.item.category, names: categoryNames, save: setCategory)
+                        .frame(width: 190)
                     if (addition.isUnsure) { Text("Not sure where it goes").font(.caption).foregroundStyle(.orange) }
                 }
             }
@@ -837,8 +902,8 @@ private struct LibraryAdditionRow: View {
     }
 
     private func setCategory(_ text: String) {
-        guard LibraryRules.categoryName(text) != nil else { return }
-        addition.item.category = text
+        guard let name = try? model.categoryName(text), name != addition.item.category || addition.item.needsReview else { return }
+        addition.item.category = name
         addition.item.needsReview = false
     }
 }

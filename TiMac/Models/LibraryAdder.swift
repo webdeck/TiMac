@@ -486,10 +486,8 @@ extension LibraryModel {
         let alert = NSAlert()
         alert.messageText = items.count == 1 ? "Move “\(first.title)” to a category" : "Move \(items.count) items to a category"
         alert.informativeText = "Choose one or type a new one, such as GAMES or GAMES/MAZE. The file moves to that folder."
-        let box = NSComboBox(frame: NSRect(x: 0, y: 0, width: 260, height: 26))
-        box.addItems(withObjectValues: categoryNames)
+        let box = CategoryComboBox(names: categoryNames)
         box.stringValue = first.category
-        box.completes = true
         alert.accessoryView = box
         alert.addButton(withTitle: "Move")
         alert.addButton(withTitle: "Cancel")

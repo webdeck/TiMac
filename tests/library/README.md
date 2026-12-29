@@ -37,6 +37,7 @@ The Library window (`docs/library.md`). Use TiMac Test on a **copy** of a few fi
 | 23 | `move` all but one item of a collection with an empty subfolder and a `.DS_Store` to a category, then the last; `trash` the last item of another; again with a `.git/config` or a loose `x.c` in the folder; `scan` | The folder and the sidebar's row go with the last item, to the Trash; the folder stays while any file is in it |
 | 24 | `add` a folder of console and card ROMs, one of them renamed to a plain `.bin` | None is offered; each is listed as left out, for the ROMs folder |
 | 25 | Search for the name of a category with subcategories, of a subcategory, a collection and an accepted set; click each in the strip above the table; repeat with another sidebar row selected | Each is listed, the category once; its items are found; a click selects its sidebar row, shows everything in it and clears the search |
+| 26 | In the review sheet, type the start of a category in small letters; a new one; nothing, then Tab; pick one from the arrow's list; Add without leaving the field | Completed in the category's own capitals; kept as typed; the old one comes back; picked; the file is in the category shown. Every field and arrow fits in the sheet |
 
 ## Results
 
@@ -49,5 +50,7 @@ Step 12: one disk was dragged from Finder onto the window; the other files went 
 2026-12-28: step 23 passed; step 22 passed, with Return on the selected collection in place of a double-click; step 21 passed (its caption only in `tools/library-check`); steps 17–19 passed, with drags in TiMac Test (18 on a clone of the real library); dropping onto a subcategory's row wasn't tried.
 
 2026-12-28: step 25 passed. Step 24 passed; ROMs indexed by an earlier build left the index, their files stayed.
+
+2026-12-28: step 26 passed, with these limits: the category in the app was set through accessibility, as TiMac Test was in the background (`videos` became VIDEOS, and Add filed it there). Typing a letter at a time, a new name, an empty field, Return and picking from the list were run on the same field in a small test window. The list opened in the app, but a background click couldn't pick from it.
 
 The real library, scanned read-only: 9,451 items, a second scan changed nothing, and no media file's size or date changed.
