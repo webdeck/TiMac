@@ -204,6 +204,38 @@ Notes:
             <enclosure url="https://github.com/webdeck/TiMac/releases/download/v2.0b1/TiMac-2.0b1.dmg" length="68593385" type="application/octet-stream" sparkle:edSignature="r9oEsO3qxUBFatCV+cM6DOF11+MVuRejCGFOpsjbaoPfkA528l3/oKE9ofw8mb1uyxr5Egv/v+441/IfKWcyBQ=="/>
         </item>
         <item>
+            <title>1.8.1</title>
+            <pubDate>Mon, 28 Dec 2026 19:50:51 -0800</pubDate>
+            <link>https://github.com/webdeck/TiMac</link>
+            <sparkle:version>11.2</sparkle:version>
+            <sparkle:shortVersionString>1.8.1</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>14.6</sparkle:minimumSystemVersion>
+            <description sparkle:format="markdown"><![CDATA[# TiMac 1.8.1
+
+## Fixed
+
+- **Cassette tapes** recorded with **Emulator > Speed** above Normal couldn't be read back. TiMac now runs at normal speed while a tape is recording.
+- **RS232/PIO:** TI programs can now read from the `PIO` port.
+- **New IDE and SCSI images:** if your Mac's disk fills up while TiMac creates one, it now tells you instead of reporting success.
+- **Opening several files at once** no longer leaves the TI paused.
+- **BASIC Explorer:** lines with a `BREAK` set no longer vanish from the listing, and the **Stack** tab shows Extended BASIC's `FOR`, `GOSUB`, `SUB` and `DEF` entries correctly.
+- **Favorites and saved states:** the description, in TiMac and in Quick Look, now lists every card and memory expansion, and leaves out disks in the drives of cards that are off. The built-in TIPI is no longer called **Network**.
+- **Quick Look** no longer shows an 80-column screen twice as wide as it should be.
+
+## Changed
+
+- **Manage Favorites…:** drag a favorite by its handle to reorder the list. The handles replace the arrow buttons. With VoiceOver, use the **Move Up** and **Move Down** actions.
+
+## Closer to a real console (thanks to ti-acid by wavemotion)
+
+- **Timing:** the CPU's divide instruction and reads from GROM now take different amounts of time, as they do on the TI, instead of a fixed time.
+- **Input and output chip (TMS9901):** output pins read back the value a program wrote to them.
+- **`RSET` instruction:** it now clears the CPU's interrupt mask.
+- **Built-in TMS9918A:** the status register gives the right sprite number when no line has too many sprites, and reports no sprite collisions while the screen is blanked.
+]]></description>
+            <enclosure url="https://github.com/webdeck/TiMac/releases/download/v1.8.1/TiMac-1.8.1.dmg" length="69367876" type="application/octet-stream" sparkle:edSignature="x5FFeLSYp+S+xCrwNMh7t9rfmsBG3/S0gp/CysTx5omLLbNo+ruKff/qcNpeq0yui6GcuoJNKO/D3+54PaLZCQ=="/>
+        </item>
+        <item>
             <title>1.8</title>
             <pubDate>Fri, 25 Dec 2026 15:26:12 -0800</pubDate>
             <link>https://github.com/webdeck/TiMac</link>
@@ -297,67 +329,6 @@ CDs are `.iso` files, or `.cue` sheets with their `.bin` files. The TI needs a p
 - **Bank-switched cartridges:** each ROM bank gets its own labels from xas99 listings and symbol files. The CPU and Memory Explorers follow the bank that's selected, and a breakpoint set by a label stops only in that label's bank.
 ]]></description>
             <enclosure url="https://github.com/webdeck/TiMac/releases/download/v1.7.1/TiMac-1.7.1.dmg" length="68626373" type="application/octet-stream" sparkle:edSignature="GjGeFf2WOLaHZwkGhqmw7Y/H5Vpt5WxKjLr1Mk3Z75OcoMIdB4r1ossjHerr8uN1a0wyBKQ3yf1xL5Le4/c5DQ=="/>
-        </item>
-        <item>
-            <title>1.7</title>
-            <pubDate>Tue, 22 Dec 2026 15:46:24 -0800</pubDate>
-            <link>https://github.com/webdeck/TiMac</link>
-            <sparkle:version>10</sparkle:version>
-            <sparkle:shortVersionString>1.7</sparkle:shortVersionString>
-            <sparkle:minimumSystemVersion>14.6</sparkle:minimumSystemVersion>
-            <description sparkle:format="markdown"><![CDATA[# TiMac 1.7
-
-## Disks and cartridges
-
-- **Files In A Directory (FIAD):** use a Mac folder as a disk. Choose **Insert Folder…** in the **Disks** menu, or drag a folder onto the emulator window. What the TI saves appears in the folder, and what you change on the Mac appears on the TI. BASIC programs kept as text (`.bas`, `.xb` or `.b99`, with line numbers) load with `OLD` and are saved back as text.
-- **CF7+ and nanoPEB:** Jaime Malilong's CompactFlash adapters, with DSK1–DSK3 on a card image. Use an image of your real card or make a blank one. The Disk Explorer shows the card's volumes and copies floppy images in and out, and Quick Look previews `.cf7` files. **The adapters' ROMs are not included with TiMac.** Setup is below.
-- **Directly open `.bin` cartridges:** **Open Cartridge…** and the Finder now open `.bin` images as well as `.rpk`. Pick any file of a set (`G`, `C` or `D`) and TiMac loads the rest.
-
-## Display
-
-- **Display filters:** **View > Display Filter** has TV (Composite), TV (Soft), Scale4x, hq4x and 2xSaI. **View > Scanlines** works with any of them.
-- **Record Movie…** (`⌥⌘R`, in the **View** menu) records the TI's screen and sound to an MP4.
-- **Save Screenshot…** (`⌥⌘P`, in the **View** menu) saves the TI's screen as a PNG.
-- **Copy Screen Text** (`⌃⌘C`, in the **Edit** menu) copies the characters on the TI's screen.
-
-## Keyboard and joysticks
-
-- **Settings > Keyboard:** click a key on a picture of the TI's keyboard to choose the Mac keys that type it. `ALPHA LOCK` can also be the opposite of Caps Lock.
-- **Settings > Joysticks:** choose the Mac keys for each direction and fire, and what each game controller button does. The MBX has its own choices for controller buttons.
-
-## For programmers
-
-- **Load E/A Program…** (in the **Emulator** menu) loads Editor/Assembler option 3 object files and option 5 programs straight into memory and starts them, with no disk or menus. The Disk Explorer can do the same with a file on a disk.
-- **Labels from your source:** with an xas99 listing or symbol file, the CPU Explorer, Memory Explorer and Breakpoints window show your labels in place of addresses. **Load Symbols…** also takes listings of the console's ROM and GROMs, and of a cartridge's.
-
-## Also changed
-
-- **Settings:** the FinalGROM99, StrangeCart and GRAM Kracker settings are together in a new **Cartridges** tab. **Joystick Port** and **Alpha Lock Blocks Joystick Up** moved to **Joysticks**. You can make the window taller or shorter, and every tab scrolls when it doesn't fit.
-- **Bug reports** include your settings, without the locations of your folders.
-
-## Fixed
-
-- **Myarc HFDC:** saving to a write-protected floppy now gives an I/O error. Before, `SAVE` seemed to work even though it didn't write the changes.
-- **Cartridge RAM:** reopening the cartridge that's already inserted no longer loses what it had just written to its RAM.
-- **Enter Full Screen** no longer stays disabled after you open a file.
-- **BASIC listings** in the Disk Explorer and Quick Look show `EOF` and `TEMPORARY` correctly.
-- **View Contents and Quick Look** show the last 6 bytes of some option 5 programs that were cut short, and a damaged object file no longer crashes them.
-
-## Setting up a CF7+ or nanoPEB
-
-1. Put the adapter's ROM in your ROMs folder: `CF7A+ DSR.bin` (8K) for the CF7+, or `NanoPEB EEPROM Dump.bin` (128K) for the nanoPEB.
-2. In **Settings > Disks**, set the disk controller to **None**, then choose the **CompactFlash adapter**. TiMac asks before it resets the console.
-3. Choose **Disks > New CF Card Image…** for a blank card, or **Disks > CF Card > Insert CF Card…** for an image of a real one (`.cf7`, `.img` or `.raw`).
-4. In BASIC, `CALL MOUNT(drive,volume)` puts a volume in a drive, and `CALL FORMAT(volume)` erases one.
-
-Notes:
-
-- To make an image of a real card, copy the whole card to a file with `dd` in Terminal.
-- TiMac emulates the version 1 nanoPEB, not version 2. The CF7+'s PIO port isn't emulated.
-- The nanoPEB's serial port takes the place of RS232/PIO card 1. Connect it in the Serial Explorer.
-- To use a disk controller too, see **CF7+ and nanoPEB** in the [README](https://github.com/webdeck/TiMac#cf7-and-nanopeb).
-]]></description>
-            <enclosure url="https://github.com/webdeck/TiMac/releases/download/v1.7/TiMac-1.7.dmg" length="74418566" type="application/octet-stream" sparkle:edSignature="2h44rXPNbw75zTfmH0crBljLSjOHp1bW0cSzlCP8IxHGbPhqPIs6Up5rH6VX04Bla5hF2OMxgiIXf+5kbVDQBQ=="/>
         </item>
     </channel>
 </rss>
