@@ -17,7 +17,9 @@ Settings > Emulator > Console: Geneve 9640 (`ConsoleModel.geneve`). Needs `genev
 - The V9938 is required (`requiredVDP`). The Cartridges and Tapes menus, E/A programs and the settings a Geneve has no use for are disabled (`notOnGeneve()`).
 - `MemoryBus.fit` keeps cards other than the RS232 cards, the Horizon, the IDE card and the SCSI card off its bus.
 - Boot ROM 0.98 (default), 1.00 or 2.00, or a PFM 512 or 512A: `GeneveBoard.BootROM`, saved as `GeneveBootROM`.
-- **Crash on an Intel Mac, gone in 2.0b3, cause unknown.** In 2.0b1 and 2.0b2 a user's app closed on switching to the Geneve, and at every launch after that. They reported on 2026-12-26 that 2.0b3 doesn't crash. No crash report ever arrived, and an Intel build of 2.0b2 under Rosetta didn't crash, so no commit is known to be the fix. If it comes back, get the `.ips` file (Report a Bug includes it since 2.0b3); `open -a TiMac --args -ConsoleModel ti99_4a` starts as a TI-99/4A for one launch.
+- **Crash on an Intel Mac at the Geneve's start (2.0b1, b2 and b5; [issue 3](https://github.com/webdeck/TiMac/issues/3)).** The boot screen is Graphic 7, whose `pico9918_v9938_direct_lut` fills `pico9918_palette_lut` with `movdqa`, which needs a 16-byte aligned address. The core (v2.0.0-alpha3) aligns the table to 4 and declares it in `pico9918_priv.h` without that, so clang assumes 16. Where the linker put it decided: a multiple of 16 in b3 and b4, 8 more in the others. `Package.swift` defines `__aligned(n)` as at least 16; it can go once the core's header says `__aligned(4)`.
+  - Rosetta doesn't fault on it, so check the address in a build: `nm -arch x86_64 <TiMac> | grep palette_lut` must end in 0.
+  - `open -a TiMac --args -ConsoleModel ti99_4a` starts as a TI-99/4A for one launch, if TiMac isn't already running.
 
 ## Memory
 

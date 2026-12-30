@@ -39,6 +39,9 @@ let package = Package(
                 .define("PICO9918_TEXT80_8BPP", to: "1"),
                 .define("PICO9918_V9938_BASE", to: "1"),
                 .define("TMS9900_STEP_HOOK", to: "1"),
+                // At least 16: the core's header declares pico9918_palette_lut without its __aligned(4), so
+                // Intel code writes it 16 aligned bytes at a time and crashed on the Geneve (docs/geneve.md)
+                .define("__aligned(n)", to: "__attribute__((aligned((n) < 16 ? 16 : (n))))"),
                 .headerSearchPath("pico9918-core/src"),
                 .headerSearchPath("pico9918-core/src/gpu"),
                 .headerSearchPath("pico9918-core/src/platform"),
