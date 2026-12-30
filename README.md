@@ -1,3 +1,5 @@
+> This page describes **TiMac 2.0**, which is in beta. For the regular release, see the [1.x README](https://github.com/webdeck/TiMac/blob/v1/README.md).
+
 # Introduction
 
 **TiMac** is a TI-99/4A home computer emulator for macOS, written in Swift and SwiftUI. It requires macOS 14.6 or later and runs on Macs with Apple Silicon or Intel processors.
