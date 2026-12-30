@@ -73,8 +73,8 @@
  * The pre-release this build is, as PICO9918_CONF_SW_PRERELEASE stores it, and as the
  * splash prints it. 0 and "" for a final release. A label only: nothing compares it.
  */
-#define PICO9918_BUILD_SW_PRERELEASE     0x22
-#define PICO9918_BUILD_PRERELEASE_STRING "ALPHA 2"
+#define PICO9918_BUILD_SW_PRERELEASE     0x23
+#define PICO9918_BUILD_PRERELEASE_STRING "ALPHA 3"
 
 /*
  * Whether the compiled library carries pico9918_debug.h's entry points.

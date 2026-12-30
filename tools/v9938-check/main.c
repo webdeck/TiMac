@@ -23,39 +23,48 @@ static void reg(pico9918_t* v, uint8_t r, uint8_t value)
   pico9918_write_port(v, 1, 0x80 | r);
 }
 
-static uint16_t rows = 240;
+static uint16_t rows    = 240;
+static uint32_t trigger = 216;
+
+/** \brief one line as PICO9918VDP renders it, with the frame interrupt after the trigger line */
+static void line(pico9918_t* v, uint16_t y)
+{
+  static uint16_t pixels[552];
+  pico9918_scanline_params_t scan = {552, rows, false, 0};
+  pico9918_frame_scanline(v, y, &scan, pixels);
+  pico9918_cmd_step(v, UINT32_MAX);
+  if (y == trigger) pico9918_frame_end_of_scanline(v);
+}
 
 static void frame(pico9918_t* v)
 {
-  static uint16_t line[552];
-  pico9918_scanline_params_t scan = {552, rows, false, 0};
-  for (uint16_t y = 0; y < rows; ++y)
-  {
-    pico9918_frame_scanline(v, y, &scan, line);
-    pico9918_cmd_step(v, UINT32_MAX);
-  }
-  pico9918_frame_end_of_scanline(v);
+  for (uint16_t y = 0; y < rows; ++y) line(v, y);
   pico9918_frame_porch(v);
   pico9918_frame_display_t display = {480, false, 2, rows};
-  pico9918_frame_end(v, 25.0f, 60.0f, &display);
-  rows = display.vVirtualPixels;
+  trigger = pico9918_frame_end(v, 25.0f, 60.0f, &display).triggerScanline;
+  rows    = display.vVirtualPixels;
 }
 
-/** \brief a frame's lines with VR on, by the core's S#2 or by TiMac's */
-static int retrace_lines(pico9918_t* v, bool core)
+typedef struct
 {
-  static uint16_t line[552];
-  pico9918_scanline_params_t scan = {552, rows, false, 0};
-  int count = 0;
+  int retrace; ///< lines with S#2's VR on
+  int hits;    ///< times S#1's HF came on
+} beam_t;
+
+/** \brief what the beam's status bits do over a frame */
+static beam_t beam(pico9918_t* v)
+{
+  beam_t result = {0, 0};
   frame(v); // twice: the geometry follows a register a frame later
   frame(v);
-  scan.vVirtualPixels = rows;
   for (uint16_t y = 0; y < rows; ++y)
   {
-    pico9918_frame_scanline(v, y, &scan, line);
-    count += ((core ? timac_v9938_status(v, 2) : timac_v9938_retrace(v, y)) & 0x40) != 0;
+    line(v, y);
+    result.retrace += (timac_v9938_status(v, 2) & 0x40) != 0;
+    result.hits += timac_v9938_status(v, 1) & 1;
+    timac_v9938_set_status(v, 1, 0);
   }
-  return count;
+  return result;
 }
 
 int main(void)
@@ -145,13 +154,13 @@ int main(void)
   reg(v, 9, 0x8C);
   frame(v);
   CHECK("double rows", 480, rows);
-  // Frees TiMac of timac_v9938_retrace when it fails: the core's own VR works then
-  CHECK("core's VR still missing with double rows", false, retrace_lines(v, true) > 0);
-  CHECK("retrace lines with double rows", 480 - 424, retrace_lines(v, false));
+  reg(v, 19, 200);
+  CHECK("retrace lines with double rows", 480 - 424, beam(v).retrace);
+  CHECK("line interrupts with double rows", 1, beam(v).hits);
   reg(v, 9, 0x80);
   frame(v);
-  CHECK("retrace lines", 240 - 212, retrace_lines(v, false));
-  CHECK("core's VR", 240 - 212, retrace_lines(v, true));
+  CHECK("retrace lines", 240 - 212, beam(v).retrace);
+  CHECK("line interrupts", 1, beam(v).hits);
 
   // Any other chip drops the V9938
   pico9918_set_chip(v, PICO9918_CHIP_TMS9918A);

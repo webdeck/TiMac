@@ -40,9 +40,6 @@ final class PICO9918VDP: VideoDisplayProcessor {
     private var vVirtualPixels: UInt16 = 240
     private var triggerScanline: UInt32 = 192
 
-    /// S#2's VR bit for the line rendered last (`timac_v9938_retrace`), guarded by `lock`
-    private var retrace: UInt8 = 0
-
     // INT* to the TMS9901, guarded by `lock`
     private(set) var isInterruptLineAsserted = false
 
@@ -85,6 +82,8 @@ final class PICO9918VDP: VideoDisplayProcessor {
 
     private init() {
         core = pico9918_new()
+        // Without it the overlay's text (the splash's pre-release badge, the diagnostics) is blank
+        pico9918_diag_init()
         let raw = UnsafeMutableRawPointer.allocate(byteCount: Self.frameWidth * MemoryLayout<UInt16>.stride, alignment: 4)
         lineBuffer = raw.bindMemory(to: UInt16.self, capacity: Self.frameWidth)
         pixels = UnsafeMutablePointer<UInt32>.allocate(capacity: Self.frameWidth * Self.maxFrameHeight)
@@ -145,7 +144,7 @@ final class PICO9918VDP: VideoDisplayProcessor {
         return lock.withLockUnchecked {
             let command = timac_v9938_command(core)
             return V9938State(registers: V9938Registers(bytes: (0..<47).map { pico9918_debug_reg(core, UInt8($0)) }),
-                              status: (0..<10).map { timac_v9938_status(core, UInt8($0)) | ($0 == 2 ? retrace : 0) },
+                              status: (0..<10).map { timac_v9938_status(core, UInt8($0)) },
                               palette: (0..<16).map { pico9918_debug_palette(core, UInt8($0)) & 0x0fff },
                               command: .init(op: command.op, sourceX: Int(command.sx), sourceY: Int(command.sy),
                                              destinationX: Int(command.dx), destinationY: Int(command.dy)),
@@ -317,7 +316,6 @@ final class PICO9918VDP: VideoDisplayProcessor {
             let isMouseStatus = isV9938Status && GeneveMouse.isMouseMode(pico9918_debug_reg(core, 8))
             let register = isV9938Status ? pico9918_debug_reg(core, 15) : 0
             var value = pico9918_read_port(core, port)
-            if (isV9938Status && register == 2) { value |= retrace }
             if isMouseStatus { value = GeneveMouse.shared.status(register, value) }
             if ((port & 1) != 0) {
                 updateInterruptLine()
@@ -404,7 +402,6 @@ final class PICO9918VDP: VideoDisplayProcessor {
                 if (isV9938) {
                     // As far as the time this line gave the command engine goes
                     _ = pico9918_cmd_step(core, UInt32.max)
-                    retrace = timac_v9938_retrace(core, UInt16(y))
                 }
                 serviceGPULocked()
                 if (UInt32(y) == triggerScanline) {

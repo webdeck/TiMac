@@ -24,4 +24,7 @@
 #include "gpu/gpu.h"
 #include "timac_v9938.h"
 
+/// From the core's overlay/diag.h, which isn't among the public headers: builds the overlay's font
+void pico9918_diag_init(void);
+
 #endif

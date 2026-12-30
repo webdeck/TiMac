@@ -10,9 +10,14 @@
 
 PICO9918_STATIC_ASSERT(TIMAC_V9938_VRAM_BYTES == PICO9918_VRAM_BYTES, "VRAM size");
 
+/** \brief pico9918_v9938_t before its last field, a diagnostics counter alpha 3 added: without it,
+    states saved with alpha 2 (TiMac 2.0 beta 1 to 4) still load */
+#define SAVED_V9938_BYTES offsetof(pico9918_v9938_t, gpuCmdUs)
+PICO9918_STATIC_ASSERT(SAVED_V9938_BYTES == 80, "saved V9938 state layout");
+
 typedef struct
 {
-  pico9918_v9938_t v9938;
+  uint8_t v9938[SAVED_V9938_BYTES];
   uint32_t currentAddress;
   uint8_t regWriteStage;
   uint8_t regWriteStage0Value;
@@ -46,7 +51,7 @@ uint32_t timac_v9938_address(pico9918_t* tms9918, int offset)
 {
   const uint32_t current  = tms9918->currentAddress;
   tms9918->currentAddress = (current + (uint32_t)offset) & 0x1FFFF;
-  const uint32_t address  = pico9918_v9938_cpu_addr(tms9918);
+  const uint32_t address  = pico9918_v9938_cpu_addr_impl(tms9918);
   tms9918->currentAddress = current;
   return address;
 }
@@ -64,12 +69,6 @@ uint8_t* timac_v9938_vram(pico9918_t* tms9918)
 uint8_t timac_v9938_status(pico9918_t* tms9918, uint8_t reg)
 {
   return pico9918_v9938_status_peek(tms9918, reg);
-}
-
-uint8_t timac_v9938_retrace(pico9918_t* tms9918, uint16_t line)
-{
-  const uint32_t top = pico9918_v_border_impl(tms9918);
-  return line < top || line >= top + (uint32_t)pico9918_v_pixels_impl(tms9918) ? PICO9918_V9938_S2_VR : 0;
 }
 
 void timac_v9938_set_register(pico9918_t* tms9918, uint8_t reg, uint8_t value)
@@ -128,7 +127,7 @@ void timac_v9938_save(pico9918_t* tms9918, void* out)
 {
   timac_v9938_state_t state;
   memset(&state, 0, sizeof(state));
-  state.v9938               = tms9918->v9938;
+  memcpy(state.v9938, &tms9918->v9938, SAVED_V9938_BYTES);
   state.currentAddress      = tms9918->currentAddress;
   state.regWriteStage       = tms9918->regWriteStage;
   state.regWriteStage0Value = tms9918->regWriteStage0Value;
@@ -140,7 +139,7 @@ void timac_v9938_load(pico9918_t* tms9918, const void* in)
 {
   timac_v9938_state_t state;
   memcpy(&state, in, sizeof(state));
-  tms9918->v9938               = state.v9938;
+  memcpy(&tms9918->v9938, state.v9938, SAVED_V9938_BYTES);
   tms9918->currentAddress      = state.currentAddress;
   tms9918->regWriteStage       = state.regWriteStage;
   tms9918->regWriteStage0Value = state.regWriteStage0Value;
