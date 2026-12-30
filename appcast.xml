@@ -3,6 +3,48 @@
     <channel>
         <title>TiMac</title>
         <item>
+            <title>2.0b5</title>
+            <pubDate>Tue, 29 Dec 2026 16:58:34 -0800</pubDate>
+            <link>https://github.com/webdeck/TiMac</link>
+            <sparkle:channel>beta</sparkle:channel>
+            <sparkle:version>16</sparkle:version>
+            <sparkle:shortVersionString>2.0b5</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>14.6</sparkle:minimumSystemVersion>
+            <description sparkle:format="markdown"><![CDATA[# TiMac 2.0 beta 5
+
+This is a beta, so expect some bugs. Please report them with **Help > Report a Bug**. To stay on the regular releases, leave **Include beta versions** off in **Settings > Updates**.
+
+New since beta 4:
+
+## Library
+
+- **Choosing a category** while adding files is easier: type the start of its name and TiMac completes it, or pick it from the list. **Category for All…** sets one category for everything you're adding.
+- **Sets while adding:** link the files you're adding as a new set, or type the name of a set you have to add them to it.
+- **Adding to a set later:** drag items onto it in the sidebar, or right-click them and choose **Add to Set…**.
+- **Geneve programs:** TiMac recognizes disks that hold only Geneve MDOS programs, and **Open** starts them on the Geneve. MDOS has to be there to start: put it on the PFM 512, or link a boot disk before the program's disk in a set.
+
+## Video chips
+
+The TMS9918, TMS9918A, F18A, PICO9918, PICO9918 PRO and V9938 now use version 2.0.0 alpha 3 of Troy Schrapel's pico9918-core.
+
+- **V9938:** programs that wait for the vertical retrace in the interlaced 384 and 424-line modes no longer hang. The Geneve demo GENDEMO is one. The line interrupt now comes on the right line in those modes.
+- **V9938:** with the display turned off, the 512-pixel and 256-color bitmap modes show the right background color.
+- **Treasure of Tarmin:** the title screen is no longer garbled.
+- **TMS9918, TMS9918A, PICO9918 and PICO9918 PRO:** the status register gives the right sprite number when no line has too many sprites. All four now pass every check in wavemotion's ti-acid 0.8.
+- **PICO9918 and PICO9918 PRO:** the startup splash shows which test version of pico9918-core is in use. That label was blank before.
+
+Saved states from the earlier 2.0 betas still open.
+
+## Fixed
+
+- **Opening a file** from the Finder or the Dock no longer makes the emulator window fade out and back.
+- **Library:** language cartridges, such as Extended BASIC, are now listed in the **Cartridge** menu in a disk's or tape's details, however you capitalize their category's name.
+
+New to the Geneve? The setup steps are in the [beta 1 notes](https://github.com/webdeck/TiMac/releases/tag/v2.0b1).
+]]></description>
+            <enclosure url="https://github.com/webdeck/TiMac/releases/download/v2.0b5/TiMac-2.0b5.dmg" length="73175803" type="application/octet-stream" sparkle:edSignature="A4JKGXriW6jhnq57pPyPqh9K9vF0VMVQP0Hw4J0Pm/dNgEyJZESpMFsb7KGYZB7veSyiKOjLtG/gSX4D89vVAw=="/>
+        </item>
+        <item>
             <title>2.0b4</title>
             <pubDate>Mon, 28 Dec 2026 20:00:49 -0800</pubDate>
             <link>https://github.com/webdeck/TiMac</link>
@@ -172,56 +214,6 @@ Put these in your ROMs folder (**Settings > ROMs**), along with the TI-99/4A's o
 New to the Geneve? The setup steps are in the [beta 1 notes](https://github.com/webdeck/TiMac/releases/tag/v2.0b1).
 ]]></description>
             <enclosure url="https://github.com/webdeck/TiMac/releases/download/v2.0b3/TiMac-2.0b3.dmg" length="72375970" type="application/octet-stream" sparkle:edSignature="I8jzdYZ/deYGxhO/ceuwDsq95TezjYE2w4/2F75WG7nr+zE8g/oUNz4ku4hi1bzb3wcHfjTzrDOXBgn/lRqoBA=="/>
-        </item>
-        <item>
-            <title>2.0b2</title>
-            <pubDate>Wed, 23 Dec 2026 22:27:41 -0800</pubDate>
-            <link>https://github.com/webdeck/TiMac</link>
-            <sparkle:channel>beta</sparkle:channel>
-            <sparkle:version>13</sparkle:version>
-            <sparkle:shortVersionString>2.0b2</sparkle:shortVersionString>
-            <sparkle:minimumSystemVersion>14.6</sparkle:minimumSystemVersion>
-            <description sparkle:format="markdown"><![CDATA[# TiMac 2.0 beta 2
-
-This is a beta, so expect some bugs. Please report them with **Help > Report a Bug**. To stay on the regular releases, leave **Include beta versions** off in **Settings > Updates**.
-
-New since beta 1:
-
-## SCSI card
-
-TiMac now emulates Western Horizon Technologies' SCSI host adapter, on the TI-99/4A and the Geneve. **Its ROM is not included with TiMac.**
-
-- **Hard disks and CD-ROMs:** up to seven, at SCSI IDs 0–6. The TI calls the disks `SCS1` to `SCS7`. CDs are `.iso` files, or `.cue` sheets with their `.bin` files.
-- **CD audio** plays in stereo when a program asks the drive to play a track.
-- **Disks > New SCSI Image…** makes a hard disk of 16 to 260 MB, ready to use.
-- **Geneve:** MDOS calls the disks `SCS1:` and up, and can start from one without a floppy.
-- **Disk Explorer:** shows the SCSI hard disks, logs SCSI commands, and has a new **SCSI** tab.
-
-To set it up, put `ti99_whtscsi.zip` (DSR 1.5) or the 64K DSR 1.6b `.bin` in your ROMs folder, then turn the card on in **Settings > Disks**.
-
-## MDOS Explorer
-
-A new window (`⌥⇧⌘D`) shows the Geneve's operating system at work. Tested with MDOS 6.50, 6.70 and 7.46.
-
-- **Tasks and memory:** each task's registers, memory map and settings, and who has each page of memory.
-- **Calls:** a log of system calls with their arguments and results.
-- **Files:** open files, drives, hard disks, the TIPI and the print spoolers.
-- **Step Call** and **Step Over** go from one system call to the next. New breakpoints stop on an MDOS call or a task switch.
-
-## ABASIC in the BASIC Explorer
-
-The BASIC Explorer now works with the Geneve's Advanced BASIC. Tested with ABASIC 4.06, 4.08 and 4.09.
-
-- **Everything Extended BASIC has:** the listing, variables, stack, files, sprites and links, with breakpoints on lines and variables.
-- **Step Statement** runs one statement at a time, for lines with `::`.
-- **Status** tab: event lines, memory, the last error and the function keys' text.
-- **Saved programs:** the Disk Explorer and Quick Look list ABASIC programs.
-
-## Geneve setup
-
-New to the Geneve? The setup steps are in the [beta 1 notes](https://github.com/webdeck/TiMac/releases/tag/v2.0b1).
-]]></description>
-            <enclosure url="https://github.com/webdeck/TiMac/releases/download/v2.0b2/TiMac-2.0b2.dmg" length="69255860" type="application/octet-stream" sparkle:edSignature="nWnzkwDdmSwWm2BuUmsHvGySKojFZWf77wAO1B/r8Qq2DpncDpYV2Sp/6qcoVAMYjVgtZ6I4qrat+f6oAQSACg=="/>
         </item>
         <item>
             <title>1.8.1</title>
