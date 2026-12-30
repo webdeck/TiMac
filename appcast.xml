@@ -216,6 +216,29 @@ New to the Geneve? The setup steps are in the [beta 1 notes](https://github.com/
             <enclosure url="https://github.com/webdeck/TiMac/releases/download/v2.0b3/TiMac-2.0b3.dmg" length="72375970" type="application/octet-stream" sparkle:edSignature="I8jzdYZ/deYGxhO/ceuwDsq95TezjYE2w4/2F75WG7nr+zE8g/oUNz4ku4hi1bzb3wcHfjTzrDOXBgn/lRqoBA=="/>
         </item>
         <item>
+            <title>1.8.2</title>
+            <pubDate>Tue, 29 Dec 2026 20:05:59 -0800</pubDate>
+            <link>https://github.com/webdeck/TiMac</link>
+            <sparkle:version>11.3</sparkle:version>
+            <sparkle:shortVersionString>1.8.2</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>14.6</sparkle:minimumSystemVersion>
+            <description sparkle:format="markdown"><![CDATA[# TiMac 1.8.2
+
+## Fixed
+
+- **Treasure of Tarmin:** the title screen is no longer garbled.
+- **Opening a file** from the Finder or the Dock no longer makes the emulator window fade out and back.
+
+## Video chips
+
+The TMS9918, TMS9918A, F18A, PICO9918 and PICO9918 PRO now use version 1.3.1 of Troy Schrapel's pico9918-core.
+
+- **TMS9918, TMS9918A, PICO9918 and PICO9918 PRO:** the status register gives the right sprite number when no line has too many sprites. All four now pass every check in wavemotion's ti-acid 0.8.
+- **PICO9918 and PICO9918 PRO:** the startup splash shows the full version number, 1.3.1.
+]]></description>
+            <enclosure url="https://github.com/webdeck/TiMac/releases/download/v1.8.2/TiMac-1.8.2.dmg" length="73223632" type="application/octet-stream" sparkle:edSignature="a//mcapob3bA2ZcToId/CEGNodwxh2abXWPlvcgpFCY/muFcPVIBOdmVxU/TZ9/VUBcaMrEwH098lWnNVfXzAg=="/>
+        </item>
+        <item>
             <title>1.8.1</title>
             <pubDate>Mon, 28 Dec 2026 19:50:51 -0800</pubDate>
             <link>https://github.com/webdeck/TiMac</link>
@@ -316,31 +339,6 @@ A favorite keeps a whole setup: every setting, and the cartridge, disks, drives 
 CDs are `.iso` files, or `.cue` sheets with their `.bin` files. The TI needs a program such as CD Commander to read them.
 ]]></description>
             <enclosure url="https://github.com/webdeck/TiMac/releases/download/v1.8/TiMac-1.8.dmg" length="68293322" type="application/octet-stream" sparkle:edSignature="lrIHItdO3LYDcx0ZWHVk/gWFsSZyb6dE2nmtrtPcorbmlzPgxQL4hGVvQu2Hp4OQGSGI2jhCoo/gdqpukM1EAA=="/>
-        </item>
-        <item>
-            <title>1.7.1</title>
-            <pubDate>Wed, 23 Dec 2026 13:35:47 -0800</pubDate>
-            <link>https://github.com/webdeck/TiMac</link>
-            <sparkle:version>11</sparkle:version>
-            <sparkle:shortVersionString>1.7.1</sparkle:shortVersionString>
-            <sparkle:minimumSystemVersion>14.6</sparkle:minimumSystemVersion>
-            <description sparkle:format="markdown"><![CDATA[# TiMac 1.7.1
-
-## Fixed
-
-- **Crashes:** TiMac could crash with the GROM Explorer, Module Explorer or another window open while a program used the Grommy2, FinalGROM 99, StrangeCart or a memory card.
-- **TIPI:** resetting the console while the TIPI's service was restarting no longer leaves the TI waiting forever.
-- **Speech:** some phrases came out garbled partway through.
-- **Mouse:** clicking the emulator window's title bar no longer captures the mouse, so you can drag the window.
-- **TMS9900:** `XOP` now sets its status bit, and undefined opcodes do nothing, as on the real chip.
-
-## For programmers
-
-- **Source lines in the debugger:** with a listing loaded, the CPU and GPL Explorers show the current instruction's source line, with its comments. Turn on **Listing** in the Memory, GROM or Module Explorer to see the source in the disassembly.
-- **GPL cartridges:** **Load Symbols…** now reads xga99 listings (made with `-L`), so your own GPL code gets labels too.
-- **Bank-switched cartridges:** each ROM bank gets its own labels from xas99 listings and symbol files. The CPU and Memory Explorers follow the bank that's selected, and a breakpoint set by a label stops only in that label's bank.
-]]></description>
-            <enclosure url="https://github.com/webdeck/TiMac/releases/download/v1.7.1/TiMac-1.7.1.dmg" length="68626373" type="application/octet-stream" sparkle:edSignature="GjGeFf2WOLaHZwkGhqmw7Y/H5Vpt5WxKjLr1Mk3Z75OcoMIdB4r1ossjHerr8uN1a0wyBKQ3yf1xL5Le4/c5DQ=="/>
         </item>
     </channel>
 </rss>
