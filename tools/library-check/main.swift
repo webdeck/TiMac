@@ -135,6 +135,14 @@ do {
     item.hardware = [.f18a: .rejected]
     try index.save(item)
     check("hardware", try index.item(id: item.id)?.hardware, [.f18a: .rejected])
+    let favorite = UUID()
+    item.favorite = favorite
+    try index.save(item)
+    check("favorite", [try index.item(id: item.id)?.favorite, try index.items().first { $0.id == item.id }?.favorite], [favorite, favorite])
+    item.favorite = nil
+    try index.save(item)
+    check("no favorite", try index.item(id: item.id)?.favorite == nil, true)
+    check("hardware for a Geneve", [LibraryHardware.geneve, .genmod, .pfm, .ti998].map(\.isGeneve), [true, true, true, false])
     var picture = LibraryImage(item: disk, file: "box.png")
     picture.id = try index.save(picture)
     check("unread picture", try index.nextUnreadImage()?.remaining, 1)

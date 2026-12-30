@@ -44,6 +44,8 @@ struct LibraryItem: Identifiable, Equatable {
     var identical = ""
     /// The cartridge to open a disk or tape with
     var cartridge: Int64?
+    /// The favorite whose settings it opens with, by its id
+    var favorite: UUID?
     var usesFinalGROM = false
     /// Categorized by a guess nobody has confirmed
     var needsReview = false
@@ -126,6 +128,8 @@ final class LibraryIndex {
                 // The next scan reads disks again, for their MDOS programs
                 if (version < 4) { try run("UPDATE items SET modified = 0 WHERE kind = 'disk'") }
             }
+            // Not a new version, which would keep an older TiMac from opening the index
+            try run("CREATE TABLE IF NOT EXISTS item_favorites (item INTEGER PRIMARY KEY REFERENCES items(id) ON DELETE CASCADE, favorite TEXT NOT NULL)")
             if (version < Self.currentVersion) { try run("PRAGMA user_version = \(Self.currentVersion)") }
         }
     }
@@ -257,8 +261,10 @@ final class LibraryIndex {
             guard let name = LibraryHardware(rawValue: row.text(1)), let state = LibraryHardware.State(rawValue: row.text(2)) else { return }
             hardware[row.int(0), default: [:]][name] = state
         }
+        let favorites = Dictionary(uniqueKeysWithValues: try query("SELECT item, favorite FROM item_favorites") { ($0.int(0), UUID(uuidString: $0.text(1))) })
         return try query("SELECT \(Self.columns) FROM items ORDER BY title COLLATE NOCASE, path") { row in
             var item = Self.item(row)
+            item.favorite = favorites[item.id] ?? nil
             item.hardware = hardware[item.id] ?? [:]
             item.tags = tags[item.id] ?? []
             return item
@@ -271,6 +277,7 @@ final class LibraryIndex {
             if let name = LibraryHardware(rawValue: name) { item?.hardware[name] = LibraryHardware.State(rawValue: state) }
         }
         item?.tags = try query("SELECT tag FROM tags WHERE item = ? ORDER BY tag", [id]) { $0.text(0) }
+        item?.favorite = try query("SELECT favorite FROM item_favorites WHERE item = ?", [id]) { UUID(uuidString: $0.text(0)) }.first ?? nil
         return item
     }
 
@@ -294,6 +301,8 @@ final class LibraryIndex {
         }
         try run("DELETE FROM tags WHERE item = ?", [id])
         for tag in Set(item.tags) { try run("INSERT INTO tags (item, tag) VALUES (?, ?)", [id, tag]) }
+        try run("DELETE FROM item_favorites WHERE item = ?", [id])
+        if let favorite = item.favorite { try run("INSERT INTO item_favorites (item, favorite) VALUES (?, ?)", [id, favorite.uuidString]) }
         try run("DELETE FROM hardware WHERE item = ?", [id])
         for (hardware, state) in item.hardware { try run("INSERT INTO hardware (item, name, state) VALUES (?, ?, ?)", [id, hardware.rawValue, state.rawValue]) }
         try run("UPDATE search SET title = ?, file = ?, contents = ?, labels = ?, notes = ? WHERE rowid = ?",

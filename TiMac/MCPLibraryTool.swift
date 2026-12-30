@@ -19,7 +19,7 @@ extension MCPTools {
             opens it as a favorite not in the list and says what was inserted and turned on), return (back to the \
             setup before), insert (item, with the machine as it is), sets (state: suggested, accepted or rejected), \
             link (items, and name: makes a set, or set: adds them to that one), answer (set, state), hardware (item, hardware, state: detected, \
-            confirmed, rejected or none), finalgrom (item, enabled: run a .bin on the FinalGROM 99), \
+            confirmed, rejected or none), favorite (item, name: the favorite whose settings it opens with, or empty for the current ones), finalgrom (item, enabled: run a .bin on the FinalGROM 99), \
             attach_screenshot (to the item running), add_image (item, path, name: its kind), move_image (item, image, \
             offset), remove_image (item, image), \
             add (paths, as a drop on the window: replies with the review sheet, numbered), review (number with any of \
@@ -29,7 +29,7 @@ extension MCPTools {
         inputSchema: [
             "type": "object",
             "properties": [
-                "action": ["type": "string", "enum": ["state", "use", "scan", "search", "show", "export", "open", "return", "insert", "sets", "link", "answer", "hardware", "finalgrom", "attach_screenshot", "add_image", "move_image", "remove_image", "add", "review", "add_reviewed", "cancel_review", "move", "rename_category", "rename_collection", "move_category", "tag", "trash", "read", "pause_reading"]],
+                "action": ["type": "string", "enum": ["state", "use", "scan", "search", "show", "export", "open", "return", "insert", "sets", "link", "answer", "hardware", "favorite", "finalgrom", "attach_screenshot", "add_image", "move_image", "remove_image", "add", "review", "add_reviewed", "cancel_review", "move", "rename_category", "rename_collection", "move_category", "tag", "trash", "read", "pause_reading"]],
                 "text": ["type": "string"],
                 "kind": ["type": "string", "enum": LibraryKind.allCases.map(\.rawValue)],
                 "category": ["type": "string"],
@@ -145,6 +145,13 @@ extension MCPTools {
                         guard let hardware = LibraryHardware(rawValue: string("hardware")) else { throw LibraryError("Unknown hardware") }
                         model.setHardware(hardware, LibraryHardware.State(rawValue: string("state")), of: try item())
                         reply(text(model.describe(try item())), false)
+                    case "favorite":
+                        let name = string("name"), favorite = FavoritesModel.shared.favorites.first { $0.name == name }
+                        guard favorite != nil || name.isEmpty else { throw LibraryError("There is no favorite named \(name)") }
+                        var changed = try item()
+                        changed.favorite = favorite?.id
+                        model.save(changed)
+                        reply(text(model.describe(try item())), false)
                     case "attach_screenshot": reply(text(try model.attachScreenshotToRunningItem()), false)
                     case "add_image":
                         try model.addImages([file()], to: item(), kind: LibraryImage.Kind(rawValue: string("name")) ?? .other)
@@ -244,9 +251,11 @@ extension LibraryModel {
 
     /// An item as the tool shows it
     func describe(_ item: LibraryItem) -> String {
-        [("Title", item.title), ("Kind", item.kind.rawValue), ("Category", item.category), ("Collection", item.collection),
+        let favorite = item.favorite.map { id in FavoritesModel.shared.favorites.first { $0.id == id }?.name ?? "a removed favorite" } ?? ""
+        return [("Title", item.title), ("Kind", item.kind.rawValue), ("Category", item.category), ("Collection", item.collection),
          ("Tags", item.tags.joined(separator: ", ")), ("Version", item.version), ("Date", item.date), ("Year", item.year),
          ("Publisher", item.publisher), ("Format", item.format), ("Hardware", item.hardware.sorted { $0.key.rawValue < $1.key.rawValue }.map { "\($0.key.rawValue) (\($0.value.rawValue))" }.joined(separator: ", ")),
+         ("Settings", favorite),
          ("Runs on", runsOnFinalGROM(item) ? "FinalGROM 99" : ""), ("Sets", sets(with: item).map { "\($0.id) \($0.name)" }.joined(separator: ", ")),
          ("Images", (images[item.id] ?? []).map(Self.describe).joined(separator: "; ")), ("Path", item.path), ("With", item.companions.joined(separator: ", ")),
          ("Size", String(item.size)), ("SHA-256", item.sha256), ("Copied from", item.source), ("Notes", item.notes),

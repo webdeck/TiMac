@@ -9,9 +9,12 @@
 import Foundation
 
 enum LibraryHardware: String, CaseIterable, Identifiable {
-    case memory32K, superAMS, speech, f18a, pico9918, v9938, geneve, ti998, mbx, pcode, tipi, sidMaster, forti, doubleDensity, hfdc
+    case memory32K, superAMS, speech, f18a, pico9918, v9938, geneve, genmod, pfm, ti998, mbx, pcode, tipi, sidMaster, forti, doubleDensity, hfdc
 
     enum State: String { case detected, confirmed, rejected }
+
+    /// Only a Geneve has it, so a disk that needs it starts there
+    var isGeneve: Bool { [.geneve, .genmod, .pfm].contains(self) }
 
     var id: Self { self }
 
@@ -24,6 +27,8 @@ enum LibraryHardware: String, CaseIterable, Identifiable {
         case .pico9918: return "PICO9918"
         case .v9938: return "V9938"
         case .geneve: return "Geneve 9640"
+        case .genmod: return "Geneve 9640 GenMod"
+        case .pfm: return "Geneve PFM 512 (with MDOS in it)"
         case .ti998: return "TI-99/8"
         case .mbx: return "MBX"
         case .pcode: return "P-Code card"

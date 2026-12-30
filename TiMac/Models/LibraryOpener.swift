@@ -142,31 +142,44 @@ extension LibraryModel {
 
     // MARK: Working out the setup
 
-    /// The current setup with these items in it. Changes nothing itself; throws when it can't work.
+    /// The current setup, or the items' favorite, with these items in it. Changes nothing itself; throws when it can't work.
     func prepare(_ items: [LibraryItem]) throws -> Opening {
         let programs = items.filter { $0.kind == .cartridge || $0.kind == .finalGROM }
         let disks = items.filter { $0.kind == .disk }, tapes = items.filter { $0.kind == .tape }
         guard !(programs + disks + tapes).isEmpty else {
             throw LibraryError("It has no cartridge, disk or tape. Its files are in the Finder.")
         }
+        var favorite: Favorite?
+        if let item = items.first(where: { $0.favorite != nil }) {
+            favorite = FavoritesModel.shared.favorites.first { $0.id == item.favorite }
+            guard favorite != nil else { throw LibraryError("The favorite “\(item.title)” opens with was removed. Choose another under Settings in its details.") }
+        }
         // The user's setup, not the item running: the F18A of a demo isn't kept for the next game
-        let current = hasPreviousSetup && runningItem != nil ? try previousSetup().setup : try EmulatorStateModel.shared.currentSetup()
+        let current = try favorite?.setup ?? (hasPreviousSetup && runningItem != nil ? previousSetup().setup : EmulatorStateModel.shared.currentSetup())
         var opening = Opening(setup: current, settings: try current.readSettings())
-        opening.setup.media = [:]
-        for key in EmulatorStateModel.mediaKeys + FinalGROM99Board.selectionKeys where key != CartridgeModel.loadedModuleBookmarkKey { opening.settings[key] = nil }
+        if let favorite {
+            // Its cartridge, disks and tapes stay where the items don't go
+            opening.notes.append("Settings: \(favorite.name)")
+        } else {
+            opening.setup.media = [:]
+            for key in EmulatorStateModel.mediaKeys + FinalGROM99Board.selectionKeys where key != CartridgeModel.loadedModuleBookmarkKey { opening.settings[key] = nil }
+        }
+        let keepsCartridge = favorite != nil && !(favorite?.setup.cartridge ?? "").isEmpty
 
         // The cartridge: the set's, the one chosen for its disk, or what the disk's programs need
         var program = programs.first
         if (program == nil) {
             program = (disks + tapes).lazy.compactMap(\.cartridge).compactMap(self.item).first
             // (a Geneve starts from the disk)
-            if program == nil, !disks.contains(where: { $0.neededHardware.contains(.geneve) }), let starter = disks.lazy.compactMap({ LibraryStarter.disk(contents: $0.contents) }).first {
+            if program == nil, !keepsCartridge, !disks.contains(where: { $0.neededHardware.contains(where: \.isGeneve) }), let starter = disks.lazy.compactMap({ LibraryStarter.disk(contents: $0.contents) }).first {
                 program = cartridge(for: starter)
                 if (program == nil) { opening.notes.append("It needs \(starter.title), which isn’t in the library: the cartridge in now stays") }
             }
         }
         if let program {
             let url = try fileURL(program)
+            opening.setup.media[CartridgeModel.loadedModuleBookmarkKey] = nil
+            for key in FinalGROM99Board.selectionKeys { opening.settings[key] = nil }
             for key in [CartridgeModel.loadedModuleBookmarkKey, CartridgeModel.loadedModuleIsBundledFinalGROM99Key, CartridgeModel.loadedModuleIsStrangeCartKey] { opening.settings[key] = nil }
             if (runsOnFinalGROM(program)) {
                 opening.settings[CartridgeModel.loadedModuleIsBundledFinalGROM99Key] = true
@@ -185,7 +198,7 @@ extension LibraryModel {
                 opening.notes.append("Cartridge: \(program.title)")
             }
             opening.setup.cartridge = program.title
-        } else if (opening.notes.isEmpty) {
+        } else if (favorite == nil && opening.notes.isEmpty) {
             opening.notes.append("The cartridge in now stays")
         }
         if let tape = tapes.first {
@@ -197,7 +210,8 @@ extension LibraryModel {
         let used = [program].compactMap { $0 } + disks + tapes.prefix(1)
         var needed: [LibraryHardware: Bool] = [:]       // true: only a guess
         for item in used { for hardware in item.neededHardware { needed[hardware] = (needed[hardware] ?? true) && item.hardware[hardware] == .detected } }
-        try turnOn(needed, hasCartridge: program != nil, &opening)
+        // A guess doesn't change a favorite the user chose
+        try turnOn(favorite == nil ? needed : needed.filter { !$0.value }, hasCartridge: program != nil || keepsCartridge, &opening)
         try insertDisks(disks, needed, &opening)
 
         opening.running = (programs.prefix(1) + disks + tapes).map(\.id)
@@ -225,7 +239,9 @@ extension LibraryModel {
         let saved = (opening.settings[ConsoleModel.defaultsKey] as? String).flatMap(ConsoleModel.init(rawValue:)) ?? .defaultModel
         let old = saved.isAvailable ? saved : .defaultModel
         var console = old
-        if (needed[.geneve] != nil) {
+        if (needed[.genmod] != nil) {
+            console = .genmod
+        } else if (needed.keys.contains(where: \.isGeneve)) {
             if (!console.isGeneve) { console = .geneve }
         } else if (needed[.ti998] != nil) {
             console = .ti99_8
@@ -240,6 +256,12 @@ extension LibraryModel {
             opening.notes.append("Console: \(console.title)")
         }
         opening.setup.consoleModel = console.rawValue
+        // A PFM 512A stays
+        let bootROM = (opening.settings[GeneveBoard.bootROMKey] as? String).flatMap(GeneveBoard.BootROM.init(rawValue:))
+        if (needed[.pfm] != nil && bootROM?.pfm == nil) {
+            opening.settings[GeneveBoard.bootROMKey] = GeneveBoard.BootROM.pfm512.rawValue
+            opening.notes.append("Boot ROM: PFM 512, which must have MDOS in it")
+        }
 
         let vdp = (opening.settings[VDPType.defaultsKey] as? String).flatMap(VDPType.init(rawValue:)) ?? .defaultType
         for (hardware, type) in [(LibraryHardware.f18a, VDPType.f18a), (.pico9918, .pico9918), (.v9938, .v9938)]

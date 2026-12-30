@@ -608,6 +608,14 @@ private struct LibraryItemDetail: View {
                 }
                 .fixedSize()
                 .help("Open turns on what is listed here")
+                Picker("Settings", selection: Binding(get: { item.favorite }, set: { id in edit { $0.favorite = id } })) {
+                    Text("Current").tag(UUID?.none)
+                    ForEach(FavoritesModel.shared.favorites) { Text($0.name).tag(UUID?.some($0.id)) }
+                    if let favorite = item.favorite, !FavoritesModel.shared.favorites.contains(where: { $0.id == favorite }) {
+                        Text("A removed favorite").tag(UUID?.some(favorite))
+                    }
+                }
+                .help("Open uses every setting of this favorite, and its cartridge and disks where this item doesn’t go. Guessed hardware isn’t turned on")
                 if (item.kind == .finalGROM) {
                     Toggle("Run on the FinalGROM 99", isOn: Binding(get: { model.runsOnFinalGROM(item) }, set: { on in edit { $0.usesFinalGROM = on } }))
                         .disabled(model.runsOnFinalGROM(item) && !item.usesFinalGROM)

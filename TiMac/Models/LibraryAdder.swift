@@ -384,6 +384,7 @@ extension LibraryModel {
             item.notes = old.notes
             item.category = old.category
             item.cartridge = old.cartridge
+            item.favorite = old.favorite
             item.usesFinalGROM = old.usesFinalGROM
             item.needsReview = old.needsReview
             item.hardware = old.hardware.filter { $0.value != .detected }.merging(item.hardware) { answer, _ in answer }

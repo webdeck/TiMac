@@ -42,6 +42,8 @@ The Library window (`docs/library.md`). Use TiMac Test on a **copy** of a few fi
 | 28 | Right-click an item, **Add to Set…**, type the start of a set's name; again; a name no set has. Drag two items onto a set in the sidebar. Add one new file with **Add it to the set** and an existing name, then a wrong one | It is last in the set; nothing is added twice; an alert says there is no such set. Both join the set, and move nowhere. The file joins; with the wrong name the sheet says **No such set** and **Add** is off |
 | 29 | Open a disk with only MDOS programs (`GENDEMO.dsk`), and an Infocom one with `INF` | The Geneve, a guess, and it runs from MDOS; the TI. Scanning an index of version 3 re-reads its disks |
 | 30 | With the cartridges' category renamed from LANGUAGE to Language, select a disk, pick a **Cartridge** in its details, then Open | The language cartridges are listed, in any capitals, and no games; the one picked is inserted |
+| 31 | On a TI-99/4A, add **Geneve 9640 GenMod** and **Geneve PFM 512** to a disk with MDOS programs, its PFM holding MDOS; Open; `return` | The GenMod, `A:\>` from the PFM with only that disk in; the TI-99/4A is back |
+| 32 | Under **Settings** pick a favorite with a cartridge and a disk in DSK2 for a disk with `LOAD`, for a cartridge, and for a disk in a set; Open each; relaunch; remove the favorite, Open | The favorite's setup, its cartridge kept (or the item's, or the set's) and its DSK2; the choice is kept; refused, saying the favorite was removed |
 
 ## Results
 
@@ -64,5 +66,7 @@ Step 12: one disk was dragged from Finder onto the window; the other files went 
 2026-12-29: step 29 passed. Of 5,514 disks in the real library, 75 with MDOS programs are now guessed to need the Geneve.
 
 2026-12-29: step 30 passed.
+
+2026-12-29: steps 31 and 32 passed.
 
 The real library, scanned read-only: 9,451 items, a second scan changed nothing, and no media file's size or date changed.
