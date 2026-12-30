@@ -101,6 +101,7 @@ Details per area live in `docs/`. Read the file before working in that area, and
 
 ## Build and run
 
+- **Branches:** `main` is 2.0, `v1` is 1.x (fixes only, cherry-picked). Never merge one into the other. Releases: `docs/updates.md`.
 - The `TiMac` scheme builds **Release**. Swift 5 language mode, default isolation is nonisolated, strict concurrency is minimal, deployment target macOS 14.6.
 - Release disk image: `tools/make-dmg.sh` (see `docs/licensing.md`).
 - The app is **sandboxed** (`com.webdeck.TiMac`, `TiMac.entitlements`).

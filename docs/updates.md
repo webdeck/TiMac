@@ -29,6 +29,13 @@ Once per Mac: store the notarization credentials in the keychain as the profile 
 xcrun notarytool store-credentials TiMac-notary --apple-id <Apple ID> --team-id <Team ID>
 ```
 
+**Branches:** `main` is 2.0 (its betas), `v1` is 1.x. The app reads its feed only from `main`, so both kinds of release go in `main`'s `appcast.xml`. For a 1.x release:
+
+- Do steps 1 to 3 on `v1` and push it.
+- Create the GitHub release before step 4, with `--target v1`. Without it `gh` puts the tag on `main`, the 2.0 code.
+- Do step 4 on `main`, and skip the `gh` command it prints. Commit and push only `appcast.xml` there.
+- While the 2.0 betas run, 1.x build numbers are 11.4, 11.5 and so on, below every beta's (12 and up). A higher one would be offered to beta users in place of 2.0.
+
 1. Bump `MARKETING_VERSION`, and bump `CURRENT_PROJECT_VERSION` too. Sparkle compares the build number, so a release without a higher one isn't offered.
 2. `NOTARY_PROFILE=TiMac-notary tools/make-dmg.sh` (the update must be notarized).
 3. Write the release notes in `build/release/TiMac-<version>.md`.
