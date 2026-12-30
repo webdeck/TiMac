@@ -502,9 +502,22 @@ final class FinalGROM99Board: CartridgeBoard {
             }
             folderStack.append(folder)
         }
-        guard let item = currentListing().first(where: { !$0.isDirectory && $0.name == fileName }),
-              let saved = UserDefaults.standard.data(forKey: Self.lastSelectionKey) ?? firstSelection(of: item),
-              (saved.count == Self.selectionLength) else {
+        guard var item = currentListing().first(where: { !$0.isDirectory && $0.name == fileName }) else {
+            folderStack = []
+            return false
+        }
+        var selected = UserDefaults.standard.data(forKey: Self.lastSelectionKey)
+        if (selected == nil) {
+            // The library names a cartridge by its C file, but only its G file loads the GROMs and the ROMs
+            if (item.typeLetter == "C" || item.typeLetter == "D"), let grom = findCompanion(of: item, letter: "G"),
+               let first = firstSelection(of: grom) {
+                item = grom
+                selected = first
+            } else {
+                selected = firstSelection(of: item)
+            }
+        }
+        guard let saved = selected, (saved.count == Self.selectionLength) else {
             folderStack = []
             return false
         }
@@ -529,9 +542,6 @@ final class FinalGROM99Board: CartridgeBoard {
         }
         return true
     }
-
-    /// The file running, for the library
-    var loadedFileURL: URL? { loadedFileNames.first.flatMap { currentFolderURL?.appendingPathComponent($0) } }
 
     /// The settings that start the board in an image rather than its browser (`CartridgeModel.startsFinalGROM99Image`),
     /// as if its first program had been chosen. `folders` lead to it from the card's root.

@@ -373,7 +373,7 @@ extension LibraryModel {
     /// The files, and folder disks, that the cartridge port, drives and cassette decks have open
     var insertedPaths: [String] {
         let cartridges = CartridgeModel.shared, drives = DiskDrivesModel.shared
-        var urls = [cartridges.isFinalGROM99ImageLoaded ? (cartridges.loadedModule?.board as? FinalGROM99Board)?.loadedFileURL : cartridges.loadedModule?.getURL()]
+        var urls: [URL?] = cartridges.isFinalGROM99ImageLoaded ? (cartridges.loadedModule?.board as? FinalGROM99Board)?.loadedFileURLs ?? [] : [cartridges.loadedModule?.getURL()]
         urls += (0..<MyarcHFDC.floppyCount).map(drives.floppyURL) + (0..<MyarcHFDC.hardDiskCount).map(drives.hardDiskURL)
         urls += (0..<WHTSCSI.deviceCount).map(drives.scsiURL) + (0..<2).map(drives.ideURL) + [drives.cfURL]
         urls += (0..<CassettePort.driveCount).map(TapeDecksModel.shared.url)
