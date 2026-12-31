@@ -85,8 +85,8 @@ final class PCodeCard: DSRMemoryPool {
     // MARK: Memory
 
     /// shortcut: fixed waits, the console's GROM costs at this card's 375 kHz GROM clock instead of
-    /// 477 kHz; port MAME's TMC0430 READY if software needs exact phase.
-    private func wait(_ consoleCycles: Int) { waitCycles += consoleCycles * 477 / 375 }
+    /// 447 kHz (to the nearest cycle); port MAME's TMC0430 READY if software needs exact phase.
+    private func wait(_ consoleCycles: Int) { waitCycles += (consoleCycles * 447 + 187) / 375 }
 
     override func takeWaitCycles() -> Int {
         defer { waitCycles = 0 }

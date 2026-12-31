@@ -7,7 +7,7 @@ The TI P-Code card (UCSD p-System IV.0, build B3h), `TiMac/Emulator/PCodeCard.sw
 - **CRU >1F00, fixed, write-only.** Bit 0 pages the card in. The other latch bits are decoded from A8, A13 and A14, so the ROM bank (Q4) is at R12 + >80 and the LED (Q7, by MAME's comments) at R12 + >86. The LED is only named in the CRU Explorer.
 - **ROM, 12K:** >4000->4FFF fixed, >5000->5FFF one of two banks.
 - **GROM, 8 x 6K**, behind the card's own ports: read data >5BFC, read address >5BFE, write data >5FFC, write address >5FFE. Its address, prefetch byte and flip-flop are separate from the console's. Reads of >5FFC/>5FFE give ROM. The top 2K of each 8K reads as on any 6K GROM (`docs/roms.md`); p-code crosses it with a `JPL`.
-- **Wait states:** the console's GROM costs scaled to the card's 375 kHz GROM clock (a `shortcut:`; MAME follows the GROM's READY line). Boot to the command line takes 25 to 40 s of emulated time, with a disk in the drive.
+- **Wait states:** the console's GROM costs scaled from their 447 kHz clock to the card's 375 kHz (`tests/access-timing/`; a `shortcut:`; MAME follows the GROM's READY line). Boot to the command line takes 25 to 40 s of emulated time, with a disk in the drive.
 
 ## Using it
 

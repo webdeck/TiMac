@@ -1549,10 +1549,10 @@ class MemoryBus {
             // Ignore
             return UInt8(0x00)
         case 0x9000: // Speech Read
-            if let instr = instruction {
-                instr.cycles += 48
-            }
             if (speech.isPresent) {
+                if let instr = instruction {
+                    instr.cycles += 48
+                }
                 if (UndoLog.shared.isOn) { UndoLog.shared.touched(.speech) }
                 return speech.readByte()
             }
@@ -1701,10 +1701,10 @@ class MemoryBus {
             // Ignore
             break
         case 0x9400: // Speech Write
-            if let instr = instruction {
-                instr.cycles += 64
-            }
             if (speech.isPresent) {
+                if let instr = instruction {
+                    instr.cycles += 64
+                }
                 if (UndoLog.shared.isOn) { UndoLog.shared.touched(.speech) }
                 // Writes are held off while the Speak External FIFO is full
                 let (waitCycles, result) = speech.writeByte(value)

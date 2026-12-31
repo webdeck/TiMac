@@ -36,7 +36,7 @@ The CPU-timing rule for the sound chip is in CLAUDE.md (**Threads and timing**).
 
 ## Speech synthesizer notes
 
-- **Ports.** `MemoryBus` reads speech at >9000 and writes at >9400.
+- **Ports.** `MemoryBus` reads speech at >9000 and writes at >9400. The synthesizer holds the CPU 48 cycles for a read and 64 for a write; without one, both take as long as any 8-bit access (`tests/access-timing/`).
 - **ROM bit order.**
   - The speech ROM shifts bits out LSB first, and the TMS5200 assembles them MSB first. So the CPU reads the ID byte >AA from a stored >55.
   - Dumps saved in CPU-visible bit order (first byte >AA) are bit-reversed on load.
