@@ -28,11 +28,11 @@ final class CassettePort {
     private var publishedCycles: UInt64 = 0
     private let clockLock = NSLock()
 
-    /// A deck is recording, which holds the CPU at normal speed (`SettingsModel.setCPUSpeed`): the console times
-    /// the silence before the data by VDP interrupts, which keep real time. Changes on the main thread.
-    private(set) var isRecording = false
-    /// `isRecording` as the CPU thread last saw it
-    private var wasRecording = false
+    /// A tape is playing or recording, which holds the CPU at normal speed (`SettingsModel.setCPUSpeed`): the console
+    /// times its waits before the data by VDP interrupts, which keep real time. Changes on the main thread.
+    private(set) var isTapeRunning = false
+    /// `isTapeRunning` as the CPU thread last saw it
+    private var wasTapeRunning = false
 
     private var mixBuffer: [Float] = []
 
@@ -60,11 +60,11 @@ final class CassettePort {
             let value = cycles
             clockLock.withLock { publishedCycles = value }
             nextPublish = value + 10_000
-            let recording = drives.contains { $0.isRecording }
-            if (recording != wasRecording) {
-                wasRecording = recording
+            let running = drives.contains { $0.isRunning(now: value) }
+            if (running != wasTapeRunning) {
+                wasTapeRunning = running
                 DispatchQueue.main.async {
-                    self.isRecording = recording
+                    self.isTapeRunning = running
                     SettingsModel.setCPUSpeed()
                 }
             }

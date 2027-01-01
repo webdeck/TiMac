@@ -180,8 +180,14 @@ final class CassetteDrive {
 
     var isMoving: Bool { return tape != nil && transport != .stopped && isMotorOn }
 
-    /// Whether the TI is recording on the tape now, for code outside the lock
-    var isRecording: Bool { return lock.withLock { isMoving && transport == .record } }
+    /// Whether the TI is playing or recording the tape as of `now`, for code outside the lock. Past the end,
+    /// Play only changes to Stop at the next input read, so the position decides.
+    func isRunning(now: UInt64) -> Bool {
+        return lock.withLock {
+            guard isMoving, let length = tape?.length else { return false }
+            return transport == .record || now < positionCycles || position + Double(now - positionCycles) / Self.cyclesPerSecond < length
+        }
+    }
 
 
     // MARK: Tape
