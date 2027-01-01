@@ -47,7 +47,9 @@ A recording is written back when it stops (Stop, or the TI turns the motor off i
 
 The bits are timed by the 9901's timer, which counts CPU cycles as the tape does, so they come out right at any Emulator > Speed. The silence `SAVE` records before them isn't: GPL at >1566 waits for >8379, the VDP interrupt count, to pass 60, 11 times over, about 11 s of real time. At Maximum that was 100 s of tape, and `CHECK` gave up with NO DATA FOUND.
 
-So the CPU runs at normal speed while a deck in Record has its motor on (`CassettePort.isRecording`, checked every 10,000 cycles; `SettingsModel.setCPUSpeed` applies it), pasting's turbo included. The setting itself doesn't change, and Play runs at whatever it is.
+Loading has the same trouble: at Maximum a tape with a short leader (4.5 s in many converted ones) hung at READING, while the same file loaded at Normal.
+
+So the CPU runs at normal speed while a deck in Play or Record has its motor on (`CassettePort.isTapeRunning`, checked every 10,000 cycles; `SettingsModel.setCPUSpeed` applies it), pasting's turbo included. The setting itself doesn't change. A tape in Play that has reached its end no longer counts, even before the next input read puts the deck in Stop.
 
 ## Audio
 
@@ -81,6 +83,7 @@ Turbo off, MAME's "Oldies But Goodies" example tapes (16-bit stereo, 44.1 kHz, T
 - TI-99/4A: `SAVE CS2` to a blank tape, then that file in CS1 with `OLD CS1`: DATA OK, same listing.
 - TI-99/4QI and TI-99/4: `OLD CS1` of Number: DATA OK.
 - At Maximum and at 8×, on a TI-99/4A: `SAVE CS1` to a blank tape takes 18 s, `CHECK` and `OLD CS1` give DATA OK, and the program runs.
+- At Maximum, on a TI-99/4A: `OLD CS1` of a zipped tape with a 4.5 s leader gives DATA OK, and the CPU is back at Maximum when the motor stops, or at the end of a tape left in Play at the title screen.
 - Restored and inserted tapes stay Stopped at 0:00 through power-up; a file inserted in one deck is ejected from the other first.
 - A standalone `swiftc -Onone` self-check of `Cassette.swift`: WAV round trip (8/16/32-bit, mono and stereo), rejects non-PCM and a bad byte rate, a 400-bit record then play matches, Play stops at the end.
 - Checked by hand: the menu bar cassettes' colors and turning reels, and the slider's scrubbed audio.
