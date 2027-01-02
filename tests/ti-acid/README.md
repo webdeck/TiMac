@@ -4,7 +4,7 @@ Wavemotion's emulator test cartridge, version 0.8 (github.com/wavemotion-dave/ti
 
 Last run: 2026-12-29 (test build, TI-99/4A; the pico9918-core rows with v1.3.1), as below. The author reports that a real console with a real SAMS passes all 206.
 
-The pico9918-core rows were run again on 2027-01-01 with pico9918-core v1.3.2 and version 1.0 of the cartridge, which has 211 checks: the same failures and scores (F18A 207 of 211, the others 211).
+Every row but MAME was run again on 2027-01-01 with pico9918-core v1.3.2, the GPU palette fix (`tests/gpu-hsync-palette/`) and version 1.0 of the cartridge, which has 211 checks: the same failures and scores (F18A 207 of 211, the others 211).
 
 ## Steps
 
