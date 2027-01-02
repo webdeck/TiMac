@@ -10,8 +10,6 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 struct MBXKeypadView: View {
-    private static let overlayBookmarkKey = "MBXOverlayBookmark"
-
     // Where the keys are on a scanned overlay, as fractions of its size
     private static let size = CGSize(width: 480, height: 513)
     private static let firstKey = CGPoint(x: 0.130, y: 0.169)
@@ -21,6 +19,7 @@ struct MBXKeypadView: View {
     @AppStorage(MBX.defaultsKey) private var isPluggedIn = false
     @AppStorage(ConsoleModel.defaultsKey) private var consoleModel = ConsoleModel.defaultModel
     @AppStorage(MBX.microphoneKey) private var usesMicrophone = false
+    @AppStorage(MBX.overlayBookmarkKey) private var overlayBookmark: Data?
     @State private var overlay: NSImage?
     @State private var overlayName = ""
 
@@ -61,7 +60,7 @@ struct MBXKeypadView: View {
                     .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8))
             }
         }
-        .onAppear { loadSavedOverlay() }
+        .onChange(of: overlayBookmark, initial: true) { loadOverlay() }
     }
 
     private var keypad: some View {
@@ -93,25 +92,20 @@ struct MBXKeypadView: View {
 
     private func setOverlay(_ url: URL?) {
         guard let url else {
-            UserDefaults.standard.removeObject(forKey: Self.overlayBookmarkKey)
-            overlay = nil
+            overlayBookmark = nil
             return
         }
-        guard let image = NSImage(contentsOf: url) else {
+        guard NSImage(contentsOf: url) != nil else {
             return
         }
-        overlay = image
-        overlayName = url.deletingPathExtension().lastPathComponent
-        UserDefaults.standard.set(try? url.bookmarkData(options: [.withSecurityScope, .securityScopeAllowOnlyReadAccess]),
-                                  forKey: Self.overlayBookmarkKey)
+        overlayBookmark = try? url.bookmarkData(options: [.withSecurityScope, .securityScopeAllowOnlyReadAccess])
     }
 
-    private func loadSavedOverlay() {
-        guard (overlay == nil), let bookmark = UserDefaults.standard.data(forKey: Self.overlayBookmarkKey) else {
-            return
-        }
+    /// Shows the overlay chosen here, or by the library, a favorite or a saved state while the window is open
+    private func loadOverlay() {
+        overlay = nil
         var isStale = false
-        guard let url = try? URL(resolvingBookmarkData: bookmark, options: .withSecurityScope, bookmarkDataIsStale: &isStale),
+        guard let overlayBookmark, let url = try? URL(resolvingBookmarkData: overlayBookmark, options: .withSecurityScope, bookmarkDataIsStale: &isStale),
               url.startAccessingSecurityScopedResource() else {
             return
         }

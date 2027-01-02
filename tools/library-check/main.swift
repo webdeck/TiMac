@@ -76,6 +76,8 @@ check("versions", ["sabrewulf-v9938-2.rpk", "SAMS-Board-FRAM-V1_2025-08-27.pdf",
     return "\(found.version ?? "-") \(found.date ?? "-")"
 }, ["- -", "1 2025-08-27", "3.0 1983-03-28", "- 2026-10-17", "2.3.1 -", "- -", "555 -"])
 
+check("picture kinds", ["Overlay - Honey Hunt.jpg", "Title Screen.png", "box.jpg", "x.png"].map(LibraryRules.imageKind), [.keypadOverlay, .screenshot, .boxArt, .other])
+
 // Adding
 check("escape", ["../x", "..", "/etc", "a:b", ".hidden", "ok.dsk"].map(LibraryRules.safeName), ["-x", "file", "-etc", "a-b", "hidden", "ok.dsk"])
 check("long", LibraryRules.safeName(String(repeating: "é", count: 300) + ".dsk").utf8.count <= 200, true)

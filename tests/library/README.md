@@ -44,6 +44,8 @@ The Library window (`docs/library.md`). Use TiMac Test on a **copy** of a few fi
 | 30 | With the cartridges' category renamed from LANGUAGE to Language, select a disk, pick a **Cartridge** in its details, then Open | The language cartridges are listed, in any capitals, and no games; the one picked is inserted |
 | 31 | On a TI-99/4A, add **Geneve 9640 GenMod** and **Geneve PFM 512** to a disk with MDOS programs, its PFM holding MDOS; Open; `return` | The GenMod, `A:\>` from the PFM with only that disk in; the TI-99/4A is back |
 | 32 | Under **Settings** pick a favorite with a cartridge and a disk in DSK2 for a disk with `LOAD`, for a cartridge, and for a disk in a set; Open each; relaunch; remove the favorite, Open | The favorite's setup, its cartridge kept (or the item's, or the set's) and its DSK2; the choice is kept; refused, saying the favorite was removed |
+| 33 | `add_image` a file named `Overlay - …` to an MBX game, without `name`; with the MBX Keypad window open, Open that game, one that needs the MBX without an overlay, then the first again and `return`; Open it, quit, relaunch | Its kind is MBX keypad overlay; the window shows it, then No overlay, then it again, then what was there before; still there after the relaunch |
+| 34 | As in 32, a favorite saved with an overlay showing: pick it for an MBX game without an overlay, and for one with its own; apply the favorite by itself | The favorite's overlay; the game's own; the favorite's |
 
 ## Results
 
@@ -68,5 +70,7 @@ Step 12: one disk was dragged from Finder onto the window; the other files went 
 2026-12-29: step 30 passed.
 
 2026-12-29: steps 31 and 32 passed.
+
+2027-01-01: steps 33 and 34 passed; the 13 items with an overlay and the 9 without in the real library each opened with the right one.
 
 The real library, scanned read-only: 9,451 items, a second scan changed nothing, and no media file's size or date changed.

@@ -67,7 +67,7 @@ struct LibraryItem: Identifiable, Equatable {
 /// A picture of an item, in images/<item id>/ so that it stays when the item moves
 struct LibraryImage: Identifiable, Equatable {
     enum Kind: String, CaseIterable, Identifiable {
-        case boxArt, screenshot, cartridgeLabel, diskLabel, manualCover, other
+        case boxArt, screenshot, cartridgeLabel, diskLabel, manualCover, keypadOverlay, other
         var id: Self { self }
         var title: String {
             switch self {
@@ -76,6 +76,7 @@ struct LibraryImage: Identifiable, Equatable {
             case .cartridgeLabel: return "Cartridge label"
             case .diskLabel: return "Disk label"
             case .manualCover: return "Manual cover"
+            case .keypadOverlay: return "MBX keypad overlay"
             case .other: return "Other"
             }
         }

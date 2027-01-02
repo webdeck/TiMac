@@ -14,7 +14,7 @@ Sources (git-ignored, in `library/manuals/HARDWARE/MBX/mbx`): the ROM dump, boar
 | `MBXConsole.swift` | The board: RAM, PIA, ADC, bus, TI link, saved state. Not `MBXBoard`, which is the cartridges' PCB |
 | `M6809CPU.swift` | 6809 |
 | `SP1000.swift` | General Instrument SP1000: synthesizer, analyzer, timers |
-| `MBXKeypadView.swift` | The keypad window (⌥⌘K) |
+| `MBXKeypadView.swift` | The keypad window (⌥⌘K). It follows `MBX.overlayBookmarkKey`, which the library (`docs/library.md`), favorites and saved states also set |
 | `M6809Disassembler.swift` | Reads bytes through a closure, so peeks don't disturb the board |
 | `MBXLinkLog.swift` | The decoded TI link (10,000 entries) |
 | `MBXViewModel.swift`, `MBXView.swift` | The explorer window (⌥⇧⌘K) |
@@ -71,7 +71,7 @@ Off by default, so macOS doesn't ask for permission until it's turned on (keypad
 
 ## Cartridges
 
-MBX cartridges need the `mbx` board (`CartridgeBoards.swift`): 16K of ROM and 1K of RAM in a `ram_socket`. Older `.rpk` files often have only the first 8K of ROM, a `standard` board, or no RAM socket. They hang after the menu, with the title screen's beep left on.
+MBX cartridges need the `mbx` board (`CartridgeBoards.swift`): 16K of ROM and 1K of RAM in a `ram_socket`. Older `.rpk` files often have only the first 8K of ROM, a `standard` board, or no RAM socket. They hang after the menu, with the title screen's beep left on. FinalGROM 99 images (`.bin`) have no RAM either: Championship Baseball (`phm3148`) and Terry Turtle's Adventure (`phm3154`) go blank after GO. The converted Honey Hunt and Soundtrack Trolley images work.
 
 ## Not done
 

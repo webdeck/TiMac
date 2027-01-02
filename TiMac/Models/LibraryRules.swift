@@ -245,7 +245,7 @@ enum LibraryRules {
 
     static func imageKind(fileName: String) -> LibraryImage.Kind {
         let name = fileName.lowercased()
-        let words: [(String, LibraryImage.Kind)] = [("screen", .screenshot), ("box", .boxArt), ("disk", .diskLabel), ("manual", .manualCover), ("cover", .boxArt),
+        let words: [(String, LibraryImage.Kind)] = [("overlay", .keypadOverlay), ("screen", .screenshot), ("box", .boxArt), ("disk", .diskLabel), ("manual", .manualCover), ("cover", .boxArt),
                                                     ("cart", .cartridgeLabel), ("label", .cartridgeLabel)]
         return words.first { name.contains($0.0) }?.1 ?? .other
     }

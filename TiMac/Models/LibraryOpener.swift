@@ -213,6 +213,7 @@ extension LibraryModel {
         // A guess doesn't change a favorite the user chose
         try turnOn(favorite == nil ? needed : needed.filter { !$0.value }, hasCartridge: program != nil || keepsCartridge, &opening)
         try insertDisks(disks, needed, &opening)
+        try chooseOverlay(items, needsMBX: needed[.mbx] != nil, &opening)
 
         opening.running = (programs.prefix(1) + disks + tapes).map(\.id)
         opening.manual = try items.first { $0.kind == .manual }.map(fileURL)
@@ -303,6 +304,19 @@ extension LibraryModel {
         for (hardware, key) in [(LibraryHardware.sidMaster, SIDMaster99.enabledKey), (.forti, FORTi.enabledKey)] where needed[hardware] != nil && !on(key) {
             opening.settings[key] = true
             note(hardware)
+        }
+    }
+
+    /// The first keypad overlay among the items' pictures. An MBX game without one uses the keypad's
+    /// own top row, so the last game's goes, but not one that came with a favorite.
+    private func chooseOverlay(_ items: [LibraryItem], needsMBX: Bool, _ opening: inout Opening) throws {
+        let overlays = items.lazy.flatMap { self.images[$0.id] ?? [] }.filter { $0.kind == .keypadOverlay }.compactMap(self.url)
+        if let url = overlays.first(where: { FileManager.default.fileExists(atPath: $0.path) }) {
+            opening.settings[MBX.overlayBookmarkKey] = try url.bookmarkData(options: [.withSecurityScope, .securityScopeAllowOnlyReadAccess],
+                                                                            includingResourceValuesForKeys: nil, relativeTo: nil)
+            opening.notes.append("Keypad overlay: \(url.deletingPathExtension().lastPathComponent)")
+        } else if (needsMBX && !items.contains { $0.favorite != nil }) {
+            opening.settings[MBX.overlayBookmarkKey] = nil
         }
     }
 

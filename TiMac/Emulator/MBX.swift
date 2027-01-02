@@ -54,6 +54,8 @@ final class MBX {
     static let shared = MBX()
     static let defaultsKey = "JoystickPortMBX"
     static let microphoneKey = "MBXMicrophone"
+    /// The bookmark of the picture behind the keypad window's keys
+    static let overlayBookmarkKey = "MBXOverlayBookmark"
 
     static var hasROM: Bool { BIOSStore.shared.data(.mbxROM) != nil }
     static var isAvailable: Bool { hasROM && JoystickPortDevice.mbx.fitsConsole }

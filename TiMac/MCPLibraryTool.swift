@@ -20,7 +20,8 @@ extension MCPTools {
             setup before), insert (item, with the machine as it is), sets (state: suggested, accepted or rejected), \
             link (items, and name: makes a set, or set: adds them to that one), answer (set, state), hardware (item, hardware, state: detected, \
             confirmed, rejected or none), favorite (item, name: the favorite whose settings it opens with, or empty for the current ones), finalgrom (item, enabled: run a .bin on the FinalGROM 99), \
-            attach_screenshot (to the item running), add_image (item, path, name: its kind), move_image (item, image, \
+            attach_screenshot (to the item running), add_image (item, path, name: its kind, \
+            \(LibraryImage.Kind.allCases.map(\.rawValue).joined(separator: ", ")), else guessed from the file's name), move_image (item, image, \
             offset), remove_image (item, image), \
             add (paths, as a drop on the window: replies with the review sheet, numbered), review (number with any of \
             category, state: keepBoth, replace (item: which, when several have the title) or skip, enabled; changes one line; without number, category is for all of them, name is the set's, and enabled links them as that set, or adds them to the one there with that name), add_reviewed, cancel_review, \
@@ -154,7 +155,7 @@ extension MCPTools {
                         reply(text(model.describe(try item())), false)
                     case "attach_screenshot": reply(text(try model.attachScreenshotToRunningItem()), false)
                     case "add_image":
-                        try model.addImages([file()], to: item(), kind: LibraryImage.Kind(rawValue: string("name")) ?? .other)
+                        try model.addImages([file()], to: item(), kind: LibraryImage.Kind(rawValue: string("name")))
                         reply(text(model.describe(try item())), false)
                     case "move_image", "remove_image":
                         guard let image = model.images[try item().id]?.first(where: { Int($0.id) == arguments["image"] as? Int }) else { throw LibraryError("image isn’t one of the item’s images") }
