@@ -21,15 +21,15 @@ _Static_assert(sizeof(PICO9918_PIXEL_T) == PICO9918_ASSET_PIXEL_SIZE,
                "the library's - see platform/)");
 #endif
 
-/* source: /var/folders/0j/r1vpmwfs64x35b9hkmbt33d80000gn/T/tmp.WB4JPg6qYr/src/overlay/bmp_splash.png
- * size  : 172px x 10px
- *       : 430 bytes
+/* source: /var/folders/0j/r1vpmwfs64x35b9hkmbt33d80000gn/T/tmp.hSQuOacXNU/src/overlay/bmp_splash.png
+ * size  : 176px x 10px
+ *       : 440 bytes
  * format: PICO9918_PIXEL_T palette (pram-order RGB444 via PICO9918_PIXEL_FROM_RGB12), 2bpp indexed image
  */
 extern PICO9918_PIXEL_T splash_pal[];
 extern uint8_t splash[];
-#define SPLASH_WIDTH  172
+#define SPLASH_WIDTH  176
 #define SPLASH_HEIGHT 10
-const int splashWidth = 172;
+const int splashWidth = 176;
 const int splashHeight = 10;
 

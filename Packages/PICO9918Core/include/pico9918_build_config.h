@@ -67,7 +67,7 @@
  * leaves the fields added since at whatever the stored block held.
  */
 #define PICO9918_BUILD_SW_VERSION 0x13
-#define PICO9918_BUILD_SW_PATCH   1
+#define PICO9918_BUILD_SW_PATCH   2
 
 /*
  * The pre-release this build is, as PICO9918_CONF_SW_PRERELEASE stores it, and as the
