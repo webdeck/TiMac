@@ -1,0 +1,68 @@
+* A GPU program on the horizontal trigger colors the backdrop by scanline:
+* green on picture lines 0-95, red from line 96. See README.md.
+
+       DEF  START
+
+VDPWD  EQU  >8C00
+VDPWA  EQU  >8C02
+
+START  LIMI 0
+       LWPI >8300
+       LI   R1,REGS
+REG    MOV  *R1+,R0             value, >80 + register
+       JEQ  CLEAR
+       MOVB R0,@VDPWA
+       SWPB R0
+       MOVB R0,@VDPWA
+       SWPB R0
+       JMP  REG
+
+CLEAR  LI   R0,>4000            all of VRAM to 0: every pixel is the backdrop
+       BL   @ADDR
+       LI   R2,>4000
+CLR1   MOVB @ZERO,@VDPWD
+       DEC  R2
+       JNE  CLR1
+
+       LI   R0,>4300            no sprites
+       BL   @ADDR
+       LI   R0,>D000
+       MOVB R0,@VDPWD
+
+       LI   R0,>5000            the GPU program to >1000
+       BL   @ADDR
+       LI   R1,GPU
+COPY   MOVB *R1+,@VDPWD
+       CI   R1,GPUEND
+       JL   COPY
+
+       LI   R0,>10B6            VR54, VR55: GPU PC >1000, which starts it
+       BL   @ADDR2
+       LI   R0,>00B7
+       BL   @ADDR2
+       LI   R0,>40B2            VR50: GPU on the horizontal trigger
+       BL   @ADDR2
+       JMP  $
+
+* R0 is >4000 + address: low byte first
+ADDR   SWPB R0
+ADDR2  MOVB R0,@VDPWA
+       SWPB R0
+       MOVB R0,@VDPWA
+       RT
+
+* VR57 twice unlocks the chip
+REGS   DATA >1CB9,>1CB9,>0080,>4081,>0082,>0E83,>0184,>0685,>0086,>0487,0
+ZERO   DATA 0
+
+* Runs on the GPU. >7000 is the scanline, >5008 palette entry 4
+GPU    LI   R0,>00F0
+       MOVB @>7000,R1
+       CI   R1,>6000
+       JL   SET
+       LI   R0,>0F00
+SET    MOV  R0,@>5008
+       IDLE
+       JMP  GPU
+GPUEND
+       END

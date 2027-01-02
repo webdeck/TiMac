@@ -51,6 +51,8 @@ final class PICO9918VDP: VideoDisplayProcessor {
     private var isGPUPaced = false
     /// Catch-up limit for one service, in ns
     private static let maxGPUServiceNanoseconds: UInt64 = 50_000_000
+    /// What the core's own pacing runs per line after `pico9918_gpu_set_clock`: 240 lines at 60 Hz
+    private static let coreGPUSliceNanoseconds: UInt64 = 1_000_000_000 / (240 * 60)
 
     private let lineBuffer: UnsafeMutablePointer<UInt16>
     private let pixels: UnsafeMutablePointer<UInt32>
@@ -255,7 +257,11 @@ final class PICO9918VDP: VideoDisplayProcessor {
             return
         }
         let now = DispatchTime.now().uptimeNanoseconds
-        let elapsed = min(now &- gpuServiceTime, Self.maxGPUServiceNanoseconds)
+        guard now > gpuServiceTime else {
+            // Still paying back the time `renderLineLocked` lent
+            return
+        }
+        let elapsed = min(now - gpuServiceTime, Self.maxGPUServiceNanoseconds)
         let instructions = elapsed * gpuInstructionsPerSecond / 1_000_000_000
         guard instructions > 0 else {
             // Leave the time to build up into whole instructions
@@ -263,6 +269,29 @@ final class PICO9918VDP: VideoDisplayProcessor {
         }
         gpuServiceTime = now
         _ = pico9918_gpu_step_n(core, UInt32(instructions))
+    }
+
+    /// Renders one line into `lineBuffer`. A GPU program that the horizontal trigger wakes can
+    /// change the palette of the line it's woken on, so it has to run inside the core's call,
+    /// between drawing the line and coloring it: the core's own pacing is on for that line, and
+    /// the time is taken off the GPU's next services. A program already running isn't woken, and
+    /// keeps to the elapsed time. Caller holds `lock`.
+    private func renderLineLocked(_ y: Int, _ scan: inout pico9918_scanline_params_t) {
+        serviceGPULocked()
+        let wakesGPU = isGPUPaced && gpuInstructionsPerSecond > 0 && !pico9918_debug_gpu_armed(core)
+            && (pico9918_debug_reg(core, 50) & UInt8(PICO9918_R50_GPU_HSYNC)) != 0
+        if (wakesGPU) {
+            pico9918_gpu_set_clock(core, UInt32(gpuInstructionsPerSecond))
+        }
+        _ = pico9918_frame_scanline(core, UInt16(y), &scan, lineBuffer)
+        if (wakesGPU) {
+            pico9918_gpu_set_clock(core, 0)
+            gpuServiceTime = DispatchTime.now().uptimeNanoseconds
+            if (pico9918_debug_gpu_armed(core)) {
+                gpuServiceTime += Self.coreGPUSliceNanoseconds
+            }
+        }
+        serviceGPULocked()
     }
 
     func detach() {
@@ -348,8 +377,7 @@ final class PICO9918VDP: VideoDisplayProcessor {
                 clock.waitForLine(y)
             }
             lock.withLockUnchecked {
-                _ = pico9918_frame_scanline(core, UInt16(y), &scan, lineBuffer)
-                serviceGPULocked()
+                renderLineLocked(y, &scan)
                 if (UInt32(y) == triggerScanline) {
                     pico9918_frame_end_of_scanline(core)
                     triggered = true
